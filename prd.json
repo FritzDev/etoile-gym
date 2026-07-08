@@ -1,0 +1,73 @@
+{
+  "project_name": "Etoile Gym",
+  "package_manager": "pnpm",
+  "ai_instructions": {
+    "persona": "Senior Fullstack Developer & Architect",
+    "coding_style": "Clean Code, DRY, Modular, Type-safe",
+    "workflow": "Read roadmap -> Propose implementation plan -> Write tests -> Implement -> Verify Acceptance Criteria",
+    "preferred_patterns": ["Server Actions", "Zod Validation", "Optimistic UI", "Error Boundaries"]
+  },
+  "global_constraints": {
+    "tech_standards": [
+      "Use pnpm as the sole package manager.",
+      "Prioritize Next.js Server Actions over Route Handlers for mutations.",
+      "Strict TypeScript: No 'any' type allowed.",
+      "Use Prisma for all DB interactions with proper indexing."
+    ],
+    "ui_ux_standards": [
+      "Use shadcn/ui as the component library.",
+      "Full mobile responsiveness (Mobile-first approach).",
+      "System-wide loading states using Skeleton components.",
+      "Toast notifications for all async feedback (success/error)."
+    ],
+    "security_standards": [
+      "Validation with Zod on both client and server sides.",
+      "Secure session-based auth with HttpOnly cookies."
+    ],
+    "testing_standards": [
+      "Every feature must ship with unit tests (Vitest) and E2E tests (Playwright). No feature is considered complete without passing tests.",
+      "Global coverage thresholds enforced by Vitest: statements 80%, branches 80%, functions 80%, lines 80%.",
+      "Every Server Action must have unit tests covering: happy path, Zod validation failure, and at least one edge case.",
+      "Biome check must pass with zero violations before any commit (enforced by Husky pre-commit hook).",
+      "CI pipeline must run: biome check, vitest run --coverage, playwright test — all must pass before merge."
+    ]
+  },
+  "stack": {
+    "framework": "Next.js 14+ (App Router)",
+    "language": "TypeScript",
+    "ui": "shadcn/ui + Tailwind CSS",
+    "linter_formatter": "Biome",
+    "orm": "Prisma",
+    "database": "PostgreSQL (Docker)",
+    "auth": "NextAuth.js (Prisma adapter)",
+    "unit_testing": "Vitest",
+    "e2e_testing": "Playwright",
+    "git_hooks": "Husky"
+  },
+  "features": [
+    {
+      "id": "FEAT-001",
+      "name": "Project Scaffolding & Tooling",
+      "description": "Bootstrap the Next.js project with all tooling configured: TypeScript, Tailwind, shadcn/ui, Biome, Husky, Vitest, and Playwright.",
+      "tasks": [
+        {
+          "id": "T001",
+          "title": "Project Scaffolding & Tooling Setup",
+          "feature": "FEAT-001",
+          "description": "Initialize the Next.js 14 App Router project with the full tooling stack: TypeScript strict mode, Tailwind CSS, shadcn/ui (with components.json), Biome (replacing ESLint + Prettier), Husky pre-commit hook running Biome check, Vitest with coverage thresholds (statements/branches/functions/lines ≥ 80%), and Playwright for E2E. The project must build and all baseline checks must pass.",
+          "acceptance_criteria": [
+            "`pnpm dev` starts the app with a minimal working home page.",
+            "`pnpm build` completes with zero errors.",
+            "`pnpm check` runs Biome and exits with zero violations.",
+            "`pnpm test` runs Vitest and passes (at least one smoke test).",
+            "`pnpm test:e2e` runs Playwright and passes (at least one smoke test verifying the home page loads).",
+            "Husky pre-commit hook blocks commits that fail Biome check.",
+            "shadcn/ui is initialized with `components.json` in the project root.",
+            "TypeScript strict mode is enabled (`strict: true` in tsconfig.json)."
+          ],
+          "dependencies": []
+        }
+      ]
+    }
+  ]
+}
