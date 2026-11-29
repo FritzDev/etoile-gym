@@ -1,0 +1,244 @@
+# Etoile Gym: technical plan
+
+## Goal and scope
+
+Etoile Gym is an associative artistic gymnastics club in Calais, France. The project has two parts,
+in one Next.js app:
+
+1. A **committee portal**: private tools for the people who run the club. **This is built first.**
+2. A **public showroom**: a presentation site for the club. **Later.**
+
+The first portal app is **gala costume inventory and reservation**.
+
+- **In scope now**: sign-in and coach management, costume catalogue, reservations, booking window,
+  loan tracking, backups.
+- **Out of scope now**: the public showroom, other portal apps, email sending, payments, offline
+  mode, live push updates of stock.
+
+## Gala costume app
+
+### The problem
+
+Over the years the club has collected about 60 costume models (bottoms, tops, dresses and
+jumpsuits). Each model comes in several sizes and quantities, for example red tutus, one size
+(4–5 years), 29 items. The inventory lives in static PDFs, one page per model with a photo. Before
+the end-of-year gala, about 30 coaches try to reserve costumes for their teams at the same time.
+The rule is first come, first served, but nothing prevents double booking, and nobody tracks what
+was handed out or what came back.
+
+### Users
+
+- About 30 **coaches**, mostly on phones, not technical.
+- 1 or 2 **admins** (costume managers). Admins can also book.
+- Use is seasonal: heavy for a few weeks around the gala, almost idle the rest of the year.
+
+### Features
+
+| Feature | Behaviour |
+| --- | --- |
+| Catalogue | Models with photos; filter by category, size and availability; search by name |
+| Basket | A coach collects sizes and quantities from several models for one team or show. Nothing is held until confirmation |
+| Confirmation | Lines with enough stock are booked. A short line is not booked at all (no partial quantity) and stays in the basket with what is left |
+| Booking window | An admin sets when booking opens and closes, and can close it at any time. The app stays online all year; only new bookings are time-boxed |
+| My reservations | Until checkout, a coach can cancel a reservation or remove one line, even after the window has closed |
+| Loan tracking | Each reservation goes through reserved → checked out → returned. At return, the admin records the quantity returned on each line |
+| Catalogue admin | Add, edit and archive models, sizes, quantities and photos |
+| Coach admin | Add coaches by email, send activation and reset links, deactivate accounts |
+
+### Sizes
+
+Sizes are mixed: ages (« 7 ans »), letters (XS to 2XL), numbers (34, 36), one size (« TU »), made to
+measure, and sometimes a colour is the variant. A variant has a free `label`, a `sizeType` (`AGE`,
+`LETTER`, `NUMBER`, `ONE_SIZE`, `CUSTOM`, `COLOR`) and a `sortOrder`. A combination of size and
+colour is one variant with one label.
+
+## Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| Framework | Next.js 16 (App Router) |
+| Language | TypeScript, strict mode |
+| UI | shadcn/ui and Tailwind CSS |
+| Linter and formatter | Biome |
+| ORM | Prisma |
+| Database | PostgreSQL: Docker locally, Neon in production |
+| Authentication | Better Auth, email and password |
+| Validation | Zod |
+| Photo storage | Vercel Blob in production, local files in development, behind one interface |
+| Unit and integration tests | Vitest |
+| End-to-end tests | Playwright |
+| Git hooks | Husky |
+| Package manager | pnpm |
+| Hosting | Vercel |
+| CI | GitHub Actions |
+
+Pin the latest stable versions when scaffolding, and read the installed version's documentation
+before using an API.
+
+## Local development
+
+- Docker Compose runs PostgreSQL; the app runs with `pnpm dev`.
+- Configuration comes from an untracked `.env` file, described by `.env.example` and checked by a
+  Zod schema at start.
+- A seed loads the 15 models of the mock, with invented users.
+- No external account is needed to develop or test.
+
+## Testing
+
+The effort goes where a bug costs the most: stock and access.
+
+- **Coverage**: at least 80% (statements, branches, functions, lines) on business logic and Server
+  Actions. No global target on presentation components.
+- **Server Actions**: tests for the success case, invalid input, a missing or wrong role, and at
+  least one edge case.
+- **Concurrency**: tests run simultaneous operations against a **real PostgreSQL** and check that
+  no variant is overbooked or restored twice. Mocks cannot prove this.
+- **End to end**: the key journeys (activate an account and sign in; book a basket, including a
+  short line; cancel; check out and return; admin edits the catalogue).
+- **CI**: Biome, type check, Vitest with coverage, Playwright and build must pass before a merge.
+
+## Data model
+
+Names are indicative; the authentication tables follow Better Auth.
+
+| Entity | Main fields |
+| --- | --- |
+| `User` | name, email (unique), role (`ADMIN`, `COACH`), deactivation date |
+| `ActivationToken` | user, token hash, expiry, date used |
+| `CostumeModel` | name, category (`BOTTOM`, `TOP`, `DRESS_JUMPSUIT`), photo key, archive date |
+| `Variant` | model, label (unique per model), `sizeType`, `sortOrder`, `totalQty`, `availableQty`, archive date |
+| `BookingWindow` | single row: `opensAt`, `closesAt`, closed by an admin |
+| `Reservation` | coach, team or show (free text), status, submission id (unique per coach), confirmation result, status dates |
+| `ReservationLine` | reservation, variant, quantity, returned quantity, removal date |
+
+- Reservation status: `RESERVED` → `CHECKED_OUT` → `RETURNED`, or `RESERVED` → `CANCELLED`.
+- Booking is open when an admin has not closed it and `opensAt` ≤ now < `closesAt`.
+- Models, variants and users with history are archived or deactivated, never deleted.
+- The team or show is free text; the coach's earlier entries are suggested.
+- There is no season entity: reservations are dated, and one booking window is enough.
+
+## Stock rules
+
+`totalQty` is what the club owns. `availableQty` is what can be booked. Their difference is what is
+reserved or checked out.
+
+1. A database check enforces `0 <= availableQty <= totalQty`. Prisma cannot declare it, so it is
+   written in a SQL migration.
+2. **Never read a quantity and write it back.** Stock changes are relative updates with their
+   condition in the `WHERE` clause.
+3. **Confirmation** is one transaction. The booking window is checked inside it. Each line is a
+   conditional decrement (`availableQty >= n`, model and variant not archived); a line that updates
+   no row is reported as short. If no line succeeds, no reservation is created.
+4. Every operation that updates several variants does so **in variant id order**, to avoid
+   deadlocks.
+5. **Submission id**: the phone creates one per basket submission and keeps it until it receives a
+   result. A repeat returns the stored result of the first reservation instead of booking again. A
+   submission that booked nothing stores nothing and may be evaluated again. Lines left in the
+   basket are sent later under a new id.
+6. **Status changes** are conditional on the expected current status. Removing a line, cancelling,
+   checking out and returning first update the reservation row with that condition, which locks it,
+   and only then touch stock. Stock is never restored twice.
+7. **Cancel or remove a line**: `availableQty` goes up by the quantity. Removing the last line
+   cancels the reservation.
+8. **Return**: one return closes the reservation. On each line, `availableQty` goes up by the
+   returned quantity and `totalQty` goes down by the rest (missing or damaged). An admin fixes a
+   repair or a mistake by adjusting stock.
+9. **Admin quantity edit**: the difference is applied to both quantities, and rejected if
+   `availableQty` would drop below 0. A form opened earlier must not overwrite newer stock.
+10. **No optimistic UI** for these operations: the screen shows the server's result.
+
+## Users and permissions
+
+| Action | Coach | Admin |
+| --- | --- | --- |
+| Browse the catalogue | yes | yes |
+| Book while the window is open | yes | yes |
+| See, cancel and edit own reservations before checkout | yes | yes |
+| See all reservations, cancel any before checkout, check out, record returns | no | yes |
+| Manage the catalogue, the booking window and accounts | no | yes |
+
+Nothing is visible without signing in. Every Server Action, route handler and page checks the
+session, that the account is active, and the role, on the server.
+
+## Authentication
+
+- Public sign-up is disabled. An admin creates the account with the coach's name and email.
+- The app then shows a **single-use activation link**, valid for 7 days, which the admin sends by
+  any channel (for example WhatsApp). The coach chooses a password on it. No email service is used.
+- A forgotten password uses the same link mechanism. Creating a new link cancels earlier ones.
+- The token is stored hashed. It is put in the URL fragment (`#…`), so it does not reach server
+  request logs. It is consumed only when the form is submitted, because chat apps open links to
+  build previews.
+- Sessions use `HttpOnly`, `Secure` cookies and last long enough that phones stay signed in during
+  the season. Deactivating an account or resetting its password ends its sessions.
+- Sign-in attempts are rate limited, with counters in the database (serverless instances share no
+  memory).
+- A command run locally creates the first admin and prints its activation link. The last active
+  admin cannot be deactivated or demoted.
+
+## Hosting and operations
+
+Budget is zero.
+
+- **Vercel (Hobby)** for the app and **Neon (free plan)** for the database, both in a European
+  region, close to each other.
+- Vercel's Hobby plan is for non-commercial personal use. No official ruling was found for
+  associations: settle this before going live (task H2).
+- Neon free, checked in November 2026: 100 compute hours a month, 1 GB of storage, 5 GB of
+  transfer, and the database sleeps after 5 idle minutes. Check the current limits before relying
+  on them. Photos are **not** stored in the database. The app uses the pooled connection; migrations
+  and backups use the direct one.
+- Preview deployments never use the production database.
+- **Backups**: during the season, a nightly job on the club's Synology NAS saves a `pg_dump` of the
+  database and a copy of the photos, keeps several versions, and reports failures. A restore is
+  tested before the season. The job reads its secrets from an untracked file on the NAS.
+
+## Security and the public repository
+
+The repository is public so that GitHub Actions is free. The rules for contributors are in
+`CLAUDE.md`. In addition:
+
+- GitHub secret scanning and push protection are enabled; gitleaks runs in CI and before commits.
+- CI uses a throwaway PostgreSQL with dummy credentials. It holds no production secret and never
+  reaches the production database. Workflow permissions are read-only, and `pull_request_target` is
+  not used.
+- CI logs, reports, traces and screenshots can be downloaded by anyone: only fake data goes in.
+- Production secrets live only in Vercel and on the NAS.
+- The only personal data stored is the name and email of coaches and admins.
+- Inventory PDFs and photos stay out of the repository. If photos show children, decide how they
+  are protected before uploading them: public file URLs, even hard to guess, may not be enough.
+
+## Design
+
+- Mobile first, clean and sporty, friendly to non-technical users.
+- The UX reference is `docs/design/costumes/costumes-mock.html`: catalogue, size filter,
+  reservation sheet and admin status flow. It books one model at a time and has no sign-in; this
+  plan wins where they differ.
+- The theme starts from the mock's purple (`#6b2fa0`). Typography and final palette are to be
+  defined, using the club's colours if it has any.
+- UI language: French.
+
+## Roadmap
+
+The tasks are in `docs/backlog/BACKLOG.md`.
+
+| Milestone | Content |
+| --- | --- |
+| 1 — Foundation | Tooling, sign-in, coach accounts, first deployment |
+| 2 — Inventory | Data model, catalogue admin, photos, PDF import, catalogue |
+| 3 — Booking and loans | Booking window, reservations, basket, checkout, returns |
+| 4 — Launch | Backups, load test, user guide, rehearsal |
+
+## Later
+
+### Other portal apps
+
+To be defined: dashboard, member management, events and competitions, shared documents, internal
+announcements. Keep the portal's navigation and permissions able to host more apps, without
+building anything for them now.
+
+### Public showroom
+
+No sign-in. Sections to refine: home, about the club (history, values, coaches), disciplines, teams
+and results, training schedule, news, contact and how to join. Audience: future members, parents,
+the public and the local press. French, mobile first.

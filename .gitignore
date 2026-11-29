@@ -1,0 +1,43 @@
+# This repository is public: keep secrets and private data out of it.
+
+# Environment and secrets (.env.example holds placeholders and is committed)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Database dumps and backups
+*.dump
+*.sql.gz
+backups/
+
+# Inventory import: PDFs, photos and data files
+import/
+*.pdf
+
+# Photos uploaded in local development
+.uploads/
+
+# Local agent settings and worktrees
+.claude/settings.local.json
+.claude/worktrees/
+
+# Dependencies and build output
+node_modules/
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+
+# Tests
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# System and logs
+.DS_Store
+*.log
