@@ -102,7 +102,7 @@ Nothing in the portal is visible without signing in.
 - [x] Sign-in attempts are rate limited, with counters in the database.
 - [x] One server-side helper checks session, active account and role. Every protected page and Server Action uses it, and tests show that a coach and a visitor are refused admin actions.
 - [x] `/` leads to sign-in or to the portal. The navigation shows the admin area to admins only and can host more apps later.
-- [ ] No password, token or connection string appears in logs.
+- [x] No password, token or connection string appears in logs.
 
 ### References
 - docs/TECHNICAL_PLAN.md → Authentication, Users and permissions
