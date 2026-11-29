@@ -133,3 +133,9 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
 - **Decision**: keep `cacheComponents` and `partialPrefetching`, which `create-next-app` 16.4 turns on.
 - **Why**: they are the framework's defaults for new projects, and nothing is cached unless the code asks for it.
 - **Consequences**: data read at request time, such as the session or stock, must be inside a Suspense boundary, which goes with the loading skeletons the UI already requires. Never cache stock.
+
+## 022 — The club's colours: white and blue
+
+- **Decision**: the theme uses the colours of the club's logo instead of the purple of the UX mock: a white background, navy `#032038` for text and primary buttons, the bright blue `#0497dd` for accents, and pale blue tints for secondary surfaces.
+- **Why**: the portal should look like the club's. The bright blue has a contrast of only 3.2:1 with white: enough for accents, focus outlines and large text, but below the 4.5:1 that WCAG AA asks for small text.
+- **Consequences**: use the theme tokens in `src/app/globals.css`, never hard-coded colours. Never use `brand` (the bright blue) for small text, or behind small white text. The mock's colours are not followed. The pale tints and the grey-blue secondary text are derived colours, not taken from the logo. This decision covers colours only: the logo image is not in the repository.

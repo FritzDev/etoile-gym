@@ -91,7 +91,7 @@ Nothing in the portal is visible without signing in.
 ### Scope
 - Better Auth with email and password, the `ADMIN` and `COACH` roles, sessions.
 - A command that creates the first admin, and the page where an activation link sets the password.
-- The French, mobile-first portal layout and navigation.
+- The French, mobile-first portal layout and navigation, in the club's colours (`docs/DECISIONS.md` → 022).
 
 ### Acceptance criteria
 - [ ] Public sign-up is disabled, including through the authentication library's own endpoints.

@@ -89,7 +89,9 @@ committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs th
 - **Dates**: stored in UTC (`timestamptz`), displayed and typed in `Europe/Paris` through one helper
   module.
 - **UI**: shadcn/ui and Tailwind CSS, mobile first (most coaches use a phone). Skeletons while
-  loading, error boundaries, a toast for the result of every user action.
+  loading, error boundaries, a toast for the result of every user action. The theme is the club's
+  white and blue: use the tokens in `src/app/globals.css`, never hard-coded colours, and never the
+  bright `brand` blue for small text (`docs/DECISIONS.md` → 022).
 - **Tests**: a feature is done when its tests are merged with it. See "Testing" in the plan. Tests
   sit next to the code: `*.test.ts`, or `*.integration.test.ts` when they need PostgreSQL.
   End-to-end tests are in `e2e/`.

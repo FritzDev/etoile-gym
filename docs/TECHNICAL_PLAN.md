@@ -215,8 +215,10 @@ The repository is public so that GitHub Actions is free. The rules for contribut
 - The UX reference is `docs/design/costumes/costumes-mock.html`: catalogue, size filter,
   reservation sheet and admin status flow. It books one model at a time and has no sign-in; this
   plan wins where they differ.
-- The theme starts from the mock's purple (`#6b2fa0`). Typography and final palette are to be
-  defined, using the club's colours if it has any.
+- The theme uses the club's colours, white and blue, taken from its logo (`docs/DECISIONS.md` →
+  022). They replace the purple of the mock and live as tokens in `src/app/globals.css`. System
+  fonts are used until typography is defined.
+- Text meets WCAG AA contrast (4.5:1 for small text).
 - UI language: French.
 
 ## Roadmap

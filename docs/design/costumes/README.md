@@ -16,5 +16,6 @@ models) comes from the club's inventory PDFs and is the source for the developme
 | Cancelling deletes the reservation | The reservation is kept as cancelled |
 | Dismissing the return prompt records everything as missing | The return form needs explicit confirmation |
 | Emoji and colour instead of photos | Real photos |
+| Purple theme | The club's white and blue (`docs/DECISIONS.md` → 022) |
 
 The demo coach name was replaced by an invented one, because the repository is public.
