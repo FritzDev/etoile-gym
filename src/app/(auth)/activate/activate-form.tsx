@@ -1,0 +1,143 @@
+"use client";
+
+import Link from "next/link";
+import { type FormEvent, useEffect, useState } from "react";
+import { flashOnNextPage } from "@/components/flash-toast";
+import { FormError } from "@/components/form-message";
+import { PasswordField } from "@/components/password-field";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { CardContent, CardHeader } from "@/components/ui/card";
+import { toast } from "@/components/ui/toast";
+import { useHydrated } from "@/components/use-hydrated";
+import { authClient } from "@/lib/auth-client";
+import { invalidLinkMessage } from "@/lib/auth-messages";
+import { newPasswordSchema, PASSWORD_MIN_LENGTH } from "@/lib/auth-schemas";
+import { activateAccount } from "./actions";
+
+const failedMessage = "Le mot de passe n’a pas été enregistré. Réessayez.";
+
+type State = {
+  passwordError?: string;
+  formError?: string;
+  linkRefused?: boolean;
+};
+
+export function ActivateForm() {
+  const hydrated = useHydrated();
+  const [pending, setPending] = useState(false);
+  const [state, setState] = useState<State>({});
+
+  // Opening another link in the same tab only changes what is after "#": the
+  // page is not loaded again, so show the form again.
+  useEffect(() => {
+    const reset = () => {
+      setPending(false);
+      setState({});
+    };
+    window.addEventListener("hashchange", reset);
+    return () => window.removeEventListener("hashchange", reset);
+  }, []);
+
+  function fail(next: State, message: string) {
+    setPending(false);
+    setState(next);
+    toast.add({ title: message, type: "error" });
+  }
+
+  async function activate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const password = new FormData(event.currentTarget).get("password");
+    const parsed = newPasswordSchema.safeParse(password);
+    if (!parsed.success) {
+      const message = parsed.error.issues[0]?.message ?? failedMessage;
+      setState({ passwordError: message });
+      toast.add({ title: message, type: "error" });
+      return;
+    }
+
+    setPending(true);
+    setState({});
+    // Read on submit only. It is never stored, logged or put in a query string.
+    const token = window.location.hash.slice(1);
+    try {
+      const result = await activateAccount({ token, password: parsed.data });
+      if (result.status === "invalid-link") {
+        fail({ linkRefused: true }, invalidLinkMessage);
+        return;
+      }
+      if (result.status === "invalid-password") {
+        fail({ passwordError: result.message }, result.message);
+        return;
+      }
+      if (result.status === "failed") {
+        fail({ formError: failedMessage }, failedMessage);
+        return;
+      }
+    } catch {
+      fail({ formError: failedMessage }, failedMessage);
+      return;
+    }
+
+    // On a shared phone, someone else may still be signed in.
+    await authClient.signOut().catch(() => {});
+    flashOnNextPage("password-set");
+    // replace(): the used link does not stay in the history.
+    window.location.replace("/sign-in");
+  }
+
+  if (state.linkRefused) {
+    return (
+      <>
+        <CardHeader>
+          <h1 className="text-center font-heading text-lg font-semibold">
+            Lien non valable
+          </h1>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <FormError message={invalidLinkMessage} />
+          <Link
+            href="/sign-in"
+            className={buttonVariants({ className: "h-11 w-full" })}
+          >
+            Aller à la connexion
+          </Link>
+        </CardContent>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <CardHeader>
+        <h1 className="text-center font-heading text-lg font-semibold">
+          Choisir un mot de passe
+        </h1>
+      </CardHeader>
+      <CardContent>
+        <form
+          method="post"
+          noValidate
+          onSubmit={activate}
+          className="grid gap-4"
+        >
+          <FormError message={state.formError} />
+          <PasswordField
+            id="password"
+            name="password"
+            label="Nouveau mot de passe"
+            autoComplete="new-password"
+            hint={`Au moins ${PASSWORD_MIN_LENGTH} caractères.`}
+            error={state.passwordError}
+          />
+          <Button
+            type="submit"
+            className="h-11 w-full"
+            disabled={!hydrated || pending}
+          >
+            {pending ? "Enregistrement…" : "Enregistrer le mot de passe"}
+          </Button>
+        </form>
+      </CardContent>
+    </>
+  );
+}
