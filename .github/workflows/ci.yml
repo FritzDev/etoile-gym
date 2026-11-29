@@ -54,6 +54,10 @@ jobs:
       # Throwaway database that lives only for this job.
       DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym
       TEST_DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym_test
+      E2E_DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym_e2e
+      # Not a secret: it only signs the sessions of this throwaway job.
+      BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
+      BETTER_AUTH_URL: http://localhost:3100
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
