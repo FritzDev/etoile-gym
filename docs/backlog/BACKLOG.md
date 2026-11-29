@@ -70,7 +70,7 @@ There is no application code yet.
 - [x] `.env.example` holds placeholders only, and a Zod schema validates the environment at start.
 - [x] Vitest enforces 80% coverage (statements, branches, functions, lines) on business logic and Server Actions, and has a separate way to run tests against a real PostgreSQL.
 - [x] The pre-commit hook blocks a commit that fails Biome or contains a secret found by gitleaks.
-- [ ] CI runs on pull requests and the main branch: secret scan, Biome, type check, Vitest with coverage (with a PostgreSQL service), Playwright and build.
+- [x] CI runs on pull requests and the main branch: secret scan, Biome, type check, Vitest with coverage (with a PostgreSQL service), Playwright and build.
 - [x] CI uses only dummy credentials and no production secret, declares read-only permissions and does not use `pull_request_target`.
 - [x] `CLAUDE.md` lists the commands and the current state; the files that Next.js generates for agents are committed.
 
