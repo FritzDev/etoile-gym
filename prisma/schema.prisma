@@ -8,3 +8,106 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum Role {
+  ADMIN
+  COACH
+}
+
+// User, Session, Account, Verification and RateLimit follow Better Auth's core
+// schema (docs/DECISIONS.md, 003). Its field names must not change.
+
+model User {
+  id            String    @id @default(uuid(7))
+  name          String
+  // Always lowercase: a database check in the migration enforces it.
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  role          Role      @default(COACH)
+  // Set when the account is deactivated. Accounts are never deleted.
+  deactivatedAt DateTime? @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+
+  sessions         Session[]
+  accounts         Account[]
+  activationTokens ActivationToken[]
+}
+
+model Session {
+  id        String   @id @default(uuid(7))
+  userId    String
+  token     String   @unique
+  expiresAt DateTime @db.Timestamptz(3)
+  // Left empty on purpose (docs/DECISIONS.md, 023).
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// The password is the "credential" account of a user. The OAuth columns are
+// part of Better Auth's schema and stay empty.
+model Account {
+  id                    String    @id @default(uuid(7))
+  userId                String
+  providerId            String
+  accountId             String
+  password              String?
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
+  scope                 String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+// Part of Better Auth's schema. Nothing writes to it: no email is sent.
+model Verification {
+  id         String   @id @default(uuid(7))
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([identifier])
+}
+
+// Sign-in attempt counters. The key holds a client IP address and a path.
+model RateLimit {
+  id          String @id @default(uuid(7))
+  key         String @unique
+  count       Int
+  // Milliseconds since 1970, as Better Auth stores it.
+  lastRequest BigInt
+
+  @@index([lastRequest])
+}
+
+// A single-use link to set a password. Only the SHA-256 hash of its token is
+// stored. Issuing a new link deletes the user's earlier unused ones.
+model ActivationToken {
+  id        String    @id @default(uuid(7))
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+}
