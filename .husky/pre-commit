@@ -1,0 +1,15 @@
+# Blocks a commit that contains a secret or fails Biome. Husky runs this with `sh -e`.
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is not installed (macOS: brew install gitleaks). Commit blocked." >&2
+  exit 1
+fi
+sh scripts/scan-secrets.sh gitleaks git --pre-commit --staged .
+
+# Biome checks a copy of the index: exactly what will be committed, even when a
+# file is only partly staged.
+snapshot=$(mktemp -d)
+trap 'rm -rf "$snapshot"' EXIT
+git checkout-index --all --prefix="$snapshot/"
+biome="$PWD/node_modules/.bin/biome"
+(cd "$snapshot" && "$biome" check --error-on-warnings --vcs-enabled=false)

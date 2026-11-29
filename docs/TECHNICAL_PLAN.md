@@ -88,7 +88,8 @@ before using an API.
 The effort goes where a bug costs the most: stock and access.
 
 - **Coverage**: at least 80% (statements, branches, functions, lines) on business logic and Server
-  Actions. No global target on presentation components.
+  Actions, **in each file**. No global target on presentation components. The measured files are
+  `src/lib/` (except `utils.ts`) and Server Action files (`actions.ts`, `*.actions.ts`).
 - **Server Actions**: tests for the success case, invalid input, a missing or wrong role, and at
   least one edge case.
 - **Concurrency**: tests run simultaneous operations against a **real PostgreSQL** and check that
@@ -214,8 +215,10 @@ The repository is public so that GitHub Actions is free. The rules for contribut
 - The UX reference is `docs/design/costumes/costumes-mock.html`: catalogue, size filter,
   reservation sheet and admin status flow. It books one model at a time and has no sign-in; this
   plan wins where they differ.
-- The theme starts from the mock's purple (`#6b2fa0`). Typography and final palette are to be
-  defined, using the club's colours if it has any.
+- The theme uses the club's colours, white and blue, taken from its logo (`docs/DECISIONS.md` →
+  022). They replace the purple of the mock and live as tokens in `src/app/globals.css`. System
+  fonts are used until typography is defined.
+- Text meets WCAG AA contrast (4.5:1 for small text).
 - UI language: French.
 
 ## Roadmap

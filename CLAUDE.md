@@ -35,7 +35,40 @@ readable by anyone.
 
 ## Commands
 
-None yet. The scaffolding task (T001) adds them and lists them here.
+Requirements: Node 26 (`.nvmrc`), pnpm (the version in `package.json`), Docker and gitleaks 8.30.1
+(`brew install gitleaks`).
+
+First setup, **in every new clone or worktree**:
+
+```bash
+pnpm install          # also generates the Prisma client and installs the Git hooks
+cp .env.example .env  # then choose your own local values
+pnpm db:up            # PostgreSQL 18 on 127.0.0.1:5433, shared by all worktrees
+pnpm exec playwright install chromium
+```
+
+Run `pnpm install` before the first commit: until then Git finds no hook in that checkout, and
+commits skip the secret scan without any warning. `dev`, `build`, `start`, `typecheck` and
+`test:e2e` need a valid environment, so they need `.env` (or the variables themselves). Use the
+same `POSTGRES_*` values in every worktree: the shared database keeps those it was created with.
+
+| Command                       | What it does                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------- |
+| `pnpm dev`                    | Development server on port 3000                                                 |
+| `pnpm build` / `pnpm start`   | Production build, and serving it                                                |
+| `pnpm check` / `pnpm format`  | Biome: check (warnings fail) / apply safe fixes and formatting                  |
+| `pnpm typecheck`              | Route types, then `tsc`                                                         |
+| `pnpm test`                   | Unit tests; no database needed                                                  |
+| `pnpm test:integration`       | Integration tests on a real PostgreSQL (`TEST_DATABASE_URL`)                    |
+| `pnpm test:coverage`          | Both, with the coverage thresholds; needs PostgreSQL (CI runs this)             |
+| `pnpm test:e2e`               | Playwright on a production build, port 3100, desktop and 360 px                 |
+| `pnpm db:up` / `pnpm db:down` | Start / stop PostgreSQL; data is kept                                           |
+| `pnpm db:migrate`             | Create and apply a migration in development (`--name <name>`)                   |
+| `pnpm db:generate`            | Regenerate the Prisma client; **run it after `db:migrate`** (Prisma 7 does not) |
+| `pnpm db:deploy`              | Apply committed migrations                                                      |
+
+The pre-commit hook scans the staged changes with gitleaks, then runs Biome on exactly what will be
+committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs the same checks.
 
 ## Conventions
 
@@ -56,22 +89,32 @@ None yet. The scaffolding task (T001) adds them and lists them here.
 - **Dates**: stored in UTC (`timestamptz`), displayed and typed in `Europe/Paris` through one helper
   module.
 - **UI**: shadcn/ui and Tailwind CSS, mobile first (most coaches use a phone). Skeletons while
-  loading, error boundaries, a toast for the result of every user action.
-- **Tests**: a feature is done when its tests are merged with it. See "Testing" in the plan.
+  loading, error boundaries, a toast for the result of every user action. The theme is the club's
+  white and blue: use the tokens in `src/app/globals.css`, never hard-coded colours, and never the
+  bright `brand` blue for small text (`docs/DECISIONS.md` → 022).
+- **Tests**: a feature is done when its tests are merged with it. See "Testing" in the plan. Tests
+  sit next to the code: `*.test.ts`, or `*.integration.test.ts` when they need PostgreSQL.
+  End-to-end tests are in `e2e/`.
+- **Layout**: business logic goes in `src/lib/`, and Server Actions in files named `actions.ts` or
+  `*.actions.ts`. Coverage measures only those, so code placed elsewhere escapes the threshold.
 - **Environment variables**: a new variable goes into `.env.example`, the env validation schema and
   the hosting settings.
 
 ## Work tracking
 
-Work is tracked in GitHub issues (one issue = one pull request, with acceptance criteria), grouped
-by milestone. The initial backlog is `docs/backlog/BACKLOG.md`; once the issues exist, GitHub is the
-source of truth.
+For now, work comes from `docs/backlog/BACKLOG.md`, **without GitHub issues or fritz-factory**
+(`docs/DECISIONS.md` → 019). The backlog is the source of truth: one task = one pull request, with
+its acceptance criteria. Tick a criterion only once it is verified. Check that the tasks it depends
+on are done in the code, not only ticked.
 
-Issues are run through fritz-factory. Each issue an agent can do carries one `profile:` label:
-`profile:light` (small, mechanical work), `profile:standard` (normal work) or `profile:critical`
-(complex or security-sensitive work). A task a human does has no profile and carries `agent:skip`.
+The `profile:` and `agent:skip` labels in the backlog are fritz-factory's and have no effect for
+now. `agent:skip` still marks a task a human does.
 
 ## Current state
 
-Documentation only: no application code yet. Nothing is installed. The GitHub issues are not
-created yet.
+The scaffolding (T001) is in place: the Next.js app with a French home page and 404 page,
+shadcn/ui, Biome, Prisma with no models yet, Vitest, Playwright, the pre-commit hook and the CI
+workflow. The backlog shows which of its criteria are verified. There is no sign-in, nothing is
+deployed, and no GitHub issues exist.
+
+@AGENTS.md

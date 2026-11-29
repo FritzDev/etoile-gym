@@ -1,0 +1,9 @@
+# Exact versions: upgrades are deliberate.
+savePrefix: ""
+
+# Packages allowed (true) or refused (false) to run install scripts.
+allowBuilds:
+  "@prisma/engines": true
+  prisma: true
+  sharp: false
+  unrs-resolver: false

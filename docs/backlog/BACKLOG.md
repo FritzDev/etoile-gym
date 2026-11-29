@@ -1,8 +1,10 @@
 # Backlog
 
-Source for the GitHub issues of the project. Each `## KEY — Title` section becomes one issue. The
-issues are not created yet. Once they exist, GitHub is the source of truth: edit them there, not
-here. The repository is public, so issues must follow the rules of `CLAUDE.md`.
+**For now this file is the source of truth for tasks**, without GitHub issues or fritz-factory
+(`docs/DECISIONS.md` → 019). Edit tasks here, and tick a criterion only once it is verified.
+
+Each `## KEY — Title` section is one task, written so that it can become one GitHub issue later.
+The repository is public, so tasks must follow the rules of `CLAUDE.md`.
 
 Format of a section:
 
@@ -59,18 +61,18 @@ There is no application code yet.
 - CI with GitHub Actions.
 
 ### Acceptance criteria
-- [ ] `pnpm dev` serves a minimal French home page, and `pnpm build` completes with no error.
-- [ ] `pnpm check` (Biome), `pnpm typecheck`, `pnpm test` and `pnpm test:e2e` pass, with at least one smoke test each for Vitest and Playwright.
-- [ ] `tsconfig.json` has `strict: true`; Biome rejects explicit `any`; ESLint and Prettier are not installed.
-- [ ] shadcn/ui is initialised, with `components.json` at the root.
-- [ ] `docs/` and `.claude/` are excluded from Biome and `tsc`.
-- [ ] Docker Compose starts PostgreSQL; Prisma connects to it and a migration command works.
-- [ ] `.env.example` holds placeholders only, and a Zod schema validates the environment at start.
-- [ ] Vitest enforces 80% coverage (statements, branches, functions, lines) on business logic and Server Actions, and has a separate way to run tests against a real PostgreSQL.
-- [ ] The pre-commit hook blocks a commit that fails Biome or contains a secret found by gitleaks.
+- [x] `pnpm dev` serves a minimal French home page, and `pnpm build` completes with no error.
+- [x] `pnpm check` (Biome), `pnpm typecheck`, `pnpm test` and `pnpm test:e2e` pass, with at least one smoke test each for Vitest and Playwright.
+- [x] `tsconfig.json` has `strict: true`; Biome rejects explicit `any`; ESLint and Prettier are not installed.
+- [x] shadcn/ui is initialised, with `components.json` at the root.
+- [x] `docs/` and `.claude/` are excluded from Biome and `tsc`.
+- [x] Docker Compose starts PostgreSQL; Prisma connects to it and a migration command works.
+- [x] `.env.example` holds placeholders only, and a Zod schema validates the environment at start.
+- [x] Vitest enforces 80% coverage (statements, branches, functions, lines) on business logic and Server Actions, and has a separate way to run tests against a real PostgreSQL.
+- [x] The pre-commit hook blocks a commit that fails Biome or contains a secret found by gitleaks.
 - [ ] CI runs on pull requests and the main branch: secret scan, Biome, type check, Vitest with coverage (with a PostgreSQL service), Playwright and build.
-- [ ] CI uses only dummy credentials and no production secret, declares read-only permissions and does not use `pull_request_target`.
-- [ ] `CLAUDE.md` lists the commands and the current state; the files that Next.js generates for agents are committed.
+- [x] CI uses only dummy credentials and no production secret, declares read-only permissions and does not use `pull_request_target`.
+- [x] `CLAUDE.md` lists the commands and the current state; the files that Next.js generates for agents are committed.
 
 ### References
 - docs/TECHNICAL_PLAN.md → Tech stack, Local development, Testing, Security and the public repository
@@ -89,7 +91,7 @@ Nothing in the portal is visible without signing in.
 ### Scope
 - Better Auth with email and password, the `ADMIN` and `COACH` roles, sessions.
 - A command that creates the first admin, and the page where an activation link sets the password.
-- The French, mobile-first portal layout and navigation.
+- The French, mobile-first portal layout and navigation, in the club's colours (`docs/DECISIONS.md` → 022).
 
 ### Acceptance criteria
 - [ ] Public sign-up is disabled, including through the authentication library's own endpoints.

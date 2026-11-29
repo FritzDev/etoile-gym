@@ -32,6 +32,9 @@ build/
 next-env.d.ts
 .vercel/
 
+# Generated Prisma client
+src/generated/
+
 # Tests
 coverage/
 playwright-report/
