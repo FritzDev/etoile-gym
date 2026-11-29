@@ -40,6 +40,8 @@ async function Account({
   const isSelf = account.id === user.id;
   const deactivated = account.state === "deactivated";
   const status = linkStatus(account);
+  // Taking this role away, or deactivating them, cancels every pending link.
+  const isActiveAdmin = account.role === "ADMIN" && account.state === "active";
 
   // Each part is keyed by the account: nothing typed or shown for one account
   // may carry over to another.
@@ -86,6 +88,7 @@ async function Account({
             version: account.version,
           }}
           isSelf={isSelf}
+          isActiveAdmin={isActiveAdmin}
         />
       </Section>
 
@@ -96,6 +99,7 @@ async function Account({
           name={account.name}
           deactivated={deactivated}
           isSelf={isSelf}
+          isActiveAdmin={isActiveAdmin}
         />
       </Section>
     </div>

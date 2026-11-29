@@ -73,7 +73,7 @@ To open the portal locally, run `pnpm admin:create` in a terminal and open the l
 | `pnpm test`                   | Unit tests; no database needed                                                  |
 | `pnpm test:integration`       | Integration tests on a real PostgreSQL (`TEST_DATABASE_URL`)                    |
 | `pnpm test:coverage`          | Both, with the coverage thresholds; needs PostgreSQL (CI runs this)             |
-| `pnpm test:e2e`               | Playwright: production build, port 3100, `E2E_DATABASE_URL`; 3 browsers         |
+| `pnpm test:e2e`               | Playwright: production build, port 3100, `E2E_DATABASE_URL`; 3 browsers, serial |
 | `pnpm db:up` / `pnpm db:down` | Start / stop PostgreSQL; data is kept                                           |
 | `pnpm db:migrate`             | Create and apply a migration in development (`--name <name>`)                   |
 | `pnpm db:generate`            | Regenerate the Prisma client; **run it after `db:migrate`** (Prisma 7 does not) |

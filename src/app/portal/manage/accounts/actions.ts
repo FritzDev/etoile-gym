@@ -39,8 +39,14 @@ export type UpdateAccountResult =
   | { status: "invalid-fields"; errors: AccountErrors }
   | { status: "email-taken"; deactivated: boolean }
   | { status: "not-found" | "stale" | "last-admin" }
-  // signedOut: the admin changed their own email or role.
-  | { status: "updated"; accessEnded: boolean; signedOut: boolean };
+  | {
+      status: "updated";
+      accessEnded: boolean;
+      // An admin lost that role: every pending link was cancelled.
+      allLinksCancelled: boolean;
+      // The admin changed their own email or role.
+      signedOut: boolean;
+    };
 
 export type CreateLinkResult =
   | Refusal
@@ -50,8 +56,13 @@ export type CreateLinkResult =
 export type DeactivateResult =
   | Refusal
   | { status: "not-found" | "already-deactivated" | "last-admin" }
-  // signedOut: the admin deactivated their own account.
-  | { status: "deactivated"; signedOut: boolean };
+  | {
+      status: "deactivated";
+      // An admin was deactivated: every pending link was cancelled.
+      allLinksCancelled: boolean;
+      // The admin deactivated their own account.
+      signedOut: boolean;
+    };
 
 export type ReactivateResult =
   | Refusal
@@ -177,7 +188,8 @@ export async function deactivateAccount(
     if (!signedOut) {
       refresh();
     }
-    return { status: "deactivated", signedOut };
+    const { allLinksCancelled } = result;
+    return { status: "deactivated", allLinksCancelled, signedOut };
   });
 }
 

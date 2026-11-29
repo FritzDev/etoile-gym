@@ -388,7 +388,11 @@ describe("editAccount", () => {
 
     const result = await edit(admin.id, coach.id, { name: "Sacha Exemple" });
 
-    expect(result).toEqual({ status: "updated", accessEnded: false });
+    expect(result).toEqual({
+      status: "updated",
+      accessEnded: false,
+      allLinksCancelled: false,
+    });
     expect(await findAccount(db, coach.id)).toMatchObject({
       name: "Sacha Exemple",
     });
@@ -409,7 +413,11 @@ describe("editAccount", () => {
 
       const result = await edit(admin.id, coach.id, changes);
 
-      expect(result).toEqual({ status: "updated", accessEnded: true });
+      expect(result).toEqual({
+        status: "updated",
+        accessEnded: true,
+        allLinksCancelled: false,
+      });
       expect(await findAccount(db, coach.id)).toMatchObject(changes);
       expect(await waysIn(coach.id)).toEqual({
         sessions: 0,
@@ -436,6 +444,7 @@ describe("editAccount", () => {
     expect(await demote(admin.id, other.id)).toEqual({
       status: "updated",
       accessEnded: true,
+      allLinksCancelled: true,
     });
     expect((await waysIn(other.id)).sessions).toBe(0);
   });
@@ -516,6 +525,7 @@ describe("deactivation and reactivation", () => {
 
     expect(await deactivate(admin.id, coach.id)).toEqual({
       status: "deactivated",
+      allLinksCancelled: false,
     });
 
     expect(await waysIn(coach.id)).toEqual({
@@ -653,6 +663,7 @@ describe("the last active admin", () => {
 
     expect(await deactivate(admin.id, waiting.userId)).toEqual({
       status: "deactivated",
+      allLinksCancelled: false,
     });
   });
 
@@ -937,4 +948,151 @@ describe("a change sent while the person is signing in", () => {
       expect((await waysIn(coach.id)).sessions).toBe(0);
     }
   }, 60_000);
+});
+
+// An admin sees the links they create, and could keep one for later. Who made a
+// link is not recorded, so removing an admin cancels all of them.
+describe("removing an admin", () => {
+  const removals = [
+    ["deactivated", deactivate],
+    ["demoted", demote],
+  ] as const;
+
+  test.each(removals)(
+    "a link they made for another admin stops working once they are %s",
+    async (_name, remove) => {
+      const removed = await member("ADMIN");
+      const target = await member("ADMIN");
+      const kept = await newLink(removed.id, target.id);
+      if (kept.status !== "issued") {
+        throw new Error(kept.status);
+      }
+
+      expect(await remove(target.id, removed.id)).toMatchObject({
+        allLinksCancelled: true,
+      });
+
+      expect(await use(kept.url)).toBe(false);
+      expect(
+        await db.account.findFirstOrThrow({ where: { userId: target.id } }),
+      ).toMatchObject({ password: "hashed:old" });
+    },
+  );
+
+  test.each(removals)(
+    "cancels every pending link when an admin is %s by themselves",
+    async (_name, remove) => {
+      const admin = await member("ADMIN");
+      await member("ADMIN");
+      const invitation = await invited(admin.id);
+      const coach = await member();
+      await newLink(admin.id, coach.id);
+
+      expect(await remove(admin.id, admin.id)).toMatchObject({
+        allLinksCancelled: true,
+      });
+
+      expect(await db.activationToken.count({ where: { usedAt: null } })).toBe(
+        0,
+      );
+      expect(await use(invitation.url)).toBe(false);
+    },
+  );
+
+  test.each(removals)(
+    "keeps the used links as history when an admin is %s",
+    async (_name, remove) => {
+      const admin = await member("ADMIN");
+      const removed = await member("ADMIN");
+      const invitation = await invited(admin.id);
+      await use(invitation.url);
+
+      await remove(admin.id, removed.id);
+
+      expect(
+        await db.activationToken.count({ where: { usedAt: { not: null } } }),
+      ).toBe(1);
+    },
+  );
+
+  // Nobody here could have made a link, or loses the right to manage accounts.
+  const harmless: [string, (adminId: string) => Promise<unknown>][] = [
+    ["deactivating a coach", async (a) => deactivate(a, (await member()).id)],
+    [
+      "demoting an admin who never activated",
+      async (a) => {
+        const { userId } = await invited(a, "second@example.com");
+        await edit(a, userId, { role: "ADMIN" });
+        return demote(a, userId);
+      },
+    ],
+    [
+      "deactivating an admin who never activated",
+      async (a) => {
+        const { userId } = await invited(a, "second@example.com");
+        await edit(a, userId, { role: "ADMIN" });
+        return deactivate(a, userId);
+      },
+    ],
+    [
+      "renaming an admin",
+      async (a) => edit(a, (await member("ADMIN")).id, { name: "Autre" }),
+    ],
+    [
+      "changing an admin's email",
+      async (a) =>
+        edit(a, (await member("ADMIN")).id, { email: "moved@example.com" }),
+    ],
+    [
+      "promoting a coach",
+      async (a) => edit(a, (await member()).id, { role: "ADMIN" }),
+    ],
+    ["a refused removal of the last admin", async (a) => deactivate(a, a)],
+  ];
+
+  test.each(harmless)("%s keeps other pending links", async (_name, change) => {
+    const admin = await member("ADMIN");
+    const invitation = await invited(admin.id);
+
+    const result = await change(admin.id);
+
+    expect(result).not.toMatchObject({ allLinksCancelled: true });
+    expect(await use(invitation.url)).toBe(true);
+  });
+
+  test("a link asked for at the same moment never survives", async () => {
+    for (let round = 0; round < 8; round += 1) {
+      await emptyDatabase(db);
+      const removed = await member("ADMIN");
+      const target = await member("ADMIN");
+
+      await Promise.all([
+        newLink(removed.id, target.id),
+        deactivate(target.id, removed.id),
+      ]);
+
+      // Made first and cancelled, or refused: never left working.
+      expect((await waysIn(target.id)).unusedLinks).toBe(0);
+    }
+  }, 60_000);
+
+  // The removal has cancelled the link and is not saved yet: the activation must
+  // wait for it, then find the link gone.
+  test("a kept link used while the removal is being saved sets nothing", async () => {
+    const removed = await member("ADMIN");
+    const target = await member("ADMIN");
+    const kept = await newLink(removed.id, target.id);
+    if (kept.status !== "issued") {
+      throw new Error(kept.status);
+    }
+    let pending: Promise<boolean> | undefined;
+
+    await db.$transaction(async (tx) => {
+      await tx.activationToken.deleteMany({ where: { usedAt: null } });
+      pending = use(kept.url);
+      await untilWaiting(1);
+    });
+
+    expect(await pending).toBe(false);
+  });
 });

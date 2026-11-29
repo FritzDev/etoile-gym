@@ -69,3 +69,13 @@ tests ran alone and failed in the full run, once other tests had added accounts 
 On the T003 branch, the « Compte créé. » toast covered « Terminé » on a 360 px screen, at the
 bottom of a page that could not scroll further. The pointer of the test rested under the toast,
 which paused it, so the button never became free (`src/app/portal/layout.tsx`).
+
+## L8
+
+**When you take someone's access away, also revoke what they could have kept to get back in, not
+only what is addressed to them.**
+
+On the T003 branch, deactivating an admin cancelled only the links of their own account. A reset
+link they had made for another admin still worked, so they could take that account over. The plan
+listed this as outside the task, which understated it; the security review showed the attack
+(`src/lib/accounts.ts`).

@@ -162,6 +162,25 @@ async function removePassword(tx: Prisma.TransactionClient, userId: string) {
   await tx.account.deleteMany({ where: { userId, providerId: "credential" } });
 }
 
+function isActiveAdmin(account: {
+  role: Role;
+  deactivatedAt: Date | null;
+  accounts: unknown[];
+}) {
+  return (
+    account.role === "ADMIN" &&
+    !account.deactivatedAt &&
+    account.accounts.length > 0
+  );
+}
+
+// An admin sees the links they create, including links for other admins, and
+// could keep one. Who made a link is not recorded, so when someone stops being
+// an active admin, no pending link of any account can be trusted.
+async function cancelAllLinks(tx: Prisma.TransactionClient) {
+  await tx.activationToken.deleteMany({ where: { usedAt: null } });
+}
+
 type Details = { name: string; email: string; role: Role };
 
 // Creates the account with its first activation link. The returned URL is the
@@ -241,7 +260,11 @@ export function editAccount(
     if (accessEnded) {
       await endSessionsAndLinks(tx, userId);
     }
-    return { status: "updated" as const, accessEnded };
+    const allLinksCancelled = isActiveAdmin(account) && role !== "ADMIN";
+    if (allLinksCancelled) {
+      await cancelAllLinks(tx);
+    }
+    return { status: "updated" as const, accessEnded, allLinksCancelled };
   });
 }
 
@@ -295,7 +318,11 @@ export function deactivateAccount(
     });
     await endSessionsAndLinks(tx, userId);
     await removePassword(tx, userId);
-    return { status: "deactivated" as const };
+    const allLinksCancelled = isActiveAdmin(account);
+    if (allLinksCancelled) {
+      await cancelAllLinks(tx);
+    }
+    return { status: "deactivated" as const, allLinksCancelled };
   });
 }
 

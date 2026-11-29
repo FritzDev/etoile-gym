@@ -790,6 +790,87 @@ test.describe("editing an account", () => {
   });
 });
 
+// An admin could have kept any link they made, for any account.
+test.describe("removing an admin", () => {
+  const warning =
+    "Les liens en attente de tous les comptes seront aussi annulés.";
+  const notice =
+    "Les liens en attente de tous les comptes sont annulés : recréez ceux qui servent encore, et vérifiez la liste des comptes.";
+  const hint =
+    "Retirer le rôle de gestionnaire annule les liens en attente de tous les comptes.";
+
+  async function otherAdminAndInvitation(page: Page, accounts: Accounts) {
+    const other = await accounts.newUser({ role: "ADMIN" });
+    await signedInAdmin(page, accounts);
+    const invited = await accounts.newUser({ activated: false });
+    const link = await accounts.newLink(invited.id);
+    await openAccount(page, other);
+    return { other, link };
+  }
+
+  async function expectRefused(browser: Browser, link: string) {
+    const phone = await otherPhone(browser);
+    await openLink(phone, link);
+    await phone.getByLabel("Nouveau mot de passe").fill(lastPassword);
+    await button(phone, "Enregistrer le mot de passe").click();
+    await expect(heading(phone, "Lien non valable")).toBeVisible();
+    await phone.context().close();
+  }
+
+  test("by deactivating them cancels every pending link, and says so", async ({
+    page,
+    accounts,
+    browser,
+  }) => {
+    const { other, link } = await otherAdminAndInvitation(page, accounts);
+
+    await button(page, "Désactiver le compte").click();
+    await expect(onScreen(page, warning)).toContainText(other.name);
+    await expectNoSidewaysScroll(page);
+    await button(page, "Confirmer").click();
+
+    await expect(toast(page, `Compte désactivé. ${notice}`)).toBeVisible();
+    await expectNoSidewaysScroll(page);
+    // Long to read, so it stays longer than other messages. The last button of
+    // the page can still be reached meanwhile.
+    await page.waitForTimeout(6000);
+    await expect(toast(page, `Compte désactivé. ${notice}`)).toBeVisible();
+    await button(page, "Réactiver le compte").click({ timeout: 5000 });
+    await expect(
+      onScreen(page, "En attente d’activation", { exact: true }),
+    ).toBeVisible();
+    // Reactivating brings no cancelled link back.
+    await expectRefused(browser, link);
+  });
+
+  test("by changing their role does too", async ({
+    page,
+    accounts,
+    browser,
+  }) => {
+    const { link } = await otherAdminAndInvitation(page, accounts);
+    await expect(onScreen(page, hint)).toBeVisible();
+
+    await page.getByRole("radio", { name: "Coach" }).check();
+    await button(page, "Enregistrer").click();
+
+    await expect(toast(page, `Compte enregistré. ${notice}`)).toBeVisible();
+    await expect(onScreen(page, hint)).toHaveCount(0);
+    await expectRefused(browser, link);
+  });
+
+  test("is not mentioned for a coach", async ({ page, accounts }) => {
+    await signedInAdmin(page, accounts);
+    await openAccount(page, await accounts.newUser());
+
+    await expect(onScreen(page, hint)).toHaveCount(0);
+    await button(page, "Désactiver le compte").click();
+
+    await expect(button(page, "Confirmer")).toBeVisible();
+    await expect(onScreen(page, warning)).toHaveCount(0);
+  });
+});
+
 test.describe("an admin who changes their own account", () => {
   const warning = /^Vous allez être déconnecté\./;
 
@@ -807,7 +888,9 @@ test.describe("an admin who changes their own account", () => {
 
     await page.getByRole("radio", { name: "Coach" }).check();
     await button(page, "Enregistrer").click();
-    await expect(page.getByText(warning)).toBeVisible();
+    await expect(page.getByText(warning)).toContainText(
+      "Les liens en attente de tous les comptes seront aussi annulés.",
+    );
     await button(page, "Annuler").click();
     await expect(button(page, "Enregistrer")).toBeEnabled();
     await button(page, "Enregistrer").click();
@@ -828,7 +911,9 @@ test.describe("an admin who changes their own account", () => {
     await button(page, "Désactiver le compte").click();
     await expect(
       page.getByText(/^Vous serez déconnecté et vous perdrez l’accès\./),
-    ).toBeVisible();
+    ).toContainText(
+      "Les liens en attente de tous les comptes seront aussi annulés.",
+    );
     await button(page, "Confirmer").click();
 
     await expect(page).toHaveURL("/sign-in");

@@ -14,6 +14,10 @@ const { E2E_DATABASE_URL } = parseE2eEnv(process.env);
 
 export default defineConfig({
   testDir: "./e2e",
+  // One at a time: the tests share one database, and removing an admin cancels
+  // the pending links of every account, including those another test would be
+  // using (docs/DECISIONS.md, 027).
+  workers: 1,
   forbidOnly: isCI,
   reporter: isCI ? [["list"], ["github"]] : "list",
   // Reports and traces stay local: CI artifacts of a public repository are public.

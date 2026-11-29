@@ -397,6 +397,7 @@ describe("deactivateAccount and reactivateAccount", () => {
 
     expect(await actions.deactivateAccount({ userId: coach.id })).toEqual({
       status: "deactivated",
+      allLinksCancelled: false,
       signedOut: false,
     });
 
@@ -438,6 +439,32 @@ describe("deactivateAccount and reactivateAccount", () => {
     },
   );
 
+  // The attack: keep a link to another admin's account, and use it after being
+  // removed.
+  test("a link a removed admin kept cannot take over another account", async () => {
+    const removed = await signedIn("ADMIN");
+    const target = await signedIn("ADMIN");
+    const kept = await perRequest.run(removed.cookie, () =>
+      actions.createLink({ userId: target.id }),
+    );
+    if (kept.status !== "issued") {
+      throw new Error(kept.status);
+    }
+
+    expect(
+      await actions.deactivateAccount({ userId: removed.id }),
+    ).toMatchObject({ status: "deactivated", allLinksCancelled: true });
+
+    expect(
+      await activateAccount({
+        token: tokenOf(kept.link.url),
+        password: newPassword,
+      }),
+    ).toEqual({ status: "invalid-link" });
+    expect(await hasAccess(target.cookie)).toBe(true);
+    expect((await signInAs(target.email, target.password)).status).toBe(200);
+  });
+
   test("the only admin cannot deactivate their account", async () => {
     const admin = await signedIn("ADMIN");
 
@@ -453,6 +480,7 @@ describe("deactivateAccount and reactivateAccount", () => {
 
     expect(await actions.deactivateAccount({ userId: admin.id })).toEqual({
       status: "deactivated",
+      allLinksCancelled: true,
       signedOut: true,
     });
     // A refresh would send the sign-in redirect with the answer.
@@ -485,6 +513,7 @@ describe("updateAccount", () => {
     expect(await update(coach.id, { name: " Sacha Exemple " })).toEqual({
       status: "updated",
       accessEnded: false,
+      allLinksCancelled: false,
       signedOut: false,
     });
     expect(await hasAccess(phone.cookie)).toBe(true);
@@ -499,6 +528,7 @@ describe("updateAccount", () => {
     expect(await update(coach.id, { email: " Sacha@Example.com" })).toEqual({
       status: "updated",
       accessEnded: true,
+      allLinksCancelled: false,
       signedOut: false,
     });
     expect(await hasAccess(phone.cookie)).toBe(false);
@@ -518,17 +548,18 @@ describe("updateAccount", () => {
   });
 
   test.each([
-    ["role", { role: "COACH" }],
-    ["email", { email: "moved@example.com" }],
-  ])(
+    ["role", { role: "COACH" }, true],
+    ["email", { email: "moved@example.com" }, false],
+  ] as const)(
     "an admin who changes their own %s is told they are signed out",
-    async (_field, changes) => {
+    async (_field, changes, allLinksCancelled) => {
       const admin = await signedIn("ADMIN");
       await createAccount({ role: "ADMIN" });
 
       expect(await update(admin.id, changes)).toEqual({
         status: "updated",
         accessEnded: true,
+        allLinksCancelled,
         signedOut: true,
       });
       expect(refresh).not.toHaveBeenCalled();

@@ -6,7 +6,13 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
-import { emailTakenMessage, refusalMessage } from "@/lib/account-messages";
+import {
+  allLinksNotice,
+  allLinksNoticeMs,
+  allLinksWarning,
+  emailTakenMessage,
+  refusalMessage,
+} from "@/lib/account-messages";
 import {
   type AccountErrors,
   accountFieldErrors,
@@ -30,9 +36,11 @@ type Details = { name: string; email: string; role: "ADMIN" | "COACH" };
 export function EditAccountForm({
   account,
   isSelf,
+  isActiveAdmin,
 }: {
   account: Pick<AccountSummary, "id" | "name" | "email" | "role" | "version">;
   isSelf: boolean;
+  isActiveAdmin: boolean;
 }) {
   const hydrated = useHydrated();
   const form = useRef<HTMLFormElement>(null);
@@ -98,9 +106,13 @@ export function EditAccountForm({
     setPending(false);
     setConfirming(undefined);
     if (result.status === "updated") {
+      const ended = result.accessEnded ? accessEndedMessage : savedMessage;
       toast.add({
-        title: result.accessEnded ? accessEndedMessage : savedMessage,
-        type: "success",
+        title: result.allLinksCancelled
+          ? `${savedMessage} ${allLinksNotice}`
+          : ended,
+        type: result.allLinksCancelled ? "warning" : "success",
+        timeout: result.allLinksCancelled ? allLinksNoticeMs : undefined,
       });
     } else if (result.status === "invalid-fields") {
       fail(result.errors, Object.values(result.errors)[0] ?? "");
@@ -138,6 +150,9 @@ export function EditAccountForm({
         <p className="text-muted-foreground">
           Changer l’adresse e-mail ou le rôle déconnecte la personne et annule
           ses liens en attente.
+          {isActiveAdmin
+            ? " Retirer le rôle de gestionnaire annule les liens en attente de tous les comptes."
+            : null}
         </p>
         {confirming ? null : (
           <Button
@@ -151,7 +166,11 @@ export function EditAccountForm({
       </form>
       {confirming ? (
         <ConfirmStep
-          message={ownChangeMessage}
+          message={
+            isActiveAdmin && confirming.role !== "ADMIN"
+              ? `${ownChangeMessage} ${allLinksWarning}`
+              : ownChangeMessage
+          }
           pending={pending}
           onConfirm={() => save(confirming)}
           onCancel={() => setConfirming(undefined)}

@@ -32,6 +32,15 @@ export function linkStatus({ state, link }: AccountSummary) {
     : `${name} en attente, valable jusqu’au ${date}`;
 }
 
+// Removing an admin cancels the pending links of every account: they may have
+// kept any of them. Said before, and again afterwards.
+export const allLinksWarning =
+  "Les liens en attente de tous les comptes seront aussi annulés.";
+export const allLinksNotice =
+  "Les liens en attente de tous les comptes sont annulés : recréez ceux qui servent encore, et vérifiez la liste des comptes.";
+// Long to read: toasts otherwise leave after 5 seconds.
+export const allLinksNoticeMs = 15_000;
+
 export function emailTakenMessage(deactivated: boolean) {
   return deactivated
     ? "Un compte désactivé utilise déjà cette adresse e-mail. Réactivez-le."

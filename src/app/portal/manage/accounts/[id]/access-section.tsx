@@ -6,7 +6,12 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
-import { refusalMessage } from "@/lib/account-messages";
+import {
+  allLinksNotice,
+  allLinksNoticeMs,
+  allLinksWarning,
+  refusalMessage,
+} from "@/lib/account-messages";
 import { deactivateAccount, reactivateAccount } from "../actions";
 import { ConfirmStep } from "../confirm-step";
 import { leaveWithoutAccess, loadWithMessage } from "../leave-without-access";
@@ -23,11 +28,13 @@ export function AccessSection({
   name,
   deactivated,
   isSelf,
+  isActiveAdmin,
 }: {
   userId: string;
   name: string;
   deactivated: boolean;
   isSelf: boolean;
+  isActiveAdmin: boolean;
 }) {
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
@@ -69,7 +76,15 @@ export function AccessSection({
     setPending(false);
     setConfirming(false);
     if (result.status === "deactivated") {
-      toast.add({ title: deactivatedMessage, type: "success" });
+      toast.add(
+        result.allLinksCancelled
+          ? {
+              title: `${deactivatedMessage} ${allLinksNotice}`,
+              type: "warning",
+              timeout: allLinksNoticeMs,
+            }
+          : { title: deactivatedMessage, type: "success" },
+      );
     } else if (result.status === "reactivated") {
       toast.add({ title: reactivatedMessage, type: "success" });
     } else if (
@@ -79,6 +94,10 @@ export function AccessSection({
       fail(refusalMessage(result.status));
     }
   }
+
+  const warning = isSelf
+    ? ownDeactivationMessage
+    : `${name} ne pourra plus se connecter. Ses sessions, ses liens et son mot de passe seront supprimés.`;
 
   if (deactivated) {
     return (
@@ -107,11 +126,7 @@ export function AccessSection({
       <FormError message={error} />
       {confirming ? (
         <ConfirmStep
-          message={
-            isSelf
-              ? ownDeactivationMessage
-              : `${name} ne pourra plus se connecter. Ses sessions, ses liens et son mot de passe seront supprimés.`
-          }
+          message={isActiveAdmin ? `${warning} ${allLinksWarning}` : warning}
           pending={pending}
           onConfirm={() => run(deactivateAccount)}
           onCancel={() => setConfirming(false)}

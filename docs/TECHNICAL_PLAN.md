@@ -185,6 +185,8 @@ one action without a session: the single-use token is the permission.
   on every request.
 - A new email or role also cancels unused links. Deactivating also removes the password, so a
   reactivated account needs a new activation link.
+- When someone stops being an active admin, every pending link of every account is cancelled: they
+  could have kept any of them.
 - Sign-in attempts are rate limited per client address (10, restarting after 60 quiet seconds),
   with counters in the database (serverless instances share no memory).
 - A command run locally creates the first admin and prints its activation link. The last active
