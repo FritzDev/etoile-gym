@@ -3,6 +3,7 @@ import { z } from "zod";
 
 const postgresUrl = z.url({
   protocol: /^postgres(ql)?$/,
+  hostname: /.+/,
   error: (issue) =>
     issue.input === undefined
       ? "is missing"

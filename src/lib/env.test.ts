@@ -29,14 +29,17 @@ describe("parseEnv", () => {
     expect(() => parseEnv({})).toThrow("DATABASE_URL: is missing");
   });
 
-  test.each(["", "not a url", "mysql://user:password@localhost/app"])(
-    "rejects %j",
-    (value) => {
-      expect(() => parseEnv({ DATABASE_URL: value })).toThrow(
-        "DATABASE_URL: must be a postgresql:// connection URL",
-      );
-    },
-  );
+  test.each([
+    "",
+    "not a url",
+    "mysql://user:password@localhost/app",
+    "postgresql:app",
+    "postgresql://",
+  ])("rejects %j", (value) => {
+    expect(() => parseEnv({ DATABASE_URL: value })).toThrow(
+      "DATABASE_URL: must be a postgresql:// connection URL",
+    );
+  });
 
   test("never puts the value in the error message", () => {
     const message = errorMessage(() =>
