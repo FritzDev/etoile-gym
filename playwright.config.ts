@@ -1,9 +1,16 @@
+import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
+import { parseE2eEnv } from "./src/lib/env.ts";
+
+if (existsSync(".env")) {
+  process.loadEnvFile(".env");
+}
 
 // Not the `pnpm dev` port, so a running dev server is never tested by mistake.
 const port = 3100;
 const baseURL = `http://localhost:${port}`;
 const isCI = Boolean(process.env.CI);
+const { E2E_DATABASE_URL } = parseE2eEnv(process.env);
 
 export default defineConfig({
   testDir: "./e2e",
@@ -14,16 +21,21 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     {
-      // Most coaches use a phone.
+      // Most coaches use a phone: this is the narrowest screen supported.
       name: "phone",
       use: { ...devices["Pixel 7"], viewport: { width: 360, height: 740 } },
     },
+    // WebKit, the engine of Safari: it treats cookies differently.
+    { name: "iphone", use: { ...devices["iPhone 15"] } },
   ],
   webServer: {
-    // Always the production build. CI builds in an earlier step.
-    command: `${isCI ? "" : "pnpm build && "}pnpm start --port ${port}`,
+    // The database is prepared first, then always the production build. CI
+    // builds in an earlier step.
+    command: `node e2e/prepare-database.ts && ${isCI ? "" : "pnpm build && "}pnpm start --port ${port}`,
     url: baseURL,
     reuseExistingServer: false,
     timeout: 180_000,
+    // These win over .env, so the tested app never touches the development data.
+    env: { DATABASE_URL: E2E_DATABASE_URL, BETTER_AUTH_URL: baseURL },
   },
 });

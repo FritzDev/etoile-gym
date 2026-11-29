@@ -1,0 +1,292 @@
+import type { Page } from "@playwright/test";
+import {
+  type Accounts,
+  appUrl,
+  expect,
+  expectNoSidewaysScroll,
+  fillSignIn,
+  signIn,
+  test,
+  toast,
+} from "./support/test.ts";
+
+const homeText = "Les outils du comité arriveront ici.";
+const manageText = "La gestion des comptes arrivera bientôt.";
+const wrongCredentials = "Adresse e-mail ou mot de passe incorrect.";
+const tooMany = "Trop de tentatives. Patientez une minute, puis réessayez.";
+
+test.describe("a visitor", () => {
+  for (const path of ["/", "/portal", "/portal/manage"]) {
+    test(`is led from ${path} to sign-in`, async ({ page }) => {
+      await page.goto(path);
+
+      await expect(page).toHaveURL("/sign-in");
+      await expect(
+        page.getByRole("button", { name: "Se connecter" }),
+      ).toBeVisible();
+    });
+  }
+
+  // The server streams its redirect after a loading screen, so check what it
+  // actually sends: a page load, and the request of an in-app navigation.
+  for (const headers of [{}, { rsc: "1" }] as Record<string, string>[]) {
+    test(`receives no protected content ${JSON.stringify(headers)}`, async ({
+      request,
+    }) => {
+      for (const [path, secret] of [
+        ["/portal", homeText],
+        ["/portal/manage", manageText],
+      ] as const) {
+        const response = await request.get(path, { headers });
+        const body = await response.text();
+
+        expect(body).not.toContain(secret);
+        expect(body).not.toContain("Se déconnecter");
+      }
+    });
+  }
+});
+
+test("a coach sees their menu only and cannot open the admin area", async ({
+  page,
+  accounts,
+}) => {
+  const coach = await accounts.newUser({ role: "COACH" });
+  await signIn(page, coach);
+  const menu = page.getByRole("navigation", { name: "Menu principal" });
+  await expect(menu.getByRole("link")).toHaveText(["Accueil"]);
+  await expect(page.getByText("Coach", { exact: true })).toBeVisible();
+
+  await page.goto("/portal/manage");
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Page introuvable" }),
+  ).toBeVisible();
+  await expect(page.getByText(manageText)).toHaveCount(0);
+  // The session cookie is the only difference with a visitor here.
+  for (const headers of [{}, { rsc: "1" }] as Record<string, string>[]) {
+    const response = await page.request.get("/portal/manage", { headers });
+    expect(await response.text()).not.toContain(manageText);
+  }
+});
+
+test("an admin reaches the admin area from the menu", async ({
+  page,
+  accounts,
+}) => {
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  const menu = page.getByRole("navigation", { name: "Menu principal" });
+  await expect(menu.getByRole("link")).toHaveText(["Accueil", "Gestion"]);
+
+  await menu.getByRole("link", { name: "Gestion" }).click();
+
+  await expect(page).toHaveURL("/portal/manage");
+  await expect(page.getByText(manageText)).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Gestion" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expectNoSidewaysScroll(page);
+  // The same requests as a visitor's and a coach's, below and above: they do
+  // carry the text for an admin, so its absence for others means something.
+  for (const headers of [{}, { rsc: "1" }] as Record<string, string>[]) {
+    const response = await page.request.get("/portal/manage", { headers });
+    expect(await response.text()).toContain(manageText);
+  }
+
+  await page.goto("/");
+  await expect(page).toHaveURL("/portal");
+  await page.goto("/sign-in");
+  await expect(page).toHaveURL("/portal");
+});
+
+test.describe("a deactivated account", () => {
+  test("loses its open session on the next page", async ({
+    page,
+    accounts,
+  }) => {
+    const user = await accounts.newUser({ role: "ADMIN" });
+    await signIn(page, user);
+    await accounts.client.user.update({
+      where: { id: user.id },
+      data: { deactivatedAt: new Date() },
+    });
+
+    await page
+      .getByRole("navigation", { name: "Menu principal" })
+      .getByRole("link", { name: "Gestion" })
+      .click();
+
+    await expect(page).toHaveURL("/sign-in");
+    await expect(page.getByText(manageText)).toHaveCount(0);
+  });
+
+  test("cannot sign in, and gets the same message", async ({
+    page,
+    accounts,
+  }) => {
+    const user = await accounts.newUser();
+    await accounts.client.user.update({
+      where: { id: user.id },
+      data: { deactivatedAt: new Date() },
+    });
+    await page.goto("/sign-in");
+
+    await fillSignIn(page, user.email, user.password);
+
+    await expect(toast(page, wrongCredentials)).toBeVisible();
+    await expect(page).toHaveURL("/sign-in");
+    expect(
+      await accounts.client.session.count({ where: { userId: user.id } }),
+    ).toBe(0);
+  });
+});
+
+// Headless browsers rarely restore a page from memory, so the event that a real
+// restore fires is sent by hand.
+test("a page restored from the browser's memory is checked again", async ({
+  page,
+  accounts,
+}) => {
+  const user = await signedInCoach(page, accounts);
+  await accounts.client.session.deleteMany({ where: { userId: user.id } });
+
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    );
+  });
+
+  await expect(page).toHaveURL("/sign-in");
+  await expect(page.getByText(`Bonjour ${user.name}`)).toHaveCount(0);
+});
+
+async function signedInCoach(page: Page, accounts: Accounts) {
+  const user = await accounts.newUser();
+  await signIn(page, user);
+  return user;
+}
+
+test("a wrong password gets a French message", async ({ page, accounts }) => {
+  const user = await accounts.newUser();
+  await page.goto("/sign-in");
+
+  await fillSignIn(page, user.email, "not-the-password");
+
+  await expect(toast(page, wrongCredentials)).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    wrongCredentials,
+  );
+  await expect(page).toHaveURL("/sign-in");
+});
+
+test("too many attempts are refused, even with the right password", async ({
+  page,
+  accounts,
+}) => {
+  const user = await accounts.newUser();
+  const statuses: number[] = [];
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const response = await page.request.post("/api/auth/sign-in/email", {
+      headers: { origin: appUrl },
+      data: { email: user.email, password: "not-the-password" },
+    });
+    statuses.push(response.status());
+  }
+  expect(statuses).toEqual(Array.from({ length: 10 }, () => 401));
+  await page.goto("/sign-in");
+
+  await fillSignIn(page, user.email, user.password);
+
+  await expect(toast(page, tooMany)).toBeVisible();
+  await expect(page).toHaveURL("/sign-in");
+});
+
+test("the session cookie is HttpOnly and lasts weeks", async ({
+  page,
+  context,
+  accounts,
+}) => {
+  await signIn(page, await accounts.newUser());
+
+  const cookies = await context.cookies();
+  const session = cookies.find((cookie) =>
+    cookie.name.endsWith("session_token"),
+  );
+
+  expect(session).toMatchObject({ httpOnly: true, sameSite: "Lax", path: "/" });
+  const days = ((session?.expires ?? 0) - Date.now() / 1000) / 86_400;
+  expect(days).toBeGreaterThan(59);
+  expect(days).toBeLessThanOrEqual(60);
+  // Secure comes with https://: see src/lib/auth.integration.test.ts.
+  expect(await page.evaluate(() => document.cookie)).not.toContain(
+    "session_token",
+  );
+});
+
+test.describe("the library's own endpoints", () => {
+  const blocked = [
+    "sign-up/email",
+    "update-user",
+    "change-password",
+    "change-email",
+    "delete-user",
+    "request-password-reset",
+    "reset-password",
+    "sign-in/social",
+    "revoke-sessions",
+  ];
+
+  test("answer 404, including public sign-up", async ({
+    request,
+    accounts,
+  }) => {
+    const before = await accounts.client.user.count({
+      where: { email: "intruder@example.com" },
+    });
+
+    for (const path of blocked) {
+      const response = await request.post(`/api/auth/${path}`, {
+        headers: { origin: appUrl },
+        data: {
+          name: "Intruder",
+          email: "intruder@example.com",
+          password: "a-long-enough-password",
+          role: "ADMIN",
+        },
+      });
+      expect(response.status(), path).toBe(404);
+    }
+    for (const path of ["get-session", "list-sessions", "ok", "error"]) {
+      const response = await request.get(`/api/auth/${path}`);
+      expect(response.status(), path).toBe(404);
+    }
+
+    expect(before).toBe(0);
+    expect(
+      await accounts.client.user.count({
+        where: { email: "intruder@example.com" },
+      }),
+    ).toBe(0);
+  });
+
+  test("refuse a sign-in sent from another site", async ({
+    request,
+    accounts,
+  }) => {
+    const user = await accounts.newUser();
+
+    const response = await request.post("/api/auth/sign-in/email", {
+      headers: {
+        origin: "https://attacker.example.com",
+        "sec-fetch-site": "cross-site",
+        "sec-fetch-mode": "cors",
+      },
+      data: { email: user.email, password: user.password },
+    });
+
+    expect(response.status()).toBe(403);
+    expect(response.headers()["set-cookie"]).toBeUndefined();
+  });
+});
