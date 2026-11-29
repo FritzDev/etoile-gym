@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+import { parseEnv } from "./src/lib/env.ts";
+
+// Stops dev, build and start when the environment is invalid.
+parseEnv(process.env);
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
