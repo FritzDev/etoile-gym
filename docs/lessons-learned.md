@@ -85,7 +85,11 @@ listed this as outside the task, which understated it; the security review showe
 **To keep a secret out of test output, make tests fail on purpose and search what they print:
 Playwright also quotes addresses that a test never handed to it.**
 
-After T003, the end-to-end tests that opened a link without `page.goto()` still held its token in
-the page's address. A failing `toHaveURL()` printed it, and so did a reload that started and then
-stalled. `e2e/support/links.ts` now compares addresses with what follows `?` or `#` hidden
-(`expectAddress()`), and replaces the error of its own reload.
+After T003, a failing `toHaveURL()` in the existing end-to-end tests could print a token: a page
+that has opened a link keeps it in its address, even when the test did not use `page.goto()`.
+Temporary tests, written to fix this, showed that a reload that starts and then stalls prints it
+too. No earlier test reloaded such a page. `e2e/support/links.ts` now compares addresses with
+what follows `?` or `#` hidden (`expectAddress()`), and replaces the error of its own reload.
+A page that loads again by itself can still make Playwright print its address, so CI also hides
+what follows `activate#` in the end-to-end output (`.github/workflows/ci.yml`). That net does not
+catch a token printed on its own, so the rule on tests still applies.

@@ -9,6 +9,14 @@ const linkSelector = '[data-testid="new-link"]';
 
 const tokenOf = (url: string) => new URL(url).hash.slice(1);
 
+// A link to the activation page of the app under test, with its token after "#"
+// and no query. Checked as true or false, which prints nothing of the link.
+function expectActivationLink(url: string, appUrl: string, message: string) {
+  const wellFormed =
+    url.startsWith(`${appUrl}/activate#`) && /#[A-Za-z0-9_-]{43}$/.test(url);
+  expect(wellFormed, message).toBe(true);
+}
+
 // The link shown after it is created. Only for the app under test.
 export async function readNewLink(page: Page, appUrl: string) {
   await expect.poll(() => linksShown(page)).toBe(1);
@@ -16,9 +24,7 @@ export async function readNewLink(page: Page, appUrl: string) {
     (selector) => document.querySelector(selector)?.textContent ?? "",
     linkSelector,
   );
-  const wellFormed =
-    url.startsWith(`${appUrl}/activate#`) && /#[A-Za-z0-9_-]{43}$/.test(url);
-  expect(wellFormed, "a well-formed activation link is shown").toBe(true);
+  expectActivationLink(url, appUrl, "a well-formed activation link is shown");
   return url;
 }
 
@@ -81,6 +87,8 @@ export async function switchLink(page: Page, url: string) {
 // in its address, but without page.goto(), which would quote it if it failed or
 // timed out.
 export async function openLink(page: Page, url: string) {
+  // Only what is after "#" is used below, so the rest is checked first.
+  expectActivationLink(url, appUrl, "the link to open is well-formed");
   const ready = () =>
     expect(
       page.getByRole("button", { name: "Enregistrer le mot de passe" }),
@@ -90,9 +98,11 @@ export async function openLink(page: Page, url: string) {
   await switchLink(page, url);
   // Loaded again, so that the page's scripts start with the token: a page that
   // used a link up just by loading would be caught. A reload that stalls quotes
-  // the address too, so its error is replaced.
-  await page.reload().catch(() => {
-    throw new Error("the page with the link did not load");
+  // the address too, so its error is replaced: only its kind is kept, never its
+  // message or cause.
+  await page.reload().catch((error: unknown) => {
+    const kind = error instanceof Error ? error.name : "unknown error";
+    throw new Error(`the page with the link did not load (${kind})`);
   });
   await ready();
 }
