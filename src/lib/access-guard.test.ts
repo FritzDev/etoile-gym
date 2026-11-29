@@ -109,6 +109,24 @@ describe("Server Actions", () => {
       expect(actionProblems(read(file)), file).toEqual([]);
     }
   });
+
+  test("of the admin area require the admin role", () => {
+    const admin = files
+      .filter(isActionFile)
+      .filter((file) => file.startsWith("src/app/portal/manage/"));
+
+    expect(admin.length).toBeGreaterThan(0);
+    for (const file of admin) {
+      const source = withoutComments(read(file));
+      expect(source, file).not.toMatch(/(requireAccess|checkAccess)\("COACH"/);
+      const actions = source.split(/^export async function /m).slice(1);
+      for (const action of actions) {
+        expect(action, file).toMatch(
+          /await (requireAccess|checkAccess)\("ADMIN"\)/,
+        );
+      }
+    }
+  });
 });
 
 // The check itself is checked: it must not accept an unguarded action.
