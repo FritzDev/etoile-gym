@@ -14,7 +14,7 @@ export function hashToken(token: string) {
 }
 
 // Makes concurrent changes to one account wait for each other.
-async function lockUser(tx: Prisma.TransactionClient, userId: string) {
+export async function lockUser(tx: Prisma.TransactionClient, userId: string) {
   await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
 }
 

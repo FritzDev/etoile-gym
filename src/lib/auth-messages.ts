@@ -1,8 +1,9 @@
 // What people are told about signing in and activation links.
 
-// One message for a used, expired, unknown or replaced link.
+// One message for a used, expired, unknown or replaced link. The last sentence
+// is for someone whose password was saved but who never got the answer.
 export const invalidLinkMessage =
-  "Ce lien n’est plus valable. Demandez un nouveau lien à un gestionnaire.";
+  "Ce lien n’est plus valable. Demandez un nouveau lien à un gestionnaire. Si vous venez de choisir votre mot de passe, essayez de vous connecter.";
 
 // From the HTTP status of a failed sign-in.
 export function signInErrorMessage(status: number | undefined) {

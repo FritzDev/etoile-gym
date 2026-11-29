@@ -40,9 +40,14 @@ is the single mapping between the two. Read it before naming anything; never int
 | coach | `COACH` | Coach | Books costumes for a team |
 | admin | `ADMIN` | Gestionnaire | Manages costumes, loans and accounts; can also book |
 | activation link | `ActivationToken` | Lien d'activation | Single-use link to set a password, for activation or reset |
+| reset link | `ActivationToken` | Lien de réinitialisation | What the screens call such a link for an account that already has a password |
 | sign in / sign out | `Session` | Se connecter / Se déconnecter | Open or end a session. The screen is « Connexion » |
 | password | `Account.password` | Mot de passe | Stored hashed |
+| account | `User` | Compte | A coach's or an admin's access to the portal |
+| account state: waiting, active, deactivated | — (worked out) | En attente d'activation, Actif, Désactivé | Deactivated; else waiting while it has no password; else active |
+| active admin | — | Gestionnaire actif | Admin role, not deactivated, with a password |
 | deactivate | `User` | Désactiver | Block an account without deleting it |
+| reactivate | `User` | Réactiver | Lift a deactivation. The account then waits for a new activation link |
 | committee portal | — | Espace comité | The private part of the site |
 
 ## Screens
@@ -55,3 +60,6 @@ is the single mapping between the two. Read it before naming anything; never int
 | catalogue | Catalogue |
 | my reservations | Mes réservations |
 | management (admin area, `/portal/manage`) | Gestion |
+| accounts (`/portal/manage/accounts`) | Comptes |
+| new account (`/portal/manage/accounts/new`) | Ajouter un compte |
+| account (`/portal/manage/accounts/[id]`) | Compte |

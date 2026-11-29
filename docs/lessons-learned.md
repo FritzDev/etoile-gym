@@ -51,3 +51,31 @@ that setting protects. It needed failures at each depth (`src/lib/auth-logs.inte
 On the T002 branch, two tests of requests sent from another site got 200 instead of 403: Better
 Auth skips its origin check when `NODE_ENV` is `test`, and also when any `TEST` variable is set.
 `src/lib/auth.ts` sets `disableOriginCheck: false`.
+
+## L6
+
+**In end-to-end tests, look only at what is on screen, and run the whole suite, not only the new
+file: Next.js keeps earlier pages in the document, hidden.**
+
+On the T003 branch, text lookups also matched the hidden account list. They passed when the new
+tests ran alone and failed in the full run, once other tests had added accounts to that list. Use
+`getByRole`, which skips hidden pages, or filter with `{ visible: true }`
+(`e2e/accounts.spec.ts`).
+
+## L7
+
+**Leave room below the last button of a screen for a toast, and let the page scroll there.**
+
+On the T003 branch, the « Compte créé. » toast covered « Terminé » on a 360 px screen, at the
+bottom of a page that could not scroll further. The pointer of the test rested under the toast,
+which paused it, so the button never became free (`src/app/portal/layout.tsx`).
+
+## L8
+
+**When you take someone's access away, also revoke what they could have kept to get back in, not
+only what is addressed to them.**
+
+On the T003 branch, deactivating an admin cancelled only the links of their own account. A reset
+link they had made for another admin still worked, so they could take that account over. The plan
+listed this as outside the task, which understated it; the security review showed the attack
+(`src/lib/accounts.ts`).

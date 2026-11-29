@@ -1,7 +1,8 @@
 // Better Auth's configuration (docs/DECISIONS.md, 023). Server only.
-import { betterAuth } from "better-auth";
+import { APIError, BASE_ERROR_CODES, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/auth-schemas";
+import { signInStillAllowed } from "@/lib/auth-sign-in-check";
 import { db } from "@/lib/db";
 import { parseEnv } from "@/lib/env";
 import { safeLogLine } from "@/lib/log";
@@ -72,6 +73,33 @@ export const auth = betterAuth({
           }
           // Not kept: the app has no use for them.
           return { data: { ipAddress: null, userAgent: null } };
+        },
+        // The library does not read the account again between checking the
+        // password and saving the session, so a reset or a deactivation could
+        // land in between (docs/DECISIONS.md, 027). The cookie is only sent if
+        // this returns: any failure here opens no session.
+        after: async (session, context) => {
+          let allowed = false;
+          try {
+            allowed =
+              context !== null &&
+              (await signInStillAllowed(db, {
+                userId: session.userId,
+                body: context.body,
+                verifyPassword: context.context.password.verify,
+              }));
+          } finally {
+            if (!allowed) {
+              await db.session.deleteMany({ where: { id: session.id } });
+            }
+          }
+          if (!allowed) {
+            // The same answer as a wrong password.
+            throw APIError.from(
+              "UNAUTHORIZED",
+              BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD,
+            );
+          }
         },
       },
     },

@@ -23,3 +23,17 @@ export const roleLabels: Record<Role, string> = {
   ADMIN: "Gestionnaire",
   COACH: "Coach",
 };
+
+// How a menu entry relates to the page shown: that page itself, one under it,
+// or neither. Every page is under the home page, so it only matches itself.
+export function currentNavItem(
+  pathname: string,
+  href: string,
+): "page" | "section" | null {
+  if (pathname === href) {
+    return "page";
+  }
+  return href !== "/portal" && pathname.startsWith(`${href}/`)
+    ? "section"
+    : null;
+}

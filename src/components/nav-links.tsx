@@ -3,7 +3,7 @@
 import { cn } from "cn";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { NavItem } from "@/lib/navigation";
+import { currentNavItem, type NavItem } from "@/lib/navigation";
 
 export function NavLinks({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
@@ -13,12 +13,14 @@ export function NavLinks({ items }: { items: NavItem[] }) {
       {/* Scrolls sideways, inside itself, once there are many apps. */}
       <ul className="flex gap-1 overflow-x-auto pb-2">
         {items.map((item) => {
-          const current = pathname === item.href;
+          const current = currentNavItem(pathname, item.href);
           return (
             <li key={item.href}>
               <Link
                 href={item.href}
-                aria-current={current ? "page" : undefined}
+                aria-current={
+                  current === "page" ? "page" : current ? "true" : undefined
+                }
                 className={cn(
                   "flex h-11 items-center rounded-lg px-4 text-sm font-medium whitespace-nowrap",
                   current

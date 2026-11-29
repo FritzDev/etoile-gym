@@ -14,6 +14,6 @@ test.each([
 
 test("a link that cannot be used says how to get a new one", () => {
   expect(invalidLinkMessage).toBe(
-    "Ce lien n’est plus valable. Demandez un nouveau lien à un gestionnaire.",
+    "Ce lien n’est plus valable. Demandez un nouveau lien à un gestionnaire. Si vous venez de choisir votre mot de passe, essayez de vous connecter.",
   );
 });
