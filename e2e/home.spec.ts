@@ -25,8 +25,14 @@ test("the home page does not scroll sideways", async ({ page }) => {
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("an unknown address answers 404", async ({ page }) => {
+test("an unknown address answers 404 in French", async ({ page }) => {
   const response = await page.goto("/page-inconnue");
 
   expect(response?.status()).toBe(404);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Page introuvable" }),
+  ).toBeVisible();
+  await expect(page.getByText("This page could not be found")).toHaveCount(0);
+  await page.getByRole("link", { name: "Retour à l’accueil" }).click();
+  await expect(page).toHaveURL("/");
 });
