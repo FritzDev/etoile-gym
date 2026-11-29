@@ -29,8 +29,10 @@ export function SignInForm() {
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Kept now: React clears currentTarget once this handler waits.
+    const form = event.currentTarget;
     const parsed = signInSchema.safeParse(
-      Object.fromEntries(new FormData(event.currentTarget)),
+      Object.fromEntries(new FormData(form)),
     );
     if (!parsed.success) {
       const found: Errors = {};
@@ -39,6 +41,10 @@ export function SignInForm() {
         found[field] ??= issue.message;
       }
       setErrors(found);
+      toast.add({
+        title: parsed.error.issues[0]?.message ?? signInErrorMessage(undefined),
+        type: "error",
+      });
       return;
     }
 
@@ -56,6 +62,9 @@ export function SignInForm() {
       fail(signInErrorMessage(undefined));
       return;
     }
+    // The browser may bring this page back when Back is pressed: leave nothing
+    // typed in it for the next person holding the phone.
+    form.reset();
     flashOnNextPage("signed-in");
     window.location.assign("/portal");
   }

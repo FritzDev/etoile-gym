@@ -3,7 +3,8 @@
 import { useEffect } from "react";
 
 // The Back button can bring a page back from the browser's memory, without
-// asking the server. Reload it, so a signed-out phone shows nothing.
+// asking the server and with everything typed in it. Reload it, so a shared
+// phone shows neither a signed-out account nor a typed password.
 export function ReloadOnRestore() {
   useEffect(() => {
     const reload = (event: PageTransitionEvent) => {

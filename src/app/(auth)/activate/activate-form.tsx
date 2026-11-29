@@ -15,11 +15,14 @@ import { newPasswordSchema, PASSWORD_MIN_LENGTH } from "@/lib/auth-schemas";
 import { activateAccount } from "./actions";
 
 const failedMessage = "Le mot de passe n’a pas été enregistré. Réessayez.";
+const sessionOpenMessage =
+  "Mot de passe enregistré, mais la session ouverte sur cet appareil n’a pas pu être fermée. Si un autre compte est connecté, déconnectez-le.";
 
 type State = {
   passwordError?: string;
   formError?: string;
   linkRefused?: boolean;
+  sessionStillOpen?: boolean;
 };
 
 export function ActivateForm() {
@@ -78,11 +81,41 @@ export function ActivateForm() {
       return;
     }
 
-    // On a shared phone, someone else may still be signed in.
-    await authClient.signOut().catch(() => {});
+    // On a shared phone, someone else may still be signed in. The client does
+    // not throw when the server refuses: it returns the error.
+    const signedOut = await authClient.signOut().then(
+      ({ error }) => !error,
+      () => false,
+    );
+    if (!signedOut) {
+      // Said here and left on screen: the sign-in page would send a signed-in
+      // phone to the portal at once, and the message would be lost.
+      setState({ sessionStillOpen: true });
+      toast.add({ title: sessionOpenMessage, type: "warning" });
+      return;
+    }
     flashOnNextPage("password-set");
     // replace(): the used link does not stay in the history.
     window.location.replace("/sign-in");
+  }
+
+  if (state.sessionStillOpen) {
+    return (
+      <>
+        <CardHeader>
+          <h1 className="text-center font-heading text-lg font-semibold">
+            Mot de passe enregistré
+          </h1>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <FormError message={sessionOpenMessage} />
+          {/* A full load: it shows whoever is still signed in. */}
+          <a href="/" className={buttonVariants({ className: "h-11 w-full" })}>
+            Continuer
+          </a>
+        </CardContent>
+      </>
+    );
   }
 
   if (state.linkRefused) {

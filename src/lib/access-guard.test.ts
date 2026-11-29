@@ -14,6 +14,28 @@ const callsGuard = (file: string) =>
   /await (requireAccess|checkAccess)\(/.test(read(file));
 const isActionFile = (file: string) => /(\/|\.)actions\.ts$/.test(file);
 
+// What is wrong with a file of actions that must check access. It may only
+// export async functions and types, so that no action can go uncounted.
+function actionProblems(source: string) {
+  const problems: string[] = [];
+  const unexpected = source
+    .split("\n")
+    .filter((line) => /^export\b/.test(line))
+    .filter((line) => !/^export (async function|type|interface)\b/.test(line));
+  if (unexpected.length > 0) {
+    problems.push(`unexpected export: ${unexpected.join(" | ")}`);
+  }
+  const actions = source.split(/^export async function /m).slice(1);
+  if (actions.length === 0) {
+    problems.push("no exported action");
+  }
+  const guard = /await (requireAccess|checkAccess)\(/;
+  if (actions.some((action) => !guard.test(action))) {
+    problems.push("an action skips the check");
+  }
+  return problems;
+}
+
 // Reachable without signing in, on purpose. Adding a line here is a decision.
 const publicPages = [
   "src/app/(auth)/activate/page.tsx",
@@ -66,13 +88,36 @@ describe("Server Actions", () => {
     const actions = files.filter(isActionFile);
 
     expect(actions).toEqual(expect.arrayContaining(publicActions));
-    // One call per exported action, not one per file.
     for (const file of actions.filter((f) => !publicActions.includes(f))) {
-      const source = read(file);
-      const exported = source.match(/^export async function/gm) ?? [];
-      const checks = source.match(/await (requireAccess|checkAccess)\(/g) ?? [];
-      expect(checks.length, file).toBeGreaterThanOrEqual(exported.length);
+      expect(actionProblems(read(file)), file).toEqual([]);
     }
+  });
+});
+
+// The check itself is checked: it must not accept an unguarded action.
+describe("actionProblems", () => {
+  const guard = 'await requireAccess("ADMIN");';
+  const guarded = `export async function a() {\n  ${guard}\n}\n`;
+
+  test("accepts types and functions that each check access", () => {
+    const source = `"use server";\nexport type A = string;\n${guarded}${guarded}`;
+
+    expect(actionProblems(source)).toEqual([]);
+  });
+
+  test.each([
+    ["a function without a check", "export async function a() {}\n"],
+    ["one check for two functions", `${guarded}export async function b() {}\n`],
+    [
+      "a check in only one of two functions",
+      `export async function a() {\n  ${guard}\n  ${guard}\n}\nexport async function b() {}\n`,
+    ],
+    ["an arrow function", "export const a = async () => {};\n"],
+    ["a re-export", `${guarded}export { b } from "./b";\n`],
+    ["a default export", `${guarded}export default a;\n`],
+    ["no action at all", '"use server";\n'],
+  ])("refuses %s", (_case, source) => {
+    expect(actionProblems(source)).not.toEqual([]);
   });
 });
 
