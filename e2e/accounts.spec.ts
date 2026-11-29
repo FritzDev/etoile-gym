@@ -1,0 +1,972 @@
+// Managing accounts, from the admin's phone to the coach's.
+import { randomUUID } from "node:crypto";
+import type { Browser, Locator, Page } from "@playwright/test";
+import {
+  browserHolds,
+  linksShown,
+  openLink,
+  readNewLink,
+  watchRequests,
+} from "./support/links.ts";
+import {
+  type Accounts,
+  appUrl,
+  expect,
+  expectNoSidewaysScroll,
+  fillSignIn,
+  signIn,
+  type TestUser,
+  test,
+  toast,
+} from "./support/test.ts";
+
+const accountsPath = "/portal/manage/accounts";
+const copied = "Lien copié.";
+const copyFailed =
+  "La copie n’a pas fonctionné. Sélectionnez le lien et copiez-le.";
+const shared = "Lien partagé.";
+const shareFailed = "Le partage n’a pas fonctionné. Copiez le lien.";
+const lastPassword = "un-nouveau-mot-de-passe";
+
+const heading = (page: Page, name: string | RegExp) =>
+  page.getByRole("heading", { level: 1, name });
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+const menu = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Menu principal" })
+    .getByRole("link", { name, exact: true });
+const main = (page: Page) => page.getByRole("main");
+// Next.js keeps the pages left behind, hidden: only what is on screen counts.
+const onScreen = (
+  page: Page,
+  text: string | RegExp,
+  options?: { exact: boolean },
+) => main(page).getByText(text, options).filter({ visible: true });
+
+// Shared by all the tests of a run, so names and emails are never reused.
+function invented() {
+  const unique = randomUUID();
+  return {
+    name: `Sacha Exemple ${unique.slice(0, 8)}`,
+    email: `sacha-${unique}@example.com`,
+  };
+}
+
+async function signedInAdmin(page: Page, accounts: Accounts) {
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  return admin;
+}
+
+// Another person on their own phone, with their own address for sign-in limits.
+async function otherPhone(browser: Browser) {
+  const context = await browser.newContext({
+    extraHTTPHeaders: {
+      "x-forwarded-for": `198.19.${Math.floor(Math.random() * 250)}.${
+        1 + Math.floor(Math.random() * 250)
+      }`,
+    },
+  });
+  return context.newPage();
+}
+
+async function openAccount(page: Page, user: { id: string; name: string }) {
+  await page.goto(`${accountsPath}/${user.id}`);
+  await expect(heading(page, user.name)).toBeVisible();
+}
+
+async function fillNewAccount(
+  page: Page,
+  { name, email }: { name: string; email: string },
+) {
+  await page.getByLabel("Nom", { exact: true }).fill(name);
+  await page.getByLabel("Adresse e-mail").fill(email);
+  await button(page, "Créer le compte").click();
+}
+
+async function addAccount(page: Page) {
+  const person = invented();
+  await page.goto(`${accountsPath}/new`);
+  await fillNewAccount(page, person);
+  const link = await readNewLink(page, appUrl);
+  return { ...person, link };
+}
+
+async function choosePassword(page: Page, password: string) {
+  await page.getByLabel("Nouveau mot de passe").fill(password);
+  await button(page, "Enregistrer le mot de passe").click();
+  await expect(page).toHaveURL("/sign-in");
+}
+
+const row = (page: Page, email: string): Locator =>
+  main(page).getByRole("listitem").filter({ hasText: email });
+
+test("an admin adds an account, shares its link, and the person activates it", async ({
+  page,
+  accounts,
+  browser,
+}) => {
+  await signedInAdmin(page, accounts);
+  const carriesToken = watchRequests(page);
+  const person = invented();
+  await menu(page, "Gestion").click();
+  await main(page)
+    .getByRole("link", { name: /Comptes/ })
+    .click();
+  await main(page).getByRole("link", { name: "Ajouter un compte" }).click();
+  await expect(heading(page, "Ajouter un compte")).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Coach" })).toBeChecked();
+  await expectNoSidewaysScroll(page);
+
+  await fillNewAccount(page, {
+    name: person.name,
+    // Typed with capitals and spaces, stored without.
+    email: `  ${person.email.toUpperCase()} `,
+  });
+
+  await expect(toast(page, "Compte créé.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Lien d’activation" }),
+  ).toBeFocused();
+  const link = await readNewLink(page, appUrl);
+  await expectNoSidewaysScroll(page);
+
+  await button(page, "Terminé").click();
+
+  await expect(heading(page, person.name)).toBeVisible();
+  await expect(onScreen(page, "En attente d’activation")).toBeVisible();
+  await expect(
+    onScreen(page, /^Lien d’activation en attente, valable jusqu’au /),
+  ).toBeVisible();
+  expect(await linksShown(page)).toBe(0);
+  expect(await browserHolds(page, link)).toBe(false);
+  await expect(menu(page, "Gestion")).toHaveAttribute("aria-current", "true");
+  await expectNoSidewaysScroll(page);
+
+  await main(page).getByRole("link", { name: "Comptes" }).click();
+  await expect(row(page, person.email)).toContainText(
+    "En attente d’activation",
+  );
+  await expectNoSidewaysScroll(page);
+
+  const phone = await otherPhone(browser);
+  await openLink(phone, link);
+  await choosePassword(phone, lastPassword);
+  await fillSignIn(phone, person.email, lastPassword);
+  await expect(heading(phone, `Bonjour ${person.name}`)).toBeVisible();
+  await phone.context().close();
+
+  await page.reload();
+  await expect(row(page, person.email)).toContainText("Actif");
+  expect(carriesToken(link)).toBe(false);
+});
+
+// Next.js keeps the pages left behind, hidden and with their state. Without
+// care, going back would show the link again.
+test.describe("a new link is gone", () => {
+  // What makes the other tests mean something: the checks see a link that is
+  // there, and leaving a page does keep it in the document.
+  test("only once the screen is left, which Next.js keeps", async ({
+    page,
+    accounts,
+  }) => {
+    await signedInAdmin(page, accounts);
+    const { link } = await addAccount(page);
+    expect(await linksShown(page)).toBe(1);
+    expect(await browserHolds(page, link)).toBe(true);
+
+    await menu(page, "Accueil").click();
+    await expect(heading(page, /^Bonjour /)).toBeVisible();
+
+    await expect(
+      page.locator("h1", { hasText: "Ajouter un compte" }),
+    ).toBeHidden();
+    await expect(
+      page.locator("h1", { hasText: "Ajouter un compte" }),
+    ).toHaveCount(1);
+  });
+
+  test("after going to another page, and after Back", async ({
+    page,
+    accounts,
+  }) => {
+    await signedInAdmin(page, accounts);
+    await menu(page, "Gestion").click();
+    await main(page)
+      .getByRole("link", { name: /Comptes/ })
+      .click();
+    await main(page).getByRole("link", { name: "Ajouter un compte" }).click();
+    await fillNewAccount(page, invented());
+    const link = await readNewLink(page, appUrl);
+
+    await menu(page, "Accueil").click();
+    await expect(heading(page, /^Bonjour /)).toBeVisible();
+    expect(await browserHolds(page, link)).toBe(false);
+
+    await page.goBack();
+
+    await expect(heading(page, "Ajouter un compte")).toBeVisible();
+    await expect(page.getByLabel("Nom", { exact: true })).toHaveValue("");
+    await expect(button(page, "Créer le compte")).toBeEnabled();
+    expect(await browserHolds(page, link)).toBe(false);
+    await page.goForward();
+    await expect(heading(page, /^Bonjour /)).toBeVisible();
+    expect(await browserHolds(page, link)).toBe(false);
+  });
+
+  test("from an account's page too", async ({ page, accounts }) => {
+    await signedInAdmin(page, accounts);
+    const coach = await accounts.newUser();
+    await page.goto(accountsPath);
+    await row(page, coach.email).getByRole("link").click();
+    await button(page, "Créer un lien de réinitialisation").click();
+    const link = await readNewLink(page, appUrl);
+
+    await main(page).getByRole("link", { name: "Comptes" }).click();
+    await expect(heading(page, "Comptes")).toBeVisible();
+    expect(await browserHolds(page, link)).toBe(false);
+    await page.goBack();
+
+    await expect(heading(page, coach.name)).toBeVisible();
+    await expect(
+      button(page, "Créer un lien de réinitialisation"),
+    ).toBeEnabled();
+    expect(await browserHolds(page, link)).toBe(false);
+  });
+
+  test("when the answer arrives after the screen was left", async ({
+    page,
+    accounts,
+  }) => {
+    await signedInAdmin(page, accounts);
+    const coach = await accounts.newUser();
+    await openAccount(page, coach);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let answer = "";
+    // Holds the server's answer, once the link exists, until the page is left.
+    await page.route(`**${accountsPath}/${coach.id}`, async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      answer = await response.text();
+      await held;
+      await route.fulfill({ response, body: answer });
+    });
+    await button(page, "Créer un lien de réinitialisation").click();
+    await expect.poll(() => answer.includes("/activate#")).toBe(true);
+
+    await menu(page, "Accueil").click();
+    await expect(heading(page, /^Bonjour /)).toBeVisible();
+    const delivered = page.waitForEvent(
+      "requestfinished",
+      (request) => request.method() === "POST",
+    );
+    release();
+    await delivered;
+
+    await expect(
+      toast(
+        page,
+        "Nouveau lien créé, mais il n’a pas été affiché. Créez-en un autre.",
+      ),
+    ).toBeVisible();
+    await page.goBack();
+    await expect(heading(page, coach.name)).toBeVisible();
+    expect(await linksShown(page)).toBe(0);
+    // The page is usable again, and asks before replacing that unseen link.
+    await expect(
+      button(page, "Créer un lien de réinitialisation"),
+    ).toBeEnabled();
+  });
+
+  test("when the browser keeps the page for its Back button", async ({
+    page,
+    accounts,
+  }) => {
+    await signedInAdmin(page, accounts);
+    const { link } = await addAccount(page);
+
+    // Checked in the same task: the page may be frozen as soon as it returns.
+    const left = await page.evaluate(() => {
+      window.dispatchEvent(
+        new PageTransitionEvent("pagehide", { persisted: true }),
+      );
+      return document.querySelectorAll('[data-testid="new-link"]').length;
+    });
+
+    expect(left).toBe(0);
+    expect(await browserHolds(page, link)).toBe(false);
+  });
+
+  test("but not when the admin only switches to another app", async ({
+    page,
+    accounts,
+  }) => {
+    await signedInAdmin(page, accounts);
+    await addAccount(page);
+
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("blur"));
+    });
+
+    expect(await linksShown(page)).toBe(1);
+  });
+
+  test("after signing out on a shared phone, even with Back", async ({
+    page,
+    accounts,
+  }) => {
+    await signedInAdmin(page, accounts);
+    const carriesToken = watchRequests(page);
+    const { link, email } = await addAccount(page);
+
+    await button(page, "Se déconnecter").click();
+    await expect(page).toHaveURL("/sign-in");
+    expect(await browserHolds(page, link)).toBe(false);
+    await page.goBack();
+
+    await expect(page).toHaveURL("/sign-in");
+    await expect(button(page, "Se connecter")).toBeVisible();
+    expect(await browserHolds(page, link)).toBe(false);
+    await expect(page.getByText(email)).toHaveCount(0);
+    expect(carriesToken(link)).toBe(false);
+  });
+});
+
+// The share menu and the clipboard belong to the phone. These tests replace
+// them, to see what the page does with each answer.
+test.describe("copying and sharing the link", () => {
+  type Behaviour = "works" | "fails" | "cancelled" | "missing";
+
+  async function replace(
+    page: Page,
+    {
+      copy = "works",
+      share = "works",
+    }: { copy?: Behaviour; share?: Behaviour },
+  ) {
+    await page.addInitScript(
+      (behaviours) => {
+        const received: Record<string, string> = {};
+        Object.assign(window, { received });
+        const answer = (behaviour: string) => {
+          if (behaviour === "fails") {
+            return Promise.reject(new DOMException("no", "NotAllowedError"));
+          }
+          if (behaviour === "cancelled") {
+            return Promise.reject(new DOMException("closed", "AbortError"));
+          }
+          return Promise.resolve();
+        };
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value:
+            behaviours.copy === "missing"
+              ? undefined
+              : {
+                  writeText: (text: string) => {
+                    received.copy = text;
+                    return answer(behaviours.copy);
+                  },
+                },
+        });
+        Object.defineProperty(navigator, "share", {
+          configurable: true,
+          value:
+            behaviours.share === "missing"
+              ? undefined
+              : (data: { url: string }) => {
+                  received.share = data.url;
+                  return answer(behaviours.share);
+                },
+        });
+      },
+      { copy, share },
+    );
+  }
+
+  // Whether what the page handed to the phone is the link it shows.
+  const handedOver = (page: Page, way: "copy" | "share") =>
+    page.evaluate(
+      (key) =>
+        (window as unknown as { received: Record<string, string> }).received[
+          key
+        ] === document.querySelector('[data-testid="new-link"]')?.textContent,
+      way,
+    );
+
+  const noToast = (page: Page, text: string) =>
+    expect(toast(page, text)).toHaveCount(0);
+
+  test("hands the link to the clipboard and to the share menu", async ({
+    page,
+    accounts,
+  }) => {
+    await replace(page, {});
+    await signedInAdmin(page, accounts);
+    await addAccount(page);
+
+    await button(page, "Copier le lien").click();
+    await expect(toast(page, copied)).toBeVisible();
+    expect(await handedOver(page, "copy")).toBe(true);
+
+    await button(page, "Partager").click();
+    await expect(toast(page, shared)).toBeVisible();
+    expect(await handedOver(page, "share")).toBe(true);
+    // Both buttons are big enough for a thumb.
+    for (const name of ["Copier le lien", "Partager"]) {
+      const box = await button(page, name).boundingBox();
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+    }
+    await expectNoSidewaysScroll(page);
+  });
+
+  test("offers copying only when there is no share menu", async ({
+    page,
+    accounts,
+  }) => {
+    await replace(page, { share: "missing" });
+    await signedInAdmin(page, accounts);
+    await addAccount(page);
+
+    await expect(button(page, "Copier le lien")).toBeVisible();
+    await expect(button(page, "Partager")).toHaveCount(0);
+  });
+
+  for (const copy of ["fails", "missing"] as const) {
+    test(`says to select the link when copying ${copy}`, async ({
+      page,
+      accounts,
+    }) => {
+      await replace(page, { copy });
+      await signedInAdmin(page, accounts);
+      await addAccount(page);
+
+      await button(page, "Copier le lien").click();
+
+      await expect(toast(page, copyFailed)).toBeVisible();
+      await expect(main(page).getByRole("alert")).toHaveText(copyFailed);
+      // One long press selects the whole link, to copy it by hand.
+      expect(
+        await page.evaluate(
+          () =>
+            getComputedStyle(
+              document.querySelector('[data-testid="new-link"]') as Element,
+            ).getPropertyValue("user-select") ||
+            getComputedStyle(
+              document.querySelector('[data-testid="new-link"]') as Element,
+            ).getPropertyValue("-webkit-user-select"),
+        ),
+      ).toBe("all");
+    });
+  }
+
+  test("says nothing when the share menu is closed", async ({
+    page,
+    accounts,
+  }) => {
+    await replace(page, { share: "cancelled" });
+    await signedInAdmin(page, accounts);
+    await addAccount(page);
+
+    await button(page, "Partager").click();
+    // The copy toast comes after: by then a share toast would be there too.
+    await button(page, "Copier le lien").click();
+
+    await expect(toast(page, copied)).toBeVisible();
+    await noToast(page, shared);
+    await noToast(page, shareFailed);
+  });
+
+  test("says when sharing fails", async ({ page, accounts }) => {
+    await replace(page, { share: "fails" });
+    await signedInAdmin(page, accounts);
+    await addAccount(page);
+
+    await button(page, "Partager").click();
+
+    await expect(toast(page, shareFailed)).toBeVisible();
+    await expect(main(page).getByRole("alert")).toHaveText(shareFailed);
+  });
+
+  test("copies to the real clipboard", async ({
+    page,
+    accounts,
+    context,
+    browserName,
+  }) => {
+    // Playwright can only let a test read the clipboard in Chromium.
+    test.skip(browserName !== "chromium", "clipboard permissions");
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await signedInAdmin(page, accounts);
+    await addAccount(page);
+
+    await button(page, "Copier le lien").click();
+
+    await expect(toast(page, copied)).toBeVisible();
+    expect(
+      await page.evaluate(
+        async () =>
+          (await navigator.clipboard.readText()) ===
+          document.querySelector('[data-testid="new-link"]')?.textContent,
+      ),
+    ).toBe(true);
+  });
+});
+
+test("a new link replaces the earlier one, after asking", async ({
+  page,
+  accounts,
+  browser,
+}) => {
+  await signedInAdmin(page, accounts);
+  const { link: first, name, email } = await addAccount(page);
+  await button(page, "Terminé").click();
+  await expect(heading(page, name)).toBeVisible();
+
+  await button(page, "Créer un lien d’activation").click();
+  await expect(
+    page.getByText("Le lien en attente ne fonctionnera plus."),
+  ).toBeVisible();
+  await button(page, "Annuler").click();
+  expect(await linksShown(page)).toBe(0);
+  await button(page, "Créer un lien d’activation").click();
+  await button(page, "Confirmer").click();
+  const second = await readNewLink(page, appUrl);
+
+  await expect(toast(page, "Nouveau lien créé.")).toBeVisible();
+  const phone = await otherPhone(browser);
+  await openLink(phone, first);
+  await phone.getByLabel("Nouveau mot de passe").fill(lastPassword);
+  await button(phone, "Enregistrer le mot de passe").click();
+  await expect(heading(phone, "Lien non valable")).toBeVisible();
+  await openLink(phone, second);
+  await choosePassword(phone, lastPassword);
+  await fillSignIn(phone, email, lastPassword);
+  await expect(heading(phone, `Bonjour ${name}`)).toBeVisible();
+  await phone.context().close();
+});
+
+test("a reset link changes nothing until used, then signs the coach out", async ({
+  page,
+  accounts,
+  browser,
+}) => {
+  const coach = await accounts.newUser();
+  const coachPhone = await otherPhone(browser);
+  await signIn(coachPhone, coach);
+  await signedInAdmin(page, accounts);
+  await openAccount(page, coach);
+
+  await button(page, "Créer un lien de réinitialisation").click();
+  const link = await readNewLink(page, appUrl);
+  await expect(
+    onScreen(page, /^Lien de réinitialisation en attente/),
+  ).toBeVisible();
+  await expect(onScreen(page, "Actif", { exact: true })).toBeVisible();
+  await coachPhone.reload();
+  await expect(heading(coachPhone, `Bonjour ${coach.name}`)).toBeVisible();
+
+  const otherDevice = await otherPhone(browser);
+  await openLink(otherDevice, link);
+  await choosePassword(otherDevice, lastPassword);
+
+  await coachPhone.reload();
+  await expect(coachPhone).toHaveURL("/sign-in");
+  await fillSignIn(coachPhone, coach.email, coach.password);
+  await expect(
+    toast(coachPhone, "Adresse e-mail ou mot de passe incorrect."),
+  ).toBeVisible();
+  await coachPhone.goto("/sign-in");
+  await fillSignIn(coachPhone, coach.email, lastPassword);
+  await expect(heading(coachPhone, `Bonjour ${coach.name}`)).toBeVisible();
+  await coachPhone.context().close();
+  await otherDevice.context().close();
+});
+
+test("deactivating signs the coach out, and reactivating needs a new link", async ({
+  page,
+  accounts,
+  browser,
+}) => {
+  const coach = await accounts.newUser();
+  const coachPhone = await otherPhone(browser);
+  await signIn(coachPhone, coach);
+  await signedInAdmin(page, accounts);
+  await openAccount(page, coach);
+
+  await button(page, "Désactiver le compte").click();
+  await expect(
+    page.getByText(`${coach.name} ne pourra plus se connecter.`),
+  ).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await button(page, "Confirmer").click();
+
+  await expect(toast(page, "Compte désactivé.")).toBeVisible();
+  await expect(onScreen(page, "Désactivé", { exact: true })).toBeVisible();
+  await expect(
+    main(page).getByRole("heading", { name: "Lien pour le mot de passe" }),
+  ).toHaveCount(0);
+  await coachPhone.reload();
+  await expect(coachPhone).toHaveURL("/sign-in");
+  await fillSignIn(coachPhone, coach.email, coach.password);
+  await expect(
+    toast(coachPhone, "Adresse e-mail ou mot de passe incorrect."),
+  ).toBeVisible();
+  // The list, reached inside the app, shows the new state.
+  await main(page).getByRole("link", { name: "Comptes" }).click();
+  await expect(row(page, coach.email)).toContainText("Désactivé");
+  await row(page, coach.email).getByRole("link").click();
+
+  await button(page, "Réactiver le compte").click();
+
+  await expect(
+    toast(
+      page,
+      "Compte réactivé. Créez un lien pour que la personne choisisse un mot de passe.",
+    ),
+  ).toBeVisible();
+  await expect(onScreen(page, "En attente d’activation")).toBeVisible();
+  await coachPhone.goto("/sign-in");
+  await fillSignIn(coachPhone, coach.email, coach.password);
+  await expect(
+    toast(coachPhone, "Adresse e-mail ou mot de passe incorrect."),
+  ).toBeVisible();
+  await expect(coachPhone).toHaveURL("/sign-in");
+
+  await button(page, "Créer un lien d’activation").click();
+  const link = await readNewLink(page, appUrl);
+  await openLink(coachPhone, link);
+  await choosePassword(coachPhone, lastPassword);
+  await fillSignIn(coachPhone, coach.email, lastPassword);
+  await expect(heading(coachPhone, `Bonjour ${coach.name}`)).toBeVisible();
+  await coachPhone.context().close();
+});
+
+test.describe("editing an account", () => {
+  const saved = "Compte enregistré.";
+  const accessEnded =
+    "Compte enregistré. Ses sessions ouvertes et ses liens en attente sont annulés.";
+
+  test("a new name is saved, and the list shows it", async ({
+    page,
+    accounts,
+  }) => {
+    await signedInAdmin(page, accounts);
+    const coach = await accounts.newUser();
+    await page.goto(accountsPath);
+    await row(page, coach.email).getByRole("link").click();
+    const { name } = invented();
+
+    await page.getByLabel("Nom", { exact: true }).fill(`  ${name} `);
+    await button(page, "Enregistrer").click();
+
+    await expect(toast(page, saved)).toBeVisible();
+    await expect(heading(page, name)).toBeVisible();
+    await expect(page.getByLabel("Nom", { exact: true })).toHaveValue(name);
+    await main(page).getByRole("link", { name: "Comptes" }).click();
+    await expect(row(page, coach.email)).toContainText(name);
+  });
+
+  test("a promotion cancels the pending link and signs the person out", async ({
+    page,
+    accounts,
+    browser,
+  }) => {
+    const coach = await accounts.newUser();
+    const coachPhone = await otherPhone(browser);
+    await signIn(coachPhone, coach);
+    await accounts.newLink(coach.id);
+    await signedInAdmin(page, accounts);
+    await openAccount(page, coach);
+
+    await page.getByRole("radio", { name: "Gestionnaire" }).check();
+    await button(page, "Enregistrer").click();
+
+    await expect(toast(page, accessEnded)).toBeVisible();
+    await expect(
+      onScreen(page, /^Lien de réinitialisation en attente/),
+    ).toHaveCount(0);
+    await coachPhone.reload();
+    await expect(coachPhone).toHaveURL("/sign-in");
+    await coachPhone.context().close();
+  });
+
+  test("an email another account uses is refused", async ({
+    page,
+    accounts,
+  }) => {
+    await signedInAdmin(page, accounts);
+    const coach = await accounts.newUser();
+    const other = await accounts.newUser();
+    await openAccount(page, coach);
+
+    await page.getByLabel("Adresse e-mail").fill(other.email.toUpperCase());
+    await button(page, "Enregistrer").click();
+
+    const taken = "Un compte utilise déjà cette adresse e-mail.";
+    await expect(toast(page, taken)).toBeVisible();
+    await expect(onScreen(page, taken)).toBeVisible();
+    await page.goto(`${accountsPath}/new`);
+    await fillNewAccount(page, {
+      name: "Autre Exemple",
+      email: other.email.toUpperCase(),
+    });
+    await expect(toast(page, taken)).toBeVisible();
+    expect(await linksShown(page)).toBe(0);
+  });
+
+  test("a form left open while the account changed saves nothing", async ({
+    page,
+    accounts,
+  }) => {
+    await signedInAdmin(page, accounts);
+    const coach = await accounts.newUser();
+    await openAccount(page, coach);
+    // Another admin's change, after this form was loaded.
+    await accounts.client.user.update({
+      where: { id: coach.id },
+      data: { name: "Nom Changé Ailleurs" },
+    });
+
+    await page.getByRole("radio", { name: "Gestionnaire" }).check();
+    await button(page, "Enregistrer").click();
+
+    const stale =
+      "Ce compte a été modifié entre-temps. Vérifiez les informations, puis recommencez.";
+    await expect(toast(page, stale)).toBeVisible();
+    await expect(page.getByLabel("Nom", { exact: true })).toHaveValue(
+      "Nom Changé Ailleurs",
+    );
+    await expect(page.getByRole("radio", { name: "Coach" })).toBeChecked();
+    expect(
+      await accounts.client.user.findUniqueOrThrow({
+        where: { id: coach.id },
+        select: { role: true },
+      }),
+    ).toEqual({ role: "COACH" });
+  });
+
+  test("incomplete details are explained before anything is sent", async ({
+    page,
+    accounts,
+  }) => {
+    await signedInAdmin(page, accounts);
+    await page.goto(`${accountsPath}/new`);
+    await expect(button(page, "Créer le compte")).toBeEnabled();
+
+    await button(page, "Créer le compte").click();
+
+    await expect(toast(page, "Saisissez un nom.")).toBeVisible();
+    await expect(onScreen(page, "Saisissez un nom.")).toBeVisible();
+    await expect(
+      onScreen(page, "Saisissez une adresse e-mail valide."),
+    ).toBeVisible();
+  });
+
+  test("a failed request gets a message, and can be tried again", async ({
+    page,
+    accounts,
+  }) => {
+    await signedInAdmin(page, accounts);
+    const coach = await accounts.newUser();
+    await openAccount(page, coach);
+    await page.route(`**${accountsPath}/${coach.id}`, (route) =>
+      route.request().method() === "POST" ? route.abort() : route.continue(),
+    );
+
+    await button(page, "Enregistrer").click();
+
+    const failed = "L’opération a échoué. Réessayez.";
+    await expect(toast(page, failed)).toBeVisible();
+    await expect(button(page, "Enregistrer")).toBeEnabled();
+  });
+});
+
+test.describe("an admin who changes their own account", () => {
+  const warning = /^Vous allez être déconnecté\./;
+
+  // Another admin stays, so the change is allowed.
+  async function twoAdmins(page: Page, accounts: Accounts) {
+    await accounts.newUser({ role: "ADMIN" });
+    const me = await signedInAdmin(page, accounts);
+    await openAccount(page, me);
+    await expect(heading(page, `${me.name} (vous)`)).toBeVisible();
+    return me;
+  }
+
+  test("is asked before losing the admin role", async ({ page, accounts }) => {
+    const me = await twoAdmins(page, accounts);
+
+    await page.getByRole("radio", { name: "Coach" }).check();
+    await button(page, "Enregistrer").click();
+    await expect(page.getByText(warning)).toBeVisible();
+    await button(page, "Annuler").click();
+    await expect(button(page, "Enregistrer")).toBeEnabled();
+    await button(page, "Enregistrer").click();
+    await button(page, "Confirmer").click();
+
+    await expect(page).toHaveURL("/sign-in");
+    await expect(
+      toast(page, "Compte enregistré. Reconnectez-vous."),
+    ).toBeVisible();
+    await fillSignIn(page, me.email, me.password);
+    await expect(page).toHaveURL("/portal");
+    await expect(menu(page, "Gestion")).toHaveCount(0);
+  });
+
+  test("is asked before deactivating it", async ({ page, accounts }) => {
+    const me = await twoAdmins(page, accounts);
+
+    await button(page, "Désactiver le compte").click();
+    await expect(
+      page.getByText(/^Vous serez déconnecté et vous perdrez l’accès\./),
+    ).toBeVisible();
+    await button(page, "Confirmer").click();
+
+    await expect(page).toHaveURL("/sign-in");
+    await expect(toast(page, "Votre compte est désactivé.")).toBeVisible();
+    await fillSignIn(page, me.email, me.password);
+    await expect(
+      toast(page, "Adresse e-mail ou mot de passe incorrect."),
+    ).toBeVisible();
+  });
+
+  test("saves a new name without being signed out", async ({
+    page,
+    accounts,
+  }) => {
+    await twoAdmins(page, accounts);
+
+    await page.getByLabel("Nom", { exact: true }).fill("Alex Exemple");
+    await button(page, "Enregistrer").click();
+
+    await expect(toast(page, "Compte enregistré.")).toBeVisible();
+    await expect(heading(page, "Alex Exemple (vous)")).toBeVisible();
+  });
+});
+
+test.describe("an admin who loses access with a page open", () => {
+  async function pageOfAnotherAccount(page: Page, accounts: Accounts) {
+    const admin = await signedInAdmin(page, accounts);
+    const coach = await accounts.newUser();
+    await openAccount(page, coach);
+    return { admin, coach };
+  }
+  const untouched = (accounts: Accounts, coach: TestUser) =>
+    accounts.client.activationToken.count({
+      where: { userId: coach.id, usedAt: null },
+    });
+
+  test("because they were demoted", async ({ page, accounts }) => {
+    const { admin, coach } = await pageOfAnotherAccount(page, accounts);
+    await accounts.client.user.update({
+      where: { id: admin.id },
+      data: { role: "COACH" },
+    });
+
+    await button(page, "Créer un lien de réinitialisation").click();
+
+    await expect(page).toHaveURL("/portal");
+    await expect(
+      toast(page, "Vous n’avez plus accès à la gestion."),
+    ).toBeVisible();
+    expect(await untouched(accounts, coach)).toBe(0);
+  });
+
+  test("because their session ended", async ({ page, accounts }) => {
+    const { admin, coach } = await pageOfAnotherAccount(page, accounts);
+    await accounts.client.session.deleteMany({ where: { userId: admin.id } });
+
+    await button(page, "Créer un lien de réinitialisation").click();
+
+    await expect(page).toHaveURL("/sign-in");
+    await expect(
+      toast(page, "Votre session a pris fin. Reconnectez-vous."),
+    ).toBeVisible();
+    expect(await untouched(accounts, coach)).toBe(0);
+  });
+});
+
+// A Server Action is an address anyone can send a request to. This takes a real
+// one from an admin's browser and sends it again with other cookies.
+test("an admin's request, sent again by a coach or a visitor, does nothing", async ({
+  page,
+  accounts,
+  browser,
+  playwright,
+}) => {
+  const coach = await accounts.newUser();
+  const target = await accounts.newUser();
+  await signedInAdmin(page, accounts);
+  await openAccount(page, target);
+  const sent = page.waitForRequest((request) => request.method() === "POST");
+  await button(page, "Créer un lien de réinitialisation").click();
+  const request = await sent;
+  await expect.poll(() => linksShown(page)).toBe(1);
+  const headers = await request.allHeaders();
+  const replayHeaders = Object.fromEntries(
+    ["accept", "content-type", "next-action", "next-router-state-tree"].flatMap(
+      (name) => (headers[name] ? [[name, headers[name]]] : []),
+    ),
+  );
+  expect(replayHeaders["next-action"]).toBeTruthy();
+  const replay = async (client: Page["request"]) => {
+    const response = await client.post(request.url(), {
+      headers: { ...replayHeaders, origin: appUrl },
+      data: request.postData() ?? "",
+    });
+    return response.text();
+  };
+  const links = () =>
+    accounts.client.activationToken.findMany({
+      where: { userId: target.id },
+      select: { id: true },
+    });
+  const before = await links();
+
+  const coachPhone = await otherPhone(browser);
+  await signIn(coachPhone, coach);
+  const asCoach = await replay(coachPhone.request);
+  const visitor = await playwright.request.newContext();
+  const asVisitor = await replay(visitor);
+
+  expect(asCoach.includes('"status":"forbidden"')).toBe(true);
+  expect(asVisitor.includes('"status":"signed-out"')).toBe(true);
+  for (const body of [asCoach, asVisitor]) {
+    expect(body.includes("/activate#")).toBe(false);
+  }
+  expect(await links()).toEqual(before);
+  // The same request does work with the admin's cookie.
+  expect((await replay(page.request)).includes('"status":"issued"')).toBe(true);
+  expect(await links()).not.toEqual(before);
+  await visitor.dispose();
+  await coachPhone.context().close();
+});
+
+test("long names and emails fit a narrow phone", async ({ page, accounts }) => {
+  await signedInAdmin(page, accounts);
+  const person = {
+    name: `${"Anne-Charlotte".repeat(6)}`.slice(0, 100),
+    email: `${"a".repeat(60)}-${randomUUID()}@example.com`.slice(-90),
+  };
+  await page.goto(`${accountsPath}/new`);
+  await fillNewAccount(page, person);
+  await readNewLink(page, appUrl);
+  await expectNoSidewaysScroll(page);
+  await button(page, "Terminé").click();
+  await expect(heading(page, person.name)).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await button(page, "Désactiver le compte").click();
+  await expectNoSidewaysScroll(page);
+  await main(page).getByRole("link", { name: "Comptes" }).click();
+  await expect(row(page, person.email)).toBeVisible();
+  await expectNoSidewaysScroll(page);
+});
