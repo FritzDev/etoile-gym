@@ -24,7 +24,8 @@
     "db:down": "docker compose down",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "db:generate": "prisma generate"
+    "db:generate": "prisma generate",
+    "admin:create": "node scripts/create-admin.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
