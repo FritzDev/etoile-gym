@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { describeError, logError } from "@/lib/log";
+import { describeError, logError, safeLogLine } from "@/lib/log";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -28,4 +28,23 @@ test("never logs the message or the fields of an error", () => {
   logError("activation failed", secretError());
 
   expect(spy.mock.calls).toEqual([["activation failed: TypeError (P2002)"]]);
+});
+
+test.each([
+  ["Invalid password", "Invalid password"],
+  ["User not found: coach@example.com", "User not found: <email>"],
+  [
+    "Cannot reach postgresql://someone:do-not-print@db.invalid/app now",
+    "Cannot reach <url> now",
+  ],
+  [`Bad token ${"a1B2".repeat(8)}`, "Bad token <redacted>"],
+  [`Hash ${"ab".repeat(16)}:${"cd".repeat(64)}`, "Hash <redacted>"],
+  ["First line\ntoken=do-not-print", "First line"],
+  ["\nInvalid invocation:\n{ token: do-not-print }", "Invalid invocation:"],
+])("removes private values from a library message: %j", (message, safe) => {
+  expect(safeLogLine(message)).toBe(safe);
+});
+
+test("keeps a library message short", () => {
+  expect(safeLogLine("word ".repeat(100))).toHaveLength(200);
 });
