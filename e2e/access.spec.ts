@@ -168,6 +168,29 @@ async function signedInCoach(page: Page, accounts: Accounts) {
   return user;
 }
 
+// A shared cache between the server and the phone must never keep one person's
+// page, and so serve it to someone else.
+test("pages made for one person cannot be stored by a shared cache", async ({
+  page,
+  accounts,
+}) => {
+  const user = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, user);
+
+  for (const path of ["/portal", "/portal/manage"]) {
+    // A page load, and the data of an in-app navigation.
+    for (const headers of [{}, { rsc: "1" }] as Record<string, string>[]) {
+      const response = await page.request.get(path, { headers });
+
+      // The response being judged is the one that carries the person's page.
+      expect(await response.text(), path).toContain(user.name);
+      const cacheControl = response.headers()["cache-control"] ?? "";
+      expect(cacheControl, path).toContain("private");
+      expect(cacheControl, path).toContain("no-store");
+    }
+  }
+});
+
 test("a wrong password gets a French message", async ({ page, accounts }) => {
   const user = await accounts.newUser();
   await page.goto("/sign-in");
