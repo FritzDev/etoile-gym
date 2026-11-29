@@ -11,7 +11,7 @@ import {
 } from "./support/test.ts";
 
 const invalidLink =
-  "Ce lien n’est plus valable. Demandez un nouveau lien à un gestionnaire.";
+  "Ce lien n’est plus valable. Demandez un nouveau lien à un gestionnaire. Si vous venez de choisir votre mot de passe, essayez de vous connecter.";
 const passwordSaved = "Mot de passe enregistré. Vous pouvez vous connecter.";
 const day = 24 * 60 * 60 * 1000;
 
