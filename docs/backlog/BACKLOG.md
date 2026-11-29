@@ -94,14 +94,14 @@ Nothing in the portal is visible without signing in.
 - The French, mobile-first portal layout and navigation, in the club's colours (`docs/DECISIONS.md` → 022).
 
 ### Acceptance criteria
-- [ ] Public sign-up is disabled, including through the authentication library's own endpoints.
-- [ ] A local command creates an admin and prints a single-use activation link valid for 7 days. It never runs in CI, and no real email is committed.
-- [ ] The token is stored hashed, travels in the URL fragment, and is consumed only on form submit: opening the link twice without submitting keeps it valid.
-- [ ] A used, expired or unknown link is rejected with a clear French message. Two simultaneous submissions of one link set the password only once.
-- [ ] A user can sign in and out; session cookies are `HttpOnly` and `Secure` in production, and a phone stays signed in for several weeks.
-- [ ] Sign-in attempts are rate limited, with counters in the database.
-- [ ] One server-side helper checks session, active account and role. Every protected page and Server Action uses it, and tests show that a coach and a visitor are refused admin actions.
-- [ ] `/` leads to sign-in or to the portal. The navigation shows the admin area to admins only and can host more apps later.
+- [x] Public sign-up is disabled, including through the authentication library's own endpoints.
+- [x] A local command creates an admin and prints a single-use activation link valid for 7 days. It never runs in CI, and no real email is committed.
+- [x] The token is stored hashed, travels in the URL fragment, and is consumed only on form submit: opening the link twice without submitting keeps it valid.
+- [x] A used, expired or unknown link is rejected with a clear French message. Two simultaneous submissions of one link set the password only once.
+- [x] A user can sign in and out; session cookies are `HttpOnly` and `Secure` in production, and a phone stays signed in for several weeks.
+- [x] Sign-in attempts are rate limited, with counters in the database.
+- [x] One server-side helper checks session, active account and role. Every protected page and Server Action uses it, and tests show that a coach and a visitor are refused admin actions.
+- [x] `/` leads to sign-in or to the portal. The navigation shows the admin area to admins only and can host more apps later.
 - [ ] No password, token or connection string appears in logs.
 
 ### References
