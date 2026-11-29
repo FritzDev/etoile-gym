@@ -7,11 +7,16 @@ export const PASSWORD_MAX_LENGTH = 128;
 
 const tooLong = `Le mot de passe doit contenir au plus ${PASSWORD_MAX_LENGTH} caractères.`;
 
+// ASCII only, so lowercasing here and in the database give the same result.
 export const emailSchema = z
   .string()
   .trim()
   .toLowerCase()
-  .pipe(z.email({ error: "Saisissez une adresse e-mail valide." }));
+  .pipe(
+    z
+      .email({ error: "Saisissez une adresse e-mail valide." })
+      .max(254, { error: "L’adresse e-mail est trop longue." }),
+  );
 
 export const nameSchema = z
   .string()
