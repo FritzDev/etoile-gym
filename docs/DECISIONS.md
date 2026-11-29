@@ -115,3 +115,21 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
 - **Decision**: `docs/backlog/BACKLOG.md` is the source of the first GitHub issues, which fritz-factory runs. Once they exist, GitHub is the source of truth. This replaces `prd.json` and `progress.md`.
 - **Why**: fritz-factory reads GitHub issues.
 - **Consequences**: after the issues are created, changes to tasks are made in GitHub.
+
+## 019 — Work from the backlog file for now
+
+- **Decision**: supersedes 018. Tasks are tracked in `docs/backlog/BACKLOG.md` and built in Claude Code, one task per pull request, without GitHub issues or fritz-factory for now.
+- **Why**: the project is being built directly in Claude Code at this stage.
+- **Consequences**: the backlog is the source of truth, and a criterion is ticked only once verified. The `profile:` labels have no effect. Going back to GitHub issues needs a new decision.
+
+## 020 — Toolchain versions
+
+- **Decision**: exact versions, upgraded on purpose. Node 26, pnpm 12, TypeScript 7, Prisma 7 and PostgreSQL 18.
+- **Why**: they were the latest stable releases in November 2026, and Node 26 is the active LTS. Prisma 8 was still a release candidate, although npm installed it by default, and its command line drops `generate` and `migrate dev`. PostgreSQL 18 is Neon's default for new projects, and Neon cannot change a project's major version.
+- **Consequences**: never install Prisma without a version: use `prisma@7`. Prisma 7.10.1 accepts Node 26 in its `engines` field and passed our database tests, but its install script warns that it only knows Node 20, 22 and 24. TypeScript 7 has no JavaScript compiler API: Next.js runs `tsc` instead, and a tool that imports `typescript` may not work. The Neon project must use PostgreSQL 18.
+
+## 021 — Keep the Cache Components defaults of Next.js
+
+- **Decision**: keep `cacheComponents` and `partialPrefetching`, which `create-next-app` 16.4 turns on.
+- **Why**: they are the framework's defaults for new projects, and nothing is cached unless the code asks for it.
+- **Consequences**: data read at request time, such as the session or stock, must be inside a Suspense boundary, which goes with the loading skeletons the UI already requires. Never cache stock.
