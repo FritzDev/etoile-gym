@@ -1,4 +1,5 @@
 // What must not be left behind for the next person holding the same phone.
+import { openLink } from "./support/links.ts";
 import { expect, fillSignIn, signIn, test, toast } from "./support/test.ts";
 
 // A browser can bring the sign-in page back from its memory when Back is
@@ -84,7 +85,7 @@ test("a session that could not be closed after activating is announced", async (
   await page.route("**/api/auth/sign-out", (route) =>
     route.fulfill({ status: 500 }),
   );
-  await page.goto(await accounts.newLink(second.id));
+  await openLink(page, await accounts.newLink(second.id));
 
   await page.getByLabel("Nouveau mot de passe").fill(second.password);
   await page

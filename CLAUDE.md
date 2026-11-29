@@ -117,7 +117,8 @@ committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs th
 - **Tests**: a feature is done when its tests are merged with it. See "Testing" in the plan. Tests
   sit next to the code: `*.test.ts`, or `*.integration.test.ts` when they need PostgreSQL.
   End-to-end tests are in `e2e/`. There, never give an activation link to an assertion, a locator
-  or `page.goto()`, whose failures are printed: use `e2e/support/links.ts`.
+  or `page.goto()`, whose failures are printed: use `e2e/support/links.ts`. A page that opened a
+  link keeps the token in its address, so check it with `expectAddress()`, never `toHaveURL()`.
 - **Layout**: business logic goes in `src/lib/`, and Server Actions in files named `actions.ts` or
   `*.actions.ts`. Coverage measures only those, so code placed elsewhere escapes the threshold.
 - **Environment variables**: a new variable goes into `.env.example`, the env validation schema and

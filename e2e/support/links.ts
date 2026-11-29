@@ -3,10 +3,19 @@
 // assertion looked at, so nothing here hands it the link: tests compare true,
 // false and numbers, and never point a locator or page.goto() at one.
 import { expect, type Page } from "@playwright/test";
+import { appUrl } from "./test.ts";
 
 const linkSelector = '[data-testid="new-link"]';
 
 const tokenOf = (url: string) => new URL(url).hash.slice(1);
+
+// A link to the activation page of the app under test, with its token after "#"
+// and no query. Checked as true or false, which prints nothing of the link.
+function expectActivationLink(url: string, appUrl: string, message: string) {
+  const wellFormed =
+    url.startsWith(`${appUrl}/activate#`) && /#[A-Za-z0-9_-]{43}$/.test(url);
+  expect(wellFormed, message).toBe(true);
+}
 
 // The link shown after it is created. Only for the app under test.
 export async function readNewLink(page: Page, appUrl: string) {
@@ -15,9 +24,7 @@ export async function readNewLink(page: Page, appUrl: string) {
     (selector) => document.querySelector(selector)?.textContent ?? "",
     linkSelector,
   );
-  const wellFormed =
-    url.startsWith(`${appUrl}/activate#`) && /#[A-Za-z0-9_-]{43}$/.test(url);
-  expect(wellFormed, "a well-formed activation link is shown").toBe(true);
+  expectActivationLink(url, appUrl, "a well-formed activation link is shown");
   return url;
 }
 
@@ -59,14 +66,43 @@ export function watchRequests(page: Page) {
   return (url: string) => sent.some((value) => value.includes(tokenOf(url)));
 }
 
-// Opens a link without page.goto(), which would quote it if it failed or timed
-// out. What is after "#" is set from inside the page.
-export async function openLink(page: Page, url: string) {
-  await page.goto("/activate");
-  await expect(
-    page.getByRole("button", { name: "Enregistrer le mot de passe" }),
-  ).toBeEnabled();
+// A page keeps the token in its address after opening a link, and toHaveURL()
+// prints the address it finds. Use this on such a page: it checks the whole
+// address, and shows nothing of what follows "?" or "#".
+export function expectAddress(page: Page, path: string) {
+  return expect
+    .poll(() => page.url().replace(/([?#]).+/, "$1…"))
+    .toBe(`${appUrl}${path}`);
+}
+
+// Changes what is after "#" from inside the page, which is not loaded again: as
+// when another link is opened in the same tab.
+export async function switchLink(page: Page, url: string) {
   await page.evaluate((hash) => {
     window.location.hash = hash;
   }, new URL(url).hash);
+}
+
+// Opens a link as tapping it does, with a page that loads with the token already
+// in its address, but without page.goto(), which would quote it if it failed or
+// timed out.
+export async function openLink(page: Page, url: string) {
+  // Only what is after "#" is used below, so the rest is checked first.
+  expectActivationLink(url, appUrl, "the link to open is well-formed");
+  const ready = () =>
+    expect(
+      page.getByRole("button", { name: "Enregistrer le mot de passe" }),
+    ).toBeEnabled();
+  await page.goto("/activate");
+  await ready();
+  await switchLink(page, url);
+  // Loaded again, so that the page's scripts start with the token: a page that
+  // used a link up just by loading would be caught. A reload that stalls quotes
+  // the address too, so its error is replaced: only its kind is kept, never its
+  // message or cause.
+  await page.reload().catch((error: unknown) => {
+    const kind = error instanceof Error ? error.name : "unknown error";
+    throw new Error(`the page with the link did not load (${kind})`);
+  });
+  await ready();
 }

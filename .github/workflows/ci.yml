@@ -76,4 +76,10 @@ jobs:
       - run: pnpm test:coverage
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium webkit
-      - run: pnpm test:e2e
+      # A safety net behind e2e/support/links.ts: hides what follows "activate#" in
+      # everything the tests print. A token printed on its own is not hidden.
+      # pipefail: without it, the filter's success would hide a failing test run.
+      - name: pnpm test:e2e
+        run: |
+          set -o pipefail
+          pnpm test:e2e 2>&1 | sed -uE 's/(activate#)[A-Za-z0-9_-]+/\1<hidden>/g'
