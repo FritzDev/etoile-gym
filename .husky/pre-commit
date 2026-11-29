@@ -4,7 +4,7 @@ if ! command -v gitleaks >/dev/null 2>&1; then
   echo "pre-commit: gitleaks is not installed (macOS: brew install gitleaks). Commit blocked." >&2
   exit 1
 fi
-gitleaks git --pre-commit --staged --redact --no-banner .
+sh scripts/scan-secrets.sh gitleaks git --pre-commit --staged .
 
 # Biome checks a copy of the index: exactly what will be committed, even when a
 # file is only partly staged.
