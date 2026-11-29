@@ -888,6 +888,7 @@ test.describe("an admin who changes their own account", () => {
 
     await page.getByRole("radio", { name: "Coach" }).check();
     await button(page, "Enregistrer").click();
+    await expect(page.getByText(warning)).toBeVisible();
     await expect(page.getByText(warning)).toContainText(
       "Les liens en attente de tous les comptes seront aussi annulés.",
     );
@@ -909,9 +910,11 @@ test.describe("an admin who changes their own account", () => {
     const me = await twoAdmins(page, accounts);
 
     await button(page, "Désactiver le compte").click();
-    await expect(
-      page.getByText(/^Vous serez déconnecté et vous perdrez l’accès\./),
-    ).toContainText(
+    const ownWarning = page.getByText(
+      /^Vous serez déconnecté et vous perdrez l’accès\./,
+    );
+    await expect(ownWarning).toBeVisible();
+    await expect(ownWarning).toContainText(
       "Les liens en attente de tous les comptes seront aussi annulés.",
     );
     await button(page, "Confirmer").click();
