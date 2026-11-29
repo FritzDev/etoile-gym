@@ -107,14 +107,17 @@ committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs th
   it back. No optimistic UI for anything that changes stock.
 - **Data**: Prisma for all database access, with indexes for the queries made.
 - **Dates**: stored in UTC (`timestamptz`), displayed and typed in `Europe/Paris` through one helper
-  module.
+  module, `src/lib/dates.ts`.
+- **Accounts**: change them only through `src/lib/accounts.ts` (`docs/DECISIONS.md` → 027). Code
+  that takes access away locks the user row first.
 - **UI**: shadcn/ui and Tailwind CSS, mobile first (most coaches use a phone). Skeletons while
   loading, error boundaries, a toast for the result of every user action. The theme is the club's
   white and blue: use the tokens in `src/app/globals.css`, never hard-coded colours, and never the
   bright `brand` blue for small text (`docs/DECISIONS.md` → 022).
 - **Tests**: a feature is done when its tests are merged with it. See "Testing" in the plan. Tests
   sit next to the code: `*.test.ts`, or `*.integration.test.ts` when they need PostgreSQL.
-  End-to-end tests are in `e2e/`.
+  End-to-end tests are in `e2e/`. There, never give an activation link to an assertion, a locator
+  or `page.goto()`, whose failures are printed: use `e2e/support/links.ts`.
 - **Layout**: business logic goes in `src/lib/`, and Server Actions in files named `actions.ts` or
   `*.actions.ts`. Coverage measures only those, so code placed elsewhere escapes the threshold.
 - **Environment variables**: a new variable goes into `.env.example`, the env validation schema and
@@ -132,10 +135,11 @@ now. `agent:skip` still marks a task a human does.
 
 ## Current state
 
-The scaffolding (T001) and sign-in (T002) are in place: accounts with the `ADMIN` and `COACH`
-roles, activation links, `pnpm admin:create`, the sign-in and activation screens, and the portal
-shell with its menu. `/portal/manage` is a placeholder: account management is T003. The only data
-models are the authentication ones. The backlog shows which criteria are verified. Nothing is
-deployed, and no GitHub issues exist.
+The scaffolding (T001), sign-in (T002) and account management (T003) are in place: accounts with
+the `ADMIN` and `COACH` roles, activation and reset links, `pnpm admin:create`, the sign-in and
+activation screens, and the portal shell with its menu. Under `/portal/manage/accounts`, admins add,
+edit, deactivate and reactivate accounts and create their links. The only data models are the
+authentication ones. The backlog shows which criteria are verified. Nothing is deployed, and no
+GitHub issues exist.
 
 @AGENTS.md

@@ -123,13 +123,13 @@ Admins decide who can sign in, and no email service is used.
 - Admin screens to add, edit, deactivate and reactivate accounts, and to create activation and reset links.
 
 ### Acceptance criteria
-- [ ] An admin adds an account with name, email and role. Emails are unique, ignoring case.
+- [x] An admin adds an account with name, email and role. Emails are unique, ignoring case.
 - [ ] The app shows the new link with copy and share buttons usable on a phone. It cannot be shown again; a new one can be created.
-- [ ] Creating a link cancels the earlier ones. Setting a password through a reset link ends the user's sessions.
-- [ ] The list shows each account as waiting for activation, active or deactivated.
-- [ ] Deactivating ends the user's sessions at once and blocks sign-in and unused links. Accounts are not deleted.
-- [ ] The last active admin cannot be deactivated or demoted.
-- [ ] A coach cannot call any of these actions.
+- [x] Creating a link cancels the earlier ones. Setting a password through a reset link ends the user's sessions.
+- [x] The list shows each account as waiting for activation, active or deactivated.
+- [x] Deactivating ends the user's sessions at once and blocks sign-in and unused links. Accounts are not deleted.
+- [x] The last active admin cannot be deactivated or demoted.
+- [x] A coach cannot call any of these actions.
 
 ### References
 - docs/TECHNICAL_PLAN.md → Authentication

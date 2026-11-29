@@ -43,7 +43,7 @@ was handed out or what came back.
 | My reservations | Until checkout, a coach can cancel a reservation or remove one line, even after the window has closed |
 | Loan tracking | Each reservation goes through reserved → checked out → returned. At return, the admin records the quantity returned on each line |
 | Catalogue admin | Add, edit and archive models, sizes, quantities and photos |
-| Coach admin | Add coaches by email, send activation and reset links, deactivate accounts |
+| Coach admin | Add accounts with a name, email and role; edit, deactivate and reactivate them; create activation and reset links to send |
 
 ### Sizes
 
@@ -172,17 +172,22 @@ one action without a session: the single-use token is the permission.
   (`docs/DECISIONS.md` → 023). Passwords have 10 to 128 characters.
 - The app then shows a **single-use activation link**, valid for 7 days, which the admin sends by
   any channel (for example WhatsApp). The coach chooses a password on it. No email service is used.
-- A forgotten password uses the same link mechanism. Creating a new link cancels earlier ones.
+- A forgotten password uses the same link mechanism. Creating a new link cancels earlier ones. The
+  old password and the open sessions stay until the new link is used.
+- The app shows a new link once, with copy and share buttons, and never keeps it.
 - The token is stored hashed. It is put in the URL fragment (`#…`), so it does not reach server
   request logs. It is consumed only when the form is submitted, because chat apps open links to
   build previews.
 - Sessions use `HttpOnly`, `Secure` cookies and last 60 days from sign-in, without renewal, so
-  phones stay signed in during the season. Deactivating an account or resetting its password ends
-  its sessions.
+  phones stay signed in during the season. Deactivating an account, resetting its password or
+  changing its email or role ends its sessions, including one opened by a sign-in that overlaps the
+  change (`docs/DECISIONS.md` → 027).
+- A new email or role also cancels unused links. Deactivating also removes the password, so a
+  reactivated account needs a new activation link.
 - Sign-in attempts are rate limited per client address (10, restarting after 60 quiet seconds),
   with counters in the database (serverless instances share no memory).
 - A command run locally creates the first admin and prints its activation link. The last active
-  admin cannot be deactivated or demoted.
+  admin (not deactivated, with a password) cannot be deactivated or demoted.
 
 ## Hosting and operations
 
