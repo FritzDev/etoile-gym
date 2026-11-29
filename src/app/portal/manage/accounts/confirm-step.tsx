@@ -18,8 +18,9 @@ export function ConfirmStep({
   const messageId = useId();
   const text = useRef<HTMLParagraphElement>(null);
 
-  // Read out, and brought into view. A second tap in the same place does not
-  // confirm: the focus is on the question.
+  // Read out, and brought into view. The question comes first, above the
+  // buttons, so neither appears where the first tap was: a second tap confirms
+  // nothing (checked in e2e/accounts.spec.ts).
   useEffect(() => text.current?.focus(), []);
 
   return (

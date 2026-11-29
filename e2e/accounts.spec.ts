@@ -970,3 +970,72 @@ test("long names and emails fit a narrow phone", async ({ page, accounts }) => {
   await expect(row(page, person.email)).toBeVisible();
   await expectNoSidewaysScroll(page);
 });
+
+// Next.js keeps the earlier forms in the document: fields must not share ids
+// with them, or a label would name a field nobody can see.
+test("a label still reaches its field after moving between account forms", async ({
+  page,
+  accounts,
+}) => {
+  await signedInAdmin(page, accounts);
+  const coach = await accounts.newUser();
+  await page.goto(accountsPath);
+  await main(page).getByRole("link", { name: "Ajouter un compte" }).click();
+  await expect(heading(page, "Ajouter un compte")).toBeVisible();
+  await main(page).getByRole("link", { name: "Comptes" }).click();
+  await row(page, coach.email).getByRole("link").click();
+  await expect(heading(page, coach.name)).toBeVisible();
+
+  for (const [label, field] of [
+    ["Nom", "name"],
+    ["Adresse e-mail", "email"],
+  ] as const) {
+    const input = page
+      .locator(`input[name="${field}"]`)
+      .filter({ visible: true });
+    await main(page)
+      .locator("label")
+      .filter({ hasText: new RegExp(`^${label}$`), visible: true })
+      .click();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveAccessibleName(label);
+  }
+  await expect(
+    page.getByRole("radio", { name: "Coach" }),
+  ).toHaveAccessibleDescription("Réserve des costumes.");
+});
+
+// A second tap in the same place must not confirm what the first one asked for.
+test("neither button of a confirmation appears under the finger", async ({
+  page,
+  accounts,
+}) => {
+  await accounts.newUser({ role: "ADMIN" });
+  const me = await signedInAdmin(page, accounts);
+  const waiting = await accounts.newUser({ activated: false });
+  await accounts.newLink(waiting.id);
+
+  async function expectClearOf(trigger: Locator, name: string) {
+    await trigger.scrollIntoViewIfNeeded();
+    const asked = await trigger.boundingBox();
+    await trigger.click();
+    const buttons = [button(page, "Confirmer"), button(page, "Annuler")];
+    await expect(buttons[0] as Locator).toBeVisible();
+    for (const shown of buttons) {
+      const box = await shown.boundingBox();
+      const apart =
+        !!asked &&
+        !!box &&
+        (box.y >= asked.y + asked.height || box.y + box.height <= asked.y);
+      expect(apart, `${name}: a button is where the first tap was`).toBe(true);
+    }
+    await button(page, "Annuler").click();
+  }
+
+  await openAccount(page, waiting);
+  await expectClearOf(button(page, "Créer un lien d’activation"), "new link");
+  await expectClearOf(button(page, "Désactiver le compte"), "deactivation");
+  await openAccount(page, me);
+  await page.getByRole("radio", { name: "Coach" }).check();
+  await expectClearOf(button(page, "Enregistrer"), "own account");
+});

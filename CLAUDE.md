@@ -108,8 +108,8 @@ committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs th
 - **Data**: Prisma for all database access, with indexes for the queries made.
 - **Dates**: stored in UTC (`timestamptz`), displayed and typed in `Europe/Paris` through one helper
   module, `src/lib/dates.ts`.
-- **Accounts**: change them only through `src/lib/accounts.ts` (`docs/DECISIONS.md` → 027). Code
-  that takes access away locks the user row first.
+- **Accounts**: what an admin changes goes through `src/lib/accounts.ts` (`docs/DECISIONS.md` →
+  027). Any code that takes access away locks the user row first.
 - **UI**: shadcn/ui and Tailwind CSS, mobile first (most coaches use a phone). Skeletons while
   loading, error boundaries, a toast for the result of every user action. The theme is the club's
   white and blue: use the tokens in `src/app/globals.css`, never hard-coded colours, and never the

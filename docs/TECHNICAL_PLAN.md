@@ -180,8 +180,9 @@ one action without a session: the single-use token is the permission.
   build previews.
 - Sessions use `HttpOnly`, `Secure` cookies and last 60 days from sign-in, without renewal, so
   phones stay signed in during the season. Deactivating an account, resetting its password or
-  changing its email or role ends its sessions, including one opened by a sign-in that overlaps the
-  change (`docs/DECISIONS.md` → 027).
+  changing its email or role ends its sessions. A sign-in that overlaps a deactivation, a reset or a
+  new email opens none either (`docs/DECISIONS.md` → 027). The role is not part of that: it is read
+  on every request.
 - A new email or role also cancels unused links. Deactivating also removes the password, so a
   reactivated account needs a new activation link.
 - Sign-in attempts are rate limited per client address (10, restarting after 60 quiet seconds),

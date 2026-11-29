@@ -177,7 +177,7 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
 ## 027 — Managing accounts, and checking a sign-in twice
 
 - **Decision**:
-  - Every account change goes through `src/lib/accounts.ts`: one transaction that takes one advisory lock for all account changes, so they run one at a time, checks again that the acting admin still is an active admin, and locks the account it changes.
+  - Every change an admin makes to an account in the app goes through `src/lib/accounts.ts` (activation and `pnpm admin:create` keep their own code): one transaction that takes one advisory lock for all account changes, so they run one at a time, checks again that the acting admin still is an active admin, and locks the account it changes.
   - An **active admin** has the admin role, is not deactivated and has a password. The last one cannot be demoted or deactivated. Admins may demote or deactivate themselves while another stays.
   - A new email or role ends the account's sessions and unused links, and keeps the password. A new name ends nothing. A new link cancels the earlier ones; the password and sessions stay until it is used.
   - Deactivating removes the sessions, the unused links and the password. A reactivated account therefore waits for a new activation link.

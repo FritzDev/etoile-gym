@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { FieldError } from "@/components/form-message";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,27 +19,33 @@ export function AccountFields({
   defaults: { name: string; email: string; role: Role };
   errors: AccountErrors;
 }) {
+  // Next.js keeps earlier forms in the document: no two may share an id.
+  const id = useId();
+  const nameId = `${id}name`;
+  const emailId = `${id}email`;
+  const roleErrorId = `${id}role-error`;
+
   return (
     <>
       <div className="grid gap-2">
-        <Label htmlFor="name">Nom</Label>
+        <Label htmlFor={nameId}>Nom</Label>
         {/* autoComplete="off": these are someone else's details. */}
         <Input
-          id="name"
+          id={nameId}
           name="name"
           defaultValue={defaults.name}
           autoComplete="off"
           autoCapitalize="words"
           className="h-11"
           aria-invalid={errors.name ? true : undefined}
-          aria-describedby={errors.name ? "name-error" : undefined}
+          aria-describedby={errors.name ? `${nameId}-error` : undefined}
         />
-        <FieldError id="name-error" message={errors.name} />
+        <FieldError id={`${nameId}-error`} message={errors.name} />
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="email">Adresse e-mail</Label>
+        <Label htmlFor={emailId}>Adresse e-mail</Label>
         <Input
-          id="email"
+          id={emailId}
           name="email"
           type="email"
           defaultValue={defaults.email}
@@ -46,13 +53,13 @@ export function AccountFields({
           autoCapitalize="none"
           className="h-11"
           aria-invalid={errors.email ? true : undefined}
-          aria-describedby={errors.email ? "email-error" : undefined}
+          aria-describedby={errors.email ? `${emailId}-error` : undefined}
         />
-        <FieldError id="email-error" message={errors.email} />
+        <FieldError id={`${emailId}-error`} message={errors.email} />
       </div>
       <fieldset
         className="grid gap-2"
-        aria-describedby={errors.role ? "role-error" : undefined}
+        aria-describedby={errors.role ? roleErrorId : undefined}
       >
         <legend className="mb-2 text-sm font-medium">Rôle</legend>
         {roles.map(({ value, hint }) => (
@@ -65,19 +72,19 @@ export function AccountFields({
               name="role"
               value={value}
               defaultChecked={defaults.role === value}
-              aria-describedby={`role-${value}-hint`}
+              aria-describedby={`${id}${value}-hint`}
               aria-label={roleLabels[value]}
               className="size-4 shrink-0 accent-primary"
             />
             <span>
               <span className="block font-medium">{roleLabels[value]}</span>
-              <span id={`role-${value}-hint`} className="block">
+              <span id={`${id}${value}-hint`} className="block">
                 {hint}
               </span>
             </span>
           </label>
         ))}
-        <FieldError id="role-error" message={errors.role} />
+        <FieldError id={roleErrorId} message={errors.role} />
       </fieldset>
     </>
   );

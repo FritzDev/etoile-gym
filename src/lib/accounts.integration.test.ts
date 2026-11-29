@@ -11,6 +11,7 @@ import {
 } from "@/lib/accounts";
 import { hashToken, setPasswordFromLink } from "@/lib/activation-link";
 import { db } from "@/lib/db";
+import { readCurrentUser } from "@/lib/session";
 import {
   appUrl,
   cookieOf,
@@ -22,6 +23,8 @@ import { emptyDatabase } from "../../tests/support/empty-database";
 beforeEach(() => emptyDatabase(db));
 
 const fakeHash = async (password: string) => `hashed:${password}`;
+const hasAccess = async (cookie: string) =>
+  Boolean(await readCurrentUser(new Headers({ cookie })));
 const tokenOf = (url: string) => new URL(url).hash.slice(1);
 const day = 24 * 60 * 60 * 1000;
 
@@ -444,7 +447,6 @@ describe("editAccount", () => {
       status: "email-taken",
       deactivated: false,
     });
-    await deactivate(admin.id, (await member()).id);
     expect((await waysIn(coach.id)).sessions).toBe(1);
   });
 
@@ -546,6 +548,7 @@ describe("deactivation and reactivation", () => {
     expect((await sendSignIn(coach.email, coach.password)).status).toBe(401);
     expect(await db.session.count()).toBe(0);
     expect(cookie).not.toBe("");
+    expect(await hasAccess(cookie)).toBe(false);
     if (link.status === "issued") {
       expect(await use(link.url)).toBe(false);
     }
