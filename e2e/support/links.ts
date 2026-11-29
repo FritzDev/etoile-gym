@@ -3,6 +3,7 @@
 // assertion looked at, so nothing here hands it the link: tests compare true,
 // false and numbers, and never point a locator or page.goto() at one.
 import { expect, type Page } from "@playwright/test";
+import { appUrl } from "./test.ts";
 
 const linkSelector = '[data-testid="new-link"]';
 
@@ -59,14 +60,39 @@ export function watchRequests(page: Page) {
   return (url: string) => sent.some((value) => value.includes(tokenOf(url)));
 }
 
-// Opens a link without page.goto(), which would quote it if it failed or timed
-// out. What is after "#" is set from inside the page.
-export async function openLink(page: Page, url: string) {
-  await page.goto("/activate");
-  await expect(
-    page.getByRole("button", { name: "Enregistrer le mot de passe" }),
-  ).toBeEnabled();
+// A page keeps the token in its address after opening a link, and toHaveURL()
+// prints the address it finds. Use this on such a page: it checks the whole
+// address, and shows nothing of what follows "?" or "#".
+export function expectAddress(page: Page, path: string) {
+  return expect
+    .poll(() => page.url().replace(/([?#]).+/, "$1…"))
+    .toBe(`${appUrl}${path}`);
+}
+
+// Changes what is after "#" from inside the page, which is not loaded again: as
+// when another link is opened in the same tab.
+export async function switchLink(page: Page, url: string) {
   await page.evaluate((hash) => {
     window.location.hash = hash;
   }, new URL(url).hash);
+}
+
+// Opens a link as tapping it does, with a page that loads with the token already
+// in its address, but without page.goto(), which would quote it if it failed or
+// timed out.
+export async function openLink(page: Page, url: string) {
+  const ready = () =>
+    expect(
+      page.getByRole("button", { name: "Enregistrer le mot de passe" }),
+    ).toBeEnabled();
+  await page.goto("/activate");
+  await ready();
+  await switchLink(page, url);
+  // Loaded again, so that the page's scripts start with the token: a page that
+  // used a link up just by loading would be caught. A reload that stalls quotes
+  // the address too, so its error is replaced.
+  await page.reload().catch(() => {
+    throw new Error("the page with the link did not load");
+  });
+  await ready();
 }

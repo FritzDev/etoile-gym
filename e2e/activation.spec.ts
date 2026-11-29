@@ -1,6 +1,12 @@
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
+  expectAddress,
+  openLink,
+  switchLink,
+  watchRequests,
+} from "./support/links.ts";
+import {
   type Accounts,
   expect,
   expectNoSidewaysScroll,
@@ -15,8 +21,6 @@ const invalidLink =
 const passwordSaved = "Mot de passe enregistré. Vous pouvez vous connecter.";
 const day = 24 * 60 * 60 * 1000;
 
-const tokenOf = (url: string) => new URL(url).hash.slice(1);
-
 async function choosePassword(page: Page, password: string) {
   await page.getByLabel("Nouveau mot de passe").fill(password);
   await page
@@ -30,28 +34,25 @@ test("a coach activates their account, signs in and signs out", async ({
 }) => {
   const user = await accounts.newUser({ activated: false });
   const link = await accounts.newLink(user.id);
-  const requested: string[] = [];
-  page.on("request", (request) => {
-    requested.push(request.url(), request.headers().referer ?? "");
-  });
+  const carriesToken = watchRequests(page);
 
   // Opened twice without submitting, as a chat app preview would.
-  await page.goto(link);
+  await openLink(page, link);
   await expect(
     page.getByRole("heading", { level: 1, name: "Choisir un mot de passe" }),
   ).toBeVisible();
   await page.goto("about:blank");
-  await page.goto(link);
+  await openLink(page, link);
   await choosePassword(page, user.password);
 
-  await expect(page).toHaveURL("/sign-in");
+  await expectAddress(page, "/sign-in");
   await expect(toast(page, passwordSaved)).toBeVisible();
   // The fragment never leaves the browser.
-  expect(requested.join("\n")).not.toContain(tokenOf(link));
+  expect(carriesToken(link)).toBe(false);
 
   await fillSignIn(page, user.email, user.password);
 
-  await expect(page).toHaveURL("/portal");
+  await expectAddress(page, "/portal");
   await expect(toast(page, "Connexion réussie.")).toBeVisible();
   await expect(
     page.getByRole("heading", { level: 1, name: `Bonjour ${user.name}` }),
@@ -60,7 +61,7 @@ test("a coach activates their account, signs in and signs out", async ({
 
   await page.getByRole("button", { name: "Se déconnecter" }).click();
 
-  await expect(page).toHaveURL("/sign-in");
+  await expectAddress(page, "/sign-in");
   await expect(toast(page, "Déconnexion réussie.")).toBeVisible();
   expect(
     await accounts.client.session.count({ where: { userId: user.id } }),
@@ -68,48 +69,56 @@ test("a coach activates their account, signs in and signs out", async ({
 
   // Back shows nothing of the signed-out account.
   await page.goBack();
-  await expect(page).toHaveURL("/sign-in");
+  await expectAddress(page, "/sign-in");
   await expect(page.getByText(`Bonjour ${user.name}`)).toHaveCount(0);
 });
 
 test.describe("a link that cannot be used", () => {
   const cases = {
-    used: async (accounts: Accounts) => {
+    used: async (page: Page, accounts: Accounts) => {
       const user = await accounts.newUser({ activated: false });
       const link = await accounts.newLink(user.id);
       await accounts.client.activationToken.updateMany({
         where: { userId: user.id },
         data: { usedAt: new Date() },
       });
-      return link;
+      await openLink(page, link);
     },
-    expired: async (accounts: Accounts) => {
+    expired: async (page: Page, accounts: Accounts) => {
       const user = await accounts.newUser({ activated: false });
-      return accounts.newLink(user.id, new Date(Date.now() - 8 * day));
+      const eightDaysAgo = new Date(Date.now() - 8 * day);
+      await openLink(page, await accounts.newLink(user.id, eightDaysAgo));
     },
-    unknown: async () => `/activate#${randomBytes(32).toString("base64url")}`,
-    "cut short": async () => "/activate#abc",
-    "missing its token": async () => "/activate",
-    replaced: async (accounts: Accounts) => {
+    // The next three are made up, so a failure may print them.
+    unknown: async (page: Page) => {
+      await page.goto(`/activate#${randomBytes(32).toString("base64url")}`);
+    },
+    "cut short": async (page: Page) => {
+      await page.goto("/activate#abc");
+    },
+    "missing its token": async (page: Page) => {
+      await page.goto("/activate");
+    },
+    replaced: async (page: Page, accounts: Accounts) => {
       const user = await accounts.newUser({ activated: false });
       const link = await accounts.newLink(user.id);
       await accounts.newLink(user.id);
-      return link;
+      await openLink(page, link);
     },
-    "of a deactivated account": async (accounts: Accounts) => {
+    "of a deactivated account": async (page: Page, accounts: Accounts) => {
       const user = await accounts.newUser({ activated: false });
       const link = await accounts.newLink(user.id);
       await accounts.client.user.update({
         where: { id: user.id },
         data: { deactivatedAt: new Date() },
       });
-      return link;
+      await openLink(page, link);
     },
   };
 
-  for (const [name, createLink] of Object.entries(cases)) {
+  for (const [name, open] of Object.entries(cases)) {
     test(`is rejected in French when ${name}`, async ({ page, accounts }) => {
-      await page.goto(await createLink(accounts));
+      await open(page, accounts);
 
       await choosePassword(page, "a-long-enough-password");
 
@@ -127,7 +136,7 @@ test("a short password is refused and the link stays usable", async ({
   accounts,
 }) => {
   const user = await accounts.newUser({ activated: false });
-  await page.goto(await accounts.newLink(user.id));
+  await openLink(page, await accounts.newLink(user.id));
 
   await choosePassword(page, "too-short");
 
@@ -137,7 +146,7 @@ test("a short password is refused and the link stays usable", async ({
       .first(),
   ).toBeVisible();
   await choosePassword(page, user.password);
-  await expect(page).toHaveURL("/sign-in");
+  await expectAddress(page, "/sign-in");
 });
 
 test("the password can be shown while typing it", async ({ page }) => {
@@ -163,10 +172,10 @@ test("opening another link in the same tab shows the form again", async ({
     page.getByRole("heading", { level: 1, name: "Lien non valable" }),
   ).toBeVisible();
 
-  await page.goto(await accounts.newLink(user.id));
+  await switchLink(page, await accounts.newLink(user.id));
   await choosePassword(page, user.password);
 
-  await expect(page).toHaveURL("/sign-in");
+  await expectAddress(page, "/sign-in");
 });
 
 test("one link submitted from two phones at once sets one password", async ({
@@ -184,7 +193,7 @@ test("one link submitted from two phones at once sets one password", async ({
   const pages = [page, other];
   await Promise.all(
     pages.map(async (target, index) => {
-      await target.goto(link);
+      await openLink(target, link);
       await target
         .getByLabel("Nouveau mot de passe")
         .fill(`${user.password}-${index}`);
@@ -226,13 +235,13 @@ test("on a shared phone, activating signs the other person out", async ({
   const second = await accounts.newUser({ activated: false });
   await signIn(page, first);
 
-  await page.goto(await accounts.newLink(second.id));
+  await openLink(page, await accounts.newLink(second.id));
   await choosePassword(page, second.password);
 
-  await expect(page).toHaveURL("/sign-in");
+  await expectAddress(page, "/sign-in");
   await expect(
     page.getByRole("button", { name: "Se connecter" }),
   ).toBeVisible();
   await page.goto("/portal");
-  await expect(page).toHaveURL("/sign-in");
+  await expectAddress(page, "/sign-in");
 });

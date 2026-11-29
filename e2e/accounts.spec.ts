@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Browser, Locator, Page } from "@playwright/test";
 import {
   browserHolds,
+  expectAddress,
   linksShown,
   openLink,
   readNewLink,
@@ -96,7 +97,7 @@ async function addAccount(page: Page) {
 async function choosePassword(page: Page, password: string) {
   await page.getByLabel("Nouveau mot de passe").fill(password);
   await button(page, "Enregistrer le mot de passe").click();
-  await expect(page).toHaveURL("/sign-in");
+  await expectAddress(page, "/sign-in");
 }
 
 const row = (page: Page, email: string): Locator =>

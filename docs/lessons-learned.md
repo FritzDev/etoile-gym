@@ -79,3 +79,13 @@ On the T003 branch, deactivating an admin cancelled only the links of their own 
 link they had made for another admin still worked, so they could take that account over. The plan
 listed this as outside the task, which understated it; the security review showed the attack
 (`src/lib/accounts.ts`).
+
+## L9
+
+**To keep a secret out of test output, make tests fail on purpose and search what they print:
+Playwright also quotes addresses that a test never handed to it.**
+
+After T003, the end-to-end tests that opened a link without `page.goto()` still held its token in
+the page's address. A failing `toHaveURL()` printed it, and so did a reload that started and then
+stalled. `e2e/support/links.ts` now compares addresses with what follows `?` or `#` hidden
+(`expectAddress()`), and replaces the error of its own reload.
