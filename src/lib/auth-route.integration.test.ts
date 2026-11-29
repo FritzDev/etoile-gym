@@ -107,6 +107,14 @@ describe("the endpoint allowlist", () => {
   });
 });
 
+// The cookies of a response that give the browser a session. A cookie that only
+// clears one has no value.
+function sessionCookiesIssued(response: Response) {
+  return response.headers
+    .getSetCookie()
+    .filter((cookie) => /^[^=;]*session_token=[^;]/.test(cookie));
+}
+
 describe("sign-in", () => {
   test("opens a session that records no address or browser", async () => {
     const user = await createAccount();
@@ -116,6 +124,8 @@ describe("sign-in", () => {
     });
 
     expect(response.status).toBe(200);
+    // The check used for refusals below does see a session cookie.
+    expect(sessionCookiesIssued(response)).toHaveLength(1);
     expect(await db.session.findMany()).toMatchObject([
       { userId: user.id, ipAddress: null, userAgent: null },
     ]);
@@ -164,9 +174,7 @@ describe("sign-in", () => {
     const response = await sendSignIn(user.email, user.password);
 
     expect(response.status).toBe(401);
-    expect(response.headers.getSetCookie().join()).not.toContain(
-      "session_token=ey",
-    );
+    expect(sessionCookiesIssued(response)).toEqual([]);
     expect(await db.session.count()).toBe(0);
   });
 

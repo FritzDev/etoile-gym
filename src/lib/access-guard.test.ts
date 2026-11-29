@@ -10,8 +10,12 @@ const files = readdirSync("src", { recursive: true, encoding: "utf8" })
   .filter((file) => !/\.test\.tsx?$/.test(file));
 
 const read = (file: string) => readFileSync(file, "utf8");
-const callsGuard = (file: string) =>
-  /await (requireAccess|checkAccess)\(/.test(read(file));
+// Simple on purpose: it can only remove too much, such as "//" inside a string,
+// and that fails the test rather than letting a missing check pass.
+const withoutComments = (source: string) =>
+  source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+const callsGuard = (source: string) =>
+  /await (requireAccess|checkAccess)\(/.test(withoutComments(source));
 const isActionFile = (file: string) => /(\/|\.)actions\.ts$/.test(file);
 
 // What is wrong with a file of actions that must check access. It may only
@@ -29,8 +33,7 @@ function actionProblems(source: string) {
   if (actions.length === 0) {
     problems.push("no exported action");
   }
-  const guard = /await (requireAccess|checkAccess)\(/;
-  if (actions.some((action) => !guard.test(action))) {
+  if (actions.some((action) => !callsGuard(action))) {
     problems.push("an action skips the check");
   }
   return problems;
@@ -60,7 +63,7 @@ describe("pages", () => {
   });
 
   test.each(protectedPages)("%s checks access itself", (page) => {
-    expect(callsGuard(page)).toBe(true);
+    expect(callsGuard(read(page))).toBe(true);
   });
 
   test("the admin area requires the admin role", () => {
@@ -72,6 +75,20 @@ describe("pages", () => {
     for (const page of admin) {
       expect(read(page)).toContain('await requireAccess("ADMIN")');
     }
+  });
+});
+
+describe("callsGuard", () => {
+  test("sees a real check", () => {
+    expect(callsGuard('const user = await requireAccess("COACH");')).toBe(true);
+  });
+
+  test.each([
+    '// await requireAccess("ADMIN");',
+    '/* await requireAccess("ADMIN"); */',
+    '  doSomething(); // then await checkAccess("ADMIN")',
+  ])("ignores a commented-out check: %s", (source) => {
+    expect(callsGuard(source)).toBe(false);
   });
 });
 
@@ -116,6 +133,14 @@ describe("actionProblems", () => {
     ["a re-export", `${guarded}export { b } from "./b";\n`],
     ["a default export", `${guarded}export default a;\n`],
     ["no action at all", '"use server";\n'],
+    [
+      "a check in a line comment",
+      `export async function a() {\n  // ${guard}\n}\n`,
+    ],
+    [
+      "a check in a block comment",
+      `export async function a() {\n  /*\n  ${guard}\n  */\n}\n`,
+    ],
   ])("refuses %s", (_case, source) => {
     expect(actionProblems(source)).not.toEqual([]);
   });

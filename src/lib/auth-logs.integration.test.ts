@@ -1,3 +1,4 @@
+import { format } from "node:util";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { activateAccount } from "@/app/(auth)/activate/actions";
 import { hashToken, issueActivationLink } from "@/lib/activation-link";
@@ -22,12 +23,25 @@ function captureOutput() {
   const lines: string[] = [];
   for (const method of ["log", "info", "warn", "error", "debug"] as const) {
     vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
-      lines.push(args.map((arg) => String(arg)).join(" "));
-      lines.push(JSON.stringify(args));
+      // As the console formats it: an error comes with its cause and fields.
+      lines.push(format(...args));
     });
   }
   return () => lines.join("\n");
 }
+
+test("the capture sees everything the console would print", () => {
+  const output = captureOutput();
+
+  console.error(
+    "failed",
+    new Error("outer", { cause: new Error("inside-the-cause") }),
+  );
+  console.warn("details", { nested: { token: "inside-an-object" } });
+
+  expect(output()).toContain("inside-the-cause");
+  expect(output()).toContain("inside-an-object");
+});
 
 test("no password, token, hash, email or connection string is logged", async () => {
   const output = captureOutput();
@@ -85,7 +99,7 @@ test("no password, token, hash, email or connection string is logged", async () 
   const thrown = await readCurrentUser(new Headers({ cookie })).catch(
     (error: Error) => error,
   );
-  console.error(String(thrown), String((thrown as Error | null)?.cause ?? ""));
+  console.error(thrown);
 
   const account = await db.account.findFirstOrThrow();
   const secrets = {
@@ -100,13 +114,13 @@ test("no password, token, hash, email or connection string is logged", async () 
     connectionString: process.env.DATABASE_URL ?? "",
     authSecret: process.env.BETTER_AUTH_SECRET ?? "",
   };
+  for (const [name, secret] of Object.entries(secrets)) {
+    expect(secret?.length, name).toBeGreaterThan(10);
+    expect(output().includes(secret as string), name).toBe(false);
+  }
   // The capture works: the library did write some lines.
   expect(output()).toContain("[auth]");
   expect(output()).toContain("Authentication request failed: Error");
   expect(output()).toContain("Session lookup failed: Error");
   expect(failures).toEqual(["500", "500"]);
-  for (const [name, secret] of Object.entries(secrets)) {
-    expect(secret?.length, name).toBeGreaterThan(10);
-    expect(output().includes(secret as string), name).toBe(false);
-  }
 });
