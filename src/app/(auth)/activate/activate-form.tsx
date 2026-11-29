@@ -29,13 +29,16 @@ export function ActivateForm() {
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
   const [state, setState] = useState<State>({});
+  const [linksOpened, setLinksOpened] = useState(0);
 
   // Opening another link in the same tab only changes what is after "#": the
-  // page is not loaded again, so show the form again.
+  // page is not loaded again. Start over, with an empty form: on a shared phone,
+  // the next link may belong to someone else.
   useEffect(() => {
     const reset = () => {
       setPending(false);
       setState({});
+      setLinksOpened((count) => count + 1);
     };
     window.addEventListener("hashchange", reset);
     return () => window.removeEventListener("hashchange", reset);
@@ -148,6 +151,8 @@ export function ActivateForm() {
       </CardHeader>
       <CardContent>
         <form
+          // A new form for each link, with nothing typed or shown in it.
+          key={linksOpened}
           method="post"
           noValidate
           onSubmit={activate}

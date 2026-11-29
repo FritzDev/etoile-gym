@@ -191,6 +191,23 @@ test("pages made for one person cannot be stored by a shared cache", async ({
   }
 });
 
+// The same server under another name than BETTER_AUTH_URL: sign-in is refused
+// because of the address, which must not be reported as a wrong password.
+test("opening the app at another address does not blame the password", async ({
+  page,
+  accounts,
+}) => {
+  const user = await accounts.newUser();
+  await page.goto("http://127.0.0.1:3100/sign-in");
+  const answer = page.waitForResponse("**/api/auth/sign-in/email");
+
+  await fillSignIn(page, user.email, user.password);
+
+  expect((await answer).status()).toBe(403);
+  await expect(toast(page, "La connexion a échoué. Réessayez.")).toBeVisible();
+  await expect(page.getByText(wrongCredentials)).toHaveCount(0);
+});
+
 test("a wrong password gets a French message", async ({ page, accounts }) => {
   const user = await accounts.newUser();
   await page.goto("/sign-in");

@@ -10,8 +10,9 @@ export function signInErrorMessage(status: number | undefined) {
     return "Trop de tentatives. Patientez une minute, puis réessayez.";
   }
   // One message for a wrong email, a wrong password and a deactivated account,
-  // so the form does not reveal who has an account.
-  if (status === 401 || status === 403) {
+  // so the form does not reveal who has an account. A 403 is not one of them:
+  // it refuses the address the request came from, whatever the password.
+  if (status === 401) {
     return "Adresse e-mail ou mot de passe incorrect.";
   }
   return "La connexion a échoué. Réessayez.";

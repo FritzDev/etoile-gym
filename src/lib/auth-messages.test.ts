@@ -4,7 +4,8 @@ import { invalidLinkMessage, signInErrorMessage } from "@/lib/auth-messages";
 test.each([
   [429, "Trop de tentatives"],
   [401, "Adresse e-mail ou mot de passe incorrect."],
-  [403, "Adresse e-mail ou mot de passe incorrect."],
+  // Refused because of where the request came from, not the password.
+  [403, "La connexion a échoué."],
   [500, "La connexion a échoué."],
   [undefined, "La connexion a échoué."],
 ])("status %s gives a French message", (status, message) => {

@@ -55,6 +55,25 @@ for (const [path, label] of [
   });
 }
 
+// Only what is after "#" changes, so the browser does not load the page again.
+test("another link in the same tab does not keep a typed password", async ({
+  page,
+}) => {
+  await page.goto("/activate#first-link");
+  const field = page.getByLabel("Nouveau mot de passe", { exact: true });
+  await expect(
+    page.getByRole("button", { name: "Enregistrer le mot de passe" }),
+  ).toBeEnabled();
+  await field.fill("typed-by-someone-else");
+  await page.getByRole("button", { name: "Afficher le mot de passe" }).click();
+
+  await page.goto("/activate#second-link");
+
+  await expect(field).toHaveValue("");
+  // Shown in clear by the first person: hidden again for the next.
+  await expect(field).toHaveAttribute("type", "password");
+});
+
 test("a session that could not be closed after activating is announced", async ({
   page,
   accounts,
