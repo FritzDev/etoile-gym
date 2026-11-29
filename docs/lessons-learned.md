@@ -23,3 +23,31 @@ with `git log --format='%ae %ce' origin/main..HEAD`.
 On the T001 branch, the first pre-commit hook trusted the exit code of gitleaks. gitleaks 8.30.1
 exits 0 and reports no leaks when it cannot read Git, so nothing would have been scanned.
 `scripts/scan-secrets.sh` now also fails when the gitleaks log contains an error.
+
+## L3
+
+**In every new clone or worktree, run `git hook run pre-commit` before the first commit:
+installing the hooks does not prove that Git finds them.**
+
+On the T002 branch, the worktree had its own `core.hooksPath`, which pointed to a folder that did
+not exist. It overrode the `.husky/_` value that `pnpm install` writes, so commits would have
+skipped gitleaks and Biome without a word. `git config --show-origin --show-scope --get-all
+core.hooksPath` shows where each value comes from. `git config --worktree --unset core.hooksPath`
+removes the worktree's own value, and `git -c core.hooksPath=.husky/_ commit` overrides it for one
+command.
+
+## L4
+
+**When a test guards a protection, remove the protection and watch the test fail.**
+
+On the T002 branch, the test that checks that no secret is logged passed at once. It still passed
+with `onAPIError: { throw: true }` removed: its simulated database failure happened before the code
+that setting protects. It needed failures at each depth (`src/lib/auth-logs.integration.test.ts`).
+
+## L5
+
+**Check what a security library relaxes in test mode, and force the protection on.**
+
+On the T002 branch, two tests of requests sent from another site got 200 instead of 403: Better
+Auth skips its origin check when `NODE_ENV` is `test`, and also when any `TEST` variable is set.
+`src/lib/auth.ts` sets `disableOriginCheck: false`.

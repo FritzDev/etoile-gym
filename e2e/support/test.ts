@@ -1,0 +1,117 @@
+import { randomInt, randomUUID } from "node:crypto";
+import { test as base, expect, type Page } from "@playwright/test";
+import { hashPassword } from "better-auth/crypto";
+import type { PrismaClient } from "../../src/generated/prisma/client.ts";
+import {
+  issueActivationLink,
+  setPasswordFromLink,
+} from "../../src/lib/activation-link.ts";
+import { parseE2eEnv } from "../../src/lib/env.ts";
+import { createClient } from "./database.ts";
+
+export { expect };
+
+export const appUrl = "http://localhost:3100";
+
+type Account = {
+  role?: "ADMIN" | "COACH";
+  // false: invited, with no password yet.
+  activated?: boolean;
+};
+
+export type TestUser = {
+  id: string;
+  name: string;
+  email: string;
+  // Invented for this run, and only valid in the throwaway E2E database.
+  password: string;
+};
+
+function createAccounts(client: PrismaClient) {
+  async function newLink(userId: string, now?: Date) {
+    const { url } = await client.$transaction((tx) =>
+      issueActivationLink(tx, { userId, appUrl, now }),
+    );
+    return url;
+  }
+
+  async function newUser({ role = "COACH", activated = true }: Account = {}) {
+    const unique = randomUUID();
+    const user: TestUser = {
+      id: "",
+      name: role === "ADMIN" ? "Admin Exemple" : "Camille Exemple",
+      email: `${role.toLowerCase()}-${unique}@example.com`,
+      password: `test-${randomUUID()}`,
+    };
+    const created = await client.user.create({
+      data: { name: user.name, email: user.email, role },
+    });
+    user.id = created.id;
+    if (activated) {
+      const token = new URL(await newLink(user.id)).hash.slice(1);
+      await setPasswordFromLink(
+        client,
+        { token, password: user.password },
+        hashPassword,
+      );
+    }
+    return user;
+  }
+
+  return { newUser, newLink, client };
+}
+
+export type Accounts = ReturnType<typeof createAccounts>;
+
+export const test = base.extend<{ clientIp: string }, { accounts: Accounts }>({
+  accounts: [
+    async ({ browserName: _ }, use) => {
+      const { E2E_DATABASE_URL } = parseE2eEnv(process.env);
+      const client = createClient(E2E_DATABASE_URL);
+      await use(createAccounts(client));
+      await client.$disconnect();
+    },
+    { scope: "worker" },
+  ],
+  // Sign-in is limited per client address, so each test gets its own. These
+  // come from 198.18.0.0/15, a range reserved for tests.
+  clientIp: async ({ browserName: _ }, use) => {
+    await use(
+      `198.${randomInt(18, 20)}.${randomInt(256)}.${randomInt(1, 255)}`,
+    );
+  },
+  extraHTTPHeaders: async ({ clientIp }, use) => {
+    await use({ "x-forwarded-for": clientIp });
+  },
+});
+
+export async function fillSignIn(page: Page, email: string, password: string) {
+  await page.getByLabel("Adresse e-mail").fill(email);
+  await page.getByLabel("Mot de passe", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Se connecter" }).click();
+}
+
+export async function signIn(page: Page, user: TestUser) {
+  await page.goto("/sign-in");
+  await fillSignIn(page, user.email, user.password);
+  await expect(page).toHaveURL("/portal");
+  await expect(
+    page.getByRole("heading", { level: 1, name: `Bonjour ${user.name}` }),
+  ).toBeVisible();
+}
+
+// A toast, as opposed to the same words elsewhere on the page.
+export function toast(page: Page, text: string) {
+  return page
+    .getByRole("region", { name: "Notifications" })
+    .getByText(text, { exact: true });
+}
+
+export async function expectNoSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}

@@ -139,3 +139,37 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
 - **Decision**: the theme uses the colours of the club's logo instead of the purple of the UX mock: a white background, navy `#032038` for text and primary buttons, the bright blue `#0497dd` for accents, and pale blue tints for secondary surfaces.
 - **Why**: the portal should look like the club's. The bright blue has a contrast of only 3.2:1 with white: enough for accents, focus outlines and large text, but below the 4.5:1 that WCAG AA asks for small text.
 - **Consequences**: use the theme tokens in `src/app/globals.css`, never hard-coded colours. Never use `brand` (the bright blue) for small text, or behind small white text. The mock's colours are not followed. The pale tints and the grey-blue secondary text are derived colours, not taken from the logo. This decision covers colours only: the logo image is not in the repository.
+
+---
+
+## 023 — How Better Auth is set up
+
+- **Decision**: with email and password (decision 003):
+  - Only `POST /api/auth/sign-in/email` and `POST /api/auth/sign-out` reach the library. Every other endpoint answers 404, and sign-up is also disabled in the library. Its admin plugin is not used: the role and the deactivation date are two fields that no request can set.
+  - The browser calls the sign-in endpoint itself, not a Server Action.
+  - Passwords have 10 to 128 characters, with no other rule. The activation action hashes them with Better Auth's hasher and writes the `credential` account.
+  - A session lasts 60 days from sign-in, without renewal. There is no cookie cache. A session is never opened for a deactivated account.
+  - Sign-in is limited to 10 attempts per client address, counted in the database. The count restarts 60 seconds after the last accepted attempt. Successful sign-ins count too. There is no limit per account.
+  - Sessions do not keep the IP address or the browser name.
+  - `BETTER_AUTH_URL` must use `https://` except on localhost, which makes the cookie `Secure`.
+  - Origin checks are forced on, unexpected errors are thrown to our own code, and our logger drops everything but a cleaned first line of each message.
+- **Why**: the library defines many endpoints that the app does not need, and an upgrade can add more. Its rate limit counts HTTP requests only, so calls made from server code escape it. Rendering a page can renew a session in the database but not its cookie, so renewal would make them disagree. Coaches may share the gym's Wi-Fi, so the default of 3 attempts in 10 seconds is too low, and a limit per account would let anyone lock a coach out. By default, the library skips origin checks when `NODE_ENV` is `test` or any `TEST` variable is set, and its router prints whole error objects, which can hold query values.
+- **Consequences**: even people who use the app daily sign in again every 60 days. Someone who changes address between attempts can keep guessing one password. The limit trusts the `x-forwarded-for` header, so the host must overwrite what a client sends: confirm it for Vercel before going live (T004). The rate-limit counters hold IP addresses; old ones are removed during later sign-in activity, not on a schedule. The version is 1.7.28, the newest that was older than pnpm's minimum release age of one day.
+
+## 024 — One access check, never cached
+
+- **Decision**: `src/lib/session.ts` is the only place that checks the session, that the account is active, and the role. Every protected page calls `requireAccess()` itself, and every Server Action will call `checkAccess()` or `requireAccess()`. The one exception is activation, where the single-use token is the permission. What the check returns is never cached across requests: no `use cache`, no `use cache: private`, no `staleTimes`, no cookie cache. There is no `proxy.ts`. A coach who opens an admin page gets « Page introuvable ». Signing in, signing out and activating reload the whole page.
+- **Why**: a deactivated or demoted account must lose access on its next request, and one person's page must never be served to another. The Next.js guide for Cache Components suggests `use cache: private`, which keeps the user in the browser for minutes. Layouts are not rendered again on each navigation, so they cannot protect pages. A proxy that only sees that a cookie exists would loop when the session is stale. With Cache Components, Next.js keeps earlier pages and their form fields in the browser, which matters on a shared phone.
+- **Consequences**: a visitor to a protected page receives a 200 response with a loading screen, then a redirect, with no protected content in it. After a role change, an open screen can show the old menu until it is reloaded. A test fails when a page or a Server Action skips the check; a new public page must be listed in that test.
+
+## 025 — Activation links and the first admin
+
+- **Decision**: a token is 32 random bytes in the URL fragment of `/activate`, stored as a SHA-256 hash. It is consumed by one conditional update when the form is sent, which also ends the user's sessions. A new link deletes the user's unused ones. Every link that cannot be used gets the same message, shown only after the form is sent. After activation, the coach signs in. `pnpm admin:create` creates the first admin; once an admin exists, it only gives a new link to an existing active admin. It refuses to run in CI or when its input or output is not an interactive terminal, shows the app and database it will change, and asks for a typed confirmation.
+- **Why**: the link is the only copy of the token, so it goes to the person at the keyboard and not into a log. Chat apps open links to build previews. Reissuing recovers a lost link, or the password of the only admin.
+- **Consequences**: a coach types a password before learning that a link no longer works. Whoever can run the command with a database's connection string can take over an admin account of that database. A terminal that records its own output would record the link.
+
+## 026 — The club's logo is in the repository
+
+- **Decision**: supersedes the sentence of 022 saying that the logo image is not in the repository. The club agreed to publish it. `src/assets/club-logo.svg` is the file as supplied, with only a `<title>` added, and it is shown in the portal header next to the club's name.
+- **Why**: the portal should look like the club's.
+- **Consequences**: the repository is public, so the logo is too. Its lettering cannot be read at header size, so the name stays written beside it. The file has its own white background and weighs about 265 KB, 100 KB compressed.

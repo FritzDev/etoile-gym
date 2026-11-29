@@ -1,25 +1,69 @@
-// Imported by next.config.ts: no path aliases here.
+// Imported by next.config.ts and by scripts run with Node: no path aliases here.
 import { z } from "zod";
+
+const missing = (otherwise: string) => (issue: { input?: unknown }) =>
+  issue.input === undefined ? "is missing" : otherwise;
 
 const postgresUrl = z.url({
   protocol: /^postgres(ql)?$/,
   hostname: /.+/,
-  error: (issue) =>
-    issue.input === undefined
-      ? "is missing"
-      : "must be a postgresql:// connection URL",
+  error: missing("must be a postgresql:// connection URL"),
 });
 
+// A database that tests may empty: its name says so.
+const disposableDatabaseUrl = (suffix: string) =>
+  postgresUrl.refine(
+    (value) => URL.parse(value)?.pathname.endsWith(suffix) ?? false,
+    { error: `must name a database ending with ${suffix}` },
+  );
+
+const localHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+// The public address of the app: Better Auth checks request origins against it,
+// activation links start with it, and https:// makes the session cookie Secure.
+const appUrl = z
+  .url({
+    protocol: /^https?$/,
+    hostname: /.+/,
+    error: missing("must be an http:// or https:// URL"),
+    abort: true,
+  })
+  .refine(
+    (value) => {
+      const url = new URL(value);
+      return url.protocol === "https:" || localHosts.has(url.hostname);
+    },
+    { error: "must use https:// except on localhost" },
+  )
+  .refine(
+    (value) => {
+      const url = new URL(value);
+      return url.href === `${url.origin}/`;
+    },
+    { error: "must be an origin, such as https://portal.example.com" },
+  )
+  .transform((value) => new URL(value).origin);
+
+const authSecret = z
+  .string({ error: missing("must be text") })
+  .min(32, { error: "must be at least 32 characters" });
+
+const databaseEnvSchema = z.object({ DATABASE_URL: postgresUrl });
+const appUrlEnvSchema = z.object({ BETTER_AUTH_URL: appUrl });
+
+// Everything the app needs at run time.
 const envSchema = z.object({
-  DATABASE_URL: postgresUrl,
+  ...databaseEnvSchema.shape,
+  ...appUrlEnvSchema.shape,
+  BETTER_AUTH_SECRET: authSecret,
 });
 
 const testEnvSchema = z.object({
-  // Integration tests change data, so they only accept a database made for tests.
-  TEST_DATABASE_URL: postgresUrl.refine(
-    (value) => URL.parse(value)?.pathname.endsWith("_test") ?? false,
-    { error: "must name a database ending with _test" },
-  ),
+  TEST_DATABASE_URL: disposableDatabaseUrl("_test"),
+});
+
+const e2eEnvSchema = z.object({
+  E2E_DATABASE_URL: disposableDatabaseUrl("_e2e"),
 });
 
 type Source = Record<string, string | undefined>;
@@ -42,6 +86,18 @@ export function parseEnv(source: Source) {
   return parse(envSchema, source);
 }
 
+export function parseDatabaseEnv(source: Source) {
+  return parse(databaseEnvSchema, source);
+}
+
+export function parseAppUrlEnv(source: Source) {
+  return parse(appUrlEnvSchema, source);
+}
+
 export function parseTestEnv(source: Source) {
   return parse(testEnvSchema, source);
+}
+
+export function parseE2eEnv(source: Source) {
+  return parse(e2eEnvSchema, source);
 }

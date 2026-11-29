@@ -81,6 +81,7 @@ before using an API.
 - Configuration comes from an untracked `.env` file, described by `.env.example` and checked by a
   Zod schema at start.
 - A seed loads the 15 models of the mock, with invented users.
+- End-to-end tests have their own database, emptied before each run; integration tests have another.
 - No external account is needed to develop or test.
 
 ## Testing
@@ -95,7 +96,8 @@ The effort goes where a bug costs the most: stock and access.
 - **Concurrency**: tests run simultaneous operations against a **real PostgreSQL** and check that
   no variant is overbooked or restored twice. Mocks cannot prove this.
 - **End to end**: the key journeys (activate an account and sign in; book a basket, including a
-  short line; cancel; check out and return; admin edits the catalogue).
+  short line; cancel; check out and return; admin edits the catalogue), on a desktop browser, a
+  360 px phone and WebKit, the engine of iPhone browsers.
 - **CI**: Biome, type check, Vitest with coverage, Playwright and build must pass before a merge.
 
 ## Data model
@@ -158,22 +160,27 @@ reserved or checked out.
 | See all reservations, cancel any before checkout, check out, record returns | no | yes |
 | Manage the catalogue, the booking window and accounts | no | yes |
 
-Nothing is visible without signing in. Every Server Action, route handler and page checks the
-session, that the account is active, and the role, on the server.
+Nothing is visible without signing in, except the sign-in and activation screens. Every Server
+Action, route handler and page checks the session, that the account is active, and the role, on the
+server, with one helper whose result is never cached (`docs/DECISIONS.md` → 024). Activation is the
+one action without a session: the single-use token is the permission.
 
 ## Authentication
 
 - Public sign-up is disabled. An admin creates the account with the coach's name and email.
+- Only the authentication library's sign-in and sign-out endpoints are reachable
+  (`docs/DECISIONS.md` → 023). Passwords have 10 to 128 characters.
 - The app then shows a **single-use activation link**, valid for 7 days, which the admin sends by
   any channel (for example WhatsApp). The coach chooses a password on it. No email service is used.
 - A forgotten password uses the same link mechanism. Creating a new link cancels earlier ones.
 - The token is stored hashed. It is put in the URL fragment (`#…`), so it does not reach server
   request logs. It is consumed only when the form is submitted, because chat apps open links to
   build previews.
-- Sessions use `HttpOnly`, `Secure` cookies and last long enough that phones stay signed in during
-  the season. Deactivating an account or resetting its password ends its sessions.
-- Sign-in attempts are rate limited, with counters in the database (serverless instances share no
-  memory).
+- Sessions use `HttpOnly`, `Secure` cookies and last 60 days from sign-in, without renewal, so
+  phones stay signed in during the season. Deactivating an account or resetting its password ends
+  its sessions.
+- Sign-in attempts are rate limited per client address (10, restarting after 60 quiet seconds),
+  with counters in the database (serverless instances share no memory).
 - A command run locally creates the first admin and prints its activation link. The last active
   admin cannot be deactivated or demoted.
 
@@ -205,7 +212,9 @@ The repository is public so that GitHub Actions is free. The rules for contribut
   not used.
 - CI logs, reports, traces and screenshots can be downloaded by anyone: only fake data goes in.
 - Production secrets live only in Vercel and on the NAS.
-- The only personal data stored is the name and email of coaches and admins.
+- The only personal data stored is the name and email of coaches and admins, and client IP
+  addresses in the sign-in rate-limit counters. Sessions keep no IP address or browser name.
+  Old counters are removed during later sign-in activity, not on a schedule.
 - Inventory PDFs and photos stay out of the repository. If photos show children, decide how they
   are protected before uploading them: public file URLs, even hard to guess, may not be enough.
 

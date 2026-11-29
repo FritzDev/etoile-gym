@@ -1,24 +1,19 @@
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { PageSkeleton } from "@/components/page-skeleton";
+import { getCurrentUser } from "@/lib/session";
 
 export default function HomePage() {
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-muted p-4">
-      <Card className="w-full max-w-sm border-t-4 border-brand text-center">
-        <CardHeader>
-          <h1 className="font-heading text-2xl font-semibold text-primary">
-            Etoile Gym
-          </h1>
-          <CardDescription>Espace comité</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <p>Le portail du comité arrive bientôt.</p>
-        </CardContent>
-      </Card>
+    <main className="mx-auto max-w-sm p-4">
+      <Suspense fallback={<PageSkeleton />}>
+        <HomeRedirect />
+      </Suspense>
     </main>
   );
+}
+
+async function HomeRedirect(): Promise<never> {
+  const user = await getCurrentUser();
+  redirect(user ? "/portal" : "/sign-in");
 }

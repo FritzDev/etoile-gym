@@ -40,6 +40,8 @@ is the single mapping between the two. Read it before naming anything; never int
 | coach | `COACH` | Coach | Books costumes for a team |
 | admin | `ADMIN` | Gestionnaire | Manages costumes, loans and accounts; can also book |
 | activation link | `ActivationToken` | Lien d'activation | Single-use link to set a password, for activation or reset |
+| sign in / sign out | `Session` | Se connecter / Se déconnecter | Open or end a session. The screen is « Connexion » |
+| password | `Account.password` | Mot de passe | Stored hashed |
 | deactivate | `User` | Désactiver | Block an account without deleting it |
 | committee portal | — | Espace comité | The private part of the site |
 
@@ -47,6 +49,9 @@ is the single mapping between the two. Read it before naming anything; never int
 
 | Code (English) | UI (French) |
 | --- | --- |
+| portal home (`/portal`) | Accueil |
+| sign-in (`/sign-in`) | Connexion |
+| activation (`/activate`) | Choisir un mot de passe |
 | catalogue | Catalogue |
 | my reservations | Mes réservations |
-| management (admin area) | Gestion |
+| management (admin area, `/portal/manage`) | Gestion |
