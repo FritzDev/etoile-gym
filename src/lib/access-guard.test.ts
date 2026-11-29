@@ -1,0 +1,85 @@
+// A page or an action that forgets to check access fails here. The behaviour of
+// the checks is tested in session.integration.test.ts and in e2e/.
+import { readdirSync, readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+
+const files = readdirSync("src", { recursive: true, encoding: "utf8" })
+  .map((file) => `src/${file.replaceAll("\\", "/")}`)
+  .filter((file) => /\.tsx?$/.test(file))
+  .filter((file) => !file.startsWith("src/generated/"))
+  .filter((file) => !/\.test\.tsx?$/.test(file));
+
+const read = (file: string) => readFileSync(file, "utf8");
+const callsGuard = (file: string) =>
+  /await (requireAccess|checkAccess)\(/.test(read(file));
+const isActionFile = (file: string) => /(\/|\.)actions\.ts$/.test(file);
+
+// Reachable without signing in, on purpose. Adding a line here is a decision.
+const publicPages = [
+  "src/app/(auth)/activate/page.tsx",
+  "src/app/(auth)/sign-in/page.tsx",
+  // Only redirects.
+  "src/app/page.tsx",
+];
+const publicActions = [
+  // The single-use token of the activation link is the permission.
+  "src/app/(auth)/activate/actions.ts",
+];
+
+describe("pages", () => {
+  const pages = files.filter((file) => file.endsWith("/page.tsx"));
+  const protectedPages = pages.filter((file) => !publicPages.includes(file));
+
+  test("are public only when listed here", () => {
+    expect(pages).toEqual(expect.arrayContaining(publicPages));
+    for (const page of protectedPages) {
+      expect(page.startsWith("src/app/portal/"), page).toBe(true);
+    }
+  });
+
+  test.each(protectedPages)("%s checks access itself", (page) => {
+    expect(callsGuard(page)).toBe(true);
+  });
+
+  test("the admin area requires the admin role", () => {
+    const admin = protectedPages.filter((page) =>
+      page.startsWith("src/app/portal/manage/"),
+    );
+
+    expect(admin.length).toBeGreaterThan(0);
+    for (const page of admin) {
+      expect(read(page)).toContain('await requireAccess("ADMIN")');
+    }
+  });
+});
+
+describe("Server Actions", () => {
+  test('live in actions files, where "use server" and coverage are expected', () => {
+    for (const file of files) {
+      if (/^\s*["']use server["']/m.test(read(file))) {
+        expect(isActionFile(file), file).toBe(true);
+      }
+    }
+  });
+
+  test("check access, except those listed here", () => {
+    const actions = files.filter(isActionFile);
+
+    expect(actions).toEqual(expect.arrayContaining(publicActions));
+    // One call per exported action, not one per file.
+    for (const file of actions.filter((f) => !publicActions.includes(f))) {
+      const source = read(file);
+      const exported = source.match(/^export async function/gm) ?? [];
+      const checks = source.match(/await (requireAccess|checkAccess)\(/g) ?? [];
+      expect(checks.length, file).toBeGreaterThanOrEqual(exported.length);
+    }
+  });
+});
+
+describe("Route Handlers", () => {
+  test("only the authentication library's exists", () => {
+    expect(files.filter((file) => file.endsWith("/route.ts"))).toEqual([
+      "src/app/api/auth/[...all]/route.ts",
+    ]);
+  });
+});
