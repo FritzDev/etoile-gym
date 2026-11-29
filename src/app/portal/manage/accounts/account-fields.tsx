@@ -1,0 +1,84 @@
+import { FieldError } from "@/components/form-message";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import type { Role } from "@/generated/prisma/enums";
+import type { AccountErrors } from "@/lib/account-schemas";
+import { roleLabels } from "@/lib/navigation";
+
+const roles: { value: Role; hint: string }[] = [
+  { value: "COACH", hint: "Réserve des costumes." },
+  { value: "ADMIN", hint: "Gère aussi les comptes et les costumes." },
+];
+
+// The fields of the forms that create and edit an account.
+export function AccountFields({
+  defaults,
+  errors,
+}: {
+  defaults: { name: string; email: string; role: Role };
+  errors: AccountErrors;
+}) {
+  return (
+    <>
+      <div className="grid gap-2">
+        <Label htmlFor="name">Nom</Label>
+        {/* autoComplete="off": these are someone else's details. */}
+        <Input
+          id="name"
+          name="name"
+          defaultValue={defaults.name}
+          autoComplete="off"
+          autoCapitalize="words"
+          className="h-11"
+          aria-invalid={errors.name ? true : undefined}
+          aria-describedby={errors.name ? "name-error" : undefined}
+        />
+        <FieldError id="name-error" message={errors.name} />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="email">Adresse e-mail</Label>
+        <Input
+          id="email"
+          name="email"
+          type="email"
+          defaultValue={defaults.email}
+          autoComplete="off"
+          autoCapitalize="none"
+          className="h-11"
+          aria-invalid={errors.email ? true : undefined}
+          aria-describedby={errors.email ? "email-error" : undefined}
+        />
+        <FieldError id="email-error" message={errors.email} />
+      </div>
+      <fieldset
+        className="grid gap-2"
+        aria-describedby={errors.role ? "role-error" : undefined}
+      >
+        <legend className="mb-2 text-sm font-medium">Rôle</legend>
+        {roles.map(({ value, hint }) => (
+          <label
+            key={value}
+            className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border p-3 has-checked:border-primary has-checked:bg-secondary"
+          >
+            <input
+              type="radio"
+              name="role"
+              value={value}
+              defaultChecked={defaults.role === value}
+              aria-describedby={`role-${value}-hint`}
+              aria-label={roleLabels[value]}
+              className="size-4 shrink-0 accent-primary"
+            />
+            <span>
+              <span className="block font-medium">{roleLabels[value]}</span>
+              <span id={`role-${value}-hint`} className="block">
+                {hint}
+              </span>
+            </span>
+          </label>
+        ))}
+        <FieldError id="role-error" message={errors.role} />
+      </fieldset>
+    </>
+  );
+}

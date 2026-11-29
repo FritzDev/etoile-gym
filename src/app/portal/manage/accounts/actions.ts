@@ -4,6 +4,8 @@
 // before it looks at its input (docs/DECISIONS.md, 024 and 027).
 import { refresh } from "next/cache";
 import {
+  type AccountErrors,
+  accountFieldErrors,
   accountSchema,
   accountTargetSchema,
   accountUpdateSchema,
@@ -19,8 +21,6 @@ export type Refusal = {
   status: "signed-out" | "forbidden" | "invalid" | "failed";
 };
 
-type FieldErrors = { name?: string; email?: string; role?: string };
-
 // A link is only ever in this answer: it cannot be read again. Never log it.
 export type NewLink = {
   url: string;
@@ -30,13 +30,13 @@ export type NewLink = {
 
 export type CreateAccountResult =
   | Refusal
-  | { status: "invalid-fields"; errors: FieldErrors }
+  | { status: "invalid-fields"; errors: AccountErrors }
   | { status: "email-taken"; deactivated: boolean }
   | { status: "created"; userId: string; link: NewLink };
 
 export type UpdateAccountResult =
   | Refusal
-  | { status: "invalid-fields"; errors: FieldErrors }
+  | { status: "invalid-fields"; errors: AccountErrors }
   | { status: "email-taken"; deactivated: boolean }
   | { status: "not-found" | "stale" | "last-admin" }
   // signedOut: the admin changed their own email or role.
@@ -66,7 +66,10 @@ export async function createAccount(
   }
   const parsed = accountSchema.safeParse(input);
   if (!parsed.success) {
-    return { status: "invalid-fields", errors: fieldErrors(parsed.error) };
+    return {
+      status: "invalid-fields",
+      errors: accountFieldErrors(parsed.error),
+    };
   }
 
   return attempt("Account creation failed", async () => {
@@ -97,7 +100,7 @@ export async function updateAccount(
   }
   const parsed = accountUpdateSchema.safeParse(input);
   if (!parsed.success) {
-    const errors = fieldErrors(parsed.error);
+    const errors = accountFieldErrors(parsed.error);
     // A bad id or version is not something the form can show.
     return Object.keys(errors).length > 0
       ? { status: "invalid-fields", errors }
@@ -228,17 +231,4 @@ async function attempt<T>(
     logError(context, error);
     return { status: "failed" };
   }
-}
-
-function fieldErrors(error: {
-  issues: { path: PropertyKey[]; message: string }[];
-}) {
-  const errors: FieldErrors = {};
-  for (const { path, message } of error.issues) {
-    const [field] = path;
-    if (field === "name" || field === "email" || field === "role") {
-      errors[field] ??= message;
-    }
-  }
-  return errors;
 }

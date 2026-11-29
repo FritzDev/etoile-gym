@@ -11,12 +11,19 @@ import {
 } from "./support/test.ts";
 
 const homeText = "Les outils du comité arriveront ici.";
-const manageText = "La gestion des comptes arrivera bientôt.";
+const manageText = "Coachs et gestionnaires : ajout, liens et désactivation.";
+const newAccountText = "Un lien d’activation sera créé";
 const wrongCredentials = "Adresse e-mail ou mot de passe incorrect.";
 const tooMany = "Trop de tentatives. Patientez une minute, puis réessayez.";
 
 test.describe("a visitor", () => {
-  for (const path of ["/", "/portal", "/portal/manage"]) {
+  for (const path of [
+    "/",
+    "/portal",
+    "/portal/manage",
+    "/portal/manage/accounts",
+    "/portal/manage/accounts/new",
+  ]) {
     test(`is led from ${path} to sign-in`, async ({ page }) => {
       await page.goto(path);
 
@@ -36,6 +43,7 @@ test.describe("a visitor", () => {
       for (const [path, secret] of [
         ["/portal", homeText],
         ["/portal/manage", manageText],
+        ["/portal/manage/accounts/new", newAccountText],
       ] as const) {
         const response = await request.get(path, { headers });
         const body = await response.text();
@@ -330,3 +338,63 @@ test.describe("the library's own endpoints", () => {
     expect(response.headers()["set-cookie"]).toBeUndefined();
   });
 });
+
+// An account's name and email must reach admins only.
+test("the account pages send their content to admins only", async ({
+  page,
+  accounts,
+  request,
+}) => {
+  const listed = await accounts.newUser();
+  const coach = await accounts.newUser();
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  const paths = [
+    "/portal/manage/accounts",
+    `/portal/manage/accounts/${listed.id}`,
+  ];
+  // A page load, and the request of an in-app navigation.
+  const variants: Record<string, string>[] = [{}, { rsc: "1" }];
+  const bodies = async (client: typeof request) => {
+    const found: string[] = [];
+    for (const path of paths) {
+      for (const headers of variants) {
+        found.push(await (await client.get(path, { headers })).text());
+      }
+    }
+    return found;
+  };
+
+  for (const body of await bodies(request)) {
+    expect(body).not.toContain(listed.email);
+  }
+  await signIn(page, coach);
+  for (const body of await bodies(page.request)) {
+    expect(body).not.toContain(listed.email);
+  }
+  await page.goto(`/portal/manage/accounts/${listed.id}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Page introuvable" }),
+  ).toBeVisible();
+
+  await page.context().clearCookies();
+  await signIn(page, admin);
+  // The same requests do carry it for an admin.
+  for (const body of await bodies(page.request)) {
+    expect(body).toContain(listed.email);
+  }
+});
+
+for (const id of ["not-an-id", "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5e"]) {
+  test(`an admin gets « Page introuvable » for the account ${id}`, async ({
+    page,
+    accounts,
+  }) => {
+    await signIn(page, await accounts.newUser({ role: "ADMIN" }));
+
+    await page.goto(`/portal/manage/accounts/${id}`);
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Page introuvable" }),
+    ).toBeVisible();
+  });
+}

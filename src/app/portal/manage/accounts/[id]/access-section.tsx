@@ -1,0 +1,132 @@
+"use client";
+
+import { useState } from "react";
+import { FormError } from "@/components/form-message";
+import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
+import { useHydrated } from "@/components/use-hydrated";
+import { useLeaveScreen } from "@/components/use-leave-screen";
+import { refusalMessage } from "@/lib/account-messages";
+import { deactivateAccount, reactivateAccount } from "../actions";
+import { ConfirmStep } from "../confirm-step";
+import { leaveWithoutAccess, loadWithMessage } from "../leave-without-access";
+
+const deactivatedMessage = "Compte désactivé.";
+const reactivatedMessage =
+  "Compte réactivé. Créez un lien pour que la personne choisisse un mot de passe.";
+const ownDeactivationMessage =
+  "Vous serez déconnecté et vous perdrez l’accès. Seul un autre gestionnaire pourra réactiver votre compte.";
+
+// Deactivates or reactivates an account. Accounts are never deleted.
+export function AccessSection({
+  userId,
+  name,
+  deactivated,
+  isSelf,
+}: {
+  userId: string;
+  name: string;
+  deactivated: boolean;
+  isSelf: boolean;
+}) {
+  const hydrated = useHydrated();
+  const [pending, setPending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string>();
+
+  useLeaveScreen(() => {
+    setConfirming(false);
+    setError(undefined);
+  });
+
+  function fail(message: string) {
+    setError(message);
+    toast.add({ title: message, type: "error" });
+  }
+
+  async function run(
+    action: typeof deactivateAccount | typeof reactivateAccount,
+  ) {
+    setPending(true);
+    setError(undefined);
+    let result: Awaited<ReturnType<typeof action>>;
+    try {
+      result = await action({ userId });
+    } catch {
+      setPending(false);
+      setConfirming(false);
+      fail(refusalMessage("failed"));
+      return;
+    }
+    if (leaveWithoutAccess(result.status)) {
+      return;
+    }
+    if (result.status === "deactivated" && result.signedOut) {
+      loadWithMessage("/sign-in", "own-account-deactivated");
+      return;
+    }
+
+    setPending(false);
+    setConfirming(false);
+    if (result.status === "deactivated") {
+      toast.add({ title: deactivatedMessage, type: "success" });
+    } else if (result.status === "reactivated") {
+      toast.add({ title: reactivatedMessage, type: "success" });
+    } else if (
+      result.status !== "signed-out" &&
+      result.status !== "forbidden"
+    ) {
+      fail(refusalMessage(result.status));
+    }
+  }
+
+  if (deactivated) {
+    return (
+      <div className="grid gap-3">
+        <p>
+          Ce compte ne peut pas se connecter. Après la réactivation, créez un
+          lien pour que la personne choisisse un nouveau mot de passe.
+        </p>
+        <FormError message={error} />
+        <Button
+          className="h-11 w-full"
+          disabled={!hydrated || pending}
+          onClick={() => run(reactivateAccount)}
+        >
+          {pending ? "Réactivation…" : "Réactiver le compte"}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-3">
+      <p>
+        Un compte désactivé ne peut plus se connecter. Il n’est pas supprimé.
+      </p>
+      <FormError message={error} />
+      {confirming ? (
+        <ConfirmStep
+          message={
+            isSelf
+              ? ownDeactivationMessage
+              : `${name} ne pourra plus se connecter. Ses sessions, ses liens et son mot de passe seront supprimés.`
+          }
+          pending={pending}
+          onConfirm={() => run(deactivateAccount)}
+          onCancel={() => setConfirming(false)}
+        />
+      ) : (
+        // Red text on white: the pale red fill is too light for small text.
+        <Button
+          variant="outline"
+          className="h-11 w-full border-destructive/40 text-destructive hover:text-destructive"
+          disabled={!hydrated || pending}
+          onClick={() => setConfirming(true)}
+        >
+          Désactiver le compte
+        </Button>
+      )}
+    </div>
+  );
+}

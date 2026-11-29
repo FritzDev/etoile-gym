@@ -1,0 +1,162 @@
+"use client";
+
+import { type FormEvent, useRef, useState } from "react";
+import { FormError } from "@/components/form-message";
+import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
+import { useHydrated } from "@/components/use-hydrated";
+import { useLeaveScreen } from "@/components/use-leave-screen";
+import { emailTakenMessage, refusalMessage } from "@/lib/account-messages";
+import {
+  type AccountErrors,
+  accountFieldErrors,
+  accountSchema,
+} from "@/lib/account-schemas";
+import type { AccountSummary } from "@/lib/accounts";
+import { AccountFields } from "../account-fields";
+import { type UpdateAccountResult, updateAccount } from "../actions";
+import { ConfirmStep } from "../confirm-step";
+import { leaveWithoutAccess, loadWithMessage } from "../leave-without-access";
+
+const savedMessage = "Compte enregistré.";
+const accessEndedMessage =
+  "Compte enregistré. Ses sessions ouvertes et ses liens en attente sont annulés.";
+const ownChangeMessage =
+  "Vous allez être déconnecté. Si vous n’êtes plus gestionnaire, vous perdrez l’accès à la gestion.";
+
+type Errors = AccountErrors & { form?: string };
+type Details = { name: string; email: string; role: "ADMIN" | "COACH" };
+
+export function EditAccountForm({
+  account,
+  isSelf,
+}: {
+  account: Pick<AccountSummary, "id" | "name" | "email" | "role" | "version">;
+  isSelf: boolean;
+}) {
+  const hydrated = useHydrated();
+  const form = useRef<HTMLFormElement>(null);
+  const [pending, setPending] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
+  const [confirming, setConfirming] = useState<Details>();
+
+  useLeaveScreen(() => {
+    setConfirming(undefined);
+    setErrors({});
+  });
+
+  function fail(found: Errors, message: string) {
+    setErrors(found);
+    toast.add({ title: message, type: "error" });
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const parsed = accountSchema.safeParse(
+      Object.fromEntries(new FormData(event.currentTarget)),
+    );
+    if (!parsed.success) {
+      const message = parsed.error.issues[0]?.message ?? "";
+      fail(accountFieldErrors(parsed.error), message);
+      return;
+    }
+    const { email, role } = parsed.data;
+    // Either one ends the admin's own session.
+    if (isSelf && (email !== account.email || role !== account.role)) {
+      setErrors({});
+      setConfirming(parsed.data);
+      return;
+    }
+    save(parsed.data);
+  }
+
+  async function save(details: Details) {
+    setPending(true);
+    setErrors({});
+    let result: UpdateAccountResult;
+    try {
+      result = await updateAccount({
+        ...details,
+        userId: account.id,
+        version: account.version,
+      });
+    } catch {
+      setPending(false);
+      setConfirming(undefined);
+      const message = refusalMessage("failed");
+      fail({ form: message }, message);
+      return;
+    }
+    if (leaveWithoutAccess(result.status)) {
+      return;
+    }
+    if (result.status === "updated" && result.signedOut) {
+      loadWithMessage("/sign-in", "own-account-changed");
+      return;
+    }
+
+    setPending(false);
+    setConfirming(undefined);
+    if (result.status === "updated") {
+      toast.add({
+        title: result.accessEnded ? accessEndedMessage : savedMessage,
+        type: "success",
+      });
+    } else if (result.status === "invalid-fields") {
+      fail(result.errors, Object.values(result.errors)[0] ?? "");
+    } else if (result.status === "email-taken") {
+      const message = emailTakenMessage(result.deactivated);
+      fail({ email: message }, message);
+    } else if (
+      result.status !== "signed-out" &&
+      result.status !== "forbidden"
+    ) {
+      if (result.status === "last-admin") {
+        // Shows the account as it still is.
+        form.current?.reset();
+      }
+      const message = refusalMessage(result.status);
+      fail({ form: message }, message);
+    }
+  }
+
+  return (
+    <div className="grid gap-4">
+      <FormError message={errors.form} />
+      <form
+        // Filled again whenever the account changes.
+        key={account.version}
+        ref={form}
+        method="post"
+        noValidate
+        onSubmit={submit}
+        // What is about to be confirmed is what the fields show.
+        onChange={() => setConfirming(undefined)}
+        className="grid gap-4"
+      >
+        <AccountFields defaults={account} errors={errors} />
+        <p className="text-muted-foreground">
+          Changer l’adresse e-mail ou le rôle déconnecte la personne et annule
+          ses liens en attente.
+        </p>
+        {confirming ? null : (
+          <Button
+            type="submit"
+            className="h-11 w-full"
+            disabled={!hydrated || pending}
+          >
+            {pending ? "Enregistrement…" : "Enregistrer"}
+          </Button>
+        )}
+      </form>
+      {confirming ? (
+        <ConfirmStep
+          message={ownChangeMessage}
+          pending={pending}
+          onConfirm={() => save(confirming)}
+          onCancel={() => setConfirming(undefined)}
+        />
+      ) : null}
+    </div>
+  );
+}

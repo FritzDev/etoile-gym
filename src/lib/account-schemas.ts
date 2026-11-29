@@ -22,3 +22,23 @@ export const accountUpdateSchema = accountSchema.extend({
   // opened earlier must not overwrite a newer change.
   version: z.iso.datetime(),
 });
+
+export type AccountErrors = {
+  name?: string;
+  email?: string;
+  role?: string;
+};
+
+// The first message for each field of the account forms.
+export function accountFieldErrors(error: {
+  issues: { path: PropertyKey[]; message: string }[];
+}) {
+  const errors: AccountErrors = {};
+  for (const { path, message } of error.issues) {
+    const [field] = path;
+    if (field === "name" || field === "email" || field === "role") {
+      errors[field] ??= message;
+    }
+  }
+  return errors;
+}

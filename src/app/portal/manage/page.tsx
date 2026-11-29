@@ -1,4 +1,6 @@
+import { ChevronRightIcon, UsersIcon } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -25,7 +27,19 @@ async function Manage() {
         </h1>
       </CardHeader>
       <CardContent>
-        <p>La gestion des comptes arrivera bientôt.</p>
+        <Link
+          href="/portal/manage/accounts"
+          className="flex items-center gap-3 rounded-lg border p-3 hover:bg-muted"
+        >
+          <UsersIcon aria-hidden="true" className="size-5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">Comptes</span>
+            <span className="block text-muted-foreground">
+              Coachs et gestionnaires : ajout, liens et désactivation.
+            </span>
+          </span>
+          <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />
+        </Link>
       </CardContent>
     </Card>
   );

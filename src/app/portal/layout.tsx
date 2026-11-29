@@ -35,7 +35,9 @@ export default function PortalLayout({ children }: LayoutProps<"/portal">) {
           </Suspense>
         </div>
       </header>
-      <main className="mx-auto max-w-3xl p-4">{children}</main>
+      {/* Room below the last button: a toast covers the bottom of the screen for
+          a few seconds, and the page must be able to scroll clear of it. */}
+      <main className="mx-auto max-w-3xl p-4 pb-32">{children}</main>
     </div>
   );
 }
