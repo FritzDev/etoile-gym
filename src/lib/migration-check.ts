@@ -15,9 +15,9 @@ export function readDatabaseUrl(env: Record<string, string | undefined>) {
   try {
     return parseDatabaseEnv(env).DATABASE_URL;
   } catch (error) {
-    throw new MigrationCheckError(
-      error instanceof Error ? error.message : "DATABASE_URL is missing",
-    );
+    // parseDatabaseEnv always throws an Error whose message names variables,
+    // never their values.
+    throw new MigrationCheckError((error as Error).message);
   }
 }
 
