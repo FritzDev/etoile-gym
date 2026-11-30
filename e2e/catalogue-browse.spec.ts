@@ -118,6 +118,11 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(dress).toHaveCount(0);
 
   await main(page).getByRole("link", { name: "Tout effacer" }).first().click();
+  // The previous screen stays until the cleared one is ready: wait for the
+  // cleared filters themselves, not for a card that was already visible.
+  await expect(
+    main(page).getByRole("link", { name: "Tout effacer" }),
+  ).toHaveCount(0);
   await expect(summer).toBeVisible();
 
   // A size lists only the models that offer it, with that size's availability.
