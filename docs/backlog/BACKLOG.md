@@ -1,9 +1,10 @@
 # Backlog
 
-**For now this file is the source of truth for tasks**, without GitHub issues or fritz-factory
-(`docs/DECISIONS.md` → 019). Edit tasks here, and tick a criterion only once it is verified.
+**These tasks become GitHub issues, run with fritz-factory** (`docs/DECISIONS.md` → 029).
+`pnpm issues:create` creates them. Until then, edit tasks here. Once the issues exist, GitHub is the
+source of truth and this file is no longer edited. Tick a criterion only once it is verified.
 
-Each `## KEY — Title` section is one task, written so that it can become one GitHub issue later.
+Each `## KEY — Title` section is one task. It becomes one issue, unless all its criteria are ticked.
 The repository is public, so tasks must follow the rules of `CLAUDE.md`.
 
 Format of a section:
@@ -11,8 +12,8 @@ Format of a section:
 - `milestone`: 1 to 4 (see "Roadmap" in `docs/TECHNICAL_PLAN.md`)
 - `labels`: comma-separated. A task for an agent has exactly one `profile:` label, which picks the
   fritz-factory profile (`profile:light` for small mechanical work, `profile:standard` for normal
-  work, `profile:critical` for complex or security-sensitive work). A task a human does has no
-  profile and carries `agent:skip`.
+  work, `profile:critical` for complex or security-sensitive work). A task done outside
+  fritz-factory, by a human or in an interactive session, has no profile and carries `agent:skip`.
 - `depends`: comma-separated keys of issues that must be done first (or `none`)
 
 Then the body: Context, Scope, Acceptance criteria (checkboxes), References.
@@ -37,7 +38,7 @@ The repository is public. GitHub can block many secrets before they are publishe
 - Repository settings on GitHub.
 
 ### Acceptance criteria
-- [ ] Secret scanning and push protection are enabled.
+- [x] Secret scanning and push protection are enabled.
 - [ ] Workflow permissions default to read-only, and workflows from outside contributors need approval.
 - [ ] The main branch is protected: changes arrive through pull requests.
 
@@ -124,12 +125,13 @@ Admins decide who can sign in, and no email service is used.
 
 ### Acceptance criteria
 - [x] An admin adds an account with name, email and role. Emails are unique, ignoring case.
-- [ ] The app shows the new link with copy and share buttons usable on a phone. It cannot be shown again; a new one can be created.
 - [x] Creating a link cancels the earlier ones. Setting a password through a reset link ends the user's sessions.
 - [x] The list shows each account as waiting for activation, active or deactivated.
 - [x] Deactivating ends the user's sessions at once and blocks sign-in and unused links. Accounts are not deleted.
 - [x] The last active admin cannot be deactivated or demoted.
 - [x] A coach cannot call any of these actions.
+
+The check of the link's copy and share buttons on a real phone moved to H5 (`docs/DECISIONS.md` → 029).
 
 ### References
 - docs/TECHNICAL_PLAN.md → Authentication
@@ -163,11 +165,12 @@ Hosting must cost nothing. Vercel's Hobby plan is for non-commercial personal us
 ## T004 — First production deployment
 
 - milestone: 1
-- labels: profile:standard
+- labels: agent:skip
 - depends: T002, H2
 
 ### Context
-Deploying early exposes hosting problems while the app is small.
+Deploying early exposes hosting problems while the app is small. It is done in an interactive
+session, not by fritz-factory: its criteria need the live deployment.
 
 ### Scope
 - Production configuration for Vercel and Neon, database migrations and a deployment guide.
@@ -177,11 +180,13 @@ Deploying early exposes hosting problems while the app is small.
 - [ ] The app uses Neon's pooled connection; migrations use the direct one and run as a defined step of the deployment. A failed migration stops it.
 - [ ] Functions run in the European region nearest to the database.
 - [ ] Preview deployments cannot reach the production database.
+- [ ] A check on the deployment shows that Vercel overwrites an `x-forwarded-for` header sent by a client: the sign-in rate limit trusts it.
 - [ ] The first sign-in after the database has slept shows a loading state and succeeds.
 - [ ] A guide in `docs/` covers setup, variable names (no values), migrations, creating the first admin and rolling back.
 
 ### References
 - docs/TECHNICAL_PLAN.md → Hosting and operations
+- docs/DECISIONS.md → 023
 
 ---
 
@@ -229,10 +234,14 @@ Admins maintain models, sizes and quantities.
 - [ ] A test shows that saving a form opened before a reservation does not erase that reservation's effect on stock.
 - [ ] A model or variant with history is archived instead of deleted, and can be restored.
 - [ ] Each variant shows total, available and the quantity out on reservations.
+- [ ] Invisible characters are removed from names and size labels before they are saved, labels take the one spelling of decision 028, and a blank name or label is rejected.
+- [ ] Adding the label of an archived variant of the same model is refused, with a message that offers to restore it. Archiving a model leaves its variants as they are.
+- [ ] Tests on a real PostgreSQL run quantity edits at the same time as other stock changes: no change is lost, and total minus available still equals the quantity out on reservations.
 - [ ] A coach cannot call any of these actions.
 
 ### References
 - docs/TECHNICAL_PLAN.md → Stock rules, Users and permissions
+- docs/DECISIONS.md → 012, 028
 
 ---
 
@@ -287,11 +296,13 @@ The real inventory is in PDFs, one page per model with a photo. They must not be
 ## T008 — Import the inventory
 
 - milestone: 2
-- labels: profile:standard
+- labels: agent:skip
 - depends: T007, H3
 
 ### Context
-About 60 models should not be typed in by hand. This task needs the PDFs on the machine that runs it. A worktree does not contain ignored files, so ask for their location.
+About 60 models should not be typed in by hand. This task needs the PDFs on the machine that runs it. A worktree does not contain ignored files, so ask for their location. It is done in an
+interactive session, not by fritz-factory: the photos may show people, and the result needs a
+review.
 
 ### Scope
 - A script that turns the PDFs into a data file and photos for review, and a second step that loads them.
@@ -301,11 +312,13 @@ About 60 models should not be typed in by hand. This task needs the PDFs on the 
 - [ ] The data file can be corrected by hand and is validated before loading, with clear errors.
 - [ ] Loading has a dry run, and running it twice creates no duplicate and does not reset the stock of existing variants.
 - [ ] Loading into production is a deliberate local command.
+- [ ] Invisible characters are removed from names and size labels before they are written, and labels take the one spelling of decision 028.
+- [ ] Costume names are not unique, so how a second run recognises a costume it already added is chosen and recorded as a new decision.
 - [ ] Only the script and tests with invented sample data are committed: no PDF, photo or data file.
 - [ ] After your review, every model of the PDFs is in the app or listed as left out with the reason.
 
 ### References
-- docs/DECISIONS.md → 015
+- docs/DECISIONS.md → 015, 028
 
 ---
 
@@ -353,11 +366,12 @@ Booking opens at an announced time, while the app stays online all year.
 - [ ] The closing time must be after the opening time.
 - [ ] Coaches see whether booking is not yet open (with the opening time), open (with the closing time) or closed.
 - [ ] One server function decides, using server or database time, never the phone's clock. It can be used inside a transaction.
+- [ ] Used inside a transaction, the function locks the booking window row, so a change by an admin waits for that transaction to end. A test on a real PostgreSQL shows it.
 - [ ] Tests cover the boundaries and the March and October time changes.
 
 ### References
 - docs/TECHNICAL_PLAN.md → Data model
-- docs/DECISIONS.md → 011
+- docs/DECISIONS.md → 011, 028
 
 ---
 
@@ -381,11 +395,13 @@ About 30 coaches book at the same moment. This is the core of the app.
 - [ ] Outside the booking window nothing is booked, for admins too.
 - [ ] The reservation belongs to the signed-in user; no user id is taken from the input.
 - [ ] A repeated submission id, including two calls at the same moment, books once and returns the same result.
+- [ ] Two identical calls wait for each other before either touches stock, for example on an advisory lock on the coach and the submission id: the second never answers that everything is short. The unique submission id is only the last barrier.
+- [ ] The booking window row and each line's model row stay locked until the transaction ends (the model row with `FOR SHARE`, before the stock update), so closing the window or archiving a model meanwhile waits. Tests on a real PostgreSQL show both.
 - [ ] Tests on a real PostgreSQL run at least 30 simultaneous confirmations for the same scarce variants, in different line orders: no overbooking, no deadlock error shown to a user, and the booked quantities match the stock removed.
 
 ### References
 - docs/TECHNICAL_PLAN.md → Stock rules
-- docs/DECISIONS.md → 006, 007
+- docs/DECISIONS.md → 006, 007, 028
 
 ---
 
@@ -436,10 +452,11 @@ Coaches check their bookings and free what they no longer need.
 - [ ] A coach cannot act on another coach's reservation, including by calling the action directly.
 - [ ] Tests on a real PostgreSQL show that a double cancel, two removals of one line, or a removal racing with a checkout never restore stock twice.
 - [ ] Cancelled reservations and removed lines stay in the history.
+- [ ] After concurrent cancellations and removals, each variant's total minus available equals the quantity on the open lines (tested on a real PostgreSQL).
 
 ### References
 - docs/TECHNICAL_PLAN.md → Stock rules
-- docs/DECISIONS.md → 010
+- docs/DECISIONS.md → 010, 028
 
 ---
 
@@ -465,6 +482,7 @@ At the handout, an admin needs to find what each team booked, quickly.
 
 ### References
 - docs/TECHNICAL_PLAN.md → Stock rules, Users and permissions
+- docs/DECISIONS.md → 028
 
 ---
 
@@ -486,11 +504,13 @@ Missing or damaged costumes must leave the stock.
 - [ ] Rules 4, 6 and 8 of "Stock rules" are followed, in one transaction.
 - [ ] Recording a return twice, even at the same moment, changes stock once (tested on a real PostgreSQL).
 - [ ] The reservation history shows the missing or damaged quantities, the date and the admin, and there is a list of all losses.
+- [ ] Returned quantities are set only by a return, which sets one on every line that was not removed.
+- [ ] After concurrent returns, each variant's total minus available still equals the quantity on the open lines (tested on a real PostgreSQL).
 - [ ] An end-to-end test covers booking, checkout and a return with a missing item.
 
 ### References
 - docs/TECHNICAL_PLAN.md → Stock rules
-- docs/DECISIONS.md → 010
+- docs/DECISIONS.md → 010, 028
 
 ---
 
@@ -543,7 +563,7 @@ A backup counts once it has been restored.
 
 - milestone: 4
 - labels: profile:standard
-- depends: T003, T015
+- depends: T015
 
 ### Context
 The rush happens once, at a known time. Test it before then.
@@ -578,6 +598,7 @@ Check the real setup with real people before booking opens.
 - [ ] The load test passes on the deployed app, run when no real booking is open.
 - [ ] A few coaches activate their account and book test items on their own phones, and their problems are fixed or filed.
 - [ ] An admin does one checkout and one return.
+- [ ] On a real phone, the app shows a new activation link with copy and share buttons that work. It cannot be shown again; a new one can be created.
 - [ ] Test data is removed, stock matches the real inventory, and the real booking window is set.
 - [ ] Free-tier usage on Vercel and Neon has been checked.
 

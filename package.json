@@ -26,7 +26,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
-    "admin:create": "node scripts/create-admin.ts"
+    "admin:create": "node scripts/create-admin.ts",
+    "issues:create": "node scripts/create-issues.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
