@@ -134,3 +134,12 @@ CI failed on the T009 branch: after « Tout effacer », the test waited for a ca
 screen, then changed a filter while Next.js still showed the old form, so the address kept the old
 search and the expected card never appeared. Wait for the cleared filters
 (`e2e/catalogue-browse.spec.ts`).
+
+## L14
+
+**A CI job that runs `next typegen` or `next build` needs the app's dummy environment, even with no
+database to reach.**
+
+On the #32 branch, splitting `Verify` failed `pnpm typecheck` with `DATABASE_URL: is missing`:
+`next typegen` loads `next.config.ts`, which validates `DATABASE_URL`, `BETTER_AUTH_URL` and
+`BETTER_AUTH_SECRET`. Give every such job the same dummy values (`.github/workflows/ci.yml`).
