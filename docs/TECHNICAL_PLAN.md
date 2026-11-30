@@ -115,8 +115,9 @@ Names are indicative; the authentication tables follow Better Auth.
 | `Reservation` | coach, team or show (free text), status, submission id (unique per coach), confirmation result, status dates, admins who checked out and recorded the return |
 | `ReservationLine` | reservation, variant, quantity, returned quantity, removal date |
 
-The database enforces the rules that fit in a row or a unique index, and no costume record is
-removed by a cascade. Decision 028 lists those rules, and the ones left to the code.
+The database enforces the stock, quantity, status, booking window and uniqueness rules, and no
+costume record is removed by a cascade. Decision 028 lists what it enforces, and what is left to
+the code.
 
 - Reservation status: `RESERVED` → `CHECKED_OUT` → `RETURNED`, or `RESERVED` → `CANCELLED`.
 - Booking is open when an admin has not closed it and `opensAt` ≤ now < `closesAt`.

@@ -114,14 +114,16 @@ ALTER TABLE "ReservationLine" ADD CONSTRAINT "ReservationLine_variantId_fkey" FO
 ALTER TABLE "Variant" ADD CONSTRAINT "Variant_stock_check"
   CHECK ("availableQty" >= 0 AND "availableQty" <= "totalQty");
 
--- Names are never blank.
+-- A name is never empty or only spaces, no-break spaces included.
 ALTER TABLE "CostumeModel" ADD CONSTRAINT "CostumeModel_name_check"
   CHECK ("name" ~ '[^[:space:]\u00A0\u2007\u202F]');
 ALTER TABLE "Reservation" ADD CONSTRAINT "Reservation_teamName_check"
   CHECK ("teamName" ~ '[^[:space:]\u00A0\u2007\u202F]');
 
 -- A label has one spelling: composed accents, single spaces, none at either end.
--- So two labels that look the same cannot both exist, ignoring case.
+-- So case, spacing or the way an accent is typed cannot make a second label.
+-- Zero-width characters and look-alike letters still can. Zero-width ones also
+-- pass the name checks: the code that writes must remove invisible characters.
 ALTER TABLE "Variant" ADD CONSTRAINT "Variant_label_check" CHECK (
   "label" <> ''
   AND "label" IS NFC NORMALIZED
