@@ -144,3 +144,11 @@ database to reach.**
 On the #32 branch, splitting `Verify` failed `pnpm typecheck` with `DATABASE_URL: is missing`:
 `next typegen` loads `next.config.ts`, which validates `DATABASE_URL`, `BETTER_AUTH_URL` and
 `BETTER_AUTH_SECRET`. Give every such job the same dummy values (`.github/workflows/ci.yml`).
+
+## L15
+
+**After moving modules, search the whole repository for the old paths and run `pnpm typecheck` and
+`pnpm test:coverage`, even on a branch that only edits docs.** On #29, main had already moved
+`log.ts` and `env.ts` into `src/lib/core/`, but `scripts/check-migrations.ts` and
+`src/lib/migration-check.ts` still imported the old paths, so a README-only PR failed both the
+static check and the migration check. Importers outside `src/` are the ones refactors forget.

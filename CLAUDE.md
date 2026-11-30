@@ -5,6 +5,9 @@ The first portal app manages the **gala costume inventory and reservations**. Th
 site comes later. One Next.js 16 app (App Router, TypeScript). Package manager: **pnpm** (never
 npm or yarn).
 
+What the project is, its status, the stack, setup and the command table are in `README.md`. This
+file holds the rules for working on it.
+
 ## This repository is public
 
 It is public so that GitHub Actions is free. Treat every commit, log, test report and issue as
@@ -36,68 +39,14 @@ readable by anyone.
 - `docs/design/costumes/`: the UX mock. **Reference only**: never import from `docs/`, and never
   copy its stock logic. `docs/` is excluded from Biome and `tsc`.
 
-## Commands
+## Setup and commands
 
-Requirements: Node 26 (`.nvmrc`), pnpm (the version in `package.json`), Docker and gitleaks 8.30.1
-(`brew install gitleaks`).
-
-First setup, **in every new clone or worktree**:
-
-```bash
-pnpm install             # also generates the Prisma client and installs the Git hooks
-git hook run pre-commit  # must run gitleaks and Biome: see below
-cp .env.example .env     # then choose your own local values
-openssl rand -base64 32  # put the result in BETTER_AUTH_SECRET in .env
-pnpm db:up               # PostgreSQL 18 on 127.0.0.1:5433, shared by all worktrees
-pnpm db:deploy           # apply the migrations
-pnpm db:seed             # optional: invented costumes and coaches
-pnpm exec playwright install chromium webkit
-```
-
-Run `pnpm install` before the first commit: until then Git finds no hook in that checkout, and
-commits skip the secret scan without any warning. Installing is not enough where a worktree sets
-its own `core.hooksPath`: if `git hook run pre-commit` says it cannot find the hook, run
-`git config --worktree --unset core.hooksPath` (`docs/lessons-learned.md` → L3).
-
-A new worktree can arrive with `node_modules` already copied in, and `pnpm install` then skips its
-install scripts. If `.husky/_` or `src/generated/prisma` is missing, run `pnpm run prepare` and
-`pnpm run postinstall`. A passing hook check does not show this: it can run another checkout's
-hooks (L10).
-
-`dev`, `build`, `start`, `typecheck` and `test:e2e` need a valid environment, so they need `.env`
-(or the variables themselves). Use the same `POSTGRES_*` values in every worktree: the shared
-database keeps those it was created with. So in a worktree, when the main checkout has a `.env`,
-copy it instead of the example, and never print its values:
-
-```bash
-cp "$(git rev-parse --path-format=absolute --git-common-dir)/../.env" .env
-```
-
-The test databases and the migration check's shadow database are shared too, so run
-database tests and `pnpm db:check` in one worktree at a time.
-
-To open the portal locally, run `pnpm admin:create` in a terminal and open the link it prints.
-
-| Command                       | What it does                                                                                       |
-| ----------------------------- | -------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                    | Development server on port 3000                                                                    |
-| `pnpm build` / `pnpm start`   | Production build, and serving it                                                                   |
-| `pnpm check` / `pnpm format`  | Biome: check (warnings fail) / apply safe fixes and formatting                                     |
-| `pnpm typecheck`              | Route types, then `tsc`                                                                            |
-| `pnpm test`                   | Unit tests; no database needed                                                                     |
-| `pnpm test:integration`       | Integration tests on a real PostgreSQL (`TEST_DATABASE_URL`)                                       |
-| `pnpm test:coverage`          | Both, with the coverage thresholds; needs PostgreSQL (CI runs this)                                |
-| `pnpm test:e2e`               | Playwright: production build, port 3100, `E2E_DATABASE_URL`; 3 browsers, serial                    |
-| `pnpm db:up` / `pnpm db:down` | Start PostgreSQL and mark it as the local one / stop it; data is kept                              |
-| `pnpm db:migrate`             | Create and apply a migration in development (`--name <name>`)                                      |
-| `pnpm db:check`               | Fail when `schema.prisma` and the committed migrations differ (CI runs it; one worktree at a time) |
-| `pnpm db:generate`            | Regenerate the Prisma client; **run it after `db:migrate`** (Prisma 7 does not)                    |
-| `pnpm db:deploy`              | Apply committed migrations                                                                         |
-| `pnpm db:seed`                | Add invented costumes and coaches to the marked local database                                     |
-| `pnpm admin:create`           | Create the first admin and print its activation link; interactive terminal only                    |
-
-The pre-commit hook scans the staged changes with gitleaks, then runs Biome on exactly what will be
-committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs the same checks.
+Requirements, first setup, the command table, the first admin and the Git worktree notes are in
+`README.md`. Read it before running anything. In every new clone or worktree, run `pnpm install`,
+then `git hook run pre-commit` (Git must find a hook for real commits) and
+`git -c core.hooksPath=.husky/_ hook run pre-commit` (this checkout's own hook must run) before the
+first commit, and check that `.husky/_` and `src/generated/prisma` exist; the details are in
+`README.md`.
 
 ## Conventions
 
@@ -172,16 +121,6 @@ source of truth, and the tooling that read the backlog is retired (`docs/DECISIO
 
 ## Current state
 
-The scaffolding (T001), sign-in (T002) and account management (T003) are in place: accounts with
-the `ADMIN` and `COACH` roles, activation and reset links, `pnpm admin:create`, the sign-in and
-activation screens, and the portal shell with its menu. Under `/portal/manage/accounts`, admins add,
-edit, deactivate and reactivate accounts and create their links. The costume data model and the
-development seed (T005) are in place: costume models, variants, the booking window, reservations and
-their lines. Managing the catalogue (T006) is in place too: under `/portal/manage/catalogue`, admins
-add and edit costume models and their variants, change stock totals, and archive and restore both.
-Coaches browse it (T009) under `/portal/catalogue`: photos (placeholders until T007), filters by
-category, size and availability, a search that ignores case and accents, sold-out marks, and a
-detail page with each size's available and total quantity. No reservation engine uses the catalogue
-yet. The issues show which of their criteria are verified. Nothing is deployed.
+See the status in `README.md`. Keep it short there; do not grow a second one in this file.
 
 @AGENTS.md
