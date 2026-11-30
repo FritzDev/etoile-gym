@@ -8,9 +8,10 @@
 // never used, because the diff would empty it.
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { Client, escapeIdentifier } from "pg";
+import { Client } from "pg";
 import { describeError } from "../src/lib/log.ts";
 import {
+  createDatabaseIfMissing,
   databaseName,
   MigrationCheckError,
   readDatabaseUrl,
@@ -30,20 +31,7 @@ try {
 
   try {
     await client.connect();
-    const existing = await client.query(
-      "SELECT 1 FROM pg_database WHERE datname = $1",
-      [database],
-    );
-    if (existing.rowCount === 0) {
-      try {
-        await client.query(`CREATE DATABASE ${escapeIdentifier(database)}`);
-      } catch (error) {
-        // Another worktree can create it between the query and this call.
-        if ((error as { code?: unknown }).code !== "42P04") {
-          throw error;
-        }
-      }
-    }
+    await createDatabaseIfMissing(client, database);
   } catch (error) {
     throw new MigrationCheckError(
       `The shadow database could not be created (${describeError(error)}). Check that PostgreSQL is running (\`pnpm db:up\`) and that DATABASE_URL in .env is correct.`,

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  createDatabaseIfMissing,
   databaseName,
   MigrationCheckError,
   readDatabaseUrl,
@@ -60,6 +61,75 @@ describe("databaseName", () => {
     expect(() =>
       databaseName("postgresql://user:password@localhost:5433/"),
     ).toThrow("DATABASE_URL must name a database");
+  });
+});
+
+type FakeResult = { rowCount?: number | null } | Error;
+
+function fakeClient(results: FakeResult[]) {
+  const queries: Array<{ text: string; values?: unknown[] }> = [];
+  const query = async (text: string, values?: unknown[]) => {
+    queries.push({ text, values });
+    const result = results.shift();
+    if (result instanceof Error) {
+      throw result;
+    }
+    if (!result) {
+      throw new Error("Unexpected query");
+    }
+    return { rowCount: result.rowCount ?? null };
+  };
+  return { client: { query }, queries };
+}
+
+describe("createDatabaseIfMissing", () => {
+  test("does nothing when the database exists", async () => {
+    const { client, queries } = fakeClient([{ rowCount: 1 }]);
+
+    await createDatabaseIfMissing(client, "etoile_gym_shadow");
+
+    expect(queries).toEqual([
+      {
+        text: "SELECT 1 FROM pg_database WHERE datname = $1",
+        values: ["etoile_gym_shadow"],
+      },
+    ]);
+  });
+
+  test("creates the database when it is missing", async () => {
+    const { client, queries } = fakeClient([
+      { rowCount: 0 },
+      { rowCount: null },
+    ]);
+
+    await createDatabaseIfMissing(client, "etoile_gym_shadow");
+
+    expect(queries.map(({ text }) => text)).toEqual([
+      "SELECT 1 FROM pg_database WHERE datname = $1",
+      'CREATE DATABASE "etoile_gym_shadow"',
+    ]);
+  });
+
+  test("ignores another run's already-exists error", async () => {
+    const { client } = fakeClient([
+      { rowCount: 0 },
+      Object.assign(new Error("already exists"), { code: "42P04" }),
+    ]);
+
+    await expect(
+      createDatabaseIfMissing(client, "etoile_gym_shadow"),
+    ).resolves.toBeUndefined();
+  });
+
+  test("rethrows any other error", async () => {
+    const denied = Object.assign(new Error("permission denied"), {
+      code: "42501",
+    });
+    const { client } = fakeClient([{ rowCount: 0 }, denied]);
+
+    await expect(
+      createDatabaseIfMissing(client, "etoile_gym_shadow"),
+    ).rejects.toBe(denied);
   });
 });
 
