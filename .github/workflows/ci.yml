@@ -7,10 +7,12 @@ on:
   push:
     branches: [main]
 
-# A new push to a pull request cancels the run it replaces. Runs on main are
-# never cancelled: cancel-in-progress is only true for pull requests.
+# A new push to a pull request cancels the run it replaces. Every run on main has
+# its own group: GitHub keeps only one pending run per group even when
+# cancel-in-progress is false, so a shared group would drop the middle of two
+# quick merges.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -149,17 +151,22 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      # Next.js keeps its incremental build data in .next/cache. The key carries the
-      # commit so each run saves a fresh cache, and the restore keys reuse the latest.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Next.js keeps its incremental build data in .next/cache. Only main saves it:
+      # a fresh entry from every branch run would fill the repository's cache quota
+      # and evict the Playwright browsers. Restore stays scoped to the lockfile.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .next/cache
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
             next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
-            next-${{ runner.os }}-
       - run: pnpm db:deploy
       - run: pnpm build
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
       - run: pnpm exec playwright install --with-deps chromium webkit
       # A safety net behind e2e/support/links.ts: hides what follows "activate#" in
       # everything the tests print. A token printed on its own is not hidden.
