@@ -1,5 +1,7 @@
 // The `pnpm admin:create` command. Loaded by Node: relative imports, with their
 // extension.
+import { isIPv6 } from "node:net";
+import { Client } from "pg";
 import type { PrismaClient } from "../generated/prisma/client.ts";
 import { ACTIVATION_LINK_DAYS } from "./activation-link.ts";
 import { emailSchema, nameSchema } from "./auth-schemas.ts";
@@ -25,10 +27,29 @@ export function reasonNotToRun(
   return null;
 }
 
-// Where the data goes, without the user name or password.
+// Where the data goes, without the user name or password, or null when that
+// cannot be shown. The driver reads an address in its own way: "?host=" and
+// "?port=" win over the server named before the path, and PGPORT can set the
+// port. So the driver is asked, with the address src/lib/db.ts gives it. Making
+// a client does not connect.
 export function describeDatabase(databaseUrl: string) {
-  const url = new URL(databaseUrl);
-  return `${url.host}${url.pathname}`;
+  const { pathname, search, hash } = new URL(databaseUrl);
+  // Without a database in the path, the driver takes PGDATABASE or the user
+  // name. An unencoded "/", "?" or "#" in a password ends the server part early,
+  // and the "@" that follows shows that what comes next may be the password.
+  if (pathname.length <= 1 || `${pathname}${search}${hash}`.includes("@")) {
+    return null;
+  }
+  const { host, port, database } = new Client({
+    connectionString: databaseUrl,
+  });
+  const server = isIPv6(host) ? `[${host}]` : host;
+  // Encodes spaces and control characters: a decoded carriage return could
+  // otherwise overwrite the line with another server.
+  return `${server}:${port}/${database}`.replace(
+    /[\p{C}\p{Z}]/gu,
+    encodeURIComponent,
+  );
 }
 
 const refusals: Record<Refusal, string> = {
@@ -52,7 +73,14 @@ export async function runCreateAdmin({
   print: (line: string) => void;
 }) {
   print(`App:      ${appUrl}`);
-  print(`Database: ${describeDatabase(databaseUrl)}`);
+  const database = describeDatabase(databaseUrl);
+  if (database === null) {
+    print(
+      'DATABASE_URL cannot be shown safely. It must name its database after the server, and any "@" after the server must be written %40, as must special characters in the password. Nothing changed.',
+    );
+    return false;
+  }
+  print(`Database: ${database}`);
 
   const email = emailSchema.safeParse(await ask("Email: "));
   if (!email.success) {
