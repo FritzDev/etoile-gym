@@ -18,6 +18,8 @@ describe("normalizeCostumeText", () => {
     ["a next line character", "5\u0085ans", "5 ans"],
     ["a NUL character", "Tu\u0000tus", "Tutus"],
     ["another control character", "Tu\u0007tus", "Tutus"],
+    ["a control character between two spaces", "A \u0001 B", "A B"],
+    ["a NUL between spaces", "A \u0000  B", "A B"],
   ])("removes or folds %s", (_name, value, expected) => {
     expect(normalizeCostumeText(value)).toBe(expected);
   });

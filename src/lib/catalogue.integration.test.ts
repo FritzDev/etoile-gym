@@ -296,6 +296,22 @@ describe("variants and their labels", () => {
     });
   });
 
+  test("a control character between spaces keeps one space", async () => {
+    const model = await createCostumeModel(db);
+
+    const result = await addVariant(db, {
+      costumeModelId: model.id,
+      label: "A \u0001 B",
+      sizeType: "LETTER",
+      sortOrder: 0,
+      totalQty: 1,
+    });
+    if (result.status !== "created") {
+      throw new Error(result.status);
+    }
+    expect((await stored(result.variantId)).label).toBe("A B");
+  });
+
   test("the same label, in another case, is refused", async () => {
     const model = await createCostumeModel(db);
     const first = await addVariant(db, {

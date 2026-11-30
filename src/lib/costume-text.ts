@@ -15,7 +15,10 @@ export function normalizeCostumeText(value: string) {
       .replace(/[\s\u0085]+/gu, " ")
       // What is left of the control characters (NUL among them) cannot be
       // stored in a PostgreSQL text column, and the database check refuses it.
+      // Removing one between two spaces would leave two spaces, so fold the
+      // spaces once more afterwards.
       .replace(/\p{Cc}/gu, "")
+      .replace(/\s+/gu, " ")
       .trim()
       // A decomposed accent must become the composed one the database expects.
       .normalize("NFC")
