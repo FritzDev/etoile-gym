@@ -3,53 +3,33 @@
 //
 // `prisma migrate diff --from-migrations` replays the migrations in a shadow
 // database, so it needs one that exists and that it may empty. This command
-// creates that database when it is missing, then runs the diff. The app's own
-// database is never used: the diff would empty it.
+// creates that database when it is missing, then runs the diff. The shadow
+// database is always a sibling of the app's database: the app's own database is
+// never used, because the diff would empty it.
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { Client, escapeIdentifier } from "pg";
-import { parseDatabaseEnv } from "../src/lib/env.ts";
 import { describeError } from "../src/lib/log.ts";
+import {
+  databaseName,
+  MigrationCheckError,
+  readDatabaseUrl,
+  shadowDatabaseUrl,
+} from "../src/lib/migration-check.ts";
 
 // Variables already set, for example to reach another database, win over .env.
 if (existsSync(".env")) {
   process.loadEnvFile(".env");
 }
 
-// A sibling of the app's database: "etoile_gym" becomes "etoile_gym_shadow".
-// Prisma reads the same variable from prisma7.config.ts.
-function shadowDatabaseUrl(databaseUrl: string) {
-  const url = new URL(databaseUrl);
-  const name = decodeURIComponent(url.pathname.replace(/^\//, ""));
-  if (!name) {
-    throw new Error("DATABASE_URL must name a database");
-  }
-  url.pathname = `/${encodeURIComponent(`${name}_shadow`)}`;
-  return url.href;
-}
-
 try {
-  const { DATABASE_URL } = parseDatabaseEnv(process.env);
-  const shadowUrl =
-    process.env.SHADOW_DATABASE_URL ?? shadowDatabaseUrl(DATABASE_URL);
-  // The database name comes from the driver that will connect, like
-  // describeDatabase in src/lib/admin-cli.ts.
-  const shadow = new Client({ connectionString: shadowUrl });
-  const database = shadow.database;
-  if (!database) {
-    throw new Error("SHADOW_DATABASE_URL must name a database");
-  }
-  const client = new Client({ connectionString: DATABASE_URL });
-  if (
-    client.host === shadow.host &&
-    client.port === shadow.port &&
-    client.database === database
-  ) {
-    throw new Error("SHADOW_DATABASE_URL must name another database");
-  }
+  const databaseUrl = readDatabaseUrl(process.env);
+  const shadowUrl = shadowDatabaseUrl(databaseUrl);
+  const database = databaseName(shadowUrl);
+  const client = new Client({ connectionString: databaseUrl });
 
-  await client.connect();
   try {
+    await client.connect();
     const existing = await client.query(
       "SELECT 1 FROM pg_database WHERE datname = $1",
       [database],
@@ -57,8 +37,12 @@ try {
     if (existing.rowCount === 0) {
       await client.query(`CREATE DATABASE ${escapeIdentifier(database)}`);
     }
+  } catch (error) {
+    throw new MigrationCheckError(
+      `The shadow database could not be created (${describeError(error)}). Check that PostgreSQL is running (\`pnpm db:up\`) and that DATABASE_URL in .env is correct.`,
+    );
   } finally {
-    await client.end();
+    await client.end().catch(() => {});
   }
 
   const result = spawnSync(
@@ -76,7 +60,7 @@ try {
     ],
     {
       stdio: "inherit",
-      env: { ...process.env, SHADOW_DATABASE_URL: shadowUrl },
+      env: { ...process.env, DB_CHECK_SHADOW_DATABASE_URL: shadowUrl },
     },
   );
   if (result.error) {
@@ -89,6 +73,10 @@ try {
   }
   process.exitCode = result.status ?? 1;
 } catch (error) {
-  console.error(`The migration check failed: ${describeError(error)}`);
+  if (error instanceof MigrationCheckError) {
+    console.error(`The migration check failed: ${error.message}`);
+  } else {
+    console.error(`The migration check failed: ${describeError(error)}`);
+  }
   process.exitCode = 1;
 }
