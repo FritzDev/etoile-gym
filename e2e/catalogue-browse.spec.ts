@@ -1,0 +1,175 @@
+// A coach looks for costumes on a phone: photos or placeholders, filters that
+// combine, sizes grouped by type, sold-out and archived models, and stock that
+// is read again on every load.
+import { randomUUID } from "node:crypto";
+import type { Page } from "@playwright/test";
+import type { Category } from "../src/generated/prisma/enums.ts";
+import {
+  type Accounts,
+  expect,
+  expectNoSidewaysScroll,
+  signIn,
+  test,
+} from "./support/test.ts";
+
+const main = (page: Page) => page.getByRole("main");
+const cardFor = (page: Page, name: string) =>
+  main(page).getByRole("link").filter({ hasText: name });
+
+async function createCatalogue(accounts: Accounts, token: string) {
+  const client = accounts.client;
+  const model = (name: string, category: Category) =>
+    client.costumeModel.create({
+      data: { name: `${name} ${token}`, category },
+    });
+  const variant = (
+    costumeModelId: string,
+    label: string,
+    sizeType: "AGE" | "LETTER" | "ONE_SIZE" | "COLOR",
+    totalQty: number,
+    availableQty: number,
+    options: { sortOrder?: number; archived?: boolean } = {},
+  ) =>
+    client.variant.create({
+      data: {
+        costumeModelId,
+        label,
+        sizeType,
+        sortOrder: options.sortOrder ?? 0,
+        totalQty,
+        availableQty,
+        archivedAt: options.archived ? new Date() : null,
+      },
+    });
+
+  const summer = await model("Tutus d’été", "BOTTOM");
+  const summerSeven = await variant(summer.id, "7 ans", "AGE", 5, 3, {
+    sortOrder: 0,
+  });
+  await variant(summer.id, "TU", "ONE_SIZE", 1, 1, { sortOrder: 1 });
+  await variant(summer.id, "8 ans", "AGE", 4, 4, {
+    sortOrder: 2,
+    archived: true,
+  });
+
+  const winter = await model("Tutus d’hiver", "TOP");
+  await variant(winter.id, "7 ans", "AGE", 2, 0);
+
+  const dress = await model("Robes étoilées", "DRESS_JUMPSUIT");
+  await variant(dress.id, "M", "LETTER", 4, 2);
+
+  const pareo = await model("Paréo orangé", "BOTTOM");
+  await variant(pareo.id, "Orange", "COLOR", 4, 0);
+
+  const archived = await model("Costume archivé", "TOP");
+  await variant(archived.id, "7 ans", "AGE", 5, 5);
+  await client.costumeModel.update({
+    where: { id: archived.id },
+    data: { archivedAt: new Date() },
+  });
+
+  return { summer, summerSeven, winter, dress, pareo, archived };
+}
+
+test("a coach browses the catalogue and sees the stock as it is now", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const catalogue = await createCatalogue(accounts, token);
+  await signIn(page, await accounts.newUser({ role: "COACH" }));
+
+  await page
+    .getByRole("navigation", { name: "Menu principal" })
+    .getByRole("link", { name: "Catalogue" })
+    .click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Catalogue" }),
+  ).toBeVisible();
+  await expectNoSidewaysScroll(page);
+
+  const summer = cardFor(page, catalogue.summer.name);
+  const winter = cardFor(page, catalogue.winter.name);
+  const dress = cardFor(page, catalogue.dress.name);
+
+  // A card has a placeholder photo, the name, the category and what is left.
+  await expect(summer).toBeVisible();
+  await expect(summer.locator('[data-photo="placeholder"]')).toBeVisible();
+  await expect(summer).toContainText("Bas");
+  await expect(summer).toContainText("4 disponibles");
+
+  // Sold out is visible; archived models are hidden.
+  await expect(winter).toHaveAttribute("data-sold-out", "true");
+  await expect(winter).toContainText("Épuisé");
+  await expect(main(page).getByText(catalogue.archived.name)).toHaveCount(0);
+
+  // A category narrows the list without touching the other filters.
+  await page.getByLabel("Catégorie").selectOption("TOP");
+  await expect(winter).toBeVisible();
+  await expect(summer).toHaveCount(0);
+  await page.getByLabel("Catégorie").selectOption("");
+  await expect(summer).toBeVisible();
+
+  // Search ignores case and accents: « ete » finds « été ».
+  await page.getByLabel("Nom du costume").fill(`tutus d'ete ${token}`);
+  await page.getByRole("button", { name: "Rechercher" }).click();
+  await expect(summer).toBeVisible();
+  await expect(winter).toHaveCount(0);
+  await expect(dress).toHaveCount(0);
+
+  await main(page).getByRole("link", { name: "Tout effacer" }).first().click();
+  // The previous screen stays until the cleared one is ready: wait for the
+  // cleared filters themselves, not for a card that was already visible.
+  await expect(
+    main(page).getByRole("link", { name: "Tout effacer" }),
+  ).toHaveCount(0);
+  await expect(summer).toBeVisible();
+
+  // A size lists only the models that offer it, with that size's availability.
+  const size = page.getByLabel("Taille");
+  await expect(
+    size.locator('optgroup[label="Âge"] option[value="7 ans"]'),
+  ).toHaveCount(1);
+  await size.selectOption({ label: "7 ans" });
+  await expect(summer).toContainText("3 disponibles en 7 ans");
+  await expect(winter).toContainText("0 disponible en 7 ans");
+  await expect(dress).toHaveCount(0);
+
+  // Availability is that of the chosen size, and the filters combine.
+  await page.getByLabel("Disponibilité").selectOption("sold-out");
+  await expect(winter).toBeVisible();
+  await expect(summer).toHaveCount(0);
+  await page.getByLabel("Disponibilité").selectOption("available");
+  await expect(summer).toBeVisible();
+  await expect(winter).toHaveCount(0);
+
+  await page.getByLabel("Nom du costume").fill(token);
+  await page.getByRole("button", { name: "Rechercher" }).click();
+  await page.getByLabel("Catégorie").selectOption("TOP");
+  await expect(
+    main(page).getByText("Aucun costume ne correspond à ces filtres."),
+  ).toBeVisible();
+  await expectNoSidewaysScroll(page);
+
+  await main(page).getByRole("link", { name: "Tout effacer" }).first().click();
+  await expect(summer).toBeVisible();
+
+  // The detail shows each active size with what is available and owned.
+  await summer.click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: catalogue.summer.name }),
+  ).toBeVisible();
+  await expect(main(page).getByText("3 disponibles sur 5")).toBeVisible();
+  await expect(main(page).getByText("1 disponible sur 1")).toBeVisible();
+  await expect(main(page).getByText("8 ans")).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
+
+  // A reservation lands: the next load reads the new stock, not a cache.
+  await accounts.client.variant.update({
+    where: { id: catalogue.summerSeven.id },
+    data: { availableQty: 1 },
+  });
+  await page.reload();
+  await expect(main(page).getByText("1 disponible sur 5")).toBeVisible();
+  await expect(main(page).getByText("3 disponibles sur 5")).toHaveCount(0);
+});

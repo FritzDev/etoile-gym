@@ -1,28 +1,14 @@
-// The words of the catalogue screens. Terms follow docs/GLOSSARY.md.
-import type { Category, SizeType } from "@/generated/prisma/enums";
+// The words of the catalogue screens. Terms follow docs/GLOSSARY.md. The labels
+// are shared with the coaches' catalogue: src/lib/costume-labels.ts.
+import {
+  categories,
+  categoryLabels,
+  pieceCount,
+  sizeTypeLabels,
+  sizeTypes,
+} from "@/lib/costume-labels";
 
-export const categoryLabels: Record<Category, string> = {
-  BOTTOM: "Bas",
-  TOP: "Hauts",
-  DRESS_JUMPSUIT: "Robes & combis",
-};
-
-export const categories = Object.keys(categoryLabels) as Category[];
-
-export const sizeTypeLabels: Record<SizeType, string> = {
-  AGE: "Âge",
-  LETTER: "Lettre",
-  NUMBER: "Numéro",
-  ONE_SIZE: "Taille unique (TU)",
-  CUSTOM: "Sur mesure",
-  COLOR: "Couleur",
-};
-
-export const sizeTypes = Object.keys(sizeTypeLabels) as SizeType[];
-
-export function pieceCount(quantity: number) {
-  return `${quantity} pièce${quantity > 1 ? "s" : ""}`;
-}
+export { categories, categoryLabels, pieceCount, sizeTypeLabels, sizeTypes };
 
 const refusals = {
   invalid: "La demande n’est pas valable. Rechargez la page.",
@@ -40,9 +26,7 @@ export function refusalMessage(status: string) {
 }
 
 export function notEnoughAvailableMessage(outQty: number) {
-  return `Impossible : ${pieceCount(
-    outQty,
-  )} en réservation. Le stock total ne peut pas descendre sous ${outQty}.`;
+  return `Impossible : ${pieceCount(outQty)} en réservation. Le stock total ne peut pas descendre sous ${outQty}.`;
 }
 
 export function labelTakenMessage({

@@ -124,3 +124,13 @@ this computer.
 @default(uuid(7))` column is `TEXT` in PostgreSQL, not `uuid`. On the T006 branch,
 `AND "id" <> ${exceptId}::uuid` failed with `operator does not exist: text <> uuid`: read
 `prisma/migrations/` for the real type, or let the column decide the cast.
+
+## L13
+
+**After a client-side navigation, wait for something only the new screen shows; an element that was
+already visible proves nothing.**
+
+CI failed on the T009 branch: after « Tout effacer », the test waited for a card that was already on
+screen, then changed a filter while Next.js still showed the old form, so the address kept the old
+search and the expected card never appeared. Wait for the cleared filters
+(`e2e/catalogue-browse.spec.ts`).

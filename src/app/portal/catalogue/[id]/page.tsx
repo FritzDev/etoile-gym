@@ -1,0 +1,138 @@
+import { cn } from "cn";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { BackLink } from "@/components/back-link";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  type CatalogueVariant,
+  readCatalogueModel,
+} from "@/lib/catalogue-browse";
+import { costumeModelIdSchema } from "@/lib/catalogue-schemas";
+import { categoryLabels, sizeTypeLabels } from "@/lib/costume-labels";
+import { db } from "@/lib/db";
+import { requireAccess } from "@/lib/session";
+import { availableCountLabel, variantQuantityLabel } from "../messages";
+import { ModelPhoto } from "../model-photo";
+
+// Without the name: titles stay in the history of a shared phone.
+export const metadata: Metadata = { title: "Costume" };
+
+export default function ModelPage({
+  params,
+}: PageProps<"/portal/catalogue/[id]">) {
+  return (
+    <Suspense fallback={<ModelSkeleton />}>
+      <Model params={params} />
+    </Suspense>
+  );
+}
+
+async function Model({
+  params,
+}: {
+  params: PageProps<"/portal/catalogue/[id]">["params"];
+}) {
+  await requireAccess("COACH");
+  const id = costumeModelIdSchema.safeParse((await params).id);
+  const model = id.success ? await readCatalogueModel(db, id.data) : null;
+  if (!model) {
+    notFound();
+  }
+  const availableQty = model.variants.reduce(
+    (total, variant) => total + variant.availableQty,
+    0,
+  );
+
+  return (
+    <div className="grid gap-3">
+      <BackLink href="/portal/catalogue" label="Catalogue" />
+
+      <Card>
+        <CardContent className="flex gap-3">
+          <ModelPhoto className="size-24 shrink-0" />
+          <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
+            <h1 className="font-heading text-xl font-semibold break-words text-primary">
+              {model.name}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {categoryLabels[model.category]}
+            </p>
+            <p className="text-sm font-medium">
+              {availableCountLabel(availableQty, null)}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <h2 className="font-heading text-base font-semibold text-primary">
+            Tailles
+          </h2>
+        </CardHeader>
+        <CardContent>
+          {model.variants.length === 0 ? (
+            <p className="text-muted-foreground">
+              Aucune taille disponible pour l’instant.
+            </p>
+          ) : (
+            <ul className="grid gap-2">
+              {model.variants.map((variant) => (
+                <VariantRow key={variant.id} variant={variant} />
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function VariantRow({ variant }: { variant: CatalogueVariant }) {
+  const soldOut = variant.availableQty === 0;
+
+  return (
+    <li
+      data-sold-out={soldOut ? "true" : undefined}
+      className={cn(
+        "flex items-center justify-between gap-3 rounded-lg border p-3",
+        soldOut && "bg-muted/40",
+      )}
+    >
+      <span className="min-w-0">
+        <span className="block font-medium break-words">{variant.label}</span>
+        <span className="block text-sm text-muted-foreground">
+          {sizeTypeLabels[variant.sizeType]}
+        </span>
+      </span>
+      <span className="flex shrink-0 flex-col items-end gap-1">
+        {soldOut ? (
+          <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+            Épuisé
+          </span>
+        ) : null}
+        <span
+          className={cn(
+            "text-sm",
+            soldOut ? "text-muted-foreground" : "font-medium",
+          )}
+        >
+          {variantQuantityLabel(variant.availableQty, variant.totalQty)}
+        </span>
+      </span>
+    </li>
+  );
+}
+
+function ModelSkeleton() {
+  return (
+    <div className="grid gap-3" role="status">
+      <span className="sr-only">Chargement…</span>
+      <Skeleton className="h-5 w-24 bg-secondary" />
+      <Skeleton className="h-32 w-full bg-secondary" />
+      <Skeleton className="h-48 w-full bg-secondary" />
+    </div>
+  );
+}

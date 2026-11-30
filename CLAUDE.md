@@ -170,7 +170,9 @@ edit, deactivate and reactivate accounts and create their links. The costume dat
 development seed (T005) are in place: costume models, variants, the booking window, reservations and
 their lines. Managing the catalogue (T006) is in place too: under `/portal/manage/catalogue`, admins
 add and edit costume models and their variants, change stock totals, and archive and restore both.
-No reservation engine uses the catalogue yet. The backlog shows which criteria of these tasks are
-verified. Nothing is deployed.
+Coaches browse it (T009) under `/portal/catalogue`: photos (placeholders until T007), filters by
+category, size and availability, a search that ignores case and accents, sold-out marks, and a
+detail page with each size's available and total quantity. No reservation engine uses the catalogue
+yet. The backlog shows which of their criteria are verified. Nothing is deployed.
 
 @AGENTS.md

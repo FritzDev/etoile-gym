@@ -19,6 +19,7 @@ is the single mapping between the two. Read it before naming anything; never int
 | archive | `archivedAt` | Archiver, Archivé | Hidden and not bookable; the history is kept |
 | total quantity | `Variant.totalQty` | Stock total | What the club owns |
 | available quantity | `Variant.availableQty` | Disponible | What can be booked now |
+| sold out | — (worked out) | Épuisé | No available quantity in the listed size, or in any active variant. A model with no active variant is not sold out |
 | basket | — (kept on the phone) | Panier | Lines chosen but not confirmed. Holds no stock |
 | reservation | `Reservation` | Réservation (résa) | What a coach has confirmed, for one team or show |
 | reservation line | `ReservationLine` | Ligne | One variant and a quantity |
@@ -73,6 +74,8 @@ is the single mapping between the two. Read it before naming anything; never int
 | sign-in (`/sign-in`) | Connexion |
 | activation (`/activate`) | Choisir un mot de passe |
 | catalogue | Catalogue |
+| browse the catalogue (`/portal/catalogue`) | Catalogue |
+| costume model (`/portal/catalogue/[id]`) | Costume |
 | new costume model (`/portal/manage/catalogue/new`) | Ajouter un costume |
 | costume model (`/portal/manage/catalogue/[id]`) | Costume |
 | my reservations | Mes réservations |

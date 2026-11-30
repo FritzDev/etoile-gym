@@ -20,6 +20,7 @@ test.describe("a visitor", () => {
   for (const path of [
     "/",
     "/portal",
+    "/portal/catalogue",
     "/portal/manage",
     "/portal/manage/accounts",
     "/portal/manage/accounts/new",
@@ -44,6 +45,7 @@ test.describe("a visitor", () => {
     }) => {
       for (const [path, secret] of [
         ["/portal", homeText],
+        ["/portal/catalogue", "Nom du costume"],
         ["/portal/manage", manageText],
         ["/portal/manage/accounts/new", newAccountText],
         ["/portal/manage/catalogue", "Ajouter un costume"],
@@ -66,7 +68,7 @@ test("a coach sees their menu only and cannot open the admin area", async ({
   const coach = await accounts.newUser({ role: "COACH" });
   await signIn(page, coach);
   const menu = page.getByRole("navigation", { name: "Menu principal" });
-  await expect(menu.getByRole("link")).toHaveText(["Accueil"]);
+  await expect(menu.getByRole("link")).toHaveText(["Accueil", "Catalogue"]);
   await expect(page.getByText("Coach", { exact: true })).toBeVisible();
 
   await page.goto("/portal/manage");
@@ -75,7 +77,7 @@ test("a coach sees their menu only and cannot open the admin area", async ({
     page.getByRole("heading", { level: 1, name: "Page introuvable" }),
   ).toBeVisible();
   await expect(page.getByText(manageText)).toHaveCount(0);
-  // The catalogue is an admin tool too.
+  // Managing the catalogue is an admin tool.
   for (const path of [
     "/portal/manage/catalogue",
     "/portal/manage/catalogue/new",
@@ -100,7 +102,11 @@ test("an admin reaches the admin area from the menu", async ({
   const admin = await accounts.newUser({ role: "ADMIN" });
   await signIn(page, admin);
   const menu = page.getByRole("navigation", { name: "Menu principal" });
-  await expect(menu.getByRole("link")).toHaveText(["Accueil", "Gestion"]);
+  await expect(menu.getByRole("link")).toHaveText([
+    "Accueil",
+    "Catalogue",
+    "Gestion",
+  ]);
 
   await menu.getByRole("link", { name: "Gestion" }).click();
 
@@ -200,7 +206,7 @@ test("pages made for one person cannot be stored by a shared cache", async ({
   const user = await accounts.newUser({ role: "ADMIN" });
   await signIn(page, user);
 
-  for (const path of ["/portal", "/portal/manage"]) {
+  for (const path of ["/portal", "/portal/catalogue", "/portal/manage"]) {
     // A page load, and the data of an in-app navigation.
     for (const headers of [{}, { rsc: "1" }] as Record<string, string>[]) {
       const response = await page.request.get(path, { headers });
