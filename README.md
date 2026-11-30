@@ -78,7 +78,8 @@ git clone https://github.com/FritzDev/etoile-gym.git
 cd etoile-gym
 
 pnpm install             # also generates the Prisma client and installs the Git hooks
-git hook run pre-commit  # must find the hook and run gitleaks + Biome
+git hook run pre-commit  # must find the hook for real commits and run gitleaks + Biome
+git -c core.hooksPath=.husky/_ hook run pre-commit  # must run this checkout's own hook
 cp .env.example .env     # then choose your own local values
 openssl rand -base64 32  # put the result in BETTER_AUTH_SECRET in .env
 
@@ -149,8 +150,8 @@ Every worktree shares one local PostgreSQL database, so the first checkout sets 
 - A worktree can arrive with `node_modules` already copied in, and `pnpm install` then skips its
   install scripts. If `.husky/_` or `src/generated/prisma` is missing, run `pnpm run prepare` and
   `pnpm run postinstall`.
-- Installing the hooks does not prove that Git finds them. In every new clone or worktree, run
-  `git -c core.hooksPath=.husky/_ hook run pre-commit` before the first commit: it forces this
-  checkout's own hook, so running it cannot pass against another checkout's hooks. If it says it
-  cannot find the hook, the worktree has its own `core.hooksPath`: remove it with
-  `git config --worktree --unset core.hooksPath`.
+- Installing the hooks does not prove that Git finds them. Before the first commit, run the plain
+  `git hook run pre-commit`: it proves Git finds a hook for real commits, so if it cannot find one,
+  remove the worktree's own `core.hooksPath` with `git config --worktree --unset core.hooksPath`.
+  Then run `git -c core.hooksPath=.husky/_ hook run pre-commit`: it proves this checkout's own hook
+  runs, not another checkout's.

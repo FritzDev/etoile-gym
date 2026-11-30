@@ -42,9 +42,11 @@ readable by anyone.
 ## Setup and commands
 
 Requirements, first setup, the command table, the first admin and the Git worktree notes are in
-`README.md`. Read it before running anything. In every new clone or worktree, run `pnpm install`
-and `git hook run pre-commit` before the first commit, and check that `.husky/_` and
-`src/generated/prisma` exist; the details are in `README.md`.
+`README.md`. Read it before running anything. In every new clone or worktree, run `pnpm install`,
+then `git hook run pre-commit` (Git must find a hook for real commits) and
+`git -c core.hooksPath=.husky/_ hook run pre-commit` (this checkout's own hook must run) before the
+first commit, and check that `.husky/_` and `src/generated/prisma` exist; the details are in
+`README.md`.
 
 ## Conventions
 
