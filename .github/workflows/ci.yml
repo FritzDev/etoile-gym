@@ -103,6 +103,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Replays the migrations in a shadow database and fails when schema.prisma
+      # differs from what they produce.
+      - name: Migrations match the schema
+        run: pnpm db:check
       # The integration setup creates the test database and applies its migrations.
       - run: pnpm test:coverage
 

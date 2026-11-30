@@ -24,6 +24,7 @@
     "db:seed": "node scripts/seed.ts",
     "db:down": "docker compose down",
     "db:migrate": "prisma migrate dev",
+    "db:check": "node scripts/check-migrations.ts",
     "db:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
     "admin:create": "node scripts/create-admin.ts"
