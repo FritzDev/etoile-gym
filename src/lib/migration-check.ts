@@ -1,7 +1,7 @@
 // The logic behind `pnpm db:check`. It lives here, not in scripts/, so tests
 // and the coverage threshold see it.
 import { escapeIdentifier } from "pg";
-import { parseDatabaseEnv } from "./env.ts";
+import { parseDatabaseEnv } from "./core/env.ts";
 
 // A problem the user can fix, whose message is safe to print: it names
 // variables and databases, never a connection string.

@@ -9,7 +9,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { Client } from "pg";
-import { describeError } from "../src/lib/log.ts";
+import { describeError } from "../src/lib/core/log.ts";
 import {
   createDatabaseIfMissing,
   databaseName,
