@@ -1,0 +1,51 @@
+name: Task
+description: A piece of work with acceptance criteria, for the backlog or a follow-up.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is public: anyone can read this issue. Use invented names and
+        `@example.com` addresses only, and never paste a secret, token, connection string
+        or real path (`CLAUDE.md` → This repository is public).
+
+        An issue that an agent runs is locked, and stays locked: the factory locks it
+        before launching the task, and it must never be unlocked. Read every comment
+        before launching an issue opened later (`docs/DECISIONS.md` → 029).
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Why this work is needed, and what a reader must know first.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: The files, screens or settings this task may change, and what it leaves out.
+      placeholder: |
+        - ...
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Acceptance criteria
+      description: |
+        Each criterion is checkable. Tick one only once it is verified, in the pull
+        request that closes this issue. Merging closes the issue, so a criterion that
+        cannot be verified moves to an open issue before the merge.
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: References
+      description: The documents that constrain or explain this work.
+      placeholder: |
+        - CLAUDE.md → Work tracking
+        - docs/DECISIONS.md → 029
+    validations:
+      required: true
