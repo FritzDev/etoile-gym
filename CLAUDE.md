@@ -66,8 +66,14 @@ hooks (L10).
 
 `dev`, `build`, `start`, `typecheck` and `test:e2e` need a valid environment, so they need `.env`
 (or the variables themselves). Use the same `POSTGRES_*` values in every worktree: the shared
-database keeps those it was created with. The test databases are shared too, so run database tests
-in one worktree at a time.
+database keeps those it was created with. So in a worktree, when the main checkout has a `.env`,
+copy it instead of the example, and never print its values:
+
+```bash
+cp "$(git rev-parse --path-format=absolute --git-common-dir)/../.env" .env
+```
+
+The test databases are shared too, so run database tests in one worktree at a time.
 
 To open the portal locally, run `pnpm admin:create` in a terminal and open the link it prints.
 
@@ -87,6 +93,7 @@ To open the portal locally, run `pnpm admin:create` in a terminal and open the l
 | `pnpm db:deploy`              | Apply committed migrations                                                      |
 | `pnpm db:seed`                | Add invented costumes and coaches to the marked local database                  |
 | `pnpm admin:create`           | Create the first admin and print its activation link; interactive terminal only |
+| `pnpm issues:create`          | Show the GitHub issues the backlog still needs; `--apply` creates them (029)    |
 
 The pre-commit hook scans the staged changes with gitleaks, then runs Biome on exactly what will be
 committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs the same checks.
@@ -138,13 +145,21 @@ committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs th
 
 ## Work tracking
 
-For now, work comes from `docs/backlog/BACKLOG.md`, **without GitHub issues or fritz-factory**
-(`docs/DECISIONS.md` → 019). The backlog is the source of truth: one task = one pull request, with
-its acceptance criteria. Tick a criterion only once it is verified. Check that the tasks it depends
-on are done in the code, not only ticked.
+Work is tracked in GitHub issues and run with fritz-factory (`docs/DECISIONS.md` → 029). The
+issues are created from `docs/backlog/BACKLOG.md`; once they exist (`gh issue list`), they are the
+source of truth and the backlog is no longer edited.
 
-The `profile:` and `agent:skip` labels in the backlog are fritz-factory's and have no effect for
-now. `agent:skip` still marks a task a human does.
+- One task = one pull request, with its acceptance criteria. Check that the tasks it depends on are
+  done in the code, not only closed.
+- In the pull request, say which criteria are verified and which could not be. Merging closes the
+  issue, so those are verified before the merge or moved to an open issue.
+- `profile:` picks the factory's models. `agent:skip` marks a task done outside the factory, by a
+  human or in an interactive session.
+- The factory gives its agents every comment of an issue, and this repository is public. A task's
+  issue stays locked; an issue opened later is locked before it is launched.
+- Launch with `--parallel 1`, one batch at a time: worktrees share the test databases and port 3100.
+- The factory does not wait for an open blocker that it neither runs in the batch nor started
+  before: it only warns. An open `agent:skip` blocker means the task is not launched yet.
 
 ## Current state
 
@@ -154,6 +169,6 @@ activation screens, and the portal shell with its menu. Under `/portal/manage/ac
 edit, deactivate and reactivate accounts and create their links. The costume data model and the
 development seed (T005) are in place: costume models, variants, the booking window, reservations and
 their lines. No screen, Server Action or reservation engine uses them yet. The backlog shows which
-criteria are verified. Nothing is deployed, and no GitHub issues exist.
+criteria of these tasks are verified. Nothing is deployed.
 
 @AGENTS.md
