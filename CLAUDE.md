@@ -93,7 +93,6 @@ To open the portal locally, run `pnpm admin:create` in a terminal and open the l
 | `pnpm db:deploy`              | Apply committed migrations                                                      |
 | `pnpm db:seed`                | Add invented costumes and coaches to the marked local database                  |
 | `pnpm admin:create`           | Create the first admin and print its activation link; interactive terminal only |
-| `pnpm issues:create`          | Show the GitHub issues the backlog still needs; `--apply` creates them (029)    |
 
 The pre-commit hook scans the staged changes with gitleaks, then runs Biome on exactly what will be
 committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs the same checks.
@@ -146,8 +145,8 @@ committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs th
 ## Work tracking
 
 Work is tracked in GitHub issues and run with fritz-factory (`docs/DECISIONS.md` → 029). The
-issues are created from `docs/backlog/BACKLOG.md`; once they exist (`gh issue list`), they are the
-source of truth and the backlog is no longer edited.
+issues were created from `docs/backlog/BACKLOG.md`, which stays as a frozen record: GitHub is the
+source of truth, and the tooling that read the backlog is retired (`docs/DECISIONS.md` → 030).
 
 - One task = one pull request, with its acceptance criteria. Check that the tasks it depends on are
   done in the code, not only closed.
@@ -173,6 +172,6 @@ add and edit costume models and their variants, change stock totals, and archive
 Coaches browse it (T009) under `/portal/catalogue`: photos (placeholders until T007), filters by
 category, size and availability, a search that ignores case and accents, sold-out marks, and a
 detail page with each size's available and total quantity. No reservation engine uses the catalogue
-yet. The backlog shows which of their criteria are verified. Nothing is deployed.
+yet. The issues show which of their criteria are verified. Nothing is deployed.
 
 @AGENTS.md

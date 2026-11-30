@@ -214,3 +214,9 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
   - fritz-factory makes a task wait only for a blocker that runs in the same batch, or that it started before. For any other open blocker it only warns, then runs the task. Launch a task only when each of its blockers is closed or is one of those. An `agent:skip` blocker must be closed.
   - Run one issue at a time (`--parallel 1`), and no two batches at once: worktrees share the test databases and the end-to-end port.
   - Merging a pull request closes its issue. Its description says which criteria could not be verified: verify them before merging, or move them to an open issue.
+
+## 030 — The backlog tooling is retired
+
+- **Decision**: supersedes the `pnpm issues:create` part of 029. The command, `scripts/create-issues.ts`, `src/lib/backlog.ts`, `src/lib/backlog-issues.ts` and their tests are removed. `docs/backlog/BACKLOG.md` stays as a frozen record that no code reads: GitHub issues are the source of truth.
+- **Why**: every issue the tool creates now exists, so it has no further use. It is repository tooling, not app code, but it sat in `src/lib/` and counted towards the app's coverage; moving it would keep a tool nobody runs and give it its own test setup.
+- **Consequences**: a new milestone's tasks are written as GitHub issues, not in the backlog file. The backlog file is history: do not edit it. If creating issues from a file is wanted again, it comes back as a new decision and lives outside `src/lib/`.

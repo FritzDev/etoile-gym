@@ -1,8 +1,10 @@
 # Backlog
 
-**These tasks become GitHub issues, run with fritz-factory** (`docs/DECISIONS.md` → 029).
-`pnpm issues:create` creates them. Until then, edit tasks here. Once the issues exist, GitHub is the
-source of truth and this file is no longer edited. Tick a criterion only once it is verified.
+**Frozen record** (`docs/DECISIONS.md` → 030). These tasks became GitHub issues, run with
+fritz-factory (`docs/DECISIONS.md` → 029). GitHub is the source of truth and this file is no longer
+edited. The tooling that read it, `pnpm issues:create`, is retired.
+
+The sections below keep the format they were written in.
 
 Each `## KEY — Title` section is one task. It becomes one issue, unless all its criteria are ticked.
 The repository is public, so tasks must follow the rules of `CLAUDE.md`.
