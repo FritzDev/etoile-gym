@@ -23,6 +23,7 @@ import {
 import { categoryLabels } from "@/lib/catalogue/costume-labels";
 import { availableCountLabel } from "@/lib/catalogue/messages";
 import { db } from "@/lib/core/db";
+import { BookingWindowNotice } from "../booking-window-notice";
 import { CatalogueFilterForm } from "./catalogue-filters";
 import { ModelPhoto } from "./model-photo";
 
@@ -43,6 +44,10 @@ export default function CataloguePage({
           </CardDescription>
         </CardHeader>
       </Card>
+
+      <Suspense fallback={<Skeleton className="h-16 w-full" />}>
+        <BookingWindowNotice />
+      </Suspense>
 
       <Suspense fallback={<CatalogueSkeleton />}>
         <Catalogue searchParams={searchParams} />

@@ -8,6 +8,7 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import { requireAccess } from "@/lib/auth/session";
+import { BookingWindowNotice } from "./booking-window-notice";
 
 export const metadata: Metadata = { title: "Accueil" };
 
@@ -23,16 +24,19 @@ async function PortalHome() {
   const user = await requireAccess("COACH");
 
   return (
-    <Card>
-      <CardHeader>
-        <h1 className="font-heading text-xl font-semibold break-words text-primary">
-          Bonjour {user.name}
-        </h1>
-        <CardDescription>Espace comité du club</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <p>Les outils du comité arriveront ici.</p>
-      </CardContent>
-    </Card>
+    <div className="grid gap-3">
+      <Card>
+        <CardHeader>
+          <h1 className="font-heading text-xl font-semibold break-words text-primary">
+            Bonjour {user.name}
+          </h1>
+          <CardDescription>Espace comité du club</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p>Les outils du comité arriveront ici.</p>
+        </CardContent>
+      </Card>
+      <BookingWindowNotice />
+    </div>
   );
 }
