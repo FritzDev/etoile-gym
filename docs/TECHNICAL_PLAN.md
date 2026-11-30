@@ -80,7 +80,8 @@ before using an API.
 - Docker Compose runs PostgreSQL; the app runs with `pnpm dev`.
 - Configuration comes from an untracked `.env` file, described by `.env.example` and checked by a
   Zod schema at start.
-- A seed loads the 15 models of the mock, with invented users.
+- `pnpm db:seed` loads the 15 models of the mock and three invented coaches, only into the local
+  database that `pnpm db:up` has marked (decision 028).
 - End-to-end tests have their own database, emptied before each run; integration tests have another.
 - No external account is needed to develop or test.
 
@@ -110,9 +111,13 @@ Names are indicative; the authentication tables follow Better Auth.
 | `ActivationToken` | user, token hash, expiry, date used |
 | `CostumeModel` | name, category (`BOTTOM`, `TOP`, `DRESS_JUMPSUIT`), photo key, archive date |
 | `Variant` | model, label (unique per model), `sizeType`, `sortOrder`, `totalQty`, `availableQty`, archive date |
-| `BookingWindow` | single row: `opensAt`, `closesAt`, closed by an admin |
-| `Reservation` | coach, team or show (free text), status, submission id (unique per coach), confirmation result, status dates |
+| `BookingWindow` | single row: `opensAt`, `closesAt`, `closedAt` (closed by an admin) |
+| `Reservation` | coach, team or show (free text), status, submission id (unique per coach), confirmation result, status dates, admins who checked out and recorded the return |
 | `ReservationLine` | reservation, variant, quantity, returned quantity, removal date |
+
+The database enforces the stock, quantity, status, booking window and uniqueness rules, and no
+costume record is removed by a cascade. Decision 028 lists what it enforces, and what is left to
+the code.
 
 - Reservation status: `RESERVED` → `CHECKED_OUT` → `RETURNED`, or `RESERVED` → `CANCELLED`.
 - Booking is open when an admin has not closed it and `opensAt` ≤ now < `closesAt`.

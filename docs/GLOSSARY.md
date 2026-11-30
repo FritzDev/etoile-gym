@@ -9,9 +9,14 @@ is the single mapping between the two. Read it before naming anything; never int
 | Code (English) | Table / type | UI (French) | Meaning |
 | --- | --- | --- | --- |
 | costume model | `CostumeModel` | Costume, modèle | One kind of costume, with a name, a category and a photo, for example red tutus |
-| category | `CostumeModel.category` | Catégorie | `BOTTOM` (Bas), `TOP` (Hauts), `DRESS_JUMPSUIT` (Robes & combis) |
+| category | `CostumeModel.category`, `Category` | Catégorie | `BOTTOM` (Bas), `TOP` (Hauts), `DRESS_JUMPSUIT` (Robes & combis) |
 | variant | `Variant` | Taille | What stock is counted on: usually a size, sometimes a colour. A model has 1..n variants |
-| size type | `Variant.sizeType` | Type de taille | `AGE` (Âge), `LETTER` (Lettre), `NUMBER` (Numéro), `ONE_SIZE` (Taille unique, TU), `CUSTOM` (Sur mesure), `COLOR` (Couleur) |
+| a variant's costume model | `Variant.costumeModel`, `costumeModelId` | Costume | Not `model`, which Prisma uses for something else |
+| variant label | `Variant.label` | Taille | The size or colour shown, for example « 7 ans » |
+| size type | `Variant.sizeType`, `SizeType` | Type de taille | `AGE` (Âge), `LETTER` (Lettre), `NUMBER` (Numéro), `ONE_SIZE` (Taille unique, TU), `CUSTOM` (Sur mesure), `COLOR` (Couleur) |
+| sort order | `Variant.sortOrder` | Ordre | Order of the variants of a model |
+| photo | `CostumeModel.photoKey` | Photo | The key says where the stored photo is |
+| archive | `archivedAt` | Archiver, Archivé | Hidden and not bookable; the history is kept |
 | total quantity | `Variant.totalQty` | Stock total | What the club owns |
 | available quantity | `Variant.availableQty` | Disponible | What can be booked now |
 | basket | — (kept on the phone) | Panier | Lines chosen but not confirmed. Holds no stock |
@@ -20,8 +25,15 @@ is the single mapping between the two. Read it before naming anything; never int
 | short line | — | Stock insuffisant | A line that could not be booked at confirmation |
 | team or show | `Reservation.teamName` | Équipe / spectacle | Free text, for example « Poussines — numéro pirates » |
 | booking window | `BookingWindow` | Période de réservation | When new reservations are accepted |
+| close booking by hand | `BookingWindow.closedAt` | Fermer les réservations | An admin stops new reservations, whatever the dates say |
+| coach of a reservation | `Reservation.coachId` | Coach | The account that booked, also when it is an admin's |
+| submission id | `Reservation.submissionId` | — (never shown) | Created by the phone for one basket submission |
+| confirmation result | `Reservation.confirmationResult` | Résultat de la réservation | What the confirmation answered |
 
 ## Reservation life cycle
+
+`ReservationStatus` is the type of the four statuses.
+
 
 | Code | UI (French) | Meaning |
 | --- | --- | --- |
@@ -32,6 +44,9 @@ is the single mapping between the two. Read it before naming anything; never int
 | check out | Marquer sorti | An admin records the handout |
 | record a return | Enregistrer le retour | An admin records the quantities that came back |
 | missing or damaged | Manquant ou abîmé | Booked minus returned; removed from stock |
+| returned quantity (`ReservationLine.returnedQty`) | Quantité rendue | How many of a line came back |
+| remove a line (`ReservationLine.removedAt`) | Retirer une ligne | Before checkout; the line stays in the history |
+| admin who checked out, who recorded the return (`checkedOutById`, `returnedById`) | — | Kept with the reservation |
 
 ## People and access
 

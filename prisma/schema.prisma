@@ -1,4 +1,8 @@
 // Models arrive with the features that need them.
+//
+// Prisma cannot declare check constraints or expression indexes. Migrations add
+// them by hand, and `prisma migrate diff` does not notice when one is missing:
+// the integration tests do.
 
 generator client {
   provider = "prisma-client"
@@ -33,6 +37,10 @@ model User {
   sessions         Session[]
   accounts         Account[]
   activationTokens ActivationToken[]
+
+  reservations           Reservation[] @relation("ReservationCoach")
+  checkedOutReservations Reservation[] @relation("ReservationCheckedOutBy")
+  returnedReservations   Reservation[] @relation("ReservationReturnedBy")
 }
 
 model Session {
@@ -110,4 +118,127 @@ model ActivationToken {
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([userId])
+}
+
+// Costumes. Their rules are in docs/DECISIONS.md, 028. No relation below
+// cascades on delete: a record with history stays.
+
+enum Category {
+  BOTTOM
+  TOP
+  DRESS_JUMPSUIT
+}
+
+enum SizeType {
+  AGE
+  LETTER
+  NUMBER
+  ONE_SIZE
+  CUSTOM
+  COLOR
+}
+
+enum ReservationStatus {
+  RESERVED
+  CHECKED_OUT
+  RETURNED
+  CANCELLED
+}
+
+// One kind of costume. Archived, never deleted, once it has history.
+model CostumeModel {
+  id         String    @id @default(uuid(7))
+  // Never blank: a database check in the migration enforces it.
+  name       String
+  category   Category
+  // Where the photo is stored (T007), never the photo itself.
+  photoKey   String?
+  archivedAt DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
+
+  variants Variant[]
+}
+
+// What stock is counted on. A variant is unavailable when it or its model is
+// archived.
+model Variant {
+  id             String    @id @default(uuid(7))
+  costumeModelId String
+  // Unique per model, ignoring case, with one spelling: NFC, single spaces,
+  // none at either end. The migration enforces both.
+  label          String
+  sizeType       SizeType
+  // Order of the variants of a model.
+  sortOrder      Int
+  // What the club owns, and what can still be booked. The migration keeps
+  // availableQty between 0 and totalQty.
+  totalQty       Int
+  availableQty   Int
+  archivedAt     DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  costumeModel CostumeModel      @relation(fields: [costumeModelId], references: [id], onDelete: Restrict)
+  lines        ReservationLine[]
+}
+
+// At most one row, with id 1. No row means booking has never been opened.
+model BookingWindow {
+  id        Int       @id @default(1)
+  opensAt   DateTime  @db.Timestamptz(3)
+  // Always after opensAt: a database check in the migration enforces it.
+  closesAt  DateTime  @db.Timestamptz(3)
+  // Set while an admin has closed booking by hand.
+  closedAt  DateTime? @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+}
+
+// A database check in the migration says which dates and admins each status
+// has. It does not control how the status changes: updates must name the status
+// they expect.
+model Reservation {
+  id                 String            @id @default(uuid(7))
+  // The account that booked: a coach, or an admin who books.
+  coachId            String
+  teamName           String
+  status             ReservationStatus @default(RESERVED)
+  // Created by the phone for one basket submission (stock rule 5).
+  submissionId       String            @db.Uuid
+  // What the confirmation answered, returned again for the same submission id.
+  confirmationResult Json
+  // When the reservation was confirmed.
+  createdAt          DateTime          @default(now()) @db.Timestamptz(3)
+  checkedOutAt       DateTime?         @db.Timestamptz(3)
+  checkedOutById     String?
+  returnedAt         DateTime?         @db.Timestamptz(3)
+  returnedById       String?
+  cancelledAt        DateTime?         @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @db.Timestamptz(3)
+
+  coach        User              @relation("ReservationCoach", fields: [coachId], references: [id], onDelete: Restrict)
+  checkedOutBy User?             @relation("ReservationCheckedOutBy", fields: [checkedOutById], references: [id], onDelete: Restrict)
+  returnedBy   User?             @relation("ReservationReturnedBy", fields: [returnedById], references: [id], onDelete: Restrict)
+  lines        ReservationLine[]
+
+  @@unique([coachId, submissionId])
+  @@index([status, createdAt])
+}
+
+model ReservationLine {
+  id            String    @id @default(uuid(7))
+  reservationId String
+  variantId     String
+  // Always above 0: a database check in the migration enforces it.
+  quantity      Int
+  // Set when the return is recorded: from 0 to quantity.
+  returnedQty   Int?
+  // Set when the line is removed before handout. It stays in the history.
+  removedAt     DateTime? @db.Timestamptz(3)
+
+  reservation Reservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  variant     Variant     @relation(fields: [variantId], references: [id], onDelete: Restrict)
+
+  @@unique([reservationId, variantId])
+  @@index([variantId])
 }

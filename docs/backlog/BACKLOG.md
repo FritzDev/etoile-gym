@@ -199,11 +199,11 @@ The data model must make overbooking impossible.
 - A development seed.
 
 ### Acceptance criteria
-- [ ] The schema follows "Data model", with indexes for the planned queries and uniqueness of the variant label per model and of the submission id per coach.
-- [ ] A SQL migration enforces `0 <= availableQty <= totalQty` and positive line quantities; a test on PostgreSQL shows that a violation is rejected.
-- [ ] A returned quantity, when set, is between 0 and the line quantity, enforced by the database.
-- [ ] Records with history cannot be deleted by a cascade.
-- [ ] The seed loads the mock's 15 models and their sizes with the right quantities and size types, plus invented `@example.com` users. It can run twice without duplicates and refuses to run in production.
+- [x] The schema follows "Data model", with indexes for the planned queries and uniqueness of the variant label per model and of the submission id per coach.
+- [x] A SQL migration enforces `0 <= availableQty <= totalQty` and positive line quantities; a test on PostgreSQL shows that a violation is rejected.
+- [x] A returned quantity, when set, is between 0 and the line quantity, enforced by the database.
+- [x] Records with history cannot be deleted by a cascade.
+- [x] The seed loads the mock's 15 models and their sizes with the right quantities and size types, plus invented `@example.com` users. It can run twice without duplicates and refuses to run in production.
 
 ### References
 - docs/TECHNICAL_PLAN.md → Data model, Stock rules, Sizes
