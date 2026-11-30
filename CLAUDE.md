@@ -89,6 +89,7 @@ To open the portal locally, run `pnpm admin:create` in a terminal and open the l
 | `pnpm test:e2e`               | Playwright: production build, port 3100, `E2E_DATABASE_URL`; 3 browsers, serial |
 | `pnpm db:up` / `pnpm db:down` | Start PostgreSQL and mark it as the local one / stop it; data is kept           |
 | `pnpm db:migrate`             | Create and apply a migration in development (`--name <name>`)                   |
+| `pnpm db:check`               | Fail when `schema.prisma` and the committed migrations differ (CI runs it)      |
 | `pnpm db:generate`            | Regenerate the Prisma client; **run it after `db:migrate`** (Prisma 7 does not) |
 | `pnpm db:deploy`              | Apply committed migrations                                                      |
 | `pnpm db:seed`                | Add invented costumes and coaches to the marked local database                  |

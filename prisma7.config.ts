@@ -14,5 +14,8 @@ export default defineConfig({
   datasource: {
     // Not validated here: `prisma generate` must work without a database.
     url: process.env.DATABASE_URL,
+    // Read only by `prisma migrate diff` when it replays the migrations
+    // (`pnpm db:check`, which also creates this database when it is missing).
+    shadowDatabaseUrl: process.env.SHADOW_DATABASE_URL,
   },
 });
