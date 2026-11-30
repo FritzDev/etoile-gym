@@ -14,9 +14,12 @@ Closes #
 
 ### Verified
 
-<!-- Copy the issue's criteria this pull request verifies, ticked here. -->
+<!--
+Copy the issue's criteria this pull request verifies, one per line, and tick the
+ones verified. For example: - [x] <criterion>
+-->
 
-- [x] &lt;criterion&gt;
+- [ ] `<criterion>`
 
 ### Not verified, and where they moved
 
@@ -26,7 +29,7 @@ an open issue before the merge (docs/DECISIONS.md → 029). Say which criterion 
 where it went; replace this line with "None." only when every criterion is verified.
 -->
 
-&lt;criterion&gt; → &lt;open issue #&gt;, or None.
+CRITERION → #ISSUE, or None.
 
 ## How it was tested
 
