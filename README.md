@@ -17,20 +17,22 @@ and the public showroom are still to come. GitHub issues track the work.
 
 ## Stack
 
-| Layer           | Version                                                     |
-| --------------- | ----------------------------------------------------------- |
-| Runtime         | Node.js 26 (the version in `.nvmrc`)                        |
-| Package manager | pnpm 12.23.0 (the `packageManager` field of `package.json`) |
-| Framework       | Next.js 16.4.6 (App Router), React 19                       |
-| Language        | TypeScript 7, strict mode                                   |
-| Database        | PostgreSQL 18 (Docker Compose locally, Neon in production)  |
-| ORM             | Prisma 7.10.1                                               |
-| Authentication  | Better Auth 1.7.28, email and password                      |
-| UI              | Tailwind CSS 4, shadcn/ui                                   |
-| Validation      | Zod 4                                                       |
-| Tests           | Vitest 5, Playwright 1.65                                   |
-| Lint and format | Biome 2                                                     |
-| Hosting         | Vercel                                                      |
+| Layer           | Version                                                    |
+| --------------- | ---------------------------------------------------------- |
+| Runtime         | Node.js 26 (the version in `.nvmrc`)                       |
+| Package manager | pnpm (the `packageManager` field of `package.json`)        |
+| Framework       | Next.js 16 (App Router), React 19                          |
+| Language        | TypeScript 7, strict mode                                  |
+| Database        | PostgreSQL 18 (Docker Compose locally, Neon in production) |
+| ORM             | Prisma 7                                                   |
+| Authentication  | Better Auth, email and password                            |
+| UI              | Tailwind CSS 4, shadcn/ui                                  |
+| Validation      | Zod 4                                                      |
+| Tests           | Vitest, Playwright                                         |
+| Lint and format | Biome 2                                                    |
+| Hosting         | Vercel                                                     |
+
+Exact versions are in `package.json` and its lockfile.
 
 ## Documentation
 
@@ -64,7 +66,7 @@ The full rules, including how to report a committed secret, are in
 ### Requirements
 
 - **Node.js 26**, the version in `.nvmrc` (`nvm use`, `fnm use`, or equivalent).
-- **pnpm 12.23.0**. `corepack enable` installs the version pinned in `package.json`.
+- **pnpm**, the version pinned in `package.json`. `corepack enable` installs it.
 - **Docker** with Compose, for the local PostgreSQL.
 - **gitleaks 8.30.1** for the commit hook (`brew install gitleaks` on macOS).
 - Playwright browsers, only for the end-to-end tests.
@@ -148,6 +150,7 @@ Every worktree shares one local PostgreSQL database, so the first checkout sets 
   install scripts. If `.husky/_` or `src/generated/prisma` is missing, run `pnpm run prepare` and
   `pnpm run postinstall`.
 - Installing the hooks does not prove that Git finds them. In every new clone or worktree, run
-  `git hook run pre-commit` before the first commit. If it says it cannot find the hook, the
-  worktree has its own `core.hooksPath`: remove it with
+  `git -c core.hooksPath=.husky/_ hook run pre-commit` before the first commit: it forces this
+  checkout's own hook, so running it cannot pass against another checkout's hooks. If it says it
+  cannot find the hook, the worktree has its own `core.hooksPath`: remove it with
   `git config --worktree --unset core.hooksPath`.
