@@ -1,0 +1,814 @@
+// Every rule the database enforces on costumes, tried with SQL that skips the
+// app's validation. Each refusal names the constraint that stopped the write.
+// `prisma migrate diff` does not see check constraints or expression indexes,
+// so these tests are what notices a missing one.
+import { randomUUID } from "node:crypto";
+import { beforeEach, describe, expect, test } from "vitest";
+import { db } from "@/lib/db";
+import {
+  createCoach,
+  createCostumeModel,
+  createReservation,
+  createVariant,
+} from "../../tests/support/costume-records";
+import { refusalOf } from "../../tests/support/database-refusal";
+import { emptyDatabase } from "../../tests/support/empty-database";
+
+beforeEach(() => emptyDatabase(db));
+
+const insertModel = (name: string) =>
+  refusalOf(
+    () => db.$executeRaw`
+      INSERT INTO "CostumeModel" ("id", "name", "category", "updatedAt")
+      VALUES (${randomUUID()}, ${name}, 'TOP', now())`,
+  );
+
+const insertVariant = (
+  costumeModelId: string,
+  {
+    label = "S",
+    totalQty = 3,
+    availableQty = 3,
+  }: { label?: string; totalQty?: number; availableQty?: number },
+) =>
+  refusalOf(
+    () => db.$executeRaw`
+      INSERT INTO "Variant" ("id", "costumeModelId", "label", "sizeType",
+        "sortOrder", "totalQty", "availableQty", "updatedAt")
+      VALUES (${randomUUID()}, ${costumeModelId}, ${label}, 'CUSTOM',
+        0, ${totalQty}, ${availableQty}, now())`,
+  );
+
+const insertReservation = (
+  coachId: string,
+  {
+    teamName = "Équipe d'exemple",
+    submissionId = randomUUID() as string,
+    confirmationResult = "{}" as string | null,
+  } = {},
+) =>
+  refusalOf(
+    () => db.$executeRaw`
+      INSERT INTO "Reservation" ("id", "coachId", "teamName", "submissionId",
+        "confirmationResult", "updatedAt")
+      VALUES (${randomUUID()}, ${coachId}, ${teamName}, ${submissionId}::uuid,
+        ${confirmationResult}::jsonb, now())`,
+  );
+
+const insertLine = (
+  reservationId: string,
+  variantId: string,
+  { quantity = 2, returnedQty = null as number | null, removed = false } = {},
+) =>
+  refusalOf(
+    () => db.$executeRaw`
+      INSERT INTO "ReservationLine" ("id", "reservationId", "variantId",
+        "quantity", "returnedQty", "removedAt")
+      VALUES (${randomUUID()}, ${reservationId}, ${variantId},
+        ${quantity}::int, ${returnedQty}::int,
+        CASE WHEN ${removed}::boolean THEN now() END)`,
+  );
+
+async function booking() {
+  const coach = await createCoach(db);
+  const variant = await createVariant(db);
+  const reservation = await createReservation(db, coach.id);
+  return { coach, variant, reservation };
+}
+
+describe("stock: available stays between 0 and total", () => {
+  const refused = "23514 Variant_stock_check";
+
+  test.each([
+    { totalQty: 3, availableQty: -1, expected: refused },
+    { totalQty: 3, availableQty: 0, expected: "accepted" },
+    { totalQty: 3, availableQty: 3, expected: "accepted" },
+    { totalQty: 3, availableQty: 4, expected: refused },
+    { totalQty: 0, availableQty: 0, expected: "accepted" },
+    { totalQty: -1, availableQty: -1, expected: refused },
+    { totalQty: -1, availableQty: 0, expected: refused },
+  ])(
+    "insert of $availableQty available out of $totalQty: $expected",
+    async ({ totalQty, availableQty, expected }) => {
+      const model = await createCostumeModel(db);
+
+      expect(await insertVariant(model.id, { totalQty, availableQty })).toBe(
+        expected,
+      );
+    },
+  );
+
+  test.each([
+    { totalQty: 3, availableQty: -1, expected: refused },
+    { totalQty: 3, availableQty: 0, expected: "accepted" },
+    { totalQty: 3, availableQty: 4, expected: refused },
+    { totalQty: 2, availableQty: 3, expected: refused },
+    { totalQty: 0, availableQty: 0, expected: "accepted" },
+    { totalQty: -1, availableQty: -1, expected: refused },
+  ])(
+    "update to $availableQty available out of $totalQty: $expected",
+    async ({ totalQty, availableQty, expected }) => {
+      const { id } = await createVariant(db);
+
+      expect(
+        await refusalOf(
+          () => db.$executeRaw`
+            UPDATE "Variant"
+            SET "totalQty" = ${totalQty}, "availableQty" = ${availableQty}
+            WHERE "id" = ${id}`,
+        ),
+      ).toBe(expected);
+    },
+  );
+
+  test("a refused write leaves the stock as it was", async () => {
+    const { id } = await createVariant(db);
+
+    await refusalOf(
+      () => db.$executeRaw`
+        UPDATE "Variant" SET "availableQty" = "availableQty" - 4
+        WHERE "id" = ${id}`,
+    );
+
+    expect(await db.variant.findUnique({ where: { id } })).toMatchObject({
+      totalQty: 3,
+      availableQty: 3,
+    });
+  });
+});
+
+describe("names are never blank", () => {
+  const blank = [
+    ["nothing", ""],
+    ["a space", " "],
+    ["a tab and a line break", "\t\n"],
+    ["a no-break space", " "],
+    ["narrow no-break spaces", "  "],
+    ["an ideographic space", "　"],
+  ] as const;
+
+  test.each(blank)("a costume name of %s is refused", async (_, name) => {
+    const { id } = await createCostumeModel(db);
+    const refused = "23514 CostumeModel_name_check";
+
+    expect(await insertModel(name)).toBe(refused);
+    expect(
+      await refusalOf(
+        () => db.$executeRaw`
+          UPDATE "CostumeModel" SET "name" = ${name} WHERE "id" = ${id}`,
+      ),
+    ).toBe(refused);
+  });
+
+  test.each(blank)("a team name of %s is refused", async (_, teamName) => {
+    const { coach, reservation } = await booking();
+    const refused = "23514 Reservation_teamName_check";
+
+    expect(await insertReservation(coach.id, { teamName })).toBe(refused);
+    expect(
+      await refusalOf(
+        () => db.$executeRaw`
+          UPDATE "Reservation" SET "teamName" = ${teamName}
+          WHERE "id" = ${reservation.id}`,
+      ),
+    ).toBe(refused);
+  });
+
+  test("one visible character is enough", async () => {
+    const coach = await createCoach(db);
+
+    expect(await insertModel("É")).toBe("accepted");
+    expect(await insertReservation(coach.id, { teamName: "A" })).toBe(
+      "accepted",
+    );
+  });
+});
+
+describe("a variant label has one spelling", () => {
+  const refused = "23514 Variant_label_check";
+
+  test.each([
+    ["nothing", ""],
+    ["a space", " "],
+    ["a leading space", " S"],
+    ["a trailing space", "S "],
+    ["two spaces", "5  ans"],
+    ["a tab", "5\tans"],
+    ["a trailing line break", "S\n"],
+    ["a no-break space", "5 ans"],
+    ["a figure space", "5 ans"],
+    ["a narrow no-break space", "5 ans"],
+    ["a leading no-break space", " S"],
+    ["an ideographic space", "5　ans"],
+    ["a decomposed accent", "écarlate"],
+  ])("with %s it is refused", async (_, label) => {
+    const model = await createCostumeModel(db);
+    const variant = await createVariant(db);
+
+    expect(await insertVariant(model.id, { label })).toBe(refused);
+    expect(
+      await refusalOf(
+        () => db.$executeRaw`
+          UPDATE "Variant" SET "label" = ${label} WHERE "id" = ${variant.id}`,
+      ),
+    ).toBe(refused);
+  });
+
+  test.each(["5 ans", "TU 4-5 ans", "bleu marine", "écarlate", "2XL"])(
+    "%s is accepted",
+    async (label) => {
+      const model = await createCostumeModel(db);
+
+      expect(await insertVariant(model.id, { label })).toBe("accepted");
+    },
+  );
+});
+
+describe("one variant label per model, ignoring case", () => {
+  const taken = "23505 Variant_costumeModelId_label_key";
+
+  test.each([
+    ["S", "S"],
+    ["S", "s"],
+    ["bleu marine", "Bleu Marine"],
+    ["écarlate", "ÉCARLATE"],
+  ])("%s and then %s is refused", async (first, second) => {
+    const model = await createCostumeModel(db);
+
+    expect(await insertVariant(model.id, { label: first })).toBe("accepted");
+    expect(await insertVariant(model.id, { label: second })).toBe(taken);
+  });
+
+  test("accents make two different labels", async () => {
+    const model = await createCostumeModel(db);
+
+    expect(await insertVariant(model.id, { label: "rose" })).toBe("accepted");
+    expect(await insertVariant(model.id, { label: "rosé" })).toBe("accepted");
+  });
+
+  test("another model can use the same label", async () => {
+    const first = await createCostumeModel(db);
+    const second = await createCostumeModel(db);
+
+    expect(await insertVariant(first.id, { label: "S" })).toBe("accepted");
+    expect(await insertVariant(second.id, { label: "S" })).toBe("accepted");
+  });
+
+  test("an archived variant keeps its label", async () => {
+    const variant = await createVariant(db, { label: "S" });
+    await db.variant.update({
+      where: { id: variant.id },
+      data: { archivedAt: new Date() },
+    });
+
+    expect(await insertVariant(variant.costumeModelId, { label: "s" })).toBe(
+      taken,
+    );
+  });
+
+  test("a rename cannot take a label already used", async () => {
+    const first = await createVariant(db, { label: "S" });
+    const second = await createVariant(db, {
+      costumeModelId: first.costumeModelId,
+      label: "M",
+    });
+
+    expect(
+      await refusalOf(
+        () => db.$executeRaw`
+          UPDATE "Variant" SET "label" = 's' WHERE "id" = ${second.id}`,
+      ),
+    ).toBe(taken);
+  });
+});
+
+describe("one booking window, which closes after it opens", () => {
+  const opensAt = new Date("2027-01-10T08:00:00.000Z");
+  const later = (milliseconds: number) =>
+    new Date(opensAt.getTime() + milliseconds);
+
+  const insertWindow = (id: number, closesAt = later(1000)) =>
+    refusalOf(
+      () => db.$executeRaw`
+        INSERT INTO "BookingWindow" ("id", "opensAt", "closesAt", "updatedAt")
+        VALUES (${id}::int, ${opensAt}, ${closesAt}, now())`,
+    );
+
+  test.each([0, 2, -1])("a window numbered %i is refused", async (id) => {
+    expect(await insertWindow(id)).toBe("23514 BookingWindow_single_row_check");
+  });
+
+  test("there is no second window", async () => {
+    expect(await insertWindow(1)).toBe("accepted");
+    expect(await insertWindow(1)).toBe("23505 BookingWindow_pkey");
+    expect(await insertWindow(2)).toBe("23514 BookingWindow_single_row_check");
+  });
+
+  test("an insert without a number takes the only one", async () => {
+    await insertWindow(1);
+
+    expect(
+      await refusalOf(
+        () => db.$executeRaw`
+          INSERT INTO "BookingWindow" ("opensAt", "closesAt", "updatedAt")
+          VALUES (${opensAt}, ${later(1000)}, now())`,
+      ),
+    ).toBe("23505 BookingWindow_pkey");
+  });
+
+  test("the window cannot be renumbered", async () => {
+    await insertWindow(1);
+
+    expect(
+      await refusalOf(
+        () => db.$executeRaw`UPDATE "BookingWindow" SET "id" = 2`,
+      ),
+    ).toBe("23514 BookingWindow_single_row_check");
+  });
+
+  test.each([
+    { offset: -1000, expected: "23514 BookingWindow_period_check" },
+    { offset: 0, expected: "23514 BookingWindow_period_check" },
+    { offset: 1, expected: "accepted" },
+  ])(
+    "closing $offset ms after opening: $expected",
+    async ({ offset, expected }) => {
+      expect(await insertWindow(1, later(offset))).toBe(expected);
+    },
+  );
+
+  test("an update cannot close the window before it opens", async () => {
+    await insertWindow(1);
+
+    expect(
+      await refusalOf(
+        () => db.$executeRaw`
+          UPDATE "BookingWindow" SET "closesAt" = "opensAt"`,
+      ),
+    ).toBe("23514 BookingWindow_period_check");
+  });
+});
+
+describe("one submission id per coach", () => {
+  const submissionId = "0190a000-0000-7000-8000-0000000000bb";
+  const taken = "23505 Reservation_coachId_submissionId_key";
+
+  test("the same coach cannot use it twice, in any letter case", async () => {
+    const coach = await createCoach(db);
+
+    expect(await insertReservation(coach.id, { submissionId })).toBe(
+      "accepted",
+    );
+    expect(await insertReservation(coach.id, { submissionId })).toBe(taken);
+    expect(
+      await insertReservation(coach.id, {
+        submissionId: submissionId.toUpperCase(),
+      }),
+    ).toBe(taken);
+  });
+
+  test("another coach can use the same id", async () => {
+    const first = await createCoach(db);
+    const second = await createCoach(db);
+
+    expect(await insertReservation(first.id, { submissionId })).toBe(
+      "accepted",
+    );
+    expect(await insertReservation(second.id, { submissionId })).toBe(
+      "accepted",
+    );
+  });
+
+  test("an update cannot reuse it", async () => {
+    const { coach, reservation } = await booking();
+    await insertReservation(coach.id, { submissionId });
+
+    expect(
+      await refusalOf(
+        () => db.$executeRaw`
+          UPDATE "Reservation" SET "submissionId" = ${submissionId}::uuid
+          WHERE "id" = ${reservation.id}`,
+      ),
+    ).toBe(taken);
+  });
+
+  test("it must be a UUID", async () => {
+    const coach = await createCoach(db);
+
+    expect(
+      await insertReservation(coach.id, { submissionId: "not-an-id" }),
+    ).toBe("22P02");
+  });
+});
+
+describe("the confirmation result is a JSON object", () => {
+  test("it is always present", async () => {
+    const coach = await createCoach(db);
+
+    expect(
+      await insertReservation(coach.id, { confirmationResult: null }),
+    ).toBe("23502 confirmationResult");
+  });
+
+  test.each(["null", "[]", '"booked"', "1", "true"])(
+    "%s is refused",
+    async (confirmationResult) => {
+      const { coach, reservation } = await booking();
+      const refused = "23514 Reservation_confirmationResult_check";
+
+      expect(await insertReservation(coach.id, { confirmationResult })).toBe(
+        refused,
+      );
+      expect(
+        await refusalOf(
+          () => db.$executeRaw`
+            UPDATE "Reservation"
+            SET "confirmationResult" = ${confirmationResult}::jsonb
+            WHERE "id" = ${reservation.id}`,
+        ),
+      ).toBe(refused);
+    },
+  );
+});
+
+describe("each status has its own dates and admins", () => {
+  const statuses = ["RESERVED", "CHECKED_OUT", "RETURNED", "CANCELLED"];
+  // In the order of the bits below.
+  const columns = [
+    "checkedOutAt",
+    "checkedOutById",
+    "returnedAt",
+    "returnedById",
+    "cancelledAt",
+  ];
+
+  test("of every combination, exactly one per status is accepted", async () => {
+    const coach = await createCoach(db);
+    const accepted: string[] = [];
+    const refusals = new Set<string>();
+
+    for (const status of statuses) {
+      for (let bits = 0; bits < 2 ** columns.length; bits++) {
+        const filled = columns.map((_, index) => Boolean(bits & (1 << index)));
+        const [outAt, outBy, backAt, backBy, cancelledAt] = filled;
+        const outcome = await refusalOf(
+          () => db.$executeRaw`
+            INSERT INTO "Reservation" ("id", "coachId", "teamName",
+              "submissionId", "confirmationResult", "updatedAt", "status",
+              "checkedOutAt", "checkedOutById",
+              "returnedAt", "returnedById", "cancelledAt")
+            VALUES (${randomUUID()}, ${coach.id}, 'Équipe',
+              ${randomUUID()}::uuid, '{}', now(),
+              ${status}::"ReservationStatus",
+              CASE WHEN ${outAt}::boolean THEN now() END,
+              CASE WHEN ${outBy}::boolean THEN ${coach.id} END,
+              CASE WHEN ${backAt}::boolean THEN now() END,
+              CASE WHEN ${backBy}::boolean THEN ${coach.id} END,
+              CASE WHEN ${cancelledAt}::boolean THEN now() END)`,
+        );
+        if (outcome === "accepted") {
+          const names = columns.filter((_, index) => filled[index]);
+          accepted.push(`${status}: ${names.join(" ")}`);
+        } else {
+          refusals.add(outcome);
+        }
+      }
+    }
+
+    expect(accepted).toEqual([
+      "RESERVED: ",
+      "CHECKED_OUT: checkedOutAt checkedOutById",
+      "RETURNED: checkedOutAt checkedOutById returnedAt returnedById",
+      "CANCELLED: cancelledAt",
+    ]);
+    expect([...refusals]).toEqual(["23514 Reservation_status_dates_check"]);
+  });
+
+  test.each(["CHECKED_OUT", "RETURNED", "CANCELLED"])(
+    "a status cannot become %s without its dates",
+    async (status) => {
+      const { reservation } = await booking();
+
+      expect(
+        await refusalOf(
+          () => db.$executeRaw`
+            UPDATE "Reservation" SET "status" = ${status}::"ReservationStatus"
+            WHERE "id" = ${reservation.id}`,
+        ),
+      ).toBe("23514 Reservation_status_dates_check");
+    },
+  );
+
+  test("there is no other status", async () => {
+    const { reservation } = await booking();
+
+    expect(
+      await refusalOf(
+        () => db.$executeRaw`
+          UPDATE "Reservation" SET "status" = ${"LOST"}::"ReservationStatus"
+          WHERE "id" = ${reservation.id}`,
+      ),
+    ).toBe("22P02");
+  });
+});
+
+describe("reservation lines", () => {
+  const badQuantity = "23514 ReservationLine_quantity_check";
+  const badReturn = "23514 ReservationLine_returnedQty_check";
+  const removedReturn = "23514 ReservationLine_removed_not_returned_check";
+
+  const updateLine = (quantity: number, returnedQty: number | null) =>
+    refusalOf(
+      () => db.$executeRaw`
+        UPDATE "ReservationLine"
+        SET "quantity" = ${quantity}::int, "returnedQty" = ${returnedQty}::int`,
+    );
+
+  test.each([
+    { quantity: -1, expected: badQuantity },
+    { quantity: 0, expected: badQuantity },
+    { quantity: 1, expected: "accepted" },
+  ])("a quantity of $quantity: $expected", async ({ quantity, expected }) => {
+    const { reservation, variant } = await booking();
+
+    expect(await insertLine(reservation.id, variant.id, { quantity })).toBe(
+      expected,
+    );
+
+    await db.reservationLine.deleteMany();
+    await insertLine(reservation.id, variant.id);
+    expect(await updateLine(quantity, null)).toBe(expected);
+  });
+
+  test.each([
+    { returnedQty: null, expected: "accepted" },
+    { returnedQty: -1, expected: badReturn },
+    { returnedQty: 0, expected: "accepted" },
+    { returnedQty: 2, expected: "accepted" },
+    { returnedQty: 3, expected: badReturn },
+  ])(
+    "$returnedQty returned out of 2: $expected",
+    async ({ returnedQty, expected }) => {
+      const { reservation, variant } = await booking();
+
+      expect(
+        await insertLine(reservation.id, variant.id, { returnedQty }),
+      ).toBe(expected);
+
+      await db.reservationLine.deleteMany();
+      await insertLine(reservation.id, variant.id);
+      expect(await updateLine(2, returnedQty)).toBe(expected);
+    },
+  );
+
+  test("the quantity cannot drop below what came back", async () => {
+    const { reservation, variant } = await booking();
+    await insertLine(reservation.id, variant.id, { returnedQty: 2 });
+
+    expect(await updateLine(1, 2)).toBe(badReturn);
+  });
+
+  test("a removed line has nothing returned", async () => {
+    const { reservation, variant } = await booking();
+
+    expect(
+      await insertLine(reservation.id, variant.id, {
+        removed: true,
+        returnedQty: 0,
+      }),
+    ).toBe(removedReturn);
+
+    await insertLine(reservation.id, variant.id, { removed: true });
+    expect(await updateLine(2, 1)).toBe(removedReturn);
+  });
+
+  test("a returned line cannot be removed", async () => {
+    const { reservation, variant } = await booking();
+    await insertLine(reservation.id, variant.id, { returnedQty: 2 });
+
+    expect(
+      await refusalOf(
+        () => db.$executeRaw`UPDATE "ReservationLine" SET "removedAt" = now()`,
+      ),
+    ).toBe(removedReturn);
+  });
+
+  test("a variant has one line per reservation, even once removed", async () => {
+    const { reservation, variant } = await booking();
+    await insertLine(reservation.id, variant.id, { removed: true });
+
+    expect(await insertLine(reservation.id, variant.id)).toBe(
+      "23505 ReservationLine_reservationId_variantId_key",
+    );
+  });
+});
+
+describe("a record always points at one that exists", () => {
+  const missing = "0190a000-0000-7000-8000-00000000dead";
+
+  test("a variant needs its model", async () => {
+    expect(await insertVariant(missing, {})).toBe(
+      "23503 Variant_costumeModelId_fkey",
+    );
+  });
+
+  test("a reservation needs its coach", async () => {
+    expect(await insertReservation(missing)).toBe(
+      "23503 Reservation_coachId_fkey",
+    );
+  });
+
+  test("a line needs its reservation and its variant", async () => {
+    const { reservation, variant } = await booking();
+
+    expect(await insertLine(missing, variant.id)).toBe(
+      "23503 ReservationLine_reservationId_fkey",
+    );
+    expect(await insertLine(reservation.id, missing)).toBe(
+      "23503 ReservationLine_variantId_fkey",
+    );
+  });
+
+  test.each(["checkedOutById", "returnedById"])(
+    "%s must be an account",
+    async (column) => {
+      const { coach, reservation } = await booking();
+      const handedOut = column === "checkedOutById" ? missing : coach.id;
+      const takenBack = column === "returnedById" ? missing : coach.id;
+
+      expect(
+        await refusalOf(
+          () => db.$executeRaw`
+            UPDATE "Reservation" SET "status" = 'RETURNED',
+              "checkedOutAt" = now(), "checkedOutById" = ${handedOut},
+              "returnedAt" = now(), "returnedById" = ${takenBack}
+            WHERE "id" = ${reservation.id}`,
+        ),
+      ).toBe(`23503 Reservation_${column}_fkey`);
+    },
+  );
+});
+
+describe("deleting never removes history", () => {
+  // PostgreSQL 18 reports a refused delete as 23001 (restrict_violation).
+  const kept = (constraint: string) => `23001 ${constraint}`;
+
+  const remove = (table: "CostumeModel" | "Variant" | "Reservation" | "User") =>
+    refusalOf(() => db.$executeRawUnsafe(`DELETE FROM "${table}"`));
+
+  async function history() {
+    const records = await booking();
+    await insertLine(records.reservation.id, records.variant.id);
+    return records;
+  }
+
+  const counts = async () => ({
+    models: await db.costumeModel.count(),
+    variants: await db.variant.count(),
+    reservations: await db.reservation.count(),
+    lines: await db.reservationLine.count(),
+    users: await db.user.count(),
+  });
+
+  test.each([
+    ["CostumeModel", "Variant_costumeModelId_fkey"],
+    ["Variant", "ReservationLine_variantId_fkey"],
+    ["Reservation", "ReservationLine_reservationId_fkey"],
+    ["User", "Reservation_coachId_fkey"],
+  ] as const)("a %s with history stays", async (table, constraint) => {
+    await history();
+
+    expect(await remove(table)).toBe(kept(constraint));
+    expect(await counts()).toEqual({
+      models: 1,
+      variants: 1,
+      reservations: 1,
+      lines: 1,
+      users: 1,
+    });
+  });
+
+  test.each(["checkedOutById", "returnedById"])(
+    "the admin in %s stays",
+    async (column) => {
+      const { coach, reservation } = await history();
+      const admin = await createCoach(db);
+      const handedOut = column === "checkedOutById" ? admin.id : coach.id;
+      const takenBack = column === "returnedById" ? admin.id : coach.id;
+      await db.reservation.update({
+        where: { id: reservation.id },
+        data: {
+          status: "RETURNED",
+          checkedOutAt: new Date(),
+          checkedOutById: handedOut,
+          returnedAt: new Date(),
+          returnedById: takenBack,
+        },
+      });
+
+      expect(
+        await refusalOf(
+          () => db.$executeRaw`DELETE FROM "User" WHERE "id" = ${admin.id}`,
+        ),
+      ).toBe(kept(`Reservation_${column}_fkey`));
+      expect(
+        await db.reservation.findUnique({ where: { id: reservation.id } }),
+      ).toMatchObject({
+        checkedOutById: handedOut,
+        returnedById: takenBack,
+      });
+    },
+  );
+
+  test("a refused user deletion keeps their password and sessions", async () => {
+    const { coach } = await history();
+    await db.account.create({
+      data: { userId: coach.id, providerId: "credential", accountId: coach.id },
+    });
+    await db.session.create({
+      data: {
+        userId: coach.id,
+        token: randomUUID(),
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+
+    expect(await remove("User")).toBe(kept("Reservation_coachId_fkey"));
+    expect(await db.account.count()).toBe(1);
+    expect(await db.session.count()).toBe(1);
+  });
+
+  test("records without history can be deleted", async () => {
+    await createVariant(db);
+
+    expect(await remove("Variant")).toBe("accepted");
+    expect(await remove("CostumeModel")).toBe("accepted");
+  });
+});
+
+describe("what the database holds", () => {
+  test("only sign-in data follows its user out", async () => {
+    // Anything that deletes or blanks rows by itself: cascade, set null and
+    // set default. A new one must be argued for here.
+    const rows = await db.$queryRaw<{ name: string }[]>`
+      SELECT conname::text AS name FROM pg_constraint
+      WHERE contype = 'f' AND connamespace = current_schema()::regnamespace
+        AND confdeltype IN ('c', 'n', 'd')
+      ORDER BY 1`;
+
+    expect(rows.map(({ name }) => name)).toEqual([
+      "Account_userId_fkey",
+      "Session_userId_fkey",
+    ]);
+  });
+
+  test("every hand-written check is there", async () => {
+    const rows = await db.$queryRaw<{ name: string }[]>`
+      SELECT conname::text AS name FROM pg_constraint
+      WHERE contype = 'c' AND connamespace = current_schema()::regnamespace
+        AND convalidated
+      ORDER BY conname COLLATE "C"`;
+
+    expect(rows.map(({ name }) => name)).toEqual(
+      [
+        "BookingWindow_period_check",
+        "BookingWindow_single_row_check",
+        "CostumeModel_name_check",
+        "Reservation_confirmationResult_check",
+        "Reservation_status_dates_check",
+        "Reservation_teamName_check",
+        "ReservationLine_quantity_check",
+        "ReservationLine_removed_not_returned_check",
+        "ReservationLine_returnedQty_check",
+        "User_email_lowercase_check",
+        "Variant_label_check",
+        "Variant_stock_check",
+      ].sort(),
+    );
+  });
+
+  test("the costume tables have exactly these indexes", async () => {
+    const rows = await db.$queryRaw<{ index: string }[]>`
+      SELECT regexp_replace(indexdef, '^CREATE (UNIQUE )?INDEX .* USING btree ',
+          tablename || CASE WHEN indexdef LIKE 'CREATE UNIQUE%'
+            THEN ' unique ' ELSE ' ' END) AS index
+      FROM pg_indexes
+      WHERE schemaname = current_schema() AND tablename IN ('CostumeModel',
+        'Variant', 'BookingWindow', 'Reservation', 'ReservationLine')`;
+
+    expect(rows.map(({ index }) => index).sort()).toEqual(
+      [
+        "BookingWindow unique (id)",
+        "CostumeModel unique (id)",
+        'Reservation unique ("coachId", "submissionId")',
+        "Reservation unique (id)",
+        'Reservation (status, "createdAt")',
+        'ReservationLine unique ("reservationId", "variantId")',
+        'ReservationLine ("variantId")',
+        "ReservationLine unique (id)",
+        'Variant unique ("costumeModelId", lower(label))',
+        "Variant unique (id)",
+      ].sort(),
+    );
+  });
+});

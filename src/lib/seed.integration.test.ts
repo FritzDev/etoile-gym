@@ -1,0 +1,291 @@
+import { afterAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { db } from "@/lib/db";
+import { planFirstAdmin } from "@/lib/first-admin";
+import { LOCAL_DATABASE_MARKER, runSeed, seedDatabase } from "@/lib/seed";
+import { seedCoaches, seedCostumes } from "@/lib/seed-data";
+import { testDatabaseUrl } from "../../tests/integration/test-database-url";
+import { emptyDatabase } from "../../tests/support/empty-database";
+
+// What `pnpm db:up` does to the development database. COMMENT takes no
+// parameter: the name comes from the server, and the text from the tests.
+async function markDatabase(comment: string | null) {
+  const [current] = await db.$queryRaw<{ name: string }[]>`
+    SELECT current_database()::text AS name`;
+  const value = comment === null ? "NULL" : `'${comment}'`;
+  await db.$executeRawUnsafe(
+    `COMMENT ON DATABASE "${current?.name}" IS ${value}`,
+  );
+}
+
+beforeEach(async () => {
+  await emptyDatabase(db);
+  await markDatabase(LOCAL_DATABASE_MARKER);
+});
+
+afterAll(() => markDatabase(null));
+
+const nothing = { coaches: 0, models: 0, variants: 0 };
+const everything = { coaches: 3, models: 15, variants: 35 };
+
+async function counts() {
+  return {
+    coaches: await db.user.count(),
+    models: await db.costumeModel.count(),
+    variants: await db.variant.count(),
+  };
+}
+
+// Every column of every seeded table, to see that nothing at all changed.
+async function snapshot() {
+  const orderBy = { id: "asc" } as const;
+  return {
+    users: await db.user.findMany({ orderBy }),
+    models: await db.costumeModel.findMany({ orderBy }),
+    variants: await db.variant.findMany({ orderBy }),
+  };
+}
+
+const seeded = (added: typeof everything) => ({ status: "seeded", added });
+
+describe("a first run", () => {
+  test("adds the coaches and the costumes, all stock available", async () => {
+    expect(await seedDatabase(db)).toEqual(seeded(everything));
+
+    const stored = await db.costumeModel.findMany({
+      orderBy: { id: "asc" },
+      include: { variants: { orderBy: { sortOrder: "asc" } } },
+    });
+    expect(stored).toMatchObject(
+      seedCostumes.map((costume) => ({
+        ...costume,
+        archivedAt: null,
+        photoKey: null,
+        variants: costume.variants.map((variant) => ({
+          ...variant,
+          availableQty: variant.totalQty,
+          archivedAt: null,
+        })),
+      })),
+    );
+    expect(
+      await db.variant.aggregate({
+        _sum: { totalQty: true, availableQty: true },
+      }),
+    ).toMatchObject({ _sum: { totalQty: 246, availableQty: 246 } });
+  });
+
+  test("adds no admin, no way to sign in and no booking", async () => {
+    await seedDatabase(db);
+
+    expect(await db.user.findMany({ orderBy: { id: "asc" } })).toMatchObject(
+      seedCoaches.map((coach) => ({ ...coach, deactivatedAt: null })),
+    );
+    expect(await db.user.count({ where: { role: "ADMIN" } })).toBe(0);
+    expect(await db.account.count()).toBe(0);
+    expect(await db.activationToken.count()).toBe(0);
+    expect(await db.session.count()).toBe(0);
+    expect(await db.reservation.count()).toBe(0);
+    expect(await db.bookingWindow.count()).toBe(0);
+  });
+
+  test("leaves `admin:create` able to create the first admin", async () => {
+    await seedDatabase(db);
+
+    expect(await planFirstAdmin(db, "first.admin@example.com")).toEqual({
+      action: "create",
+    });
+  });
+});
+
+describe("a second run", () => {
+  test("adds nothing and changes nothing", async () => {
+    await seedDatabase(db);
+    const before = await snapshot();
+
+    expect(await seedDatabase(db)).toEqual(seeded(nothing));
+    expect(await snapshot()).toEqual(before);
+  });
+
+  test("leaves booked stock and edited rows as they are", async () => {
+    await seedDatabase(db);
+    const [first, second] = seedCostumes;
+    const [coach] = seedCoaches;
+    await db.variant.update({
+      where: { id: first?.variants[0]?.id },
+      data: { availableQty: { decrement: 7 } },
+    });
+    await db.variant.update({
+      where: { id: second?.variants[0]?.id },
+      data: {
+        label: "renamed",
+        totalQty: 1,
+        availableQty: 0,
+        archivedAt: new Date(),
+      },
+    });
+    await db.costumeModel.update({
+      where: { id: first?.id },
+      data: { name: "Nom changé", archivedAt: new Date() },
+    });
+    await db.user.update({
+      where: { id: coach?.id },
+      data: {
+        name: "Autre Exemple",
+        role: "ADMIN",
+        deactivatedAt: new Date(),
+      },
+    });
+    const before = await snapshot();
+
+    expect(await seedDatabase(db)).toEqual(seeded(nothing));
+    expect(await snapshot()).toEqual(before);
+  });
+
+  test("brings back only what was deleted", async () => {
+    await seedDatabase(db);
+    const id = seedCostumes[0]?.variants[0]?.id;
+    await db.variant.delete({ where: { id } });
+
+    expect(await seedDatabase(db)).toEqual(seeded({ ...nothing, variants: 1 }));
+    expect(await counts()).toEqual(everything);
+  });
+
+  test("adds no twin of a label or an email already there", async () => {
+    await seedDatabase(db);
+    const [costume] = seedCostumes;
+    const [coach] = seedCoaches;
+    const variant = costume?.variants[0];
+    await db.variant.delete({ where: { id: variant?.id } });
+    await db.variant.create({
+      data: {
+        costumeModelId: costume?.id ?? "",
+        label: variant?.label.toLowerCase() ?? "",
+        sizeType: "CUSTOM",
+        sortOrder: 0,
+        totalQty: 1,
+        availableQty: 1,
+      },
+    });
+    await db.user.delete({ where: { id: coach?.id } });
+    await db.user.create({
+      data: { name: "Autre Exemple", email: coach?.email ?? "" },
+    });
+
+    expect(await seedDatabase(db)).toEqual(seeded(nothing));
+    expect(await counts()).toEqual(everything);
+  });
+});
+
+describe("two runs at the same moment", () => {
+  test("add every row once", async () => {
+    const results = await Promise.all([seedDatabase(db), seedDatabase(db)]);
+
+    const added = results.map((result) =>
+      result.status === "seeded" ? result.added : null,
+    );
+    expect(added).toEqual(expect.arrayContaining([everything, nothing]));
+    expect(await counts()).toEqual(everything);
+  });
+
+  test("a run that has to wait skips what the other added", async () => {
+    let run: ReturnType<typeof seedDatabase> | undefined;
+
+    await db.$transaction(
+      async (transaction) => {
+        await transaction.user.createMany({ data: seedCoaches });
+        run = seedDatabase(db);
+        await expect
+          .poll(async () => {
+            const [row] = await db.$queryRaw<{ waiting: number }[]>`
+              SELECT count(*)::int AS waiting FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+            return row?.waiting;
+          })
+          .toBe(1);
+      },
+      { timeout: 15_000 },
+    );
+
+    expect(await run).toEqual(seeded({ ...everything, coaches: 0 }));
+    expect(await counts()).toEqual(everything);
+  });
+});
+
+describe("a database not marked as local", () => {
+  test.each([
+    ["without a comment", null],
+    ["with another comment", "etoile-gym:production"],
+    ["with a longer comment", `${LOCAL_DATABASE_MARKER}-copy`],
+    ["with a space after the marker", `${LOCAL_DATABASE_MARKER} `],
+  ])("%s gets nothing", async (_, comment) => {
+    await markDatabase(comment);
+
+    expect(await seedDatabase(db)).toMatchObject({
+      status: "refused",
+      reason: expect.stringContaining("not marked"),
+    });
+    expect(await counts()).toEqual(nothing);
+  });
+});
+
+describe("the whole command", () => {
+  async function run(env: Record<string, string | undefined>) {
+    const print = vi.fn<(line: string) => void>();
+    const done = await runSeed({ env, print });
+    return { done, lines: print.mock.calls.map(([line]) => line) };
+  }
+
+  // Only the address: CI sets variables the seed refuses.
+  const local = () => ({ DATABASE_URL: testDatabaseUrl() });
+
+  test("seeds a marked local database and says what it added", async () => {
+    const { done, lines } = await run(local());
+
+    expect(done).toBe(true);
+    expect(lines).toEqual([
+      "Added 3 coaches, 15 costume models and 35 variants. Rows already there were left as they are.",
+    ]);
+    expect(await counts()).toEqual(everything);
+  });
+
+  test("stops on a refused environment, even for a local address", async () => {
+    const { done, lines } = await run({ ...local(), CI: "true" });
+
+    expect(done).toBe(false);
+    expect(lines).toEqual([
+      expect.stringMatching(/^Nothing was written\. .*CI is set/),
+    ]);
+    expect(await counts()).toEqual(nothing);
+  });
+
+  test("stops on an address that is not this computer", async () => {
+    const { done, lines } = await run({
+      DATABASE_URL: "postgresql://user:example-password@db.example.invalid/app",
+    });
+
+    expect(done).toBe(false);
+    expect(lines).toEqual([
+      expect.stringMatching(/^Nothing was written\. .*this computer/),
+    ]);
+    expect(await counts()).toEqual(nothing);
+  });
+
+  test("stops on a local database without the marker", async () => {
+    await markDatabase(null);
+
+    const { done, lines } = await run(local());
+
+    expect(done).toBe(false);
+    expect(lines).toEqual([
+      expect.stringMatching(/^Nothing was written\. .*not marked/),
+    ]);
+    expect(await counts()).toEqual(nothing);
+  });
+
+  test("lets a connection failure reach its caller", async () => {
+    // Nothing listens on port 1.
+    await expect(
+      run({ DATABASE_URL: "postgresql://user@127.0.0.1:1/app" }),
+    ).rejects.toThrow();
+  });
+});

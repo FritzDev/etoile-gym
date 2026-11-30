@@ -93,3 +93,15 @@ what follows `?` or `#` hidden (`expectAddress()`), and replaces the error of it
 A page that loads again by itself can still make Playwright print its address, so CI also hides
 what follows `activate#` in the end-to-end output (`.github/workflows/ci.yml`). That net does not
 catch a token printed on its own, so the rule on tests still applies.
+
+## L10
+
+**In a new worktree, check that `.husky/_` and `src/generated/prisma` exist: a passing hook check
+can come from another checkout's hooks.**
+
+On the T005 branch, the worktree arrived with `node_modules` copied in. `pnpm install` finished at
+once and ran neither `prepare` nor `postinstall`. `git hook run pre-commit` still passed, because
+the worktree's `core.hooksPath` pointed to the main checkout's hooks. A commit made with
+`git -c core.hooksPath=.husky/_` would have skipped gitleaks and Biome without a word.
+`pnpm run prepare` and `pnpm run postinstall` fixed it, and
+`git -c core.hooksPath=.husky/_ hook run pre-commit` then ran this checkout's own hook.
