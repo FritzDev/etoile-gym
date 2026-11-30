@@ -56,11 +56,17 @@ pnpm exec playwright install chromium webkit
 Run `pnpm install` before the first commit: until then Git finds no hook in that checkout, and
 commits skip the secret scan without any warning. Installing is not enough where a worktree sets
 its own `core.hooksPath`: if `git hook run pre-commit` says it cannot find the hook, run
-`git config --worktree --unset core.hooksPath` (`docs/lessons-learned.md` → L3). `dev`, `build`,
-`start`, `typecheck` and `test:e2e` need a valid environment, so they need `.env` (or the variables
-themselves). Use the same `POSTGRES_*` values in every worktree: the shared database keeps those it
-was created with. The test databases are shared too, so run database tests in one worktree at a
-time.
+`git config --worktree --unset core.hooksPath` (`docs/lessons-learned.md` → L3).
+
+A new worktree can arrive with `node_modules` already copied in, and `pnpm install` then skips its
+install scripts. If `.husky/_` or `src/generated/prisma` is missing, run `pnpm run prepare` and
+`pnpm run postinstall`. A passing hook check does not show this: it can run another checkout's
+hooks (L10).
+
+`dev`, `build`, `start`, `typecheck` and `test:e2e` need a valid environment, so they need `.env`
+(or the variables themselves). Use the same `POSTGRES_*` values in every worktree: the shared
+database keeps those it was created with. The test databases are shared too, so run database tests
+in one worktree at a time.
 
 To open the portal locally, run `pnpm admin:create` in a terminal and open the link it prints.
 
