@@ -2,7 +2,7 @@
 // applies the migrations and empties it. Only a database ending in _e2e.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { parseE2eEnv } from "../src/lib/env.ts";
+import { parseE2eEnv } from "../src/lib/core/env.ts";
 import { emptyDatabase } from "../tests/support/empty-database.ts";
 import { createClient } from "./support/database.ts";
 

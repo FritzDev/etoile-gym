@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { parseEnv } from "./src/lib/env.ts";
+import { parseEnv } from "./src/lib/core/env.ts";
 
 // Stops dev, build and start when the environment is invalid.
 parseEnv(process.env);

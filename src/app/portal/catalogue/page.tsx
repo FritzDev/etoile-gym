@@ -10,6 +10,7 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { requireAccess } from "@/lib/auth/session";
 import {
   type CatalogueListing,
   groupCatalogueSizes,
@@ -18,12 +19,11 @@ import {
   parseCatalogueFilters,
   readCatalogueModels,
   resolveCatalogueSize,
-} from "@/lib/catalogue-browse";
-import { categoryLabels } from "@/lib/costume-labels";
-import { db } from "@/lib/db";
-import { requireAccess } from "@/lib/session";
+} from "@/lib/catalogue/catalogue-browse";
+import { categoryLabels } from "@/lib/catalogue/costume-labels";
+import { availableCountLabel } from "@/lib/catalogue/messages";
+import { db } from "@/lib/core/db";
 import { CatalogueFilterForm } from "./catalogue-filters";
-import { availableCountLabel } from "./messages";
 import { ModelPhoto } from "./model-photo";
 
 export const metadata: Metadata = { title: "Catalogue" };

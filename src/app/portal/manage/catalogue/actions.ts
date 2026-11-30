@@ -3,7 +3,8 @@
 // Managing the catalogue. Each action is a public endpoint: it checks for an
 // admin before it looks at its input (docs/DECISIONS.md, 024).
 import { refresh } from "next/cache";
-import * as catalogue from "@/lib/catalogue";
+import { checkAccess } from "@/lib/auth/session";
+import * as catalogue from "@/lib/catalogue/catalogue";
 import {
   type CatalogueErrors,
   catalogueFieldErrors,
@@ -13,10 +14,9 @@ import {
   newVariantSchema,
   variantTargetSchema,
   variantUpdateSchema,
-} from "@/lib/catalogue-schemas";
-import { db } from "@/lib/db";
-import { logError } from "@/lib/log";
-import { checkAccess } from "@/lib/session";
+} from "@/lib/catalogue/catalogue-schemas";
+import { db } from "@/lib/core/db";
+import { logError } from "@/lib/core/log";
 
 export type Refusal = {
   status: "signed-out" | "forbidden" | "invalid" | "failed";

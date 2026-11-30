@@ -288,7 +288,7 @@ test("the session cookie is HttpOnly and lasts weeks", async ({
   const days = ((session?.expires ?? 0) - Date.now() / 1000) / 86_400;
   expect(days).toBeGreaterThan(59);
   expect(days).toBeLessThanOrEqual(60);
-  // Secure comes with https://: see src/lib/auth.integration.test.ts.
+  // Secure comes with https://: see src/lib/auth/auth-route.integration.test.ts.
   expect(await page.evaluate(() => document.cookie)).not.toContain(
     "session_token",
   );

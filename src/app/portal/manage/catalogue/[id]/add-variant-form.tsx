@@ -10,10 +10,10 @@ import {
   type CatalogueErrors,
   catalogueFieldErrors,
   newVariantSchema,
-} from "@/lib/catalogue-schemas";
+} from "@/lib/catalogue/catalogue-schemas";
+import { labelTakenMessage, refusalMessage } from "@/lib/catalogue/messages";
 import { createVariant, restoreVariant } from "../actions";
 import { VariantFields } from "../catalogue-fields";
-import { labelTakenMessage, refusalMessage } from "../messages";
 import { runAction } from "../run-action";
 
 type Errors = CatalogueErrors & { form?: string };

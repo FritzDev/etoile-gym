@@ -5,7 +5,7 @@ import { useState } from "react";
 import { flashOnNextPage } from "@/components/flash-toast";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { authClient } from "@/lib/auth-client";
+import { authClient } from "@/lib/auth/auth-client";
 
 export function SignOutButton() {
   const [pending, setPending] = useState(false);

@@ -91,7 +91,7 @@ The effort goes where a bug costs the most: stock and access.
 
 - **Coverage**: at least 80% (statements, branches, functions, lines) on business logic and Server
   Actions, **in each file**. No global target on presentation components. The measured files are
-  `src/lib/` (except `utils.ts`) and Server Action files (`actions.ts`, `*.actions.ts`).
+  `src/lib/` (except `core/utils.ts`) and Server Action files (`actions.ts`, `*.actions.ts`).
 - **Server Actions**: tests for the success case, invalid input, a missing or wrong role, and at
   least one edge case.
 - **Concurrency**: tests run simultaneous operations against a **real PostgreSQL** and check that

@@ -6,20 +6,20 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
-import type { VariantSummary } from "@/lib/catalogue";
+import type { VariantSummary } from "@/lib/catalogue/catalogue";
 import {
   type CatalogueErrors,
   catalogueFieldErrors,
   variantUpdateSchema,
-} from "@/lib/catalogue-schemas";
-import { archiveVariant, restoreVariant, updateVariant } from "../actions";
-import { VariantFields } from "../catalogue-fields";
+} from "@/lib/catalogue/catalogue-schemas";
+import { sizeTypeLabels } from "@/lib/catalogue/costume-labels";
 import {
   editLabelTakenMessage,
   notEnoughAvailableMessage,
   refusalMessage,
-  sizeTypeLabels,
-} from "../messages";
+} from "@/lib/catalogue/messages";
+import { archiveVariant, restoreVariant, updateVariant } from "../actions";
+import { VariantFields } from "../catalogue-fields";
 import { runAction } from "../run-action";
 
 type Errors = CatalogueErrors & { form?: string };

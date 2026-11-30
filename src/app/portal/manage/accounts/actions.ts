@@ -9,12 +9,12 @@ import {
   accountSchema,
   accountTargetSchema,
   accountUpdateSchema,
-} from "@/lib/account-schemas";
-import * as accounts from "@/lib/accounts";
-import { db } from "@/lib/db";
-import { parseAppUrlEnv } from "@/lib/env";
-import { logError } from "@/lib/log";
-import { checkAccess } from "@/lib/session";
+} from "@/lib/accounts/account-schemas";
+import * as accounts from "@/lib/accounts/accounts";
+import { checkAccess } from "@/lib/auth/session";
+import { db } from "@/lib/core/db";
+import { parseAppUrlEnv } from "@/lib/core/env";
+import { logError } from "@/lib/core/log";
 
 // What every action may answer instead of doing its work.
 export type Refusal = {

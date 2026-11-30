@@ -5,15 +5,18 @@ import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { requireAccess } from "@/lib/auth/session";
 import {
   type CatalogueVariant,
   readCatalogueModel,
-} from "@/lib/catalogue-browse";
-import { costumeModelIdSchema } from "@/lib/catalogue-schemas";
-import { categoryLabels, sizeTypeLabels } from "@/lib/costume-labels";
-import { db } from "@/lib/db";
-import { requireAccess } from "@/lib/session";
-import { availableCountLabel, variantQuantityLabel } from "../messages";
+} from "@/lib/catalogue/catalogue-browse";
+import { costumeModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
+import { categoryLabels, sizeTypeLabels } from "@/lib/catalogue/costume-labels";
+import {
+  availableCountLabel,
+  variantQuantityLabel,
+} from "@/lib/catalogue/messages";
+import { db } from "@/lib/core/db";
 import { ModelPhoto } from "../model-photo";
 
 // Without the name: titles stay in the history of a shared phone.

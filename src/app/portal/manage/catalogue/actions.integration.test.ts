@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { refresh } from "next/cache";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as actions from "@/app/portal/manage/catalogue/actions";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import {
   cookieOf,
   createAccount,

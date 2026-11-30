@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { requireAccess } from "@/lib/session";
+import { requireAccess } from "@/lib/auth/session";
 import { NewModelForm } from "./new-model-form";
 
 export const metadata: Metadata = { title: "Ajouter un costume" };

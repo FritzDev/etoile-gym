@@ -5,8 +5,8 @@ import type { PrismaClient } from "../../src/generated/prisma/client.ts";
 import {
   issueActivationLink,
   setPasswordFromLink,
-} from "../../src/lib/activation-link.ts";
-import { parseE2eEnv } from "../../src/lib/env.ts";
+} from "../../src/lib/auth/activation-link.ts";
+import { parseE2eEnv } from "../../src/lib/core/env.ts";
 import { createClient } from "./database.ts";
 
 export { expect };

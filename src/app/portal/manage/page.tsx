@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { requireAccess } from "@/lib/session";
+import { requireAccess } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Gestion" };
 

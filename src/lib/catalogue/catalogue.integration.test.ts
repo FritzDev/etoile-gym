@@ -1,0 +1,663 @@
+import { randomUUID } from "node:crypto";
+import { beforeEach, describe, expect, test } from "vitest";
+import {
+  addModel,
+  addVariant,
+  editModel,
+  findModel,
+  listModels,
+  setModelArchived,
+  setVariantArchived,
+  updateVariant,
+} from "@/lib/catalogue/catalogue";
+import { db } from "@/lib/core/db";
+import {
+  createCoach,
+  createCostumeModel,
+  createVariant,
+} from "../../../tests/support/costume-records";
+import { emptyDatabase } from "../../../tests/support/empty-database";
+
+beforeEach(() => emptyDatabase(db));
+
+const stored = (id: string) => db.variant.findUniqueOrThrow({ where: { id } });
+const modelOf = (id: string) =>
+  db.costumeModel.findUniqueOrThrow({ where: { id } });
+
+async function variantFields(id: string) {
+  const variant = await stored(id);
+  return {
+    variantId: id,
+    label: variant.label,
+    sizeType: variant.sizeType,
+    sortOrder: variant.sortOrder,
+  };
+}
+
+function changeTotal(id: string, previousTotal: number, totalQty: number) {
+  return variantFields(id).then((fields) =>
+    updateVariant(db, { ...fields, previousTotal, totalQty }),
+  );
+}
+
+// A booking as the reservation engine will write it: one transaction, a
+// conditional decrement, and the line that explains the stock taken.
+async function book(coachId: string, variantId: string, quantity: number) {
+  return db.$transaction(async (tx) => {
+    const reservation = await tx.reservation.create({
+      data: {
+        coachId,
+        teamName: "Équipe d'exemple",
+        submissionId: randomUUID(),
+        confirmationResult: {},
+      },
+    });
+    const { count } = await tx.variant.updateMany({
+      where: {
+        id: variantId,
+        availableQty: { gte: quantity },
+        archivedAt: null,
+      },
+      data: { availableQty: { decrement: quantity } },
+    });
+    if (count !== 1) {
+      throw new Error("not enough stock");
+    }
+    const line = await tx.reservationLine.create({
+      data: { reservationId: reservation.id, variantId, quantity },
+    });
+    return { reservationId: reservation.id, lineId: line.id };
+  });
+}
+
+// A return: available comes back by what was returned, total loses what is
+// missing, and the reservation closes.
+async function recordReturn({
+  userId,
+  reservationId,
+  lineId,
+  variantId,
+  returnedQty,
+  missingQty,
+}: {
+  userId: string;
+  reservationId: string;
+  lineId: string;
+  variantId: string;
+  returnedQty: number;
+  missingQty: number;
+}) {
+  await db.$transaction(async (tx) => {
+    await tx.reservation.update({
+      where: { id: reservationId },
+      data: {
+        status: "RETURNED",
+        checkedOutAt: new Date(),
+        checkedOutById: userId,
+        returnedAt: new Date(),
+        returnedById: userId,
+      },
+    });
+    await tx.reservationLine.update({
+      where: { id: lineId },
+      data: { returnedQty },
+    });
+    await tx.variant.update({
+      where: { id: variantId },
+      data: {
+        totalQty: { decrement: missingQty },
+        availableQty: { increment: returnedQty },
+      },
+    });
+  });
+}
+
+// What is still out on reservations.
+async function quantityOut(variantId: string) {
+  const [row] = await db.$queryRaw<{ total: bigint }[]>`
+    SELECT COALESCE(sum("ReservationLine"."quantity"), 0)::bigint AS total
+    FROM "ReservationLine"
+    JOIN "Reservation" ON "Reservation"."id" = "ReservationLine"."reservationId"
+    WHERE "ReservationLine"."variantId" = ${variantId}
+      AND "ReservationLine"."removedAt" IS NULL
+      AND "Reservation"."status" IN ('RESERVED', 'CHECKED_OUT')`;
+  return Number(row?.total ?? 0);
+}
+
+describe("reading the catalogue", () => {
+  test("models come in French order, archived or not", async () => {
+    await addModel(db, { name: "Zèbre", category: "TOP" });
+    await addModel(db, { name: "Étoile", category: "BOTTOM" });
+    await addModel(db, { name: "Alpha", category: "TOP" });
+
+    const models = await listModels(db);
+
+    expect(models.map(({ name }) => name)).toEqual([
+      "Alpha",
+      "Étoile",
+      "Zèbre",
+    ]);
+    expect(models.map(({ archived }) => archived)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  test("models with the same name keep a steady order", async () => {
+    const first = await addModel(db, { name: "Tutus", category: "TOP" });
+    const second = await addModel(db, { name: "Tutus", category: "BOTTOM" });
+
+    const models = await listModels(db);
+
+    expect(models.map(({ id }) => id)).toEqual(
+      [first.costumeModelId, second.costumeModelId].sort((a, b) =>
+        a.localeCompare(b),
+      ),
+    );
+  });
+
+  test("a model comes with its variants in order, and what is out", async () => {
+    const model = await createCostumeModel(db);
+    await createVariant(db, {
+      costumeModelId: model.id,
+      label: "M",
+      totalQty: 5,
+      availableQty: 3,
+    });
+    await createVariant(db, {
+      costumeModelId: model.id,
+      label: "S",
+      totalQty: 4,
+    });
+    const later = await createVariant(db, {
+      costumeModelId: model.id,
+      label: "L",
+      totalQty: 2,
+    });
+    await db.variant.update({
+      where: { id: later.id },
+      data: { sortOrder: 1 },
+    });
+
+    const found = await findModel(db, model.id);
+
+    expect(found?.variants.map(({ label }) => label)).toEqual(["M", "S", "L"]);
+    expect(found?.variants.find(({ label }) => label === "M")).toMatchObject({
+      totalQty: 5,
+      availableQty: 3,
+      outQty: 2,
+    });
+  });
+
+  test("an unknown model is null", async () => {
+    expect(await findModel(db, randomUUID())).toBeNull();
+  });
+});
+
+describe("models", () => {
+  test("are created with the one spelling and edited", async () => {
+    const created = await addModel(db, {
+      name: "  Tutus\u200B\u00A0 rouges ",
+      category: "BOTTOM",
+    });
+    expect(await modelOf(created.costumeModelId)).toMatchObject({
+      name: "Tutus rouges",
+      category: "BOTTOM",
+    });
+
+    expect(
+      await editModel(db, {
+        costumeModelId: created.costumeModelId,
+        name: "Tutus écarlates",
+        category: "TOP",
+      }),
+    ).toEqual({ status: "updated" });
+    expect(await modelOf(created.costumeModelId)).toMatchObject({
+      name: "Tutus écarlates",
+      category: "TOP",
+    });
+
+    expect(
+      await editModel(db, {
+        costumeModelId: randomUUID(),
+        name: "Inconnu",
+        category: "TOP",
+      }),
+    ).toEqual({ status: "not-found" });
+  });
+
+  test("are archived and restored without touching their variants", async () => {
+    const model = await createCostumeModel(db);
+    const variant = await createVariant(db, {
+      costumeModelId: model.id,
+      label: "S",
+    });
+
+    expect(
+      await setModelArchived(db, {
+        costumeModelId: model.id,
+        archived: true,
+      }),
+    ).toEqual({ status: "archived" });
+    expect((await modelOf(model.id)).archivedAt).toBeInstanceOf(Date);
+    expect((await stored(variant.id)).archivedAt).toBeNull();
+    expect((await findModel(db, model.id))?.archived).toBe(true);
+
+    expect(
+      await setModelArchived(db, {
+        costumeModelId: model.id,
+        archived: true,
+      }),
+    ).toEqual({ status: "already-archived" });
+    expect(
+      await setModelArchived(db, {
+        costumeModelId: model.id,
+        archived: false,
+      }),
+    ).toEqual({ status: "restored" });
+    expect((await modelOf(model.id)).archivedAt).toBeNull();
+    expect(
+      await setModelArchived(db, {
+        costumeModelId: model.id,
+        archived: false,
+      }),
+    ).toEqual({ status: "already-active" });
+    expect(
+      await setModelArchived(db, {
+        costumeModelId: randomUUID(),
+        archived: true,
+      }),
+    ).toEqual({ status: "not-found" });
+  });
+});
+
+describe("variants and their labels", () => {
+  test("are created with the one spelling and both quantities equal", async () => {
+    const model = await createCostumeModel(db);
+
+    const result = await addVariant(db, {
+      costumeModelId: model.id,
+      label: " 7\u00A0ans\u200B ",
+      sizeType: "AGE",
+      sortOrder: 2,
+      totalQty: 6,
+    });
+
+    if (result.status !== "created") {
+      throw new Error(result.status);
+    }
+    expect(await stored(result.variantId)).toMatchObject({
+      label: "7 ans",
+      sizeType: "AGE",
+      sortOrder: 2,
+      totalQty: 6,
+      availableQty: 6,
+    });
+  });
+
+  test("a control character between spaces keeps one space", async () => {
+    const model = await createCostumeModel(db);
+
+    const result = await addVariant(db, {
+      costumeModelId: model.id,
+      label: "A \u0001 B",
+      sizeType: "LETTER",
+      sortOrder: 0,
+      totalQty: 1,
+    });
+    if (result.status !== "created") {
+      throw new Error(result.status);
+    }
+    expect((await stored(result.variantId)).label).toBe("A B");
+  });
+
+  test("the same label, in another case, is refused", async () => {
+    const model = await createCostumeModel(db);
+    const first = await addVariant(db, {
+      costumeModelId: model.id,
+      label: "Bleu Marine",
+      sizeType: "COLOR",
+      sortOrder: 0,
+      totalQty: 2,
+    });
+
+    const second = await addVariant(db, {
+      costumeModelId: model.id,
+      label: "bleu\u00A0marine",
+      sizeType: "COLOR",
+      sortOrder: 1,
+      totalQty: 2,
+    });
+
+    expect(second).toMatchObject({
+      status: "label-taken",
+      archived: false,
+      variantId: first.status === "created" ? first.variantId : "",
+      label: "Bleu Marine",
+    });
+    expect(
+      await db.variant.count({ where: { costumeModelId: model.id } }),
+    ).toBe(1);
+  });
+
+  test("an archived label is refused with the variant to restore", async () => {
+    const model = await createCostumeModel(db);
+    const created = await addVariant(db, {
+      costumeModelId: model.id,
+      label: "S",
+      sizeType: "LETTER",
+      sortOrder: 0,
+      totalQty: 3,
+    });
+    if (created.status !== "created") {
+      throw new Error(created.status);
+    }
+    await setVariantArchived(db, {
+      variantId: created.variantId,
+      archived: true,
+    });
+
+    expect(
+      await addVariant(db, {
+        costumeModelId: model.id,
+        label: "s",
+        sizeType: "LETTER",
+        sortOrder: 1,
+        totalQty: 1,
+      }),
+    ).toEqual({
+      status: "label-taken",
+      archived: true,
+      variantId: created.variantId,
+      label: "S",
+    });
+
+    expect(
+      await setVariantArchived(db, {
+        variantId: created.variantId,
+        archived: false,
+      }),
+    ).toEqual({ status: "restored" });
+    expect(
+      await addVariant(db, {
+        costumeModelId: model.id,
+        label: "s",
+        sizeType: "LETTER",
+        sortOrder: 1,
+        totalQty: 1,
+      }),
+    ).toMatchObject({ status: "label-taken", archived: false });
+  });
+
+  test("an archived model refuses a new size", async () => {
+    const model = await createCostumeModel(db);
+    await setModelArchived(db, {
+      costumeModelId: model.id,
+      archived: true,
+    });
+
+    expect(
+      await addVariant(db, {
+        costumeModelId: model.id,
+        label: "M",
+        sizeType: "LETTER",
+        sortOrder: 0,
+        totalQty: 2,
+      }),
+    ).toEqual({ status: "model-archived" });
+    expect(
+      await db.variant.count({ where: { costumeModelId: model.id } }),
+    ).toBe(0);
+
+    await setModelArchived(db, {
+      costumeModelId: model.id,
+      archived: false,
+    });
+    expect(
+      await addVariant(db, {
+        costumeModelId: model.id,
+        label: "M",
+        sizeType: "LETTER",
+        sortOrder: 0,
+        totalQty: 2,
+      }),
+    ).toMatchObject({ status: "created" });
+  });
+
+  test("two additions of one label at once make one variant", async () => {
+    const model = await createCostumeModel(db);
+
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, index) =>
+        addVariant(db, {
+          costumeModelId: model.id,
+          label: index % 2 === 0 ? "XS" : "xs",
+          sizeType: "LETTER",
+          sortOrder: index,
+          totalQty: 1,
+        }),
+      ),
+    );
+
+    expect(results.filter(({ status }) => status === "created")).toHaveLength(
+      1,
+    );
+    expect(
+      results.filter(({ status }) => status === "label-taken"),
+    ).toHaveLength(7);
+    expect(
+      await db.variant.count({ where: { costumeModelId: model.id } }),
+    ).toBe(1);
+  });
+
+  test("a rename cannot take a label, and its stock is left alone", async () => {
+    const model = await createCostumeModel(db);
+    const first = await addVariant(db, {
+      costumeModelId: model.id,
+      label: "S",
+      sizeType: "LETTER",
+      sortOrder: 0,
+      totalQty: 3,
+    });
+    const second = await addVariant(db, {
+      costumeModelId: model.id,
+      label: "M",
+      sizeType: "LETTER",
+      sortOrder: 1,
+      totalQty: 4,
+    });
+    if (first.status !== "created" || second.status !== "created") {
+      throw new Error("setup");
+    }
+
+    const result = await updateVariant(db, {
+      variantId: second.variantId,
+      label: "s",
+      sizeType: "LETTER",
+      sortOrder: 1,
+      totalQty: 9,
+      previousTotal: 4,
+    });
+
+    expect(result).toMatchObject({ status: "label-taken", archived: false });
+    expect(await stored(second.variantId)).toMatchObject({
+      label: "M",
+      totalQty: 4,
+      availableQty: 4,
+    });
+  });
+
+  test("a variant is archived and restored, never deleted", async () => {
+    const variant = await createVariant(db, { label: "S" });
+
+    expect(
+      await setVariantArchived(db, { variantId: variant.id, archived: true }),
+    ).toEqual({ status: "archived" });
+    expect((await stored(variant.id)).archivedAt).toBeInstanceOf(Date);
+    expect(
+      await setVariantArchived(db, { variantId: variant.id, archived: true }),
+    ).toEqual({ status: "already-archived" });
+    expect(
+      await setVariantArchived(db, { variantId: variant.id, archived: false }),
+    ).toEqual({ status: "restored" });
+    expect(
+      await setVariantArchived(db, { variantId: variant.id, archived: false }),
+    ).toEqual({ status: "already-active" });
+    expect(
+      await setVariantArchived(db, {
+        variantId: randomUUID(),
+        archived: true,
+      }),
+    ).toEqual({ status: "not-found" });
+    expect(await db.variant.count()).toBe(1);
+  });
+});
+
+describe("an admin quantity edit", () => {
+  test("applies the difference to both quantities", async () => {
+    const variant = await createVariant(db, {
+      totalQty: 5,
+      availableQty: 3,
+    });
+
+    expect(await changeTotal(variant.id, 5, 8)).toEqual({ status: "updated" });
+
+    expect(await stored(variant.id)).toMatchObject({
+      totalQty: 8,
+      availableQty: 6,
+    });
+  });
+
+  test("a form opened before a reservation keeps the reservation", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, {
+      totalQty: 8,
+      availableQty: 8,
+    });
+    // The form was loaded when there were 8 of each.
+    await book(coach.id, variant.id, 3);
+
+    // The admin changes nothing about the total.
+    expect(await changeTotal(variant.id, 8, 8)).toEqual({ status: "updated" });
+    expect(await stored(variant.id)).toMatchObject({
+      totalQty: 8,
+      availableQty: 5,
+    });
+
+    // And raising it keeps both the reservation and the added items.
+    expect(await changeTotal(variant.id, 8, 11)).toEqual({ status: "updated" });
+    expect(await stored(variant.id)).toMatchObject({
+      totalQty: 11,
+      availableQty: 8,
+    });
+    expect(await quantityOut(variant.id)).toBe(3);
+  });
+
+  test("is refused when available would drop below zero", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, {
+      totalQty: 5,
+      availableQty: 5,
+    });
+    await book(coach.id, variant.id, 3);
+
+    expect(await changeTotal(variant.id, 5, 2)).toEqual({
+      status: "not-enough-available",
+      outQty: 3,
+    });
+    expect(await stored(variant.id)).toMatchObject({
+      totalQty: 5,
+      availableQty: 2,
+    });
+
+    // Down to what is out is allowed.
+    expect(await changeTotal(variant.id, 5, 3)).toEqual({ status: "updated" });
+    expect(await stored(variant.id)).toMatchObject({
+      totalQty: 3,
+      availableQty: 0,
+    });
+  });
+
+  test("answers not-found for an unknown variant", async () => {
+    expect(
+      await updateVariant(db, {
+        variantId: randomUUID(),
+        label: "Inconnue",
+        sizeType: "CUSTOM",
+        sortOrder: 0,
+        totalQty: 4,
+        previousTotal: 3,
+      }),
+    ).toEqual({ status: "not-found" });
+  });
+});
+
+describe("quantity edits at the same moment as other stock changes", () => {
+  // Two hundred milliseconds between the smallest and largest run would hide a
+  // lost update; the test is about what PostgreSQL serializes.
+  test("bookings and quantity edits all count", async () => {
+    for (let round = 0; round < 3; round += 1) {
+      const coach = await createCoach(db);
+      const variant = await createVariant(db, {
+        totalQty: 100,
+        availableQty: 100,
+      });
+      const fields = await variantFields(variant.id);
+
+      const edits = Array.from({ length: 10 }, () =>
+        updateVariant(db, {
+          ...fields,
+          previousTotal: 100,
+          totalQty: 101,
+        }),
+      );
+      const bookings = Array.from({ length: 10 }, () =>
+        book(coach.id, variant.id, 1),
+      );
+      const results = await Promise.all([...edits, ...bookings]);
+
+      expect(
+        results
+          .slice(0, edits.length)
+          .every((r) => "status" in r && r.status === "updated"),
+      ).toBe(true);
+      expect((await stored(variant.id)).totalQty).toBe(110);
+      expect((await stored(variant.id)).availableQty).toBe(100);
+      expect(await quantityOut(variant.id)).toBe(10);
+      expect(
+        (await stored(variant.id)).totalQty -
+          (await stored(variant.id)).availableQty,
+      ).toBe(10);
+    }
+  }, 30_000);
+
+  test("a return and a quantity edit both count", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, {
+      totalQty: 20,
+      availableQty: 20,
+    });
+    const booking = await book(coach.id, variant.id, 10);
+
+    const [edited] = await Promise.all([
+      changeTotal(variant.id, 20, 25),
+      recordReturn({
+        userId: coach.id,
+        reservationId: booking.reservationId,
+        lineId: booking.lineId,
+        variantId: variant.id,
+        returnedQty: 7,
+        missingQty: 3,
+      }),
+    ]);
+
+    expect(edited).toEqual({ status: "updated" });
+    // 20 owned, 3 missing, then 5 added by the admin.
+    expect(await stored(variant.id)).toMatchObject({
+      totalQty: 22,
+      availableQty: 22,
+    });
+    expect(await quantityOut(variant.id)).toBe(0);
+  }, 30_000);
+});

@@ -18,7 +18,7 @@ readable by anyone.
   local paths that contain a username.
 - Seed data, tests, docs and screenshots use invented names and `@example.com` addresses.
 - Never log passwords, session or activation tokens, or real connection strings. An error can
-  carry them: log its kind with `src/lib/log.ts`, never the error itself. CI shows its own fake
+  carry them: log its kind with `src/lib/core/log.ts`, never the error itself. CI shows its own fake
   settings in its logs.
 - If a secret is committed, say so at once: it must be rotated, because removing it from the files
   is not enough.
@@ -111,12 +111,13 @@ committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs th
   form) and checks the session and role on the server before anything else. `proxy.ts` and hidden
   buttons are not access control. The one exception is activation, where the single-use token is
   the permission.
-- **Access**: use `src/lib/session.ts` (`docs/DECISIONS.md` → 024). Every protected page calls
+- **Access**: use `src/lib/auth/session.ts` (`docs/DECISIONS.md` → 024). Every protected page calls
   `await requireAccess(role)` itself, because layouts protect nothing; actions call `checkAccess`
-  or `requireAccess`. Never cache a session or a role. `src/lib/access-guard.test.ts` fails when a
-  page or action skips this. A new portal app adds its menu entry in `src/lib/navigation.ts`.
-- **Authentication**: only the endpoints listed in `src/lib/auth-route.ts` reach Better Auth. Read
-  `docs/DECISIONS.md` → 023 before changing its configuration or upgrading it.
+  or `requireAccess`. Never cache a session or a role. `src/lib/core/access-guard.test.ts` fails when
+  a page or action skips this. A new portal app adds its menu entry in
+  `src/lib/core/navigation.ts`.
+- **Authentication**: only the endpoints listed in `src/lib/auth/auth-route.ts` reach Better Auth.
+  Read `docs/DECISIONS.md` → 023 before changing its configuration or upgrading it.
 - **Stock**: follow "Stock rules" in `docs/TECHNICAL_PLAN.md`. Never read a quantity and then write
   it back. No optimistic UI for anything that changes stock.
 - **Data**: Prisma for all database access, with indexes for the queries made.
@@ -125,9 +126,10 @@ committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs th
   index are written by hand in migrations, and `prisma migrate diff` does not see them: keep their
   tests.
 - **Dates**: stored in UTC (`timestamptz`), displayed and typed in `Europe/Paris` through one helper
-  module, `src/lib/dates.ts`.
-- **Accounts**: what an admin changes goes through `src/lib/accounts.ts` (`docs/DECISIONS.md` →
-  027). Any code that ends sessions, or changes how an account signs in, locks the user row first.
+  module, `src/lib/core/dates.ts`.
+- **Accounts**: what an admin changes goes through `src/lib/accounts/accounts.ts`
+  (`docs/DECISIONS.md` → 027). Any code that ends sessions, or changes how an account signs in,
+  locks the user row first.
 - **UI**: shadcn/ui and Tailwind CSS, mobile first (most coaches use a phone). Skeletons while
   loading, error boundaries, a toast for the result of every user action. The theme is the club's
   white and blue: use the tokens in `src/app/globals.css`, never hard-coded colours, and never the
@@ -137,8 +139,13 @@ committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs th
   End-to-end tests are in `e2e/`. There, never give an activation link to an assertion, a locator
   or `page.goto()`, whose failures are printed: use `e2e/support/links.ts`. A page that opened a
   link keeps the token in its address, so check it with `expectAddress()`, never `toHaveURL()`.
-- **Layout**: business logic goes in `src/lib/`, and Server Actions in files named `actions.ts` or
-  `*.actions.ts`. Coverage measures only those, so code placed elsewhere escapes the threshold.
+- **Layout**: business logic goes in a domain folder of `src/lib/`: `core/` (database, environment,
+  log, dates, utils, navigation, the access guard), `auth/`, `accounts/`, `catalogue/`, `seed/`.
+  French UI messages live in `<domain>/messages.ts` when the server and the screens share them;
+  text only one screen uses stays in its app folder. Client-only helpers stay next to their screens
+  in `src/app/`. No barrel files. Server Actions live in files named `actions.ts` or
+  `*.actions.ts`. Coverage measures `src/lib/` and those actions, so code placed elsewhere escapes
+  the threshold (`docs/DECISIONS.md` → 031).
 - **Environment variables**: a new variable goes into `.env.example`, the env validation schema and
   the hosting settings.
 

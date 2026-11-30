@@ -1,7 +1,7 @@
-// `pnpm db:seed`, run by hand on your computer. Logic: src/lib/seed.ts.
+// `pnpm db:seed`, run by hand on your computer. Logic: src/lib/seed/seed.ts.
 import { existsSync } from "node:fs";
-import { describeError } from "../src/lib/log.ts";
-import { runSeed } from "../src/lib/seed.ts";
+import { describeError } from "../src/lib/core/log.ts";
+import { runSeed } from "../src/lib/seed/seed.ts";
 
 // Variables already set win over .env. The seed checks what results from both.
 if (existsSync(".env")) {

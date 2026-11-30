@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
-import { parseE2eEnv } from "./src/lib/env.ts";
+import { parseE2eEnv } from "./src/lib/core/env.ts";
 
 if (existsSync(".env")) {
   process.loadEnvFile(".env");
