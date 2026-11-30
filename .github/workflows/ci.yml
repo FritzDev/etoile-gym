@@ -7,6 +7,12 @@ on:
   push:
     branches: [main]
 
+# A new push to a pull request cancels the run it replaces. Runs on main are
+# never cancelled: cancel-in-progress is only true for pull requests.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -32,8 +38,74 @@ jobs:
           ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
           git "--log-opts=--all --full-history --diff-merges=first-parent" /repo
 
-  verify:
-    name: Verify
+  static:
+    name: Static checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # next typegen loads next.config.ts, which validates these. No database is
+      # reached: the checks only parse the URL.
+      DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym
+      # Not a secret: it only signs the sessions of this throwaway run.
+      BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
+      BETTER_AUTH_URL: http://localhost:3100
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Reads the pnpm version from package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm typecheck
+
+  tests:
+    name: Tests with coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci_dummy_password
+          POSTGRES_DB: etoile_gym
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U ci -d etoile_gym"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      # Throwaway database that lives only for this job.
+      DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym
+      TEST_DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym_test
+      # Not a secret: it only signs the sessions of this throwaway job.
+      BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
+      BETTER_AUTH_URL: http://localhost:3100
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Reads the pnpm version from package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The integration setup creates the test database and applies its migrations.
+      - run: pnpm test:coverage
+
+  e2e:
+    name: Build and end-to-end tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -53,7 +125,6 @@ jobs:
     env:
       # Throwaway database that lives only for this job.
       DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym
-      TEST_DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym_test
       E2E_DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym_e2e
       # Not a secret: it only signs the sessions of this throwaway job.
       BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
@@ -70,10 +141,24 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm check
-      - run: pnpm typecheck
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      # Browsers are large and change only with Playwright: cache them by version.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # Next.js keeps its incremental build data in .next/cache. The key carries the
+      # commit so each run saves a fresh cache, and the restore keys reuse the latest.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+            next-${{ runner.os }}-
       - run: pnpm db:deploy
-      - run: pnpm test:coverage
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium webkit
       # A safety net behind e2e/support/links.ts: hides what follows "activate#" in
