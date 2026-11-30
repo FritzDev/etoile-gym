@@ -35,7 +35,14 @@ try {
       [database],
     );
     if (existing.rowCount === 0) {
-      await client.query(`CREATE DATABASE ${escapeIdentifier(database)}`);
+      try {
+        await client.query(`CREATE DATABASE ${escapeIdentifier(database)}`);
+      } catch (error) {
+        // Another worktree can create it between the query and this call.
+        if ((error as { code?: unknown }).code !== "42P04") {
+          throw error;
+        }
+      }
     }
   } catch (error) {
     throw new MigrationCheckError(

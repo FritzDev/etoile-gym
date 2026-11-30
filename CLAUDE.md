@@ -73,27 +73,28 @@ copy it instead of the example, and never print its values:
 cp "$(git rev-parse --path-format=absolute --git-common-dir)/../.env" .env
 ```
 
-The test databases are shared too, so run database tests in one worktree at a time.
+The test databases and the migration check's shadow database are shared too, so run
+database tests and `pnpm db:check` in one worktree at a time.
 
 To open the portal locally, run `pnpm admin:create` in a terminal and open the link it prints.
 
-| Command                       | What it does                                                                    |
-| ----------------------------- | ------------------------------------------------------------------------------- |
-| `pnpm dev`                    | Development server on port 3000                                                 |
-| `pnpm build` / `pnpm start`   | Production build, and serving it                                                |
-| `pnpm check` / `pnpm format`  | Biome: check (warnings fail) / apply safe fixes and formatting                  |
-| `pnpm typecheck`              | Route types, then `tsc`                                                         |
-| `pnpm test`                   | Unit tests; no database needed                                                  |
-| `pnpm test:integration`       | Integration tests on a real PostgreSQL (`TEST_DATABASE_URL`)                    |
-| `pnpm test:coverage`          | Both, with the coverage thresholds; needs PostgreSQL (CI runs this)             |
-| `pnpm test:e2e`               | Playwright: production build, port 3100, `E2E_DATABASE_URL`; 3 browsers, serial |
-| `pnpm db:up` / `pnpm db:down` | Start PostgreSQL and mark it as the local one / stop it; data is kept           |
-| `pnpm db:migrate`             | Create and apply a migration in development (`--name <name>`)                   |
-| `pnpm db:check`               | Fail when `schema.prisma` and the committed migrations differ (CI runs it)      |
-| `pnpm db:generate`            | Regenerate the Prisma client; **run it after `db:migrate`** (Prisma 7 does not) |
-| `pnpm db:deploy`              | Apply committed migrations                                                      |
-| `pnpm db:seed`                | Add invented costumes and coaches to the marked local database                  |
-| `pnpm admin:create`           | Create the first admin and print its activation link; interactive terminal only |
+| Command                       | What it does                                                                                       |
+| ----------------------------- | -------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                    | Development server on port 3000                                                                    |
+| `pnpm build` / `pnpm start`   | Production build, and serving it                                                                   |
+| `pnpm check` / `pnpm format`  | Biome: check (warnings fail) / apply safe fixes and formatting                                     |
+| `pnpm typecheck`              | Route types, then `tsc`                                                                            |
+| `pnpm test`                   | Unit tests; no database needed                                                                     |
+| `pnpm test:integration`       | Integration tests on a real PostgreSQL (`TEST_DATABASE_URL`)                                       |
+| `pnpm test:coverage`          | Both, with the coverage thresholds; needs PostgreSQL (CI runs this)                                |
+| `pnpm test:e2e`               | Playwright: production build, port 3100, `E2E_DATABASE_URL`; 3 browsers, serial                    |
+| `pnpm db:up` / `pnpm db:down` | Start PostgreSQL and mark it as the local one / stop it; data is kept                              |
+| `pnpm db:migrate`             | Create and apply a migration in development (`--name <name>`)                                      |
+| `pnpm db:check`               | Fail when `schema.prisma` and the committed migrations differ (CI runs it; one worktree at a time) |
+| `pnpm db:generate`            | Regenerate the Prisma client; **run it after `db:migrate`** (Prisma 7 does not)                    |
+| `pnpm db:deploy`              | Apply committed migrations                                                                         |
+| `pnpm db:seed`                | Add invented costumes and coaches to the marked local database                                     |
+| `pnpm admin:create`           | Create the first admin and print its activation link; interactive terminal only                    |
 
 The pre-commit hook scans the staged changes with gitleaks, then runs Biome on exactly what will be
 committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs the same checks.
