@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { FormError } from "@/components/form-message";
+import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
@@ -15,7 +16,6 @@ import {
 } from "@/lib/account-schemas";
 import { AccountFields } from "../account-fields";
 import { type CreateAccountResult, createAccount } from "../actions";
-import { leaveWithoutAccess } from "../leave-without-access";
 import { LinkPanel } from "../link-panel";
 import { useNewLink } from "../use-new-link";
 

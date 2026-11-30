@@ -23,6 +23,8 @@ test.describe("a visitor", () => {
     "/portal/manage",
     "/portal/manage/accounts",
     "/portal/manage/accounts/new",
+    "/portal/manage/catalogue",
+    "/portal/manage/catalogue/new",
   ]) {
     test(`is led from ${path} to sign-in`, async ({ page }) => {
       await page.goto(path);
@@ -44,6 +46,8 @@ test.describe("a visitor", () => {
         ["/portal", homeText],
         ["/portal/manage", manageText],
         ["/portal/manage/accounts/new", newAccountText],
+        ["/portal/manage/catalogue", "Ajouter un costume"],
+        ["/portal/manage/catalogue/new", "Créer le costume"],
       ] as const) {
         const response = await request.get(path, { headers });
         const body = await response.text();
@@ -71,6 +75,17 @@ test("a coach sees their menu only and cannot open the admin area", async ({
     page.getByRole("heading", { level: 1, name: "Page introuvable" }),
   ).toBeVisible();
   await expect(page.getByText(manageText)).toHaveCount(0);
+  // The catalogue is an admin tool too.
+  for (const path of [
+    "/portal/manage/catalogue",
+    "/portal/manage/catalogue/new",
+  ]) {
+    await page.goto(path);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Page introuvable" }),
+    ).toBeVisible();
+    await expect(page.getByText("Catalogue")).toHaveCount(0);
+  }
   // The session cookie is the only difference with a visitor here.
   for (const headers of [{}, { rsc: "1" }] as Record<string, string>[]) {
     const response = await page.request.get("/portal/manage", { headers });

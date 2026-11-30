@@ -3,6 +3,7 @@
 import { LinkIcon } from "lucide-react";
 import { useState } from "react";
 import { FormError } from "@/components/form-message";
+import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
@@ -14,7 +15,6 @@ import {
 } from "@/lib/account-messages";
 import { type CreateLinkResult, createLink } from "../actions";
 import { ConfirmStep } from "../confirm-step";
-import { leaveWithoutAccess } from "../leave-without-access";
 import { LinkPanel } from "../link-panel";
 import { useNewLink } from "../use-new-link";
 

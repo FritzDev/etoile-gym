@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { BackLink } from "@/components/back-link";
 import { PageSkeleton } from "@/components/page-skeleton";
 import {
   Card,
@@ -8,7 +9,6 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import { requireAccess } from "@/lib/session";
-import { BackLink } from "../back-link";
 import { NewAccountForm } from "./new-account-form";
 
 export const metadata: Metadata = { title: "Ajouter un compte" };
