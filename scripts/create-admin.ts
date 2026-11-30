@@ -1,9 +1,12 @@
-// `pnpm admin:create`, run by hand on your computer. Logic: src/lib/admin-cli.ts.
+// `pnpm admin:create`, run by hand on your computer. Logic: src/lib/accounts/admin-cli.ts.
 import { existsSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
-import { reasonNotToRun, runCreateAdmin } from "../src/lib/admin-cli.ts";
-import { parseAppUrlEnv, parseDatabaseEnv } from "../src/lib/env.ts";
-import { describeError } from "../src/lib/log.ts";
+import {
+  reasonNotToRun,
+  runCreateAdmin,
+} from "../src/lib/accounts/admin-cli.ts";
+import { parseAppUrlEnv, parseDatabaseEnv } from "../src/lib/core/env.ts";
+import { describeError } from "../src/lib/core/log.ts";
 
 const reason = reasonNotToRun(process.env, {
   input: Boolean(process.stdin.isTTY),
@@ -22,7 +25,7 @@ if (existsSync(".env")) {
 const { DATABASE_URL } = parseDatabaseEnv(process.env);
 const { BETTER_AUTH_URL } = parseAppUrlEnv(process.env);
 // Imported late, so nothing connects when the command refuses to run.
-const { db } = await import("../src/lib/db.ts");
+const { db } = await import("../src/lib/core/db.ts");
 
 const terminal = createInterface({
   input: process.stdin,

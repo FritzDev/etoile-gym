@@ -6,8 +6,8 @@ import { refresh } from "next/cache";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { activateAccount } from "@/app/(auth)/activate/actions";
 import * as actions from "@/app/portal/manage/accounts/actions";
-import { db } from "@/lib/db";
-import { readCurrentUser } from "@/lib/session";
+import { readCurrentUser } from "@/lib/auth/session";
+import { db } from "@/lib/core/db";
 import {
   appUrl,
   cookieOf,

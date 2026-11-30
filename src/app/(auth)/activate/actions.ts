@@ -1,10 +1,10 @@
 "use server";
 
-import { setPasswordFromLink } from "@/lib/activation-link";
-import { hashPassword } from "@/lib/auth";
-import { activationSchema } from "@/lib/auth-schemas";
-import { db } from "@/lib/db";
-import { logError } from "@/lib/log";
+import { setPasswordFromLink } from "@/lib/auth/activation-link";
+import { hashPassword } from "@/lib/auth/auth";
+import { activationSchema } from "@/lib/auth/auth-schemas";
+import { db } from "@/lib/core/db";
+import { logError } from "@/lib/core/log";
 
 export type ActivationResult =
   | { status: "done" }

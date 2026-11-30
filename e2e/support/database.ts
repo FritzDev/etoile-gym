@@ -1,4 +1,4 @@
-// Not src/lib/db.ts: that client reads DATABASE_URL, which may name the
+// Not src/lib/core/db.ts: that client reads DATABASE_URL, which may name the
 // development database.
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../../src/generated/prisma/client.ts";

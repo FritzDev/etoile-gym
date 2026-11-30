@@ -6,11 +6,11 @@ import { BackLink } from "@/components/back-link";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { linkStatus } from "@/lib/account-messages";
-import { listAccounts } from "@/lib/accounts";
-import { db } from "@/lib/db";
-import { roleLabels } from "@/lib/navigation";
-import { requireAccess } from "@/lib/session";
+import { listAccounts } from "@/lib/accounts/accounts";
+import { linkStatus } from "@/lib/accounts/messages";
+import { requireAccess } from "@/lib/auth/session";
+import { db } from "@/lib/core/db";
+import { roleLabels } from "@/lib/core/navigation";
 import { StateBadge } from "./account-badges";
 
 export const metadata: Metadata = { title: "Comptes" };

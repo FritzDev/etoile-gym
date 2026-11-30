@@ -42,7 +42,8 @@ command.
 
 On the T002 branch, the test that checks that no secret is logged passed at once. It still passed
 with `onAPIError: { throw: true }` removed: its simulated database failure happened before the code
-that setting protects. It needed failures at each depth (`src/lib/auth-logs.integration.test.ts`).
+that setting protects. It needed failures at each depth
+(`src/lib/auth/auth-logs.integration.test.ts`).
 
 ## L5
 
@@ -50,7 +51,7 @@ that setting protects. It needed failures at each depth (`src/lib/auth-logs.inte
 
 On the T002 branch, two tests of requests sent from another site got 200 instead of 403: Better
 Auth skips its origin check when `NODE_ENV` is `test`, and also when any `TEST` variable is set.
-`src/lib/auth.ts` sets `disableOriginCheck: false`.
+`src/lib/auth/auth.ts` sets `disableOriginCheck: false`.
 
 ## L6
 
@@ -78,7 +79,7 @@ only what is addressed to them.**
 On the T003 branch, deactivating an admin cancelled only the links of their own account. A reset
 link they had made for another admin still worked, so they could take that account over. The plan
 listed this as outside the task, which understated it; the security review showed the attack
-(`src/lib/accounts.ts`).
+(`src/lib/accounts/accounts.ts`).
 
 ## L9
 
@@ -115,8 +116,8 @@ After T003, `pnpm admin:create` asked for a "yes" under a database name built wi
 PostgreSQL driver also reads `host` and `port` from the query string, decodes the server name, and
 takes a missing port from `PGPORT`, so the prompt could show one server while the command changed
 another. `describeDatabase` now reads these from a `pg` client, which does not connect until asked
-(`src/lib/admin-cli.ts`). A test compares them with what the app's adapter asks a stand-in server on
-this computer.
+(`src/lib/accounts/admin-cli.ts`). A test compares them with what the app's adapter asks a
+stand-in server on this computer.
 
 ## L12
 

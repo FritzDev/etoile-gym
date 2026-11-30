@@ -6,8 +6,8 @@ import { NavLinks } from "@/components/nav-links";
 import { ReloadOnRestore } from "@/components/reload-on-restore";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { navItemsFor, roleLabels } from "@/lib/navigation";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser } from "@/lib/auth/session";
+import { navItemsFor, roleLabels } from "@/lib/core/navigation";
 
 // This layout does not protect the pages under it: layouts are not rendered
 // again on each navigation. Every page calls requireAccess() itself.

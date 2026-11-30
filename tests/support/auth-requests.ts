@@ -4,10 +4,10 @@ import type { Role } from "@/generated/prisma/enums";
 import {
   issueActivationLink,
   setPasswordFromLink,
-} from "@/lib/activation-link";
-import { hashPassword } from "@/lib/auth";
-import { handleAuthRequest } from "@/lib/auth-route";
-import { db } from "@/lib/db";
+} from "@/lib/auth/activation-link";
+import { hashPassword } from "@/lib/auth/auth";
+import { handleAuthRequest } from "@/lib/auth/auth-route";
+import { db } from "@/lib/core/db";
 
 // The same as BETTER_AUTH_URL in these tests: see tests/integration/setup.ts.
 export const appUrl = "http://localhost:3000";

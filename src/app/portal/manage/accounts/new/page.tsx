@@ -8,7 +8,7 @@ import {
   CardDescription,
   CardHeader,
 } from "@/components/ui/card";
-import { requireAccess } from "@/lib/session";
+import { requireAccess } from "@/lib/auth/session";
 import { NewAccountForm } from "./new-account-form";
 
 export const metadata: Metadata = { title: "Ajouter un compte" };

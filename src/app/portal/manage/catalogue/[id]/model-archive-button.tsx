@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
+import { refusalMessage } from "@/lib/catalogue/messages";
 import { archiveModel, restoreModel } from "../actions";
-import { refusalMessage } from "../messages";
 import { runAction } from "../run-action";
 
 export function ModelArchiveButton({

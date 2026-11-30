@@ -11,18 +11,18 @@ import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
 import {
+  type AccountErrors,
+  accountFieldErrors,
+  accountSchema,
+} from "@/lib/accounts/account-schemas";
+import type { AccountSummary } from "@/lib/accounts/accounts";
+import {
   allLinksNotice,
   allLinksNoticeMs,
   allLinksWarning,
   emailTakenMessage,
   refusalMessage,
-} from "@/lib/account-messages";
-import {
-  type AccountErrors,
-  accountFieldErrors,
-  accountSchema,
-} from "@/lib/account-schemas";
-import type { AccountSummary } from "@/lib/accounts";
+} from "@/lib/accounts/messages";
 import { AccountFields } from "../account-fields";
 import { type UpdateAccountResult, updateAccount } from "../actions";
 import { ConfirmStep } from "../confirm-step";

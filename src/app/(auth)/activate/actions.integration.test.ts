@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { activateAccount } from "@/app/(auth)/activate/actions";
-import { issueActivationLink } from "@/lib/activation-link";
-import { db } from "@/lib/db";
+import { issueActivationLink } from "@/lib/auth/activation-link";
+import { db } from "@/lib/core/db";
 import {
   appUrl,
   deactivate,

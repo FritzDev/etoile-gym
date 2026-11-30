@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { parseTestEnv } from "../../src/lib/env.ts";
+import { parseTestEnv } from "../../src/lib/core/env.ts";
 
 export function testDatabaseUrl() {
   if (existsSync(".env")) {

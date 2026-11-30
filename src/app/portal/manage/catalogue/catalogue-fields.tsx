@@ -3,13 +3,13 @@ import { FieldError } from "@/components/form-message";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Category, SizeType } from "@/generated/prisma/enums";
-import type { CatalogueErrors } from "@/lib/catalogue-schemas";
+import type { CatalogueErrors } from "@/lib/catalogue/catalogue-schemas";
 import {
   categories,
   categoryLabels,
   sizeTypeLabels,
   sizeTypes,
-} from "./messages";
+} from "@/lib/catalogue/costume-labels";
 
 // The fields of the forms that create and edit a costume model.
 export function ModelFields({

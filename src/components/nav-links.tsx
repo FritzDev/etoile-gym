@@ -3,7 +3,7 @@
 import { cn } from "cn";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { currentNavItem, type NavItem } from "@/lib/navigation";
+import { currentNavItem, type NavItem } from "@/lib/core/navigation";
 
 export function NavLinks({ items }: { items: NavItem[] }) {
   const pathname = usePathname();

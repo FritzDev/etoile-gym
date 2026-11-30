@@ -1,6 +1,6 @@
 #!/bin/sh
 # Marks the local database as one the development seed may write to
-# (src/lib/seed.ts). Run by `pnpm db:up`. `docker compose exec` only reaches the
+# (src/lib/seed/seed.ts). Run by `pnpm db:up`. `docker compose exec` only reaches the
 # container of this Compose project, so a hosted database cannot be marked here.
 set -eu
 

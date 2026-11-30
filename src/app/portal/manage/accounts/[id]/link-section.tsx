@@ -12,7 +12,7 @@ import {
   type LinkKind,
   linkNames,
   refusalMessage,
-} from "@/lib/account-messages";
+} from "@/lib/accounts/messages";
 import { type CreateLinkResult, createLink } from "../actions";
 import { ConfirmStep } from "../confirm-step";
 import { LinkPanel } from "../link-panel";

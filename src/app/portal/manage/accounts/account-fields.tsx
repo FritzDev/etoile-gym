@@ -3,8 +3,8 @@ import { FieldError } from "@/components/form-message";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Role } from "@/generated/prisma/enums";
-import type { AccountErrors } from "@/lib/account-schemas";
-import { roleLabels } from "@/lib/navigation";
+import type { AccountErrors } from "@/lib/accounts/account-schemas";
+import { roleLabels } from "@/lib/core/navigation";
 
 const roles: { value: Role; hint: string }[] = [
   { value: "COACH", hint: "Réserve des costumes." },

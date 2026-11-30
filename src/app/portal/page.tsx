@@ -7,7 +7,7 @@ import {
   CardDescription,
   CardHeader,
 } from "@/components/ui/card";
-import { requireAccess } from "@/lib/session";
+import { requireAccess } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Accueil" };
 

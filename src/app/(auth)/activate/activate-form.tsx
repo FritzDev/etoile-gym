@@ -9,9 +9,12 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { CardContent, CardHeader } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
-import { authClient } from "@/lib/auth-client";
-import { invalidLinkMessage } from "@/lib/auth-messages";
-import { newPasswordSchema, PASSWORD_MIN_LENGTH } from "@/lib/auth-schemas";
+import { authClient } from "@/lib/auth/auth-client";
+import {
+  newPasswordSchema,
+  PASSWORD_MIN_LENGTH,
+} from "@/lib/auth/auth-schemas";
+import { invalidLinkMessage } from "@/lib/auth/messages";
 import { activateAccount } from "./actions";
 
 const failedMessage = "Le mot de passe n’a pas été enregistré. Réessayez.";

@@ -15,7 +15,7 @@ import {
   allLinksNoticeMs,
   allLinksWarning,
   refusalMessage,
-} from "@/lib/account-messages";
+} from "@/lib/accounts/messages";
 import { deactivateAccount, reactivateAccount } from "../actions";
 import { ConfirmStep } from "../confirm-step";
 

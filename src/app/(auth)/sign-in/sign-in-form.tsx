@@ -10,9 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
-import { authClient } from "@/lib/auth-client";
-import { signInErrorMessage } from "@/lib/auth-messages";
-import { signInSchema } from "@/lib/auth-schemas";
+import { authClient } from "@/lib/auth/auth-client";
+import { signInSchema } from "@/lib/auth/auth-schemas";
+import { signInErrorMessage } from "@/lib/auth/messages";
 
 type Errors = { email?: string; password?: string; form?: string };
 

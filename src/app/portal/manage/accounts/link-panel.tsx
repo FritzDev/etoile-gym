@@ -5,8 +5,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { FormError } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { linkNames } from "@/lib/account-messages";
-import { formatDateTime } from "@/lib/dates";
+import { linkNames } from "@/lib/accounts/messages";
+import { formatDateTime } from "@/lib/core/dates";
 import type { NewLink } from "./actions";
 
 const copiedMessage = "Lien copié.";

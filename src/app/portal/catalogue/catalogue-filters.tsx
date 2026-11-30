@@ -10,12 +10,12 @@ import { Label } from "@/components/ui/label";
 import type {
   CatalogueFilters,
   CatalogueSizeGroup,
-} from "@/lib/catalogue-browse";
+} from "@/lib/catalogue/catalogue-browse";
 import {
   categories,
   categoryLabels,
   sizeTypeLabels,
-} from "@/lib/costume-labels";
+} from "@/lib/catalogue/costume-labels";
 
 const selectClass =
   "h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";

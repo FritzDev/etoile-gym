@@ -12,10 +12,10 @@ import {
   type CatalogueErrors,
   catalogueFieldErrors,
   costumeModelSchema,
-} from "@/lib/catalogue-schemas";
+} from "@/lib/catalogue/catalogue-schemas";
+import { refusalMessage } from "@/lib/catalogue/messages";
 import { type UpdateModelResult, updateModel } from "../actions";
 import { ModelFields } from "../catalogue-fields";
-import { refusalMessage } from "../messages";
 
 type Errors = CatalogueErrors & { form?: string };
 

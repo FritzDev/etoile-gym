@@ -6,10 +6,10 @@ import { BackLink } from "@/components/back-link";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { listModels } from "@/lib/catalogue";
-import { db } from "@/lib/db";
-import { requireAccess } from "@/lib/session";
-import { categoryLabels } from "./messages";
+import { requireAccess } from "@/lib/auth/session";
+import { listModels } from "@/lib/catalogue/catalogue";
+import { categoryLabels } from "@/lib/catalogue/costume-labels";
+import { db } from "@/lib/core/db";
 
 export const metadata: Metadata = { title: "Catalogue" };
 

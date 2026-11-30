@@ -1,6 +1,6 @@
 import { cn } from "cn";
-import { stateLabels } from "@/lib/account-messages";
-import type { AccountState } from "@/lib/accounts";
+import type { AccountState } from "@/lib/accounts/accounts";
+import { stateLabels } from "@/lib/accounts/messages";
 
 const stateStyles: Record<AccountState, string> = {
   active: "bg-secondary text-secondary-foreground",

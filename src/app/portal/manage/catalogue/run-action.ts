@@ -1,5 +1,5 @@
 import { leaveWithoutAccess } from "@/components/leave-without-access";
-import { refusalMessage } from "./messages";
+import { refusalMessage } from "@/lib/catalogue/messages";
 
 // Calls a catalogue action the way the forms do: a request that never answered
 // becomes the generic failure, and losing access leaves the screen. The status
