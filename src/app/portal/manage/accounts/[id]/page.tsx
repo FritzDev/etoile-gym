@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { BackLink } from "@/components/back-link";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { linkKindFor, linkStatus } from "@/lib/account-messages";
@@ -10,7 +11,6 @@ import { db } from "@/lib/db";
 import { roleLabels } from "@/lib/navigation";
 import { requireAccess } from "@/lib/session";
 import { StateBadge } from "../account-badges";
-import { BackLink } from "../back-link";
 import { AccessSection } from "./access-section";
 import { EditAccountForm } from "./edit-account-form";
 import { LinkSection } from "./link-section";

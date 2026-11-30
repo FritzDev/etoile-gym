@@ -117,3 +117,10 @@ takes a missing port from `PGPORT`, so the prompt could show one server while th
 another. `describeDatabase` now reads these from a `pg` client, which does not connect until asked
 (`src/lib/admin-cli.ts`). A test compares them with what the app's adapter asks a stand-in server on
 this computer.
+
+## L12
+
+**Check the column type in the migration before casting a raw SQL parameter.** A Prisma `String @id
+@default(uuid(7))` column is `TEXT` in PostgreSQL, not `uuid`. On the T006 branch,
+`AND "id" <> ${exceptId}::uuid` failed with `operator does not exist: text <> uuid`: read
+`prisma/migrations/` for the real type, or let the column decide the cast.

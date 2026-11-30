@@ -2,6 +2,10 @@
 
 import { type FormEvent, useRef, useState } from "react";
 import { FormError } from "@/components/form-message";
+import {
+  leaveWithoutAccess,
+  loadWithMessage,
+} from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
@@ -22,7 +26,6 @@ import type { AccountSummary } from "@/lib/accounts";
 import { AccountFields } from "../account-fields";
 import { type UpdateAccountResult, updateAccount } from "../actions";
 import { ConfirmStep } from "../confirm-step";
-import { leaveWithoutAccess, loadWithMessage } from "../leave-without-access";
 
 const savedMessage = "Compte enregistré.";
 const accessEndedMessage =

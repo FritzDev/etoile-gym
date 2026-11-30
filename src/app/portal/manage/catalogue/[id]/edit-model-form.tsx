@@ -1,0 +1,95 @@
+"use client";
+
+import { type FormEvent, useState } from "react";
+import { FormError } from "@/components/form-message";
+import { leaveWithoutAccess } from "@/components/leave-without-access";
+import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
+import { useHydrated } from "@/components/use-hydrated";
+import { useLeaveScreen } from "@/components/use-leave-screen";
+import type { Category } from "@/generated/prisma/enums";
+import {
+  type CatalogueErrors,
+  catalogueFieldErrors,
+  costumeModelSchema,
+} from "@/lib/catalogue-schemas";
+import { type UpdateModelResult, updateModel } from "../actions";
+import { ModelFields } from "../catalogue-fields";
+import { refusalMessage } from "../messages";
+
+type Errors = CatalogueErrors & { form?: string };
+
+export function EditModelForm({
+  costumeModelId,
+  name,
+  category,
+}: {
+  costumeModelId: string;
+  name: string;
+  category: Category;
+}) {
+  const hydrated = useHydrated();
+  const [pending, setPending] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
+
+  useLeaveScreen(() => setErrors({}));
+
+  function fail(found: Errors, message: string) {
+    setPending(false);
+    setErrors(found);
+    toast.add({ title: message, type: "error" });
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const parsed = costumeModelSchema.safeParse(
+      Object.fromEntries(new FormData(event.currentTarget)),
+    );
+    if (!parsed.success) {
+      const message = parsed.error.issues[0]?.message ?? "";
+      fail(catalogueFieldErrors(parsed.error), message);
+      return;
+    }
+
+    setPending(true);
+    setErrors({});
+    let result: UpdateModelResult;
+    try {
+      result = await updateModel({ costumeModelId, ...parsed.data });
+    } catch {
+      const message = refusalMessage("failed");
+      fail({ form: message }, message);
+      return;
+    }
+    if (leaveWithoutAccess(result.status)) {
+      return;
+    }
+
+    setPending(false);
+    if (result.status === "updated") {
+      toast.add({ title: "Costume enregistré.", type: "success" });
+    } else if (result.status === "invalid-fields") {
+      fail(result.errors, Object.values(result.errors)[0] ?? "");
+    } else if (
+      result.status !== "signed-out" &&
+      result.status !== "forbidden"
+    ) {
+      const message = refusalMessage(result.status);
+      fail({ form: message }, message);
+    }
+  }
+
+  return (
+    <form method="post" noValidate onSubmit={submit} className="grid gap-4">
+      <FormError message={errors.form} />
+      <ModelFields defaults={{ name, category }} errors={errors} />
+      <Button
+        type="submit"
+        className="h-11 w-full"
+        disabled={!hydrated || pending}
+      >
+        {pending ? "Enregistrement…" : "Enregistrer"}
+      </Button>
+    </form>
+  );
+}

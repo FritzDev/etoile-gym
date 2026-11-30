@@ -1,0 +1,130 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { BackLink } from "@/components/back-link";
+import { PageSkeleton } from "@/components/page-skeleton";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { findModel } from "@/lib/catalogue";
+import { costumeModelIdSchema } from "@/lib/catalogue-schemas";
+import { db } from "@/lib/db";
+import { requireAccess } from "@/lib/session";
+import { categoryLabels } from "../messages";
+import { AddVariantForm } from "./add-variant-form";
+import { EditModelForm } from "./edit-model-form";
+import { ModelArchiveButton } from "./model-archive-button";
+import { VariantCard } from "./variant-card";
+
+// Without the name: titles stay in the history of a shared phone.
+export const metadata: Metadata = { title: "Costume" };
+
+export default function ModelPage({
+  params,
+}: PageProps<"/portal/manage/catalogue/[id]">) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <Model params={params} />
+    </Suspense>
+  );
+}
+
+async function Model({
+  params,
+}: Pick<PageProps<"/portal/manage/catalogue/[id]">, "params">) {
+  await requireAccess("ADMIN");
+  const id = costumeModelIdSchema.safeParse((await params).id);
+  const model = id.success ? await findModel(db, id.data) : null;
+  if (!model) {
+    notFound();
+  }
+
+  const active = model.variants.filter((variant) => !variant.archived);
+  const archived = model.variants.filter((variant) => variant.archived);
+  const nextSortOrder =
+    model.variants.reduce(
+      (highest, variant) => Math.max(highest, variant.sortOrder),
+      -1,
+    ) + 1;
+
+  return (
+    <div className="grid gap-3">
+      <BackLink href="/portal/manage/catalogue" label="Catalogue" />
+      <Card>
+        <CardHeader>
+          <h1 className="font-heading text-xl font-semibold break-words text-primary">
+            {model.name}
+          </h1>
+          <p className="text-muted-foreground">
+            {categoryLabels[model.category]}
+            {model.archived ? " · Archivé" : null}
+          </p>
+        </CardHeader>
+      </Card>
+
+      <Section title="Informations">
+        <EditModelForm
+          costumeModelId={model.id}
+          name={model.name}
+          category={model.category}
+        />
+      </Section>
+
+      <Section title="Tailles">
+        {active.length > 0 ? (
+          <ul className="grid gap-2">
+            {active.map((variant) => (
+              <VariantCard key={variant.id} variant={variant} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground">Aucune taille pour l’instant.</p>
+        )}
+        {model.archived ? (
+          <p className="text-muted-foreground">
+            Restaurez le costume pour ajouter une taille.
+          </p>
+        ) : (
+          <AddVariantForm
+            costumeModelId={model.id}
+            nextSortOrder={nextSortOrder}
+          />
+        )}
+      </Section>
+
+      {archived.length > 0 ? (
+        <Section title="Tailles archivées">
+          <ul className="grid gap-2">
+            {archived.map((variant) => (
+              <VariantCard key={variant.id} variant={variant} />
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+
+      <Section title="Archivage">
+        <ModelArchiveButton
+          costumeModelId={model.id}
+          archived={model.archived}
+        />
+      </Section>
+    </div>
+  );
+}
+
+function Section({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <h2 className="font-heading text-base font-semibold text-primary">
+          {title}
+        </h2>
+      </CardHeader>
+      <CardContent className="grid gap-3">{children}</CardContent>
+    </Card>
+  );
+}

@@ -2,6 +2,7 @@ import { UserPlusIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { BackLink } from "@/components/back-link";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -11,7 +12,6 @@ import { db } from "@/lib/db";
 import { roleLabels } from "@/lib/navigation";
 import { requireAccess } from "@/lib/session";
 import { StateBadge } from "./account-badges";
-import { BackLink } from "./back-link";
 
 export const metadata: Metadata = { title: "Comptes" };
 

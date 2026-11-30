@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 import { FormError } from "@/components/form-message";
+import {
+  leaveWithoutAccess,
+  loadWithMessage,
+} from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
@@ -14,7 +18,6 @@ import {
 } from "@/lib/account-messages";
 import { deactivateAccount, reactivateAccount } from "../actions";
 import { ConfirmStep } from "../confirm-step";
-import { leaveWithoutAccess, loadWithMessage } from "../leave-without-access";
 
 const deactivatedMessage = "Compte désactivé.";
 const reactivatedMessage =

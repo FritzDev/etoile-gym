@@ -1,4 +1,4 @@
-import { ChevronRightIcon, UsersIcon } from "lucide-react";
+import { ChevronRightIcon, ShirtIcon, UsersIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -26,7 +26,7 @@ async function Manage() {
           Gestion
         </h1>
       </CardHeader>
-      <CardContent>
+      <CardContent className="grid gap-2">
         <Link
           href="/portal/manage/accounts"
           className="flex items-center gap-3 rounded-lg border p-3 hover:bg-muted"
@@ -36,6 +36,19 @@ async function Manage() {
             <span className="block font-medium">Comptes</span>
             <span className="block text-muted-foreground">
               Coachs et gestionnaires : ajout, liens et désactivation.
+            </span>
+          </span>
+          <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />
+        </Link>
+        <Link
+          href="/portal/manage/catalogue"
+          className="flex items-center gap-3 rounded-lg border p-3 hover:bg-muted"
+        >
+          <ShirtIcon aria-hidden="true" className="size-5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">Catalogue</span>
+            <span className="block text-muted-foreground">
+              Costumes, tailles et quantités : ajout, modification et archivage.
             </span>
           </span>
           <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />

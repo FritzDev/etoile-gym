@@ -1,0 +1,264 @@
+// Managing the catalogue from an admin's phone: models, sizes, quantities,
+// archiving, and the label of an archived size.
+import type { Locator, Page } from "@playwright/test";
+import {
+  type Accounts,
+  expect,
+  expectNoSidewaysScroll,
+  signIn,
+  test,
+  toast,
+} from "./support/test.ts";
+
+const cataloguePath = "/portal/manage/catalogue";
+const main = (page: Page) => page.getByRole("main");
+const heading = (page: Page, name: string | RegExp) =>
+  page.getByRole("heading", { level: 1, name });
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+const variantCard = (page: Page, label: string) =>
+  main(page).getByRole("listitem").filter({ hasText: label });
+const field = (page: Page, name: string) =>
+  page.getByLabel(name, { exact: true }).filter({ visible: true });
+const quantity = (card: Locator, kind: "total" | "available" | "out") =>
+  card.locator(`[data-quantity="${kind}"]`);
+// Next.js keeps earlier toasts too: the newest one is the interesting one.
+const shown = (page: Page, text: string) => toast(page, text).last();
+
+async function signedInAdmin(page: Page, accounts: Accounts) {
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  return admin;
+}
+
+async function openCatalogue(page: Page) {
+  await page
+    .getByRole("navigation", { name: "Menu principal" })
+    .getByRole("link", { name: "Gestion" })
+    .click();
+  await main(page)
+    .getByRole("link", { name: /Catalogue/ })
+    .click();
+  await expect(heading(page, "Catalogue")).toBeVisible();
+}
+
+test("an admin keeps the catalogue, its stock and its archived sizes", async ({
+  page,
+  accounts,
+}) => {
+  await signedInAdmin(page, accounts);
+  await openCatalogue(page);
+
+  // A blank name is refused before anything is saved.
+  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
+  await expect(heading(page, "Ajouter un costume")).toBeVisible();
+  await button(page, "Créer le costume").click();
+  await expect(shown(page, "Saisissez un nom.")).toBeVisible();
+
+  // Invisible characters and a no-break space disappear from the name.
+  await field(page, "Nom").fill("  Tutus\u200B d’essai ");
+  await page.getByRole("radio", { name: "Hauts" }).check();
+  await button(page, "Créer le costume").click();
+
+  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(heading(page, "Tutus d’essai")).toBeVisible();
+  const modelId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+  expect(modelId).toMatch(/^[0-9a-f-]{36}$/);
+  await expectNoSidewaysScroll(page);
+
+  // The model itself can be edited.
+  await field(page, "Nom").fill("Tutus d’essai modifiés");
+  await page.getByRole("radio", { name: "Robes & combis" }).check();
+  await button(page, "Enregistrer").click();
+  await expect(shown(page, "Costume enregistré.")).toBeVisible();
+  await expect(heading(page, "Tutus d’essai modifiés")).toBeVisible();
+  await expect(
+    main(page).getByText("Robes & combis").filter({ visible: true }).first(),
+  ).toBeVisible();
+
+  // A blank label is refused too.
+  await button(page, "Ajouter la taille").click();
+  await expect(shown(page, "Saisissez une taille.")).toBeVisible();
+
+  // The label takes one spelling, and the variant starts with all of it available.
+  await field(page, "Taille").fill(" 7\u00A0ans\u200B ");
+  await field(page, "Type de taille").selectOption("AGE");
+  await field(page, "Ordre").fill("0");
+  await field(page, "Stock total").fill("5");
+  await button(page, "Ajouter la taille").click();
+
+  await expect(shown(page, "Taille ajoutée.")).toBeVisible();
+  const card = variantCard(page, "7 ans");
+  await expect(card).toBeVisible();
+  await expect(quantity(card, "total")).toHaveText("5");
+  await expect(quantity(card, "available")).toHaveText("5");
+  await expect(quantity(card, "out")).toHaveText("0");
+
+  // A quantity edit changes both quantities by the difference.
+  await card.getByRole("button", { name: "Modifier la taille" }).click();
+  await card.getByLabel("Stock total").fill("3");
+  await card.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(shown(page, "Taille enregistrée.")).toBeVisible();
+  await expect(quantity(card, "total")).toHaveText("3");
+  await expect(quantity(card, "available")).toHaveText("3");
+
+  // A reservation lands while the form is open: saving keeps it.
+  await card.getByRole("button", { name: "Modifier la taille" }).click();
+  const variant = await accounts.client.variant.findFirstOrThrow({
+    where: { costumeModelId: modelId, label: "7 ans" },
+  });
+  await accounts.client.variant.update({
+    where: { id: variant.id },
+    data: { availableQty: 1 },
+  });
+  await card.getByLabel("Stock total").fill("5");
+  await card.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(shown(page, "Taille enregistrée.")).toBeVisible();
+  await expect(quantity(card, "total")).toHaveText("5");
+  await expect(quantity(card, "available")).toHaveText("3");
+  await expect(quantity(card, "out")).toHaveText("2");
+
+  // The total cannot drop under what is reserved, and the message says why.
+  await card.getByRole("button", { name: "Modifier la taille" }).click();
+  await card.getByLabel("Stock total").fill("1");
+  await card.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(
+    toast(
+      page,
+      "Impossible : 2 pièces en réservation. Le stock total ne peut pas descendre sous 2.",
+    ),
+  ).toBeVisible();
+  await expect(quantity(card, "total")).toHaveText("5");
+  await card.getByRole("button", { name: "Annuler" }).click();
+
+  // A size is archived, not deleted, and comes back with its stock.
+  await card.getByRole("button", { name: "Archiver la taille" }).click();
+  await expect(shown(page, "Taille archivée.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Tailles archivées" }),
+  ).toBeVisible();
+  const archived = variantCard(page, "7 ans");
+  await expect(quantity(archived, "total")).toHaveText("5");
+  await archived.getByRole("button", { name: "Restaurer la taille" }).click();
+  await expect(shown(page, "Taille restaurée.")).toBeVisible();
+  await expect(variantCard(page, "7 ans")).toBeVisible();
+
+  // Its label cannot make a second size while it is archived. The message
+  // offers to restore it instead.
+  await variantCard(page, "7 ans")
+    .getByRole("button", { name: "Archiver la taille" })
+    .click();
+  await expect(shown(page, "Taille archivée.")).toBeVisible();
+  await field(page, "Taille").fill(" 7 ANS ");
+  await field(page, "Ordre").fill("1");
+  await field(page, "Stock total").fill("1");
+  await button(page, "Ajouter la taille").click();
+
+  await expect(
+    main(page).getByText(
+      "La taille « 7 ans » existe déjà mais elle est archivée. Restaurez-la pour la réutiliser.",
+    ),
+  ).toBeVisible();
+  await button(page, "Restaurer la taille « 7 ans »").click();
+  await expect(
+    shown(page, "Taille restaurée. Elle est de nouveau dans le catalogue."),
+  ).toBeVisible();
+
+  // Restored, the same label is refused as a duplicate.
+  await field(page, "Taille").fill(" 7 ANS ");
+  await field(page, "Ordre").fill("1");
+  await field(page, "Stock total").fill("1");
+  await button(page, "Ajouter la taille").click();
+  await expect(
+    shown(page, "Cette taille existe déjà pour ce costume."),
+  ).toBeVisible();
+
+  // Archiving a model leaves its sizes alone, and the model can be restored.
+  await button(page, "Archiver le costume").click();
+  await expect(shown(page, "Costume archivé.")).toBeVisible();
+  await expect(
+    main(page)
+      .getByText(/· Archivé/)
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await expect(variantCard(page, "7 ans")).toBeVisible();
+  await expect(button(page, "Ajouter la taille")).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
+
+  await main(page).getByRole("link", { name: "Catalogue" }).click();
+  await expect(heading(page, "Catalogue")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Costumes archivés" }),
+  ).toBeVisible();
+  await main(page)
+    .locator(`a[href="/portal/manage/catalogue/${modelId}"]`)
+    .click();
+  await button(page, "Restaurer le costume").click();
+  await expect(shown(page, "Costume restauré.")).toBeVisible();
+  await expect(heading(page, "Tutus d’essai modifiés")).toBeVisible();
+  await expect(button(page, "Ajouter la taille")).toBeVisible();
+});
+
+test("an open quantity form keeps the total it showed when it opened", async ({
+  page,
+  accounts,
+}) => {
+  await signedInAdmin(page, accounts);
+  await openCatalogue(page);
+
+  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
+  await field(page, "Nom").fill("Costume du formulaire ouvert");
+  await page.getByRole("radio", { name: "Hauts" }).check();
+  await button(page, "Créer le costume").click();
+  await expect(heading(page, "Costume du formulaire ouvert")).toBeVisible();
+  const modelId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+
+  for (const [label, order] of [
+    ["Petite", "0"],
+    ["Moyenne", "1"],
+  ]) {
+    await field(page, "Taille").fill(label);
+    await field(page, "Type de taille").selectOption("LETTER");
+    await field(page, "Ordre").fill(order);
+    await field(page, "Stock total").fill("5");
+    await button(page, "Ajouter la taille").click();
+    await expect(shown(page, "Taille ajoutée.")).toBeVisible();
+  }
+
+  // The form opens on a total of 5, and the admin asks for one more.
+  const edited = variantCard(page, "Petite");
+  await edited.getByRole("button", { name: "Modifier la taille" }).click();
+  await edited.getByLabel("Stock total").fill("6");
+
+  // Meanwhile the total becomes 7, and a save on another card refreshes the page.
+  const variant = await accounts.client.variant.findFirstOrThrow({
+    where: { costumeModelId: modelId, label: "Petite" },
+  });
+  await accounts.client.variant.update({
+    where: { id: variant.id },
+    data: { totalQty: 7, availableQty: 7 },
+  });
+  await variantCard(page, "Moyenne")
+    .getByRole("button", { name: "Archiver la taille" })
+    .click();
+  await expect(shown(page, "Taille archivée.")).toBeVisible();
+
+  // The difference the admin asked for still counts: 7 + 1, not 6.
+  await edited.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(shown(page, "Taille enregistrée.")).toBeVisible();
+  await expect(quantity(variantCard(page, "Petite"), "total")).toHaveText("8");
+});
+
+test("a coach cannot open the catalogue", async ({ page, accounts }) => {
+  const coach = await accounts.newUser({ role: "COACH" });
+  await signIn(page, coach);
+
+  for (const path of [cataloguePath, `${cataloguePath}/new`]) {
+    await page.goto(path);
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Page introuvable" }),
+    ).toBeVisible();
+    await expect(main(page).getByText("Catalogue")).toHaveCount(0);
+  }
+});
