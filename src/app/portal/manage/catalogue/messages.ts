@@ -31,6 +31,8 @@ const refusals = {
   "already-archived": "Cet élément est déjà archivé.",
   "already-active": "Cet élément n’est pas archivé.",
   "model-not-found": "Ce costume est introuvable.",
+  "model-archived":
+    "Ce costume est archivé. Restaurez-le pour ajouter une taille.",
 } as const;
 
 export function refusalMessage(status: string) {
@@ -52,5 +54,19 @@ export function labelTakenMessage({
 }) {
   return archived
     ? `La taille « ${label} » existe déjà mais elle est archivée. Restaurez-la pour la réutiliser.`
+    : "Cette taille existe déjà pour ce costume.";
+}
+
+// The edit form has no restore button: the archived size is restored from its
+// own card, listed under « Tailles archivées ».
+export function editLabelTakenMessage({
+  archived,
+  label,
+}: {
+  archived: boolean;
+  label: string;
+}) {
+  return archived
+    ? `La taille « ${label} » existe déjà mais elle est archivée. Restaurez-la depuis les tailles archivées.`
     : "Cette taille existe déjà pour ce costume.";
 }

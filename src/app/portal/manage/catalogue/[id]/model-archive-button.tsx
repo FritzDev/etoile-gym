@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { FormError } from "@/components/form-message";
-import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
 import { archiveModel, restoreModel } from "../actions";
 import { refusalMessage } from "../messages";
+import { runAction } from "../run-action";
 
 export function ModelArchiveButton({
   costumeModelId,
@@ -32,31 +32,21 @@ export function ModelArchiveButton({
   async function run() {
     setPending(true);
     setError(undefined);
-    let result: Awaited<ReturnType<typeof archiveModel>>;
-    try {
-      result = await (archived ? restoreModel : archiveModel)({
-        costumeModelId,
-      });
-    } catch {
-      fail(refusalMessage("failed"));
-      return;
-    }
-    if (leaveWithoutAccess(result.status)) {
-      return;
-    }
-
-    setPending(false);
-    if (result.status === (archived ? "restored" : "archived")) {
-      toast.add({
-        title: archived ? "Costume restauré." : "Costume archivé.",
-        type: "success",
-      });
-    } else if (
-      result.status !== "signed-out" &&
-      result.status !== "forbidden"
-    ) {
-      fail(refusalMessage(result.status));
-    }
+    await runAction(
+      () => (archived ? restoreModel : archiveModel)({ costumeModelId }),
+      (result) => {
+        setPending(false);
+        if (result.status === (archived ? "restored" : "archived")) {
+          toast.add({
+            title: archived ? "Costume restauré." : "Costume archivé.",
+            type: "success",
+          });
+        } else {
+          fail(refusalMessage(result.status));
+        }
+      },
+      fail,
+    );
   }
 
   return (

@@ -27,7 +27,7 @@ describe("costumeModelSchema", () => {
     ).toEqual({ name: "Tutus rouges", category: "BOTTOM" });
   });
 
-  test.each(["", " ", "\u200B", "\u00A0", "\t\n"])(
+  test.each(["", " ", "\u200B", "\u00A0", "\t\n", "\u0000", "\u0085"])(
     "refuses the blank name %j",
     (name) => {
       const result = costumeModelSchema.safeParse({ name, category: "TOP" });
@@ -88,7 +88,7 @@ describe("variant schemas", () => {
     });
   });
 
-  test.each(["", " ", "\u200B", "\u00A0"])(
+  test.each(["", " ", "\u200B", "\u00A0", "\u0000", "\u0085"])(
     "refuses the blank label %j",
     (label) => {
       const result = newVariantSchema.safeParse({
@@ -107,12 +107,22 @@ describe("variant schemas", () => {
     ["blank order", { sortOrder: "" }, "Saisissez un ordre."],
     ["fractional order", { sortOrder: "1.5" }, "Saisissez un ordre."],
     ["negative order", { sortOrder: -1 }, "L’ordre ne peut pas être négatif."],
+    [
+      "order above int4",
+      { sortOrder: 2_147_483_648 },
+      "L’ordre est trop grand.",
+    ],
     ["blank quantity", { totalQty: "" }, "Saisissez une quantité."],
     ["fractional quantity", { totalQty: "2.5" }, "Saisissez une quantité."],
     [
       "negative quantity",
       { totalQty: -2 },
       "La quantité ne peut pas être négative.",
+    ],
+    [
+      "quantity above int4",
+      { totalQty: 2_147_483_648 },
+      "La quantité est trop grande.",
     ],
   ])("refuses a %s", (_name, change, message) => {
     const result = newVariantSchema.safeParse({

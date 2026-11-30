@@ -2,7 +2,6 @@
 
 import { type FormEvent, useState } from "react";
 import { FormError } from "@/components/form-message";
-import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
@@ -13,25 +12,24 @@ import {
   catalogueFieldErrors,
   variantUpdateSchema,
 } from "@/lib/catalogue-schemas";
-import {
-  archiveVariant,
-  restoreVariant,
-  type UpdateVariantResult,
-  updateVariant,
-} from "../actions";
+import { archiveVariant, restoreVariant, updateVariant } from "../actions";
 import { VariantFields } from "../catalogue-fields";
 import {
-  labelTakenMessage,
+  editLabelTakenMessage,
   notEnoughAvailableMessage,
   refusalMessage,
   sizeTypeLabels,
 } from "../messages";
+import { runAction } from "../run-action";
 
 type Errors = CatalogueErrors & { form?: string };
 
 export function VariantCard({ variant }: { variant: VariantSummary }) {
   const hydrated = useHydrated();
   const [editing, setEditing] = useState(false);
+  // The total the form showed when editing started. A refresh while the form
+  // is open must not move it: the admin asked for a difference, not a total.
+  const [previousTotal, setPreviousTotal] = useState<number>();
   const [saving, setSaving] = useState(false);
   const [changingArchive, setChangingArchive] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -39,6 +37,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
 
   useLeaveScreen(() => {
     setEditing(false);
+    setPreviousTotal(undefined);
     setErrors({});
     setArchiveError(undefined);
   });
@@ -63,72 +62,58 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
 
     setSaving(true);
     setErrors({});
-    let result: UpdateVariantResult;
-    try {
-      result = await updateVariant(parsed.data);
-    } catch {
-      const message = refusalMessage("failed");
-      fail({ form: message }, message);
-      return;
-    }
-    if (leaveWithoutAccess(result.status)) {
-      return;
-    }
-
-    setSaving(false);
-    if (result.status === "updated") {
-      setEditing(false);
-      toast.add({ title: "Taille enregistrée.", type: "success" });
-    } else if (result.status === "invalid-fields") {
-      fail(result.errors, Object.values(result.errors)[0] ?? "");
-    } else if (result.status === "not-enough-available") {
-      const message = notEnoughAvailableMessage(result.outQty);
-      fail({ form: message }, message);
-    } else if (result.status === "label-taken") {
-      const message = labelTakenMessage(result);
-      fail({ label: message, form: message }, message);
-    } else if (
-      result.status !== "signed-out" &&
-      result.status !== "forbidden"
-    ) {
-      const message = refusalMessage(result.status);
-      fail({ form: message }, message);
-    }
+    await runAction(
+      () => updateVariant(parsed.data),
+      (result) => {
+        setSaving(false);
+        if (result.status === "updated") {
+          setEditing(false);
+          setPreviousTotal(undefined);
+          toast.add({ title: "Taille enregistrée.", type: "success" });
+        } else if (result.status === "invalid-fields") {
+          fail(result.errors, Object.values(result.errors)[0] ?? "");
+        } else if (result.status === "not-enough-available") {
+          const message = notEnoughAvailableMessage(result.outQty);
+          fail({ form: message }, message);
+        } else if (result.status === "label-taken") {
+          const message = editLabelTakenMessage(result);
+          fail({ form: message }, message);
+        } else {
+          const message = refusalMessage(result.status);
+          fail({ form: message }, message);
+        }
+      },
+      (message) => fail({ form: message }, message),
+    );
   }
 
   async function changeArchive() {
     setChangingArchive(true);
     setArchiveError(undefined);
-    let result: Awaited<ReturnType<typeof archiveVariant>>;
-    try {
-      result = await (variant.archived ? restoreVariant : archiveVariant)({
-        variantId: variant.id,
-      });
-    } catch {
-      const message = refusalMessage("failed");
-      setChangingArchive(false);
-      setArchiveError(message);
-      toast.add({ title: message, type: "error" });
-      return;
-    }
-    if (leaveWithoutAccess(result.status)) {
-      return;
-    }
-
-    setChangingArchive(false);
-    if (result.status === (variant.archived ? "restored" : "archived")) {
-      toast.add({
-        title: variant.archived ? "Taille restaurée." : "Taille archivée.",
-        type: "success",
-      });
-    } else if (
-      result.status !== "signed-out" &&
-      result.status !== "forbidden"
-    ) {
-      const message = refusalMessage(result.status);
-      setArchiveError(message);
-      toast.add({ title: message, type: "error" });
-    }
+    await runAction(
+      () =>
+        (variant.archived ? restoreVariant : archiveVariant)({
+          variantId: variant.id,
+        }),
+      (result) => {
+        setChangingArchive(false);
+        if (result.status === (variant.archived ? "restored" : "archived")) {
+          toast.add({
+            title: variant.archived ? "Taille restaurée." : "Taille archivée.",
+            type: "success",
+          });
+        } else {
+          const message = refusalMessage(result.status);
+          setArchiveError(message);
+          toast.add({ title: message, type: "error" });
+        }
+      },
+      (message) => {
+        setChangingArchive(false);
+        setArchiveError(message);
+        toast.add({ title: message, type: "error" });
+      },
+    );
   }
 
   return (
@@ -174,7 +159,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
               totalQty: variant.totalQty,
             }}
             errors={errors}
-            previousTotal={variant.totalQty}
+            previousTotal={previousTotal}
           />
           <p className="text-sm text-muted-foreground">
             La différence avec le stock total est appliquée au disponible. Une
@@ -195,6 +180,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
               disabled={saving}
               onClick={() => {
                 setEditing(false);
+                setPreviousTotal(undefined);
                 setErrors({});
               }}
             >
@@ -208,7 +194,10 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
             variant="outline"
             className="h-11"
             disabled={!hydrated || changingArchive}
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              setPreviousTotal(variant.totalQty);
+              setEditing(true);
+            }}
           >
             Modifier la taille
           </Button>

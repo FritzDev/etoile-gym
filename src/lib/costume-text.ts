@@ -10,8 +10,12 @@ export function normalizeCostumeText(value: string) {
       // the same.
       .replace(/\p{Cf}/gu, "")
       // Tabs, line breaks, no-break spaces, figure spaces and the other Unicode
-      // spaces all count as a space.
-      .replace(/\s+/gu, " ")
+      // spaces all count as a space. U+0085 (next line) is a control character
+      // that PostgreSQL may treat as a space, so it counts as one too.
+      .replace(/[\s\u0085]+/gu, " ")
+      // What is left of the control characters (NUL among them) cannot be
+      // stored in a PostgreSQL text column, and the database check refuses it.
+      .replace(/\p{Cc}/gu, "")
       .trim()
       // A decomposed accent must become the composed one the database expects.
       .normalize("NFC")

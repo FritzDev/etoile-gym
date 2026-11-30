@@ -73,6 +73,8 @@ is the single mapping between the two. Read it before naming anything; never int
 | sign-in (`/sign-in`) | Connexion |
 | activation (`/activate`) | Choisir un mot de passe |
 | catalogue | Catalogue |
+| new costume model (`/portal/manage/catalogue/new`) | Ajouter un costume |
+| costume model (`/portal/manage/catalogue/[id]`) | Costume |
 | my reservations | Mes réservations |
 | management (admin area, `/portal/manage`) | Gestion |
 | accounts (`/portal/manage/accounts`) | Comptes |

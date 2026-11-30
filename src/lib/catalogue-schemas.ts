@@ -32,7 +32,11 @@ export const variantLabelSchema = costumeText(
   "La taille doit contenir au plus 50 caractères.",
 );
 
-function wholeNumber(message: string, negative: string) {
+// PostgreSQL stores these as int4: a larger number fails the write, so the
+// form refuses it with the name of the field.
+const largestInteger = 2_147_483_647;
+
+function wholeNumber(message: string, negative: string, tooLarge: string) {
   return z.preprocess(
     (value) => {
       if (typeof value !== "string") {
@@ -44,17 +48,20 @@ function wholeNumber(message: string, negative: string) {
     z
       .number({ error: message })
       .int({ error: message })
-      .min(0, { error: negative }),
+      .min(0, { error: negative })
+      .max(largestInteger, { error: tooLarge }),
   );
 }
 
 const sortOrderSchema = wholeNumber(
   "Saisissez un ordre.",
   "L’ordre ne peut pas être négatif.",
+  "L’ordre est trop grand.",
 );
 const quantitySchema = wholeNumber(
   "Saisissez une quantité.",
   "La quantité ne peut pas être négative.",
+  "La quantité est trop grande.",
 );
 
 export const costumeModelSchema = z.object({

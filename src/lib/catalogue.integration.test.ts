@@ -144,6 +144,19 @@ describe("reading the catalogue", () => {
     ]);
   });
 
+  test("models with the same name keep a steady order", async () => {
+    const first = await addModel(db, { name: "Tutus", category: "TOP" });
+    const second = await addModel(db, { name: "Tutus", category: "BOTTOM" });
+
+    const models = await listModels(db);
+
+    expect(models.map(({ id }) => id)).toEqual(
+      [first.costumeModelId, second.costumeModelId].sort((a, b) =>
+        a.localeCompare(b),
+      ),
+    );
+  });
+
   test("a model comes with its variants in order, and what is out", async () => {
     const model = await createCostumeModel(db);
     await createVariant(db, {
@@ -359,6 +372,41 @@ describe("variants and their labels", () => {
         totalQty: 1,
       }),
     ).toMatchObject({ status: "label-taken", archived: false });
+  });
+
+  test("an archived model refuses a new size", async () => {
+    const model = await createCostumeModel(db);
+    await setModelArchived(db, {
+      costumeModelId: model.id,
+      archived: true,
+    });
+
+    expect(
+      await addVariant(db, {
+        costumeModelId: model.id,
+        label: "M",
+        sizeType: "LETTER",
+        sortOrder: 0,
+        totalQty: 2,
+      }),
+    ).toEqual({ status: "model-archived" });
+    expect(
+      await db.variant.count({ where: { costumeModelId: model.id } }),
+    ).toBe(0);
+
+    await setModelArchived(db, {
+      costumeModelId: model.id,
+      archived: false,
+    });
+    expect(
+      await addVariant(db, {
+        costumeModelId: model.id,
+        label: "M",
+        sizeType: "LETTER",
+        sortOrder: 0,
+        totalQty: 2,
+      }),
+    ).toMatchObject({ status: "created" });
   });
 
   test("two additions of one label at once make one variant", async () => {

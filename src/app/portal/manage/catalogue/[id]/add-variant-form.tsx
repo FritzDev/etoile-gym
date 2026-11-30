@@ -2,7 +2,6 @@
 
 import { type FormEvent, useRef, useState } from "react";
 import { FormError } from "@/components/form-message";
-import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
@@ -12,13 +11,10 @@ import {
   catalogueFieldErrors,
   newVariantSchema,
 } from "@/lib/catalogue-schemas";
-import {
-  type CreateVariantResult,
-  createVariant,
-  restoreVariant,
-} from "../actions";
+import { createVariant, restoreVariant } from "../actions";
 import { VariantFields } from "../catalogue-fields";
 import { labelTakenMessage, refusalMessage } from "../messages";
+import { runAction } from "../run-action";
 
 type Errors = CatalogueErrors & { form?: string };
 
@@ -67,39 +63,33 @@ export function AddVariantForm({
     setPending(true);
     setErrors({});
     setArchivedOffer(undefined);
-    let result: CreateVariantResult;
-    try {
-      result = await createVariant(parsed.data);
-    } catch {
-      const message = refusalMessage("failed");
-      fail({ form: message }, message);
-      return;
-    }
-    if (leaveWithoutAccess(result.status)) {
-      return;
-    }
-
-    setPending(false);
-    if (result.status === "created") {
-      current.reset();
-      toast.add({ title: "Taille ajoutée.", type: "success" });
-    } else if (result.status === "invalid-fields") {
-      fail(result.errors, Object.values(result.errors)[0] ?? "");
-    } else if (result.status === "label-taken") {
-      const message = labelTakenMessage(result);
-      if (result.archived && result.variantId) {
-        setErrors({ form: message });
-        setArchivedOffer({ variantId: result.variantId, label: result.label });
-      } else {
-        fail({ label: message }, message);
-      }
-    } else if (
-      result.status !== "signed-out" &&
-      result.status !== "forbidden"
-    ) {
-      const message = refusalMessage(result.status);
-      fail({ form: message }, message);
-    }
+    await runAction(
+      () => createVariant(parsed.data),
+      (result) => {
+        setPending(false);
+        if (result.status === "created") {
+          current.reset();
+          toast.add({ title: "Taille ajoutée.", type: "success" });
+        } else if (result.status === "invalid-fields") {
+          fail(result.errors, Object.values(result.errors)[0] ?? "");
+        } else if (result.status === "label-taken") {
+          const message = labelTakenMessage(result);
+          if (result.archived && result.variantId) {
+            setErrors({ form: message });
+            setArchivedOffer({
+              variantId: result.variantId,
+              label: result.label,
+            });
+          } else {
+            fail({ label: message }, message);
+          }
+        } else {
+          const message = refusalMessage(result.status);
+          fail({ form: message }, message);
+        }
+      },
+      (message) => fail({ form: message }, message),
+    );
   }
 
   async function restore() {
@@ -108,33 +98,29 @@ export function AddVariantForm({
     }
     setRestoring(true);
     setErrors({});
-    let result: Awaited<ReturnType<typeof restoreVariant>>;
-    try {
-      result = await restoreVariant({ variantId: archivedOffer.variantId });
-    } catch {
-      const message = refusalMessage("failed");
-      setRestoring(false);
-      fail({ form: message }, message);
-      return;
-    }
-    if (leaveWithoutAccess(result.status)) {
-      return;
-    }
-
-    setRestoring(false);
-    if (result.status === "restored") {
-      setArchivedOffer(undefined);
-      toast.add({
-        title: "Taille restaurée. Elle est de nouveau dans le catalogue.",
-        type: "success",
-      });
-    } else if (
-      result.status !== "signed-out" &&
-      result.status !== "forbidden"
-    ) {
-      const message = refusalMessage(result.status);
-      fail({ form: message }, message);
-    }
+    await runAction(
+      () => restoreVariant({ variantId: archivedOffer.variantId }),
+      (result) => {
+        setRestoring(false);
+        if (result.status === "restored") {
+          setArchivedOffer(undefined);
+          // The typed label now names the restored size: a second submit would
+          // only answer that it already exists.
+          form.current?.reset();
+          toast.add({
+            title: "Taille restaurée. Elle est de nouveau dans le catalogue.",
+            type: "success",
+          });
+        } else {
+          const message = refusalMessage(result.status);
+          fail({ form: message }, message);
+        }
+      },
+      (message) => {
+        setRestoring(false);
+        fail({ form: message }, message);
+      },
+    );
   }
 
   return (

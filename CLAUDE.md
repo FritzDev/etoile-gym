@@ -168,7 +168,9 @@ the `ADMIN` and `COACH` roles, activation and reset links, `pnpm admin:create`, 
 activation screens, and the portal shell with its menu. Under `/portal/manage/accounts`, admins add,
 edit, deactivate and reactivate accounts and create their links. The costume data model and the
 development seed (T005) are in place: costume models, variants, the booking window, reservations and
-their lines. No screen, Server Action or reservation engine uses them yet. The backlog shows which
-criteria of these tasks are verified. Nothing is deployed.
+their lines. Managing the catalogue (T006) is in place too: under `/portal/manage/catalogue`, admins
+add and edit costume models and their variants, change stock totals, and archive and restore both.
+No reservation engine uses the catalogue yet. The backlog shows which criteria of these tasks are
+verified. Nothing is deployed.
 
 @AGENTS.md

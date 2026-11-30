@@ -2,7 +2,7 @@
 // 028; "Stock rules" in docs/TECHNICAL_PLAN.md). Server only. The Server
 // Actions check the session, the role and validate the input before calling
 // these functions.
-import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { Category, SizeType } from "@/generated/prisma/enums";
 import { normalizeCostumeText } from "@/lib/costume-text";
 
@@ -175,18 +175,13 @@ async function variantWithLabel(
   label: string,
   exceptId?: string,
 ) {
-  const rows = exceptId
-    ? await client.$queryRaw<LabelHolder[]>`
-        SELECT "id", "label", "archivedAt" FROM "Variant"
-        WHERE "costumeModelId" = ${costumeModelId}
-          AND lower("label") = lower(${label})
-          AND "id" <> ${exceptId}
-        LIMIT 1`
-    : await client.$queryRaw<LabelHolder[]>`
-        SELECT "id", "label", "archivedAt" FROM "Variant"
-        WHERE "costumeModelId" = ${costumeModelId}
-          AND lower("label") = lower(${label})
-        LIMIT 1`;
+  const except = exceptId ? Prisma.sql`AND "id" <> ${exceptId}` : Prisma.empty;
+  const rows = await client.$queryRaw<LabelHolder[]>`
+    SELECT "id", "label", "archivedAt" FROM "Variant"
+    WHERE "costumeModelId" = ${costumeModelId}
+      AND lower("label") = lower(${label})
+      ${except}
+    LIMIT 1`;
   return rows[0] ?? null;
 }
 
@@ -209,7 +204,7 @@ function hasCode(error: unknown, code: string) {
 }
 
 export async function addVariant(
-  client: Client,
+  client: PrismaClient,
   {
     costumeModelId,
     label,
@@ -225,23 +220,37 @@ export async function addVariant(
   },
 ) {
   const normalized = normalizeCostumeText(label);
-  const holder = await variantWithLabel(client, costumeModelId, normalized);
-  if (holder) {
-    return labelTaken(holder);
-  }
   try {
-    const variant = await client.variant.create({
-      data: {
-        costumeModelId,
-        label: normalized,
-        sizeType,
-        sortOrder,
-        totalQty,
-        availableQty: totalQty,
-      },
-      select: { id: true },
+    return await client.$transaction(async (tx) => {
+      // Share the model row with archiving: once this transaction holds it, an
+      // archive waits, and an archive that came first is seen here.
+      const [model] = await tx.$queryRaw<{ archivedAt: Date | null }[]>`
+        SELECT "archivedAt" FROM "CostumeModel"
+        WHERE "id" = ${costumeModelId}
+        FOR SHARE`;
+      if (!model) {
+        return { status: "model-not-found" as const };
+      }
+      if (model.archivedAt !== null) {
+        return { status: "model-archived" as const };
+      }
+      const holder = await variantWithLabel(tx, costumeModelId, normalized);
+      if (holder) {
+        return labelTaken(holder);
+      }
+      const variant = await tx.variant.create({
+        data: {
+          costumeModelId,
+          label: normalized,
+          sizeType,
+          sortOrder,
+          totalQty,
+          availableQty: totalQty,
+        },
+        select: { id: true },
+      });
+      return { status: "created" as const, variantId: variant.id };
     });
-    return { status: "created" as const, variantId: variant.id };
   } catch (error) {
     // Two admins added the same label at once: the index decided.
     if (hasCode(error, "P2002")) {
@@ -263,7 +272,7 @@ export async function addVariant(
 }
 
 // One transaction: the label and order change with the stock, or neither does.
-export function updateVariant(
+export async function updateVariant(
   client: PrismaClient,
   {
     variantId,
@@ -285,38 +294,21 @@ export function updateVariant(
   // The difference the admin asked for, not the total: a reservation or a
   // return that landed since the form was opened keeps its effect.
   const difference = totalQty - previousTotal;
-  return updateVariantInTransaction(client, normalized, difference, {
-    variantId,
-    sizeType,
-    sortOrder,
+  const variant = await client.variant.findUnique({
+    where: { id: variantId },
+    select: { costumeModelId: true },
   });
-}
+  if (!variant) {
+    return { status: "not-found" as const };
+  }
+  const { costumeModelId } = variant;
 
-async function updateVariantInTransaction(
-  client: PrismaClient,
-  label: string,
-  difference: number,
-  {
-    variantId,
-    sizeType,
-    sortOrder,
-  }: { variantId: string; sizeType: SizeType; sortOrder: number },
-) {
-  let costumeModelId = "";
   try {
     return await client.$transaction(async (tx) => {
-      const variant = await tx.variant.findUnique({
-        where: { id: variantId },
-        select: { costumeModelId: true },
-      });
-      if (!variant) {
-        return { status: "not-found" as const };
-      }
-      costumeModelId = variant.costumeModelId;
       const holder = await variantWithLabel(
         tx,
         costumeModelId,
-        label,
+        normalized,
         variantId,
       );
       if (holder) {
@@ -348,7 +340,7 @@ async function updateVariantInTransaction(
 
       await tx.variant.update({
         where: { id: variantId },
-        data: { label, sizeType, sortOrder },
+        data: { label: normalized, sizeType, sortOrder },
       });
       return { status: "updated" as const };
     });
@@ -359,7 +351,7 @@ async function updateVariantInTransaction(
       const holder = await variantWithLabel(
         client,
         costumeModelId,
-        label,
+        normalized,
         variantId,
       );
       return holder
@@ -368,7 +360,7 @@ async function updateVariantInTransaction(
             status: "label-taken" as const,
             archived: false,
             variantId: null,
-            label,
+            label: normalized,
           };
     }
     throw error;

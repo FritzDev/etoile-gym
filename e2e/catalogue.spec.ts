@@ -199,6 +199,56 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await expect(button(page, "Ajouter la taille")).toBeVisible();
 });
 
+test("an open quantity form keeps the total it showed when it opened", async ({
+  page,
+  accounts,
+}) => {
+  await signedInAdmin(page, accounts);
+  await openCatalogue(page);
+
+  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
+  await field(page, "Nom").fill("Costume du formulaire ouvert");
+  await page.getByRole("radio", { name: "Hauts" }).check();
+  await button(page, "Créer le costume").click();
+  await expect(heading(page, "Costume du formulaire ouvert")).toBeVisible();
+  const modelId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+
+  for (const [label, order] of [
+    ["Petite", "0"],
+    ["Moyenne", "1"],
+  ]) {
+    await field(page, "Taille").fill(label);
+    await field(page, "Type de taille").selectOption("LETTER");
+    await field(page, "Ordre").fill(order);
+    await field(page, "Stock total").fill("5");
+    await button(page, "Ajouter la taille").click();
+    await expect(shown(page, "Taille ajoutée.")).toBeVisible();
+  }
+
+  // The form opens on a total of 5, and the admin asks for one more.
+  const edited = variantCard(page, "Petite");
+  await edited.getByRole("button", { name: "Modifier la taille" }).click();
+  await edited.getByLabel("Stock total").fill("6");
+
+  // Meanwhile the total becomes 7, and a save on another card refreshes the page.
+  const variant = await accounts.client.variant.findFirstOrThrow({
+    where: { costumeModelId: modelId, label: "Petite" },
+  });
+  await accounts.client.variant.update({
+    where: { id: variant.id },
+    data: { totalQty: 7, availableQty: 7 },
+  });
+  await variantCard(page, "Moyenne")
+    .getByRole("button", { name: "Archiver la taille" })
+    .click();
+  await expect(shown(page, "Taille archivée.")).toBeVisible();
+
+  // The difference the admin asked for still counts: 7 + 1, not 6.
+  await edited.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(shown(page, "Taille enregistrée.")).toBeVisible();
+  await expect(quantity(variantCard(page, "Petite"), "total")).toHaveText("8");
+});
+
 test("a coach cannot open the catalogue", async ({ page, accounts }) => {
   const coach = await accounts.newUser({ role: "COACH" });
   await signIn(page, coach);

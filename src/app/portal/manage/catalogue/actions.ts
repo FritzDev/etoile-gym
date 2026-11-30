@@ -50,7 +50,8 @@ export type CreateVariantResult =
       variantId: string | null;
       label: string;
     }
-  | { status: "model-not-found" };
+  | { status: "model-not-found" }
+  | { status: "model-archived" };
 
 export type UpdateVariantResult =
   | Refusal
@@ -76,10 +77,10 @@ export async function createModel(input: unknown): Promise<CreateModelResult> {
   }
   const parsed = costumeModelSchema.safeParse(input);
   if (!parsed.success) {
-    return {
-      status: "invalid-fields",
-      errors: catalogueFieldErrors(parsed.error),
-    };
+    const errors = catalogueFieldErrors(parsed.error);
+    return Object.keys(errors).length > 0
+      ? { status: "invalid-fields", errors }
+      : { status: "invalid" };
   }
 
   return attempt("Costume creation failed", async () => {
@@ -104,11 +105,8 @@ export async function updateModel(input: unknown): Promise<UpdateModelResult> {
 
   return attempt("Costume update failed", async () => {
     const result = await catalogue.editModel(db, parsed.data);
-    if (result.status === "updated") {
-      refresh();
-    } else {
-      refreshAfterRefusal(result.status);
-    }
+    // The screen was out of date either way: send it the row as it is now.
+    refresh();
     return result;
   });
 }
@@ -120,23 +118,7 @@ export async function archiveModel(
   if (!access.allowed) {
     return { status: access.reason };
   }
-  const parsed = costumeModelTargetSchema.safeParse(input);
-  if (!parsed.success) {
-    return { status: "invalid" };
-  }
-
-  return attempt("Costume archiving failed", async () => {
-    const result = await catalogue.setModelArchived(db, {
-      costumeModelId: parsed.data.costumeModelId,
-      archived: true,
-    });
-    if (result.status === "archived" || result.status === "restored") {
-      refresh();
-    } else {
-      refreshAfterRefusal(result.status);
-    }
-    return result;
-  });
+  return changeModelArchive(input, true);
 }
 
 export async function restoreModel(
@@ -146,23 +128,29 @@ export async function restoreModel(
   if (!access.allowed) {
     return { status: access.reason };
   }
+  return changeModelArchive(input, false);
+}
+
+async function changeModelArchive(
+  input: unknown,
+  archived: boolean,
+): Promise<ModelArchiveResult> {
   const parsed = costumeModelTargetSchema.safeParse(input);
   if (!parsed.success) {
     return { status: "invalid" };
   }
 
-  return attempt("Costume restoration failed", async () => {
-    const result = await catalogue.setModelArchived(db, {
-      costumeModelId: parsed.data.costumeModelId,
-      archived: false,
-    });
-    if (result.status === "archived" || result.status === "restored") {
+  return attempt(
+    archived ? "Costume archiving failed" : "Costume restoration failed",
+    async () => {
+      const result = await catalogue.setModelArchived(db, {
+        costumeModelId: parsed.data.costumeModelId,
+        archived,
+      });
       refresh();
-    } else {
-      refreshAfterRefusal(result.status);
-    }
-    return result;
-  });
+      return result;
+    },
+  );
 }
 
 export async function createVariant(
@@ -174,10 +162,10 @@ export async function createVariant(
   }
   const parsed = newVariantSchema.safeParse(input);
   if (!parsed.success) {
-    return {
-      status: "invalid-fields",
-      errors: catalogueFieldErrors(parsed.error),
-    };
+    const errors = catalogueFieldErrors(parsed.error);
+    return Object.keys(errors).length > 0
+      ? { status: "invalid-fields", errors }
+      : { status: "invalid" };
   }
 
   return attempt("Variant creation failed", async () => {
@@ -220,23 +208,7 @@ export async function archiveVariant(
   if (!access.allowed) {
     return { status: access.reason };
   }
-  const parsed = variantTargetSchema.safeParse(input);
-  if (!parsed.success) {
-    return { status: "invalid" };
-  }
-
-  return attempt("Variant archiving failed", async () => {
-    const result = await catalogue.setVariantArchived(db, {
-      variantId: parsed.data.variantId,
-      archived: true,
-    });
-    if (result.status === "archived" || result.status === "restored") {
-      refresh();
-    } else {
-      refreshAfterRefusal(result.status);
-    }
-    return result;
-  });
+  return changeVariantArchive(input, true);
 }
 
 export async function restoreVariant(
@@ -246,34 +218,32 @@ export async function restoreVariant(
   if (!access.allowed) {
     return { status: access.reason };
   }
+  return changeVariantArchive(input, false);
+}
+
+async function changeVariantArchive(
+  input: unknown,
+  archived: boolean,
+): Promise<VariantArchiveResult> {
   const parsed = variantTargetSchema.safeParse(input);
   if (!parsed.success) {
     return { status: "invalid" };
   }
 
-  return attempt("Variant restoration failed", async () => {
-    const result = await catalogue.setVariantArchived(db, {
-      variantId: parsed.data.variantId,
-      archived: false,
-    });
-    if (result.status === "archived" || result.status === "restored") {
+  return attempt(
+    archived ? "Variant archiving failed" : "Variant restoration failed",
+    async () => {
+      const result = await catalogue.setVariantArchived(db, {
+        variantId: parsed.data.variantId,
+        archived,
+      });
       refresh();
-    } else {
-      refreshAfterRefusal(result.status);
-    }
-    return result;
-  });
+      return result;
+    },
+  );
 }
 
 // Not exported: every export of this file is an action anyone can call.
-
-// The screen was out of date: send it the row as it is now. Not after
-// "forbidden", where the page itself would now refuse the admin.
-function refreshAfterRefusal(status: string) {
-  if (status !== "forbidden") {
-    refresh();
-  }
-}
 
 async function attempt<T>(
   context: string,

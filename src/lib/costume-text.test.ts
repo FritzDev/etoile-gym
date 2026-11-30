@@ -15,6 +15,9 @@ describe("normalizeCostumeText", () => {
     ["an ideographic space", "5\u3000ans", "5 ans"],
     ["a tab and line breaks", "\t5\nans\r\n", "5 ans"],
     ["several spaces", "  5   ans  ", "5 ans"],
+    ["a next line character", "5\u0085ans", "5 ans"],
+    ["a NUL character", "Tu\u0000tus", "Tutus"],
+    ["another control character", "Tu\u0007tus", "Tutus"],
   ])("removes or folds %s", (_name, value, expected) => {
     expect(normalizeCostumeText(value)).toBe(expected);
   });

@@ -257,6 +257,44 @@ describe("admin actions", () => {
     },
   );
 
+  test("a request the form cannot place gets a generic refusal", async () => {
+    await signedIn("ADMIN");
+
+    expect(await actions.createModel(undefined)).toEqual({ status: "invalid" });
+    expect(
+      await actions.createVariant({
+        costumeModelId: "not-a-uuid",
+        label: "S",
+        sizeType: "LETTER",
+        sortOrder: 0,
+        totalQty: 1,
+      }),
+    ).toEqual({ status: "invalid" });
+  });
+
+  test("a new size on an archived costume is refused", async () => {
+    await signedIn("ADMIN");
+    const model = await createCostumeModel(db);
+    await db.costumeModel.update({
+      where: { id: model.id },
+      data: { archivedAt: new Date() },
+    });
+
+    expect(
+      await actions.createVariant({
+        costumeModelId: model.id,
+        label: "M",
+        sizeType: "LETTER",
+        sortOrder: 0,
+        totalQty: 1,
+      }),
+    ).toEqual({ status: "model-archived" });
+    expect(
+      await db.variant.count({ where: { costumeModelId: model.id } }),
+    ).toBe(0);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   test("a new costume and a new size keep the one spelling", async () => {
     await signedIn("ADMIN");
 
