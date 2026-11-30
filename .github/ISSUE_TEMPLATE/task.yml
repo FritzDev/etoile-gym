@@ -8,9 +8,10 @@ body:
         `@example.com` addresses only, and never paste a secret, token, connection string
         or real path (`CLAUDE.md` → This repository is public).
 
-        An issue that an agent runs is locked, and stays locked: the factory locks it
-        before launching the task, and it must never be unlocked. Read every comment
-        before launching an issue opened later (`docs/DECISIONS.md` → 029).
+        An issue that an agent runs is locked, and stays locked: a maintainer locks it
+        and reads every comment before launching the task, and it is never unlocked
+        afterwards. The factory does not lock it, so an issue opened later must be
+        locked by hand before an agent runs it (`docs/DECISIONS.md` → 029).
   - type: textarea
     id: context
     attributes:
@@ -32,9 +33,10 @@ body:
     attributes:
       label: Acceptance criteria
       description: |
-        Each criterion is checkable. Tick one only once it is verified, in the pull
-        request that closes this issue. Merging closes the issue, so a criterion that
-        cannot be verified moves to an open issue before the merge.
+        Each criterion is checkable. The pull request that closes this issue lists
+        in its description the criteria it verified, ticked there; ticking a box in a
+        pull request does not change this issue's list. Merging closes the issue, so a
+        criterion that cannot be verified moves to an open issue before the merge.
       placeholder: |
         - [ ] ...
     validations:
