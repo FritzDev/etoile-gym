@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Project conventions, commands and work tracking
+    url: https://github.com/FritzDev/etoile-gym/blob/main/CLAUDE.md
+    about: Read this before opening a task issue.
