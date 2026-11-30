@@ -1,12 +1,16 @@
 import { expect, test } from "vitest";
 import { currentNavItem, navItemsFor, roleLabels } from "@/lib/navigation";
 
-test("shows the admin area to admins only", () => {
+test("shows the catalogue to every account, and the admin area to admins only", () => {
   expect(navItemsFor("ADMIN")).toEqual([
     { href: "/portal", label: "Accueil" },
+    { href: "/portal/catalogue", label: "Catalogue" },
     { href: "/portal/manage", label: "Gestion" },
   ]);
-  expect(navItemsFor("COACH")).toEqual([{ href: "/portal", label: "Accueil" }]);
+  expect(navItemsFor("COACH")).toEqual([
+    { href: "/portal", label: "Accueil" },
+    { href: "/portal/catalogue", label: "Catalogue" },
+  ]);
 });
 
 test("names the roles in French", () => {

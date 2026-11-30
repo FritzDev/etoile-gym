@@ -4,6 +4,11 @@ import type { Role } from "../generated/prisma/enums.ts";
 // This only decides what the menu shows: each page checks access itself.
 const portalApps = [
   { href: "/portal", label: "Accueil", roles: ["ADMIN", "COACH"] },
+  {
+    href: "/portal/catalogue",
+    label: "Catalogue",
+    roles: ["ADMIN", "COACH"],
+  },
   { href: "/portal/manage", label: "Gestion", roles: ["ADMIN"] },
 ] as const satisfies readonly {
   href: string;
