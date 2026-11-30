@@ -21,8 +21,8 @@ updates:
     versioning-strategy: "increase"
     # Routine minor and patch bumps share one pull request to limit the noise. No group covers
     # the other security updates: GitHub opens those one by one as soon as an alert fires, and
-    # the default three-day cooldown of version updates does not apply to them, so grouping
-    # never delays them.
+    # the default three-day cooldown of version updates (GitHub's default since July 2026) does
+    # not apply to them, so grouping never delays them.
     groups:
       # Better Auth comes first so that its updates never join the routine group below. The
       # group name is shown in the pull request title: read docs/DECISIONS.md -> 023 before
@@ -31,11 +31,21 @@ updates:
         applies-to: version-updates
         patterns:
           - "better-auth"
+          - "@better-auth/*"
       # Keep the same warning on a security update, which never joins another group.
       read-decision-023-before-better-auth-security:
         applies-to: security-updates
         patterns:
           - "better-auth"
+          - "@better-auth/*"
+      # prisma, @prisma/client and @prisma/adapter-pg are pinned to the same version and must
+      # move in one pull request (`postinstall` runs `prisma generate`). Without this group, a
+      # major of one of them leaves minor-and-patch and arrives alone against the other two.
+      prisma:
+        applies-to: version-updates
+        patterns:
+          - "prisma"
+          - "@prisma/*"
       minor-and-patch:
         applies-to: version-updates
         update-types:
