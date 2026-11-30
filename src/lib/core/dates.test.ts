@@ -3,6 +3,7 @@ import {
   formatDateTime,
   formatParisDateTimeInput,
   parseParisDateTime,
+  resolveParisDateTimeInput,
 } from "@/lib/core/dates";
 
 describe("formatDateTime", () => {
@@ -91,5 +92,46 @@ describe("formatParisDateTimeInput", () => {
       expect(parsed).not.toBeNull();
       expect(formatParisDateTimeInput(parsed as Date)).toBe(local);
     }
+  });
+});
+
+describe("resolveParisDateTimeInput", () => {
+  test("reads a changed value as the typed Paris time", () => {
+    const stored = new Date("2026-01-10T07:00:00.000Z");
+
+    expect(
+      resolveParisDateTimeInput("2026-01-10T09:00", stored)?.toISOString(),
+    ).toBe("2026-01-10T08:00:00.000Z");
+    expect(
+      resolveParisDateTimeInput("2026-01-10T07:00", null)?.toISOString(),
+    ).toBe("2026-01-10T06:00:00.000Z");
+  });
+
+  test("keeps the stored instant of the repeated October hour", () => {
+    // The field shows 02:30 for both occurrences; this one is the second.
+    const second = new Date("2026-10-25T01:30:00.000Z");
+    const shown = formatParisDateTimeInput(second);
+
+    expect(shown).toBe("2026-10-25T02:30");
+    // On its own, the typed value reads as the earlier occurrence.
+    expect(parseParisDateTime(shown)?.toISOString()).toBe(
+      "2026-10-25T00:30:00.000Z",
+    );
+    expect(resolveParisDateTimeInput(shown, second)?.toISOString()).toBe(
+      second.toISOString(),
+    );
+  });
+
+  test("keeps the seconds the field cannot show", () => {
+    const stored = new Date("2026-01-10T07:00:45.250Z");
+
+    expect(formatParisDateTimeInput(stored)).toBe("2026-01-10T08:00");
+    expect(
+      resolveParisDateTimeInput("2026-01-10T08:00", stored)?.toISOString(),
+    ).toBe("2026-01-10T07:00:45.250Z");
+  });
+
+  test("refuses a value the field cannot read when nothing is stored", () => {
+    expect(resolveParisDateTimeInput("", null)).toBeNull();
   });
 });

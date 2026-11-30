@@ -2,7 +2,7 @@
 // "Data model"; docs/DECISIONS.md, 011 and 028). Server only. The Server Actions
 // check the session, the role and validate the input before calling these
 // functions.
-import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
@@ -29,14 +29,21 @@ type WindowRow = {
 };
 
 // The one decision: is booking open now? It uses the database's clock, never
-// the phone's, and it works with the client or with a transaction. The row is
-// locked FOR SHARE, so an admin's change waits while a confirmation transaction
-// holds it, and several confirmations may read it at the same time.
+// the phone's, and it works with the client or with a transaction.
+//
+// A screen that only shows the decision passes no option: its SELECT must not
+// lock the row, or every page view would write to the one row and wait behind
+// an admin's change. A confirmation transaction that must hold the dates passes
+// `lock: true`: an admin's change then waits until it ends, and several
+// confirmations may read at the same time.
 //
 // Inside a transaction, now() is the time that transaction started.
 export async function bookingWindowStatus(
   client: Client,
+  { lock = false }: { lock?: boolean } = {},
 ): Promise<BookingWindowStatus> {
+  // A lock mode is a statement, not a value: compose it, never interpolate text.
+  const shareLock = lock ? Prisma.sql`FOR SHARE` : Prisma.empty;
   const rows = await client.$queryRaw<WindowRow[]>`
     SELECT "opensAt", "closesAt", "closedAt",
       "opensAt" <= now() AS "started",
@@ -45,7 +52,7 @@ export async function bookingWindowStatus(
         AND now() < "closesAt" AS "open"
     FROM "BookingWindow"
     WHERE "id" = 1
-    FOR SHARE`;
+    ${shareLock}`;
   const [row] = rows;
   if (!row) {
     return { state: "not-configured", window: null };
@@ -73,26 +80,47 @@ export async function saveBookingWindow(
   if (closesAt.getTime() <= opensAt.getTime()) {
     return { status: "period-invalid" as const };
   }
-  await client.bookingWindow.upsert({
-    where: { id: 1 },
-    create: { opensAt, closesAt },
-    update: { opensAt, closesAt },
-    select: { id: true },
-  });
+  // One statement, so two admins saving the first window at once cannot both
+  // insert. The database's clock stamps updatedAt, as everywhere here.
+  await client.$executeRaw`
+    INSERT INTO "BookingWindow" ("id", "opensAt", "closesAt", "updatedAt")
+    VALUES (1, ${opensAt}, ${closesAt}, now())
+    ON CONFLICT ("id") DO UPDATE
+      SET "opensAt" = EXCLUDED."opensAt",
+          "closesAt" = EXCLUDED."closesAt",
+          "updatedAt" = now()`;
   return { status: "saved" as const };
 }
 
-// Closing by hand keeps the dates: reopening only lifts that stop.
+export type BookingClosedResult =
+  | { status: "not-found" }
+  | { status: "closed" }
+  // bookable says whether the dates still allow a reservation once the manual
+  // close is lifted, so the screen can warn when they do not.
+  | { status: "reopened"; bookable: boolean };
+
+// Closing by hand keeps the dates: reopening only lifts that stop. The close
+// keeps the first closedAt, so a second click or a second admin does not move
+// the time the screen shows. Both use the database's clock.
 export async function setBookingClosed(
   client: Client,
   { closed }: { closed: boolean },
-) {
-  const { count } = await client.bookingWindow.updateMany({
-    where: { id: 1 },
-    data: { closedAt: closed ? new Date() : null },
-  });
-  if (count === 0) {
-    return { status: "not-found" as const };
+): Promise<BookingClosedResult> {
+  if (closed) {
+    const count = await client.$executeRaw`
+      UPDATE "BookingWindow"
+      SET "closedAt" = COALESCE("closedAt", now()), "updatedAt" = now()
+      WHERE "id" = 1`;
+    return count === 0 ? { status: "not-found" } : { status: "closed" };
   }
-  return { status: closed ? ("closed" as const) : ("reopened" as const) };
+  const rows = await client.$queryRaw<{ bookable: boolean }[]>`
+    UPDATE "BookingWindow"
+    SET "closedAt" = NULL, "updatedAt" = now()
+    WHERE "id" = 1
+    RETURNING "opensAt" <= now() AND now() < "closesAt" AS "bookable"`;
+  const [row] = rows;
+  if (!row) {
+    return { status: "not-found" };
+  }
+  return { status: "reopened", bookable: row.bookable };
 }

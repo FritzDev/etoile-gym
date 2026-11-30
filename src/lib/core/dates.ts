@@ -126,3 +126,15 @@ export function formatParisDateTimeInput(date: Date) {
   const two = (value: number) => String(value).padStart(2, "0");
   return `${wall.year}-${two(wall.month)}-${two(wall.day)}T${two(wall.hour)}:${two(wall.minute)}`;
 }
+
+// A datetime-local value read back as the instant it stands for. The value
+// carries no offset, and the minute it shows has no seconds, so on its own it
+// cannot say which of the two October 02:30 it means. When the field still
+// shows what was stored, keep that exact instant: an admin who edits only the
+// other field must not move it by an hour, nor lose its seconds.
+export function resolveParisDateTimeInput(value: string, stored: Date | null) {
+  if (stored !== null && formatParisDateTimeInput(stored) === value) {
+    return stored;
+  }
+  return parseParisDateTime(value);
+}

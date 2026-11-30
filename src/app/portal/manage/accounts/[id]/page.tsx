@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { Section } from "@/components/section";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { accountIdSchema } from "@/lib/accounts/account-schemas";
 import { findAccount } from "@/lib/accounts/accounts";
@@ -103,24 +104,5 @@ async function Account({
         />
       </Section>
     </div>
-  );
-}
-
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <Card>
-      <CardHeader>
-        <h2 className="font-heading text-base font-semibold text-primary">
-          {title}
-        </h2>
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
   );
 }

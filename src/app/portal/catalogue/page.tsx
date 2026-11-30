@@ -45,10 +45,6 @@ export default function CataloguePage({
         </CardHeader>
       </Card>
 
-      <Suspense fallback={<Skeleton className="h-16 w-full" />}>
-        <BookingWindowNotice />
-      </Suspense>
-
       <Suspense fallback={<CatalogueSkeleton />}>
         <Catalogue searchParams={searchParams} />
       </Suspense>
@@ -61,7 +57,8 @@ async function Catalogue({
 }: {
   searchParams: PageProps<"/portal/catalogue">["searchParams"];
 }) {
-  // The page's own access check (docs/DECISIONS.md, 024).
+  // The page's own access check (docs/DECISIONS.md, 024). It comes before the
+  // booking notice below, which reads the database too.
   await requireAccess("COACH");
   const parsed = parseCatalogueFilters((await searchParams) ?? {});
   // Read at request time, never from a cache: a coach sees the stock as it is
@@ -79,6 +76,10 @@ async function Catalogue({
 
   return (
     <>
+      <Suspense fallback={<Skeleton className="h-16 w-full" />}>
+        <BookingWindowNotice />
+      </Suspense>
+
       <Card size="sm">
         <CardContent>
           <CatalogueFilterForm

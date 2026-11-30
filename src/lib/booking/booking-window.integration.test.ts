@@ -165,10 +165,41 @@ describe("closing and reopening by hand", () => {
 
     expect(await setBookingClosed(db, { closed: false })).toEqual({
       status: "reopened",
+      // These dates are still in the future: lifting the manual close is not
+      // enough to open booking.
+      bookable: false,
     });
     expect(
       (await db.bookingWindow.findUniqueOrThrow({ where: { id: 1 } })).closedAt,
     ).toBeNull();
+  });
+
+  test("keeps the first close time when clicked again", async () => {
+    const first = new Date("2027-01-05T09:00:00.000Z");
+    await createWindow(db, { closedAt: first });
+
+    expect(await setBookingClosed(db, { closed: true })).toEqual({
+      status: "closed",
+    });
+    expect(
+      (await db.bookingWindow.findUniqueOrThrow({ where: { id: 1 } })).closedAt,
+    ).toEqual(first);
+  });
+
+  test("says whether the dates allow booking once lifted", async () => {
+    await inTransaction(async (tx) => {
+      const now = await databaseNow(tx);
+      await createWindow(tx, {
+        opensAt: plus(now, -60_000),
+        closesAt: plus(now, 60_000),
+        closedAt: now,
+      });
+
+      expect(await setBookingClosed(tx, { closed: false })).toEqual({
+        status: "reopened",
+        bookable: true,
+      });
+    });
   });
 });
 
@@ -185,7 +216,37 @@ async function untilOneRequestWaits() {
     .toBe(1);
 }
 
+// PostgreSQL shows a lock in pg_locks: a SELECT ... FOR SHARE takes a ROW SHARE
+// lock on the table itself, a plain SELECT only ACCESS SHARE.
+async function locksOnTheWindow(client: Prisma.TransactionClient) {
+  const [row] = await client.$queryRaw<{ shared: number }[]>`
+    SELECT count(*)::int AS shared
+    FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+    WHERE c.relname = 'BookingWindow'
+      AND l.mode = 'RowShareLock'
+      AND l.pid = pg_backend_pid()`;
+  return row?.shared;
+}
+
 describe("the lock an admin waits for", () => {
+  test("a confirmation read takes the lock", async () => {
+    await createWindow(db);
+
+    await inTransaction(async (tx) => {
+      await bookingWindowStatus(tx, { lock: true });
+      expect(await locksOnTheWindow(tx)).toBe(1);
+    });
+  });
+
+  test("a screen that only shows the window takes no lock", async () => {
+    await createWindow(db);
+
+    await inTransaction(async (tx) => {
+      await bookingWindowStatus(tx);
+      expect(await locksOnTheWindow(tx)).toBe(0);
+    });
+  });
+
   test("saving waits for a transaction that read the window", async () => {
     await createWindow(db);
     const later = plus(closesAt, 86_400_000);
@@ -195,7 +256,7 @@ describe("the lock an admin waits for", () => {
     await db
       .$transaction(
         async (tx) => {
-          await bookingWindowStatus(tx);
+          await bookingWindowStatus(tx, { lock: true });
           saving = saveBookingWindow(db, { opensAt, closesAt: later });
           await untilOneRequestWaits();
           throw rollback;
@@ -223,7 +284,7 @@ describe("the lock an admin waits for", () => {
     await db
       .$transaction(
         async (tx) => {
-          await bookingWindowStatus(tx);
+          await bookingWindowStatus(tx, { lock: true });
           closing = setBookingClosed(db, { closed: true });
           await untilOneRequestWaits();
           throw rollback;

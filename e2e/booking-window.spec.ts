@@ -78,6 +78,24 @@ test("an admin sets the window, closes and reopens it, and a coach sees it", asy
     status(page, /^Les réservations sont ouvertes jusqu’au /),
   ).toBeVisible();
 
+  // Lifting the manual close is not enough when the dates have already passed.
+  await field(page, "Ouverture").fill(parisInput(new Date(now - 3 * day)));
+  await field(page, "Fermeture").fill(parisInput(new Date(now - 1 * day)));
+  await button(page, "Enregistrer la période").click();
+  await expect(
+    shown(page, "Période de réservation enregistrée."),
+  ).toBeVisible();
+  await button(page, "Fermer les réservations").click();
+  await expect(shown(page, "Réservations fermées.")).toBeVisible();
+  await button(page, "Rouvrir les réservations").click();
+  await expect(
+    shown(
+      page,
+      "Le manuel est levé, mais les dates ne permettent pas de réserver. Réglez une nouvelle période.",
+    ),
+  ).toBeVisible();
+  await expect(status(page, /^Les réservations sont fermées\.$/)).toBeVisible();
+
   // A period that starts later is shown as not open yet.
   const later = new Date(now + 3 * day);
   const laterClose = new Date(now + 5 * day);

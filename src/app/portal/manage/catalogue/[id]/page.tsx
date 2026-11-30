@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { PageSkeleton } from "@/components/page-skeleton";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Section } from "@/components/section";
+import { Card, CardHeader } from "@/components/ui/card";
 import { requireAccess } from "@/lib/auth/session";
 import { findModel } from "@/lib/catalogue/catalogue";
 import { costumeModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
@@ -107,24 +108,5 @@ async function Model({
         />
       </Section>
     </div>
-  );
-}
-
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <Card>
-      <CardHeader>
-        <h2 className="font-heading text-base font-semibold text-primary">
-          {title}
-        </h2>
-      </CardHeader>
-      <CardContent className="grid gap-3">{children}</CardContent>
-    </Card>
   );
 }

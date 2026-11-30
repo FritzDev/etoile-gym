@@ -71,7 +71,9 @@ export function BookingWindowForm({
     setPending(false);
     if (result.status === "saved") {
       toast.add({
-        title: "Période de réservation enregistrée.",
+        title: result.manuallyClosed
+          ? "Période enregistrée. Les réservations restent fermées par un gestionnaire."
+          : "Période de réservation enregistrée.",
         type: "success",
       });
     } else if (result.status === "invalid-fields") {

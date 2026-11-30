@@ -1,7 +1,8 @@
 "use server";
 
 // Managing the catalogue. Each action is a public endpoint: it checks for an
-// admin before it looks at its input (docs/DECISIONS.md, 024).
+// admin before it looks at its input (docs/DECISIONS.md, 024). Every export of
+// this file is an action anyone can call, so only actions are exported.
 import { refresh } from "next/cache";
 import { checkAccess } from "@/lib/auth/session";
 import * as catalogue from "@/lib/catalogue/catalogue";
@@ -15,8 +16,8 @@ import {
   variantTargetSchema,
   variantUpdateSchema,
 } from "@/lib/catalogue/catalogue-schemas";
+import { attempt } from "@/lib/core/attempt";
 import { db } from "@/lib/core/db";
-import { logError } from "@/lib/core/log";
 
 export type Refusal = {
   status: "signed-out" | "forbidden" | "invalid" | "failed";
@@ -241,18 +242,4 @@ async function changeVariantArchive(
       return result;
     },
   );
-}
-
-// Not exported: every export of this file is an action anyone can call.
-
-async function attempt<T>(
-  context: string,
-  work: () => Promise<T>,
-): Promise<T | { status: "failed" }> {
-  try {
-    return await work();
-  } catch (error) {
-    logError(context, error);
-    return { status: "failed" };
-  }
 }

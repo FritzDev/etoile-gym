@@ -7,6 +7,7 @@ import {
   CardDescription,
   CardHeader,
 } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
 import { BookingWindowNotice } from "./booking-window-notice";
 
@@ -36,7 +37,10 @@ async function PortalHome() {
           <p>Les outils du comité arriveront ici.</p>
         </CardContent>
       </Card>
-      <BookingWindowNotice />
+      {/* Its own read, so a slow or failed query does not hold the greeting. */}
+      <Suspense fallback={<Skeleton className="h-16 w-full" />}>
+        <BookingWindowNotice />
+      </Suspense>
     </div>
   );
 }

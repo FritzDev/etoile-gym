@@ -2,12 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { PageSkeleton } from "@/components/page-skeleton";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
+import { Section } from "@/components/section";
+import { Card, CardDescription, CardHeader } from "@/components/ui/card";
 import { requireAccess } from "@/lib/auth/session";
 import { bookingWindowStatus } from "@/lib/booking/booking-window";
 import { bookingWindowStatusMessage } from "@/lib/booking/messages";
@@ -79,24 +75,5 @@ async function BookingWindowSettings() {
         )}
       </Section>
     </div>
-  );
-}
-
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <Card>
-      <CardHeader>
-        <h2 className="font-heading text-base font-semibold text-primary">
-          {title}
-        </h2>
-      </CardHeader>
-      <CardContent className="grid gap-3">{children}</CardContent>
-    </Card>
   );
 }

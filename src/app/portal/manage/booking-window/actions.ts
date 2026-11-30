@@ -11,9 +11,9 @@ import {
   bookingWindowSchema,
 } from "@/lib/booking/booking-window-schemas";
 import { closingAfterOpeningMessage } from "@/lib/booking/messages";
-import { parseParisDateTime } from "@/lib/core/dates";
+import { attempt } from "@/lib/core/attempt";
+import { resolveParisDateTimeInput } from "@/lib/core/dates";
 import { db } from "@/lib/core/db";
-import { logError } from "@/lib/core/log";
 
 export type Refusal = {
   status: "signed-out" | "forbidden" | "invalid" | "failed";
@@ -22,11 +22,17 @@ export type Refusal = {
 export type SaveBookingWindowResult =
   | Refusal
   | { status: "invalid-fields"; errors: BookingWindowErrors }
-  | { status: "saved" };
+  | {
+      status: "saved";
+      // A manual close still stops booking, whatever the new dates say.
+      manuallyClosed: boolean;
+    };
 
 export type BookingWindowClosedResult =
   | Refusal
-  | { status: "closed" | "reopened" | "not-found" };
+  | { status: "not-found" }
+  | { status: "closed" }
+  | { status: "reopened"; bookable: boolean };
 
 export async function saveBookingWindow(
   input: unknown,
@@ -42,13 +48,24 @@ export async function saveBookingWindow(
       ? { status: "invalid-fields", errors }
       : { status: "invalid" };
   }
-  const opensAt = parseParisDateTime(parsed.data.opensAt);
-  const closesAt = parseParisDateTime(parsed.data.closesAt);
-  if (!opensAt || !closesAt) {
-    return { status: "invalid" };
-  }
 
   return attempt("Booking window save failed", async () => {
+    // The screen reads before it writes: a field the admin left as it was keeps
+    // its stored instant, which the typed Paris time cannot say (see
+    // resolveParisDateTimeInput).
+    const current = await booking.bookingWindowStatus(db);
+    const opensAt = resolveParisDateTimeInput(
+      parsed.data.opensAt,
+      current.window?.opensAt ?? null,
+    );
+    const closesAt = resolveParisDateTimeInput(
+      parsed.data.closesAt,
+      current.window?.closesAt ?? null,
+    );
+    if (!opensAt || !closesAt) {
+      return { status: "invalid" as const };
+    }
+
     const result = await booking.saveBookingWindow(db, { opensAt, closesAt });
     if (result.status === "period-invalid") {
       return {
@@ -57,7 +74,10 @@ export async function saveBookingWindow(
       };
     }
     refresh();
-    return result;
+    return {
+      status: result.status,
+      manuallyClosed: current.window?.closedAt != null,
+    };
   });
 }
 
@@ -88,18 +108,4 @@ async function changeClosed(
       return result;
     },
   );
-}
-
-// Not exported: every export of this file is an action anyone can call.
-
-async function attempt<T>(
-  context: string,
-  work: () => Promise<T>,
-): Promise<T | { status: "failed" }> {
-  try {
-    return await work();
-  } catch (error) {
-    logError(context, error);
-    return { status: "failed" };
-  }
 }

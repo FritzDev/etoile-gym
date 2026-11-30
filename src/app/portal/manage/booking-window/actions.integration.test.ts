@@ -125,6 +125,7 @@ describe("saving the dates", () => {
 
     expect(await actions.saveBookingWindow(input)).toEqual({
       status: "saved",
+      manuallyClosed: false,
     });
 
     expect(await windowState()).toMatchObject([
@@ -193,7 +194,7 @@ describe("saving the dates", () => {
         opensAt: "2027-02-01T09:00",
         closesAt: "2027-02-10T19:00",
       }),
-    ).toEqual({ status: "saved" });
+    ).toEqual({ status: "saved", manuallyClosed: false });
     expect(await windowState()).toMatchObject([
       {
         id: 1,
@@ -203,9 +204,75 @@ describe("saving the dates", () => {
     ]);
   });
 
+  test("keeps the stored instant of a field the admin did not touch", async () => {
+    await signedIn("ADMIN");
+    // 31 October 2027 is the last Sunday of October: 02:30 exists twice, and
+    // this opening is the second occurrence.
+    await db.bookingWindow.create({
+      data: {
+        opensAt: new Date("2027-10-31T01:30:00.000Z"),
+        closesAt: new Date("2027-10-31T03:00:00.000Z"),
+      },
+    });
+
+    expect(
+      await actions.saveBookingWindow({
+        opensAt: "2027-10-31T02:30",
+        closesAt: "2027-10-31T05:00",
+      }),
+    ).toEqual({ status: "saved", manuallyClosed: false });
+
+    expect(await windowState()).toMatchObject([
+      {
+        opensAt: new Date("2027-10-31T01:30:00.000Z"),
+        closesAt: new Date("2027-10-31T04:00:00.000Z"),
+      },
+    ]);
+  });
+
+  test("keeps the seconds of a field the admin did not touch", async () => {
+    await signedIn("ADMIN");
+    await db.bookingWindow.create({
+      data: {
+        opensAt: new Date("2027-01-10T07:00:00.000Z"),
+        closesAt: new Date("2027-01-20T17:00:45.250Z"),
+      },
+    });
+
+    expect(
+      await actions.saveBookingWindow({
+        opensAt: "2027-01-10T09:00",
+        closesAt: "2027-01-20T18:00",
+      }),
+    ).toEqual({ status: "saved", manuallyClosed: false });
+
+    expect(await windowState()).toMatchObject([
+      {
+        opensAt: new Date("2027-01-10T08:00:00.000Z"),
+        closesAt: new Date("2027-01-20T17:00:45.250Z"),
+      },
+    ]);
+  });
+
+  test("says when a manual close still applies", async () => {
+    await signedIn("ADMIN");
+    await db.bookingWindow.create({
+      data: {
+        opensAt: new Date("2027-01-10T07:00:00.000Z"),
+        closesAt: new Date("2027-01-20T17:00:00.000Z"),
+        closedAt: new Date("2027-01-05T09:00:00.000Z"),
+      },
+    });
+
+    expect(await actions.saveBookingWindow(input)).toEqual({
+      status: "saved",
+      manuallyClosed: true,
+    });
+  });
+
   test("answers a database failure without saying what it was", async () => {
     await signedIn("ADMIN");
-    vi.spyOn(db.bookingWindow, "upsert").mockRejectedValueOnce(
+    vi.spyOn(db, "$executeRaw").mockRejectedValueOnce(
       new Error("connection lost"),
     );
 
@@ -225,9 +292,29 @@ describe("closing and reopening", () => {
     expect((await windowState())[0]?.closedAt).not.toBeNull();
     expect(refresh).toHaveBeenCalledOnce();
 
-    expect(await actions.reopenBooking()).toEqual({ status: "reopened" });
+    expect(await actions.reopenBooking()).toEqual({
+      status: "reopened",
+      bookable: false,
+    });
     expect((await windowState())[0]?.closedAt).toBeNull();
     expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  test("tells whether reopening makes booking possible", async () => {
+    await signedIn("ADMIN");
+    const now = Date.now();
+    await db.bookingWindow.create({
+      data: {
+        opensAt: new Date(now - 60_000),
+        closesAt: new Date(now + 60_000),
+      },
+    });
+
+    expect(await actions.closeBooking()).toEqual({ status: "closed" });
+    expect(await actions.reopenBooking()).toEqual({
+      status: "reopened",
+      bookable: true,
+    });
   });
 
   test("needs a window first", async () => {
@@ -241,7 +328,7 @@ describe("closing and reopening", () => {
   test("answers a database failure without saying what it was", async () => {
     await signedIn("ADMIN");
     await createWindow();
-    vi.spyOn(db.bookingWindow, "updateMany").mockRejectedValueOnce(
+    vi.spyOn(db, "$executeRaw").mockRejectedValueOnce(
       new Error("connection lost"),
     );
 
