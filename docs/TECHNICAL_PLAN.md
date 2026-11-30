@@ -245,8 +245,8 @@ The repository is public so that GitHub Actions is free. The rules for contribut
 
 ## Roadmap
 
-The tasks are written in `docs/backlog/BACKLOG.md` and tracked as GitHub issues
-(`docs/DECISIONS.md` → 029).
+The first tasks were written in `docs/backlog/BACKLOG.md`, now a frozen record (`docs/DECISIONS.md`
+→ 030); tasks are tracked as GitHub issues (`docs/DECISIONS.md` → 029).
 
 | Milestone | Content |
 | --- | --- |

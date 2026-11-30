@@ -155,7 +155,8 @@ source of truth, and the tooling that read the backlog is retired (`docs/DECISIO
 - `profile:` picks the factory's models. `agent:skip` marks a task done outside the factory, by a
   human or in an interactive session.
 - The factory gives its agents every comment of an issue, and this repository is public. A task's
-  issue stays locked; an issue opened later is locked before it is launched.
+  issue stays locked; an issue opened later is locked before it is launched, and carries its task
+  key in its title and its dependencies as GitHub "blocked by" links (`docs/DECISIONS.md` → 029).
 - Launch with `--parallel 1`, one batch at a time: worktrees share the test databases and port 3100.
 - The factory does not wait for an open blocker that it neither runs in the batch nor started
   before: it only warns. An open `agent:skip` blocker means the task is not launched yet.
