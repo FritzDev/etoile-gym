@@ -73,7 +73,7 @@ describe("the first admin", () => {
 
     const token = new URL(link ?? "").hash.slice(1);
     expect(output.split(token)).toHaveLength(2);
-    expect(output).toContain("db.invalid/portal");
+    expect(output).toContain("db.invalid:5432/portal");
     expect(output).not.toContain("some-password");
     for (const spy of spies) {
       expect(spy).not.toHaveBeenCalled();

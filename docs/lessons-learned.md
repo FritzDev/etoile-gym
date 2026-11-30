@@ -93,3 +93,15 @@ what follows `?` or `#` hidden (`expectAddress()`), and replaces the error of it
 A page that loads again by itself can still make Playwright print its address, so CI also hides
 what follows `activate#` in the end-to-end output (`.github/workflows/ci.yml`). That net does not
 catch a token printed on its own, so the rule on tests still applies.
+
+## L10
+
+**To say where a connection goes, ask the driver that connects. Reading the address a second way
+can give another answer.**
+
+After T003, `pnpm admin:create` asked for a "yes" under a database name built with `new URL()`. The
+PostgreSQL driver also reads `host` and `port` from the query string, decodes the server name, and
+takes a missing port from `PGPORT`, so the prompt could show one server while the command changed
+another. `describeDatabase` now reads these from a `pg` client, which does not connect until asked
+(`src/lib/admin-cli.ts`). A test compares them with what the app's adapter asks a stand-in server on
+this computer.
