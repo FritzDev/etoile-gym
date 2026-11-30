@@ -8,6 +8,7 @@ import {
   matchesSearch,
   normalizeForSearch,
   parseCatalogueFilters,
+  resolveCatalogueSize,
 } from "@/lib/catalogue-browse";
 
 const baseVariant: CatalogueVariant = {
@@ -39,6 +40,8 @@ const noFilters = parseCatalogueFilters({});
 describe("normalizeForSearch", () => {
   test.each([
     ["Tutus d’été", "tutus d'ete"],
+    ["Tutus d´ete", "tutus d'ete"],
+    ["Tutus d`ete", "tutus d'ete"],
     ["  ROBES ÉTOILÉES  ", "robes etoilees"],
     ["Cœur en fête", "coeur en fete"],
     ["Sæby", "saeby"],
@@ -182,6 +185,24 @@ describe("groupCatalogueSizes", () => {
   });
 });
 
+describe("resolveCatalogueSize", () => {
+  const sizes = [
+    { sizeType: "LETTER" as const, labels: ["S", "M", "XL"] },
+    { sizeType: "AGE" as const, labels: ["7 ans"] },
+  ];
+
+  test("uses the catalogue's own spelling, and keeps no size as no size", () => {
+    expect(resolveCatalogueSize(sizes, "m")).toBe("M");
+    expect(resolveCatalogueSize(sizes, "7 ANS")).toBe("7 ans");
+    expect(resolveCatalogueSize(sizes, null)).toBeNull();
+  });
+
+  test("ignores a size that no model offers", () => {
+    expect(resolveCatalogueSize(sizes, "XXL")).toBeNull();
+    expect(resolveCatalogueSize([], "M")).toBeNull();
+  });
+});
+
 describe("listCatalogueModels", () => {
   const models = [
     model({
@@ -290,6 +311,28 @@ describe("listCatalogueModels", () => {
   test("an unknown size lists nothing", () => {
     expect(
       listCatalogueModels(models, parseCatalogueFilters({ size: "XXL" })),
+    ).toEqual([]);
+  });
+
+  test("a model without active sizes is not sold out", () => {
+    const noSizes = [model({ id: "neuf", name: "Costume neuf" })];
+
+    expect(
+      listCatalogueModels(noSizes, noFilters).map(
+        ({ id, availableQty, soldOut }) => ({ id, availableQty, soldOut }),
+      ),
+    ).toEqual([{ id: "neuf", availableQty: 0, soldOut: false }]);
+    expect(
+      listCatalogueModels(
+        noSizes,
+        parseCatalogueFilters({ availability: "sold-out" }),
+      ),
+    ).toEqual([]);
+    expect(
+      listCatalogueModels(
+        noSizes,
+        parseCatalogueFilters({ availability: "available" }),
+      ),
     ).toEqual([]);
   });
 });

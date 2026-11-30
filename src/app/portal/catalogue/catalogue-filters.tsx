@@ -1,8 +1,9 @@
 "use client";
 
+import { cn } from "cn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ChangeEvent, type FormEvent, useId } from "react";
+import { type ChangeEvent, type FormEvent, useId, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,6 +33,9 @@ export function CatalogueFilterForm({
 }) {
   const router = useRouter();
   const id = useId();
+  // The previous screen stays until the new one is ready: dim the form and
+  // refuse input meanwhile, or a second change would read the stale fields.
+  const [isPending, startTransition] = useTransition();
 
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -50,9 +54,11 @@ export function CatalogueFilterForm({
     }
 
     const query = params.toString();
-    router.replace(
-      query === "" ? "/portal/catalogue" : `/portal/catalogue?${query}`,
-    );
+    startTransition(() => {
+      router.replace(
+        query === "" ? "/portal/catalogue" : `/portal/catalogue?${query}`,
+      );
+    });
   }
 
   // A select sends its form as soon as it changes: one tap, not two.
@@ -65,7 +71,8 @@ export function CatalogueFilterForm({
       action="/portal/catalogue"
       method="get"
       onSubmit={apply}
-      className="grid gap-3"
+      aria-busy={isPending}
+      className={cn("grid gap-3 transition-opacity", isPending && "opacity-60")}
     >
       <div className="grid gap-2">
         <Label htmlFor={`${id}q`}>Nom du costume</Label>
@@ -77,6 +84,7 @@ export function CatalogueFilterForm({
           placeholder="Rechercher…"
           autoComplete="off"
           enterKeyHint="search"
+          disabled={isPending}
           className="h-11"
         />
       </div>
@@ -89,6 +97,7 @@ export function CatalogueFilterForm({
             name="category"
             defaultValue={filters.category ?? ""}
             onChange={applyOnChange}
+            disabled={isPending}
             className={selectClass}
           >
             <option value="">Toutes</option>
@@ -106,6 +115,7 @@ export function CatalogueFilterForm({
             name="availability"
             defaultValue={filters.availability}
             onChange={applyOnChange}
+            disabled={isPending}
             className={selectClass}
           >
             <option value="all">Toutes</option>
@@ -122,6 +132,7 @@ export function CatalogueFilterForm({
           name="size"
           defaultValue={filters.size ?? ""}
           onChange={applyOnChange}
+          disabled={isPending}
           className={selectClass}
         >
           <option value="">Toutes les tailles</option>
@@ -141,7 +152,7 @@ export function CatalogueFilterForm({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" className="h-11 flex-1">
+        <Button type="submit" disabled={isPending} className="h-11 flex-1">
           Rechercher
         </Button>
         {active ? (

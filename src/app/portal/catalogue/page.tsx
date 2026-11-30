@@ -17,6 +17,7 @@ import {
   listCatalogueModels,
   parseCatalogueFilters,
   readCatalogueModels,
+  resolveCatalogueSize,
 } from "@/lib/catalogue-browse";
 import { categoryLabels } from "@/lib/costume-labels";
 import { db } from "@/lib/db";
@@ -57,12 +58,18 @@ async function Catalogue({
 }) {
   // The page's own access check (docs/DECISIONS.md, 024).
   await requireAccess("COACH");
-  const filters = parseCatalogueFilters((await searchParams) ?? {});
+  const parsed = parseCatalogueFilters((await searchParams) ?? {});
   // Read at request time, never from a cache: a coach sees the stock as it is
   // when the screen opens (docs/DECISIONS.md, 021).
   const models = await readCatalogueModels(db);
-  const listing = listCatalogueModels(models, filters);
   const sizes = groupCatalogueSizes(models);
+  // Show the catalogue's own spelling in the select, and ignore a size that no
+  // model offers: the list and the select must agree.
+  const filters = {
+    ...parsed,
+    size: resolveCatalogueSize(sizes, parsed.size),
+  };
+  const listing = listCatalogueModels(models, filters);
   const active = hasActiveFilters(filters);
 
   return (

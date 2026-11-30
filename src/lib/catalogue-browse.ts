@@ -199,15 +199,19 @@ export function hasActiveFilters(filters: CatalogueFilters) {
 // Search ignores case and accents, the way a coach types on a phone: « ete »
 // finds « été ». Ligatures and curly apostrophes count as their plain letters.
 export function normalizeForSearch(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .replace(/œ/gi, "oe")
-    .replace(/æ/gi, "ae")
-    .replace(/[’‘`´]/g, "'")
-    .toLocaleLowerCase("fr")
-    .replace(/\s+/gu, " ")
-    .trim();
+  return (
+    value
+      // Before stripping diacritics: U+00B4 and U+0060 are Diacritic, so the
+      // strip would delete them instead of turning them into an apostrophe.
+      .replace(/[’‘`´]/g, "'")
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .replace(/œ/gi, "oe")
+      .replace(/æ/gi, "ae")
+      .toLocaleLowerCase("fr")
+      .replace(/\s+/gu, " ")
+      .trim()
+  );
 }
 
 export function matchesSearch(name: string, search: string) {
@@ -270,6 +274,25 @@ export function groupCatalogueSizes(
     .filter((group) => group.labels.length > 0);
 }
 
+// The size select can only show a label the catalogue spells the same way. A
+// shared address may use another case, and a size that no longer exists is
+// ignored instead of filtering the list while the select shows « Toutes ».
+export function resolveCatalogueSize(
+  sizes: CatalogueSizeGroup[],
+  size: string | null,
+): string | null {
+  if (size === null) {
+    return null;
+  }
+  for (const group of sizes) {
+    const match = group.labels.find((label) => sameLabel(label, size));
+    if (match) {
+      return match;
+    }
+  }
+  return null;
+}
+
 // --- Listing -----------------------------------------------------------------
 
 function variantsForSize(model: CatalogueModel, size: string | null) {
@@ -299,13 +322,16 @@ export function listCatalogueModels(
       (total, variant) => total + variant.availableQty,
       0,
     );
+    // A model without an active size has no stock yet, which is not the same as
+    // being sold out: it has no « Épuisé » mark and no sold-out filter match.
+    const soldOut = variants.length > 0 && availableQty === 0;
     if (filters.availability === "available" && availableQty === 0) {
       return [];
     }
-    if (filters.availability === "sold-out" && availableQty > 0) {
+    if (filters.availability === "sold-out" && !soldOut) {
       return [];
     }
 
-    return [{ ...model, availableQty, soldOut: availableQty === 0 }];
+    return [{ ...model, availableQty, soldOut }];
   });
 }
