@@ -44,17 +44,23 @@ export function BookingWindowToggle({ closed }: { closed: boolean }) {
     if (result.status === "closed") {
       toast.add({ title: "Réservations fermées.", type: "success" });
     } else if (result.status === "reopened") {
-      // The manual stop can be the only thing that closed booking: say so when
-      // lifting it does not make booking possible.
-      toast.add(
-        result.bookable
-          ? { title: "Réservations rouvertes.", type: "success" }
-          : {
-              title:
-                "Le manuel est levé, mais les dates ne permettent pas de réserver. Réglez une nouvelle période.",
-              type: "warning",
-            },
-      );
+      // Lifting the stop can leave booking closed for another reason: or not
+      // open yet, which is normal and needs no change of dates.
+      if (result.booking === "open") {
+        toast.add({ title: "Réservations rouvertes.", type: "success" });
+      } else if (result.booking === "not-open") {
+        toast.add({
+          title:
+            "La fermeture manuelle est levée. Les réservations ouvriront à la date d’ouverture prévue.",
+          type: "success",
+        });
+      } else {
+        toast.add({
+          title:
+            "La fermeture manuelle est levée, mais la date de fermeture est passée. Réglez une nouvelle période.",
+          type: "warning",
+        });
+      }
     } else if (
       result.status !== "signed-out" &&
       result.status !== "forbidden"

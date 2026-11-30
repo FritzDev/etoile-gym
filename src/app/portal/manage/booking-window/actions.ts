@@ -32,7 +32,7 @@ export type BookingWindowClosedResult =
   | Refusal
   | { status: "not-found" }
   | { status: "closed" }
-  | { status: "reopened"; bookable: boolean };
+  | { status: "reopened"; booking: "open" | "not-open" | "closed" };
 
 export async function saveBookingWindow(
   input: unknown,

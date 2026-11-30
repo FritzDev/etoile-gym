@@ -165,9 +165,9 @@ describe("closing and reopening by hand", () => {
 
     expect(await setBookingClosed(db, { closed: false })).toEqual({
       status: "reopened",
-      // These dates are still in the future: lifting the manual close is not
-      // enough to open booking.
-      bookable: false,
+      // These dates are still in the future: lifting the stop is not enough to
+      // open booking, and nothing is wrong with them.
+      booking: "not-open",
     });
     expect(
       (await db.bookingWindow.findUniqueOrThrow({ where: { id: 1 } })).closedAt,
@@ -186,7 +186,7 @@ describe("closing and reopening by hand", () => {
     ).toEqual(first);
   });
 
-  test("says whether the dates allow booking once lifted", async () => {
+  test("says where the dates leave booking once lifted", async () => {
     await inTransaction(async (tx) => {
       const now = await databaseNow(tx);
       await createWindow(tx, {
@@ -197,7 +197,22 @@ describe("closing and reopening by hand", () => {
 
       expect(await setBookingClosed(tx, { closed: false })).toEqual({
         status: "reopened",
-        bookable: true,
+        booking: "open",
+      });
+    });
+
+    await emptyDatabase(db);
+    await inTransaction(async (tx) => {
+      const now = await databaseNow(tx);
+      await createWindow(tx, {
+        opensAt: plus(now, -120_000),
+        closesAt: plus(now, -60_000),
+        closedAt: now,
+      });
+
+      expect(await setBookingClosed(tx, { closed: false })).toEqual({
+        status: "reopened",
+        booking: "closed",
       });
     });
   });

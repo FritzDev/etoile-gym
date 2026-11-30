@@ -95,9 +95,10 @@ export async function saveBookingWindow(
 export type BookingClosedResult =
   | { status: "not-found" }
   | { status: "closed" }
-  // bookable says whether the dates still allow a reservation once the manual
-  // close is lifted, so the screen can warn when they do not.
-  | { status: "reopened"; bookable: boolean };
+  // booking says where the dates leave booking once the manual close is lifted:
+  // open now, still to open, or over. A screen can then warn only when the
+  // admin really has to change the dates.
+  | { status: "reopened"; booking: "open" | "not-open" | "closed" };
 
 // Closing by hand keeps the dates: reopening only lifts that stop. The close
 // keeps the first closedAt, so a second click or a second admin does not move
@@ -113,14 +114,18 @@ export async function setBookingClosed(
       WHERE "id" = 1`;
     return count === 0 ? { status: "not-found" } : { status: "closed" };
   }
-  const rows = await client.$queryRaw<{ bookable: boolean }[]>`
+  const rows = await client.$queryRaw<{ started: boolean; open: boolean }[]>`
     UPDATE "BookingWindow"
     SET "closedAt" = NULL, "updatedAt" = now()
     WHERE "id" = 1
-    RETURNING "opensAt" <= now() AND now() < "closesAt" AS "bookable"`;
+    RETURNING "opensAt" <= now() AS "started",
+      "opensAt" <= now() AND now() < "closesAt" AS "open"`;
   const [row] = rows;
   if (!row) {
     return { status: "not-found" };
   }
-  return { status: "reopened", bookable: row.bookable };
+  if (!row.started) {
+    return { status: "reopened", booking: "not-open" };
+  }
+  return { status: "reopened", booking: row.open ? "open" : "closed" };
 }

@@ -294,13 +294,14 @@ describe("closing and reopening", () => {
 
     expect(await actions.reopenBooking()).toEqual({
       status: "reopened",
-      bookable: false,
+      // These dates are still in the future.
+      booking: "not-open",
     });
     expect((await windowState())[0]?.closedAt).toBeNull();
     expect(refresh).toHaveBeenCalledTimes(2);
   });
 
-  test("tells whether reopening makes booking possible", async () => {
+  test("says where reopening leaves booking", async () => {
     await signedIn("ADMIN");
     const now = Date.now();
     await db.bookingWindow.create({
@@ -313,7 +314,24 @@ describe("closing and reopening", () => {
     expect(await actions.closeBooking()).toEqual({ status: "closed" });
     expect(await actions.reopenBooking()).toEqual({
       status: "reopened",
-      bookable: true,
+      booking: "open",
+    });
+  });
+
+  test("warns only when the closing date has passed", async () => {
+    await signedIn("ADMIN");
+    const now = Date.now();
+    await db.bookingWindow.create({
+      data: {
+        opensAt: new Date(now - 120_000),
+        closesAt: new Date(now - 60_000),
+      },
+    });
+
+    expect(await actions.closeBooking()).toEqual({ status: "closed" });
+    expect(await actions.reopenBooking()).toEqual({
+      status: "reopened",
+      booking: "closed",
     });
   });
 

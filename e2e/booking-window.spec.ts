@@ -91,7 +91,7 @@ test("an admin sets the window, closes and reopens it, and a coach sees it", asy
   await expect(
     shown(
       page,
-      "Le manuel est levé, mais les dates ne permettent pas de réserver. Réglez une nouvelle période.",
+      "La fermeture manuelle est levée, mais la date de fermeture est passée. Réglez une nouvelle période.",
     ),
   ).toBeVisible();
   await expect(status(page, /^Les réservations sont fermées\.$/)).toBeVisible();
