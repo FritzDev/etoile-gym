@@ -1,17 +1,19 @@
 import { expect, test } from "vitest";
 import { currentNavItem, navItemsFor, roleLabels } from "@/lib/core/navigation";
 
-test("shows the catalogue and the basket to every account, and the admin area to admins only", () => {
+test("shows the catalogue, the basket and the reservations to every account, and the admin area to admins only", () => {
   expect(navItemsFor("ADMIN")).toEqual([
     { href: "/portal", label: "Accueil" },
     { href: "/portal/catalogue", label: "Catalogue" },
     { href: "/portal/basket", label: "Panier" },
+    { href: "/portal/reservations", label: "Réservations" },
     { href: "/portal/manage", label: "Gestion" },
   ]);
   expect(navItemsFor("COACH")).toEqual([
     { href: "/portal", label: "Accueil" },
     { href: "/portal/catalogue", label: "Catalogue" },
     { href: "/portal/basket", label: "Panier" },
+    { href: "/portal/reservations", label: "Réservations" },
   ]);
 });
 

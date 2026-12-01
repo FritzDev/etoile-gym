@@ -22,6 +22,7 @@ test.describe("a visitor", () => {
     "/portal",
     "/portal/catalogue",
     "/portal/basket",
+    "/portal/reservations",
     "/portal/manage",
     "/portal/manage/accounts",
     "/portal/manage/accounts/new",
@@ -49,6 +50,7 @@ test.describe("a visitor", () => {
         ["/portal", homeText],
         ["/portal/catalogue", "Nom du costume"],
         ["/portal/basket", "Le panier ne réserve rien"],
+        ["/portal/reservations", "Aucune réservation"],
         ["/portal/manage", manageText],
         ["/portal/manage/accounts/new", newAccountText],
         ["/portal/manage/catalogue", "Ajouter un costume"],
@@ -76,6 +78,7 @@ test("a coach sees their menu only and cannot open the admin area", async ({
     "Accueil",
     "Catalogue",
     "Panier",
+    "Réservations",
   ]);
   await expect(page.getByText("Coach", { exact: true })).toBeVisible();
 
@@ -116,6 +119,7 @@ test("an admin reaches the admin area from the menu", async ({
     "Accueil",
     "Catalogue",
     "Panier",
+    "Réservations",
     "Gestion",
   ]);
 
