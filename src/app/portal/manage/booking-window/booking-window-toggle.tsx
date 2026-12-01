@@ -44,8 +44,9 @@ export function BookingWindowToggle({ closed }: { closed: boolean }) {
     if (result.status === "closed") {
       toast.add({ title: "Réservations fermées.", type: "success" });
     } else if (result.status === "reopened") {
-      // Lifting the stop can leave booking closed for another reason: or not
-      // open yet, which is normal and needs no change of dates.
+      // Lifting the stop leaves booking open, not open yet (normal, the dates
+      // need no change) or closed because closesAt has passed (the admin must
+      // set a new period).
       if (result.booking === "open") {
         toast.add({ title: "Réservations rouvertes.", type: "success" });
       } else if (result.booking === "not-open") {
