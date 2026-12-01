@@ -2,12 +2,14 @@ import { describe, expect, test } from "vitest";
 import {
   type CatalogueModel,
   type CatalogueVariant,
+  catalogueColors,
   groupCatalogueSizes,
   hasActiveFilters,
   listCatalogueModels,
   matchesSearch,
   normalizeForSearch,
   parseCatalogueFilters,
+  resolveCatalogueColor,
   resolveCatalogueSize,
 } from "@/lib/catalogue/catalogue-browse";
 
@@ -16,6 +18,7 @@ const baseVariant: CatalogueVariant = {
   label: "7 ans",
   sizeType: "AGE",
   sortOrder: 0,
+  colors: [],
   totalQty: 3,
   availableQty: 3,
   outQty: 0,
@@ -64,6 +67,7 @@ describe("parseCatalogueFilters", () => {
       search: "",
       category: null,
       size: null,
+      color: null,
       availability: "all",
     });
     expect(hasActiveFilters(noFilters)).toBe(false);
@@ -75,27 +79,31 @@ describe("parseCatalogueFilters", () => {
         q: ["  Tutus\u200B ", "ignored"],
         category: ["TOP", "BOTTOM"],
         size: " 7\u00A0ans ",
+        color: ["RED", "BLUE"],
         availability: "available",
       }),
     ).toEqual({
       search: "Tutus",
       category: "TOP",
       size: "7 ans",
+      color: "RED",
       availability: "available",
     });
   });
 
-  test("ignores an unknown category, size, or availability", () => {
+  test("ignores an unknown category, size, colour or availability", () => {
     expect(
       parseCatalogueFilters({
         category: "SHOES",
         size: "",
+        color: "TURQUOISE",
         availability: "maybe",
       }),
     ).toEqual({
       search: "",
       category: null,
       size: null,
+      color: null,
       availability: "all",
     });
   });
@@ -105,6 +113,7 @@ describe("parseCatalogueFilters", () => {
       { q: "tutu" },
       { category: "TOP" },
       { size: "M" },
+      { color: "RED" },
       { availability: "sold-out" },
     ]) {
       expect(hasActiveFilters(parseCatalogueFilters(input))).toBe(true);
@@ -148,8 +157,21 @@ describe("groupCatalogueSizes", () => {
       { sizeType: "AGE", labels: ["7 ans", "10 ans"] },
       { sizeType: "LETTER", labels: ["XS", "S", "M", "XL"] },
       { sizeType: "NUMBER", labels: ["34", "36"] },
-      { sizeType: "COLOR", labels: ["Orange"] },
     ]);
+  });
+
+  test("leaves a colour variant out: the colour filter offers it", () => {
+    expect(
+      groupCatalogueSizes([
+        model({
+          id: "one",
+          variants: [
+            variant({ label: "Orange", sizeType: "COLOR" }),
+            variant({ label: "7 ans", sizeType: "AGE" }),
+          ],
+        }),
+      ]),
+    ).toEqual([{ sizeType: "AGE", labels: ["7 ans"] }]);
   });
 
   test("shows a label once, under the first type, whatever its case", () => {
@@ -203,6 +225,35 @@ describe("resolveCatalogueSize", () => {
   });
 });
 
+describe("the colour filter's options", () => {
+  const models = [
+    model({
+      id: "one",
+      variants: [
+        variant({ colors: ["NAVY", "RED"] }),
+        variant({ label: "M", colors: ["BLUE"] }),
+      ],
+    }),
+    model({
+      id: "two",
+      variants: [variant({ label: "S", colors: ["RED"] })],
+    }),
+    model({ id: "none", variants: [] }),
+  ];
+
+  test("offers the colours of the active variants, in the list's order", () => {
+    expect(catalogueColors(models)).toEqual(["RED", "BLUE", "NAVY"]);
+    expect(catalogueColors([])).toEqual([]);
+  });
+
+  test("uses an offered colour, and ignores an unknown or unused one", () => {
+    const offered = catalogueColors(models);
+    expect(resolveCatalogueColor(offered, "NAVY")).toBe("NAVY");
+    expect(resolveCatalogueColor(offered, "GREEN")).toBeNull();
+    expect(resolveCatalogueColor(offered, null)).toBeNull();
+  });
+});
+
 describe("listCatalogueModels", () => {
   const models = [
     model({
@@ -210,10 +261,16 @@ describe("listCatalogueModels", () => {
       name: "Tutus d’été",
       category: "BOTTOM",
       variants: [
-        variant({ label: "7 ans", availableQty: 2, totalQty: 5 }),
+        variant({
+          label: "7 ans",
+          colors: ["RED"],
+          availableQty: 2,
+          totalQty: 5,
+        }),
         variant({
           label: "TU",
           sizeType: "ONE_SIZE",
+          colors: ["WHITE"],
           availableQty: 0,
           totalQty: 1,
         }),
@@ -223,7 +280,14 @@ describe("listCatalogueModels", () => {
       id: "hiver",
       name: "Tutus d’hiver",
       category: "TOP",
-      variants: [variant({ label: "7 ans", availableQty: 0, totalQty: 2 })],
+      variants: [
+        variant({
+          label: "7 ans",
+          colors: ["RED"],
+          availableQty: 0,
+          totalQty: 2,
+        }),
+      ],
     }),
     model({
       id: "robes",
@@ -233,6 +297,7 @@ describe("listCatalogueModels", () => {
         variant({
           label: "M",
           sizeType: "LETTER",
+          colors: ["BLUE"],
           availableQty: 3,
           totalQty: 4,
         }),
@@ -285,6 +350,75 @@ describe("listCatalogueModels", () => {
         ({ id, availableQty, soldOut }) => ({ id, availableQty, soldOut }),
       ),
     ).toEqual([{ id: "ete", availableQty: 0, soldOut: true }]);
+  });
+
+  test("with a colour, lists its models with only its variants' availability", () => {
+    expect(
+      listCatalogueModels(models, parseCatalogueFilters({ color: "RED" })).map(
+        ({ id, availableQty, soldOut }) => ({ id, availableQty, soldOut }),
+      ),
+    ).toEqual([
+      { id: "ete", availableQty: 2, soldOut: false },
+      { id: "hiver", availableQty: 0, soldOut: true },
+    ]);
+    // The one-size variant is white and free, but only the white variants count.
+    expect(
+      listCatalogueModels(
+        models,
+        parseCatalogueFilters({ color: "WHITE" }),
+      ).map(({ id, availableQty, soldOut }) => ({ id, availableQty, soldOut })),
+    ).toEqual([{ id: "ete", availableQty: 0, soldOut: true }]);
+  });
+
+  test("with a size and a colour, one variant must match both", () => {
+    expect(
+      listCatalogueModels(
+        models,
+        parseCatalogueFilters({ size: "7 ans", color: "RED" }),
+      ).map(({ id, availableQty, soldOut }) => ({ id, availableQty, soldOut })),
+    ).toEqual([
+      { id: "ete", availableQty: 2, soldOut: false },
+      { id: "hiver", availableQty: 0, soldOut: true },
+    ]);
+    expect(
+      listCatalogueModels(
+        models,
+        parseCatalogueFilters({ size: "7 ans", color: "BLUE" }),
+      ),
+    ).toEqual([]);
+    expect(
+      listCatalogueModels(
+        models,
+        parseCatalogueFilters({ size: "M", color: "RED" }),
+      ),
+    ).toEqual([]);
+  });
+
+  test("a colour combines with the other filters, sold out included", () => {
+    expect(
+      listCatalogueModels(
+        models,
+        parseCatalogueFilters({ color: "RED", availability: "available" }),
+      ).map(({ id }) => id),
+    ).toEqual(["ete"]);
+    expect(
+      listCatalogueModels(
+        models,
+        parseCatalogueFilters({ color: "RED", availability: "sold-out" }),
+      ).map(({ id }) => id),
+    ).toEqual(["hiver"]);
+    expect(
+      listCatalogueModels(
+        models,
+        parseCatalogueFilters({ color: "BLUE", category: "TOP" }),
+      ),
+    ).toEqual([]);
+    expect(
+      listCatalogueModels(
+        models,
+        parseCatalogueFilters({ color: "BLUE", q: "etoilees" }),
+      ).map(({ id }) => id),
+    ).toEqual(["robes"]);
   });
 
   test("combines a search, a category and an availability", () => {

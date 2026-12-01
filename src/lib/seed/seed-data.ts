@@ -2,14 +2,20 @@
 // (docs/design/costumes/) and three invented coaches. seed-data.test.ts compares
 // the costumes with the mock. Nothing here is imported from docs/.
 // Also loaded by scripts run with Node: relative imports, with their extension.
-import type { Category, SizeType } from "../../generated/prisma/enums.ts";
+import type {
+  Category,
+  Color,
+  SizeType,
+} from "../../generated/prisma/enums.ts";
 
 // The ids are fixed: they are how a second run recognises a row. They come from
 // the numbers below, so add new numbers and never renumber or reuse one.
 const seedId = (group: "8001" | "8002" | "8003", number: number) =>
   `5eed0000-0000-7000-${group}-${String(number).padStart(12, "0")}`;
 
-type Size = [number: number, label: string, totalQty: number];
+// The colours of a variant, from the fixed list. A costume whose colour is only
+// in its name still gets it here, so that the colour filter finds it.
+type Size = [number: number, label: string, totalQty: number, colors: Color[]];
 
 function costume(
   number: number,
@@ -22,75 +28,82 @@ function costume(
     id: seedId("8001", number),
     name,
     category,
-    variants: sizes.map(([size, label, totalQty], sortOrder) => ({
+    variants: sizes.map(([size, label, totalQty, colors], sortOrder) => ({
       id: seedId("8002", number * 100 + size),
       label,
       sizeType,
       sortOrder,
       totalQty,
+      colors,
     })),
   };
 }
 
 export const seedCostumes = [
-  costume(1, "Tutus rouges", "BOTTOM", "ONE_SIZE", [[1, "TU 4-5 ans", 29]]),
-  costume(2, "Tutus blancs", "BOTTOM", "ONE_SIZE", [[1, "TU 4-5 ans", 22]]),
+  costume(1, "Tutus rouges", "BOTTOM", "ONE_SIZE", [
+    [1, "TU 4-5 ans", 29, ["RED"]],
+  ]),
+  costume(2, "Tutus blancs", "BOTTOM", "ONE_SIZE", [
+    [1, "TU 4-5 ans", 22, ["WHITE"]],
+  ]),
   costume(3, "Paréos indiens", "BOTTOM", "COLOR", [
-    [1, "orange", 2],
-    [2, "violet", 6],
-    [3, "jaune", 3],
-    [4, "rouge", 2],
-    [5, "bleu marine", 2],
+    [1, "orange", 2, ["ORANGE"]],
+    [2, "violet", 6, ["PURPLE"]],
+    [3, "jaune", 3, ["YELLOW"]],
+    [4, "rouge", 2, ["RED"]],
+    [5, "bleu marine", 2, ["NAVY"]],
   ]),
   costume(4, "Jupes dorées", "BOTTOM", "AGE", [
-    [1, "6 ans", 12],
-    [2, "7 ans", 13],
+    [1, "6 ans", 12, ["GOLD"]],
+    [2, "7 ans", 13, ["GOLD"]],
   ]),
   costume(5, "Jupes blanches transparentes", "BOTTOM", "LETTER", [
-    [1, "S", 8],
-    [2, "M", 5],
-    [3, "L", 3],
+    [1, "S", 8, ["WHITE"]],
+    [2, "M", 5, ["WHITE"]],
+    [3, "L", 3, ["WHITE"]],
   ]),
-  costume(6, "Pantalons argentés", "BOTTOM", "AGE", [[1, "7 ans", 24]]),
+  costume(6, "Pantalons argentés", "BOTTOM", "AGE", [
+    [1, "7 ans", 24, ["SILVER"]],
+  ]),
   costume(7, "Pantalons kaki", "BOTTOM", "AGE", [
-    [1, "8 ans", 5],
-    [2, "10 ans", 3],
-    [3, "12 ans", 5],
+    [1, "8 ans", 5, ["KHAKI"]],
+    [2, "10 ans", 3, ["KHAKI"]],
+    [3, "12 ans", 5, ["KHAKI"]],
   ]),
   costume(8, "Cache-cœur noir paillettes", "TOP", "LETTER", [
-    [1, "S", 2],
-    [2, "M", 7],
-    [3, "L", 2],
+    [1, "S", 2, ["BLACK"]],
+    [2, "M", 7, ["BLACK"]],
+    [3, "L", 2, ["BLACK"]],
   ]),
   costume(9, "Chemises léopard", "TOP", "AGE", [
-    [1, "6 ans", 5],
-    [2, "7 ans", 5],
+    [1, "6 ans", 5, ["BROWN"]],
+    [2, "7 ans", 5, ["BROWN"]],
   ]),
   costume(10, "Crop top rose froufrou", "TOP", "AGE", [
-    [1, "5 ans", 4],
-    [2, "6 ans", 8],
-    [3, "7 ans", 14],
+    [1, "5 ans", 4, ["PINK"]],
+    [2, "6 ans", 8, ["PINK"]],
+    [3, "7 ans", 14, ["PINK"]],
   ]),
   costume(11, "Débardeurs rouges", "TOP", "LETTER", [
-    [1, "XS", 9],
-    [2, "S", 10],
-    [3, "M", 2],
+    [1, "XS", 9, ["RED"]],
+    [2, "S", 10, ["RED"]],
+    [3, "M", 2, ["RED"]],
   ]),
   costume(12, "T-shirt or", "TOP", "NUMBER", [
-    [1, "34", 3],
-    [2, "36", 5],
+    [1, "34", 3, ["GOLD"]],
+    [2, "36", 5, ["GOLD"]],
   ]),
   costume(13, "Robes jaunes", "DRESS_JUMPSUIT", "AGE", [
-    [1, "7 ans", 4],
-    [2, "8 ans", 4],
-    [3, "9 ans", 2],
-    [4, "10 ans", 2],
+    [1, "7 ans", 4, ["YELLOW"]],
+    [2, "8 ans", 4, ["YELLOW"]],
+    [3, "9 ans", 2, ["YELLOW"]],
+    [4, "10 ans", 2, ["YELLOW"]],
   ]),
   costume(14, "Combinaisons léopard", "DRESS_JUMPSUIT", "AGE", [
-    [1, "7 ans", 13],
+    [1, "7 ans", 13, ["BROWN"]],
   ]),
   costume(15, "Costume velours rouge", "DRESS_JUMPSUIT", "LETTER", [
-    [1, "2XL", 1],
+    [1, "2XL", 1, ["RED"]],
   ]),
 ];
 

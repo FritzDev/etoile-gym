@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
+import { colors } from "@/lib/catalogue/colors";
 import { seedCoaches, seedCostumes } from "@/lib/seed/seed-data";
 
 // The mock is read as text, and only its list of costumes is evaluated, on its
@@ -89,6 +90,21 @@ describe("the seeded costumes match the mock", () => {
       expect(costume.variants.map(({ sortOrder }) => sortOrder)).toEqual(
         costume.variants.map((_, index) => index),
       );
+    }
+  });
+
+  test("every colour is in the fixed list, and a colour variant has one", () => {
+    for (const { sizeType, colors: variantColors } of variants) {
+      for (const color of variantColors) {
+        expect(colors).toContain(color);
+      }
+      if (sizeType === "COLOR") {
+        expect(variantColors.length).toBeGreaterThan(0);
+      }
+    }
+    // The seed writes a colour for all its variants, so that the filter works.
+    for (const { colors: variantColors } of variants) {
+      expect(variantColors.length).toBeGreaterThan(0);
     }
   });
 });

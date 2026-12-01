@@ -56,6 +56,9 @@ async function catalogueState() {
   return {
     models: await db.costumeModel.findMany({ orderBy: { id: "asc" } }),
     variants: await db.variant.findMany({ orderBy: { id: "asc" } }),
+    colors: await db.variantColor.findMany({
+      orderBy: [{ variantId: "asc" }, { color: "asc" }],
+    }),
   };
 }
 
@@ -118,6 +121,7 @@ const requests: Record<
       sizeType: "CUSTOM",
       sortOrder: 9,
       totalQty: 2,
+      colors: ["RED"],
     }),
   updateVariant: ({ variantId }) =>
     actions.updateVariant({
@@ -127,6 +131,7 @@ const requests: Record<
       sortOrder: 1,
       totalQty: 2,
       previousTotal: 3,
+      colors: ["RED", "BLUE"],
     }),
   archiveVariant: ({ variantId }) => actions.archiveVariant({ variantId }),
   restoreVariant: ({ archivedVariantId }) =>
@@ -324,6 +329,74 @@ describe("admin actions", () => {
     expect(
       await db.variant.findUniqueOrThrow({ where: { id: variant.variantId } }),
     ).toMatchObject({ label: "7 ans", totalQty: 5, availableQty: 5 });
+  });
+
+  test("a variant keeps its colours, and a colour variant needs one", async () => {
+    await signedIn("ADMIN");
+    const model = await createCostumeModel(db);
+
+    expect(
+      await actions.createVariant({
+        costumeModelId: model.id,
+        label: "7 ans",
+        sizeType: "COLOR",
+        sortOrder: 0,
+        totalQty: 1,
+      }),
+    ).toEqual({
+      status: "invalid-fields",
+      errors: { colors: "Choisissez au moins une couleur." },
+    });
+
+    expect(
+      await actions.createVariant({
+        costumeModelId: model.id,
+        label: "7 ans",
+        sizeType: "COLOR",
+        sortOrder: 0,
+        totalQty: 1,
+        colors: ["BLUE", "RED", "BLUE"],
+      }),
+    ).toMatchObject({ status: "created" });
+
+    const stored = await db.variant.findFirstOrThrow({
+      where: { costumeModelId: model.id },
+      include: { colors: true },
+    });
+    expect(stored.colors.map(({ color }) => color).sort()).toEqual([
+      "BLUE",
+      "RED",
+    ]);
+
+    expect(
+      await actions.createVariant({
+        costumeModelId: model.id,
+        label: "Autre",
+        sizeType: "CUSTOM",
+        sortOrder: 1,
+        totalQty: 1,
+        colors: ["TURQUOISE"],
+      }),
+    ).toEqual({
+      status: "invalid-fields",
+      errors: { colors: "Choisissez une couleur de la liste." },
+    });
+
+    // An edit replaces the colours rather than adding to them.
+    expect(
+      await actions.updateVariant({
+        variantId: stored.id,
+        label: "7 ans",
+        sizeType: "COLOR",
+        sortOrder: 0,
+        totalQty: 1,
+        previousTotal: 1,
+        colors: ["GREEN"],
+      }),
+    ).toEqual({ status: "updated" });
+    expect(
+      await db.variantColor.findMany({ where: { variantId: stored.id } }),
+    ).toEqual([{ variantId: stored.id, color: "GREEN" }]);
   });
 
   test("a quantity edit keeps a reservation made since the form was opened", async () => {

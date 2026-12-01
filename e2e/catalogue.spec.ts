@@ -85,14 +85,47 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await field(page, "Type de taille").selectOption("AGE");
   await field(page, "Ordre").fill("0");
   await field(page, "Stock total").fill("5");
+  await page.getByRole("checkbox", { name: "Rouge", exact: true }).check();
+  await page
+    .getByRole("checkbox", { name: "Bleu marine", exact: true })
+    .check();
   await button(page, "Ajouter la taille").click();
 
   await expect(shown(page, "Taille ajoutée.")).toBeVisible();
   const card = variantCard(page, "7 ans");
   await expect(card).toBeVisible();
+  await expect(card).toContainText("Couleurs : Rouge, Bleu marine");
   await expect(quantity(card, "total")).toHaveText("5");
   await expect(quantity(card, "available")).toHaveText("5");
   await expect(quantity(card, "out")).toHaveText("0");
+
+  // Every active size has the same colours: the add form starts with them.
+  await page.reload();
+  await expect(
+    page.getByRole("checkbox", { name: "Rouge", exact: true }),
+  ).toBeChecked();
+  await expect(
+    page.getByRole("checkbox", { name: "Bleu marine", exact: true }),
+  ).toBeChecked();
+
+  // A colour variant needs a colour; the server and the form both say so.
+  await field(page, "Taille").fill("Orange");
+  await field(page, "Type de taille").selectOption("COLOR");
+  await field(page, "Ordre").fill("1");
+  await field(page, "Stock total").fill("1");
+  await page.getByRole("checkbox", { name: "Rouge", exact: true }).uncheck();
+  await page
+    .getByRole("checkbox", { name: "Bleu marine", exact: true })
+    .uncheck();
+  await button(page, "Ajouter la taille").click();
+  await expect(shown(page, "Choisissez au moins une couleur.")).toBeVisible();
+  await expect(
+    page.getByRole("checkbox", { name: "Orange", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("checkbox", { name: "Orange", exact: true }).check();
+  await button(page, "Ajouter la taille").click();
+  await expect(shown(page, "Taille ajoutée.")).toBeVisible();
+  await expect(variantCard(page, "Orange")).toContainText("Couleurs : Orange");
 
   // A quantity edit changes both quantities by the difference.
   await card.getByRole("button", { name: "Modifier la taille" }).click();
@@ -101,6 +134,17 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await expect(shown(page, "Taille enregistrée.")).toBeVisible();
   await expect(quantity(card, "total")).toHaveText("3");
   await expect(quantity(card, "available")).toHaveText("3");
+
+  // Changing a size's colours replaces them.
+  await card.getByRole("button", { name: "Modifier la taille" }).click();
+  await card
+    .getByRole("checkbox", { name: "Bleu marine", exact: true })
+    .uncheck();
+  await card.getByRole("checkbox", { name: "Vert", exact: true }).check();
+  await card.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(shown(page, "Taille enregistrée.")).toBeVisible();
+  await expect(card).toContainText("Couleurs : Rouge, Vert");
+  await expect(card).not.toContainText("Bleu marine");
 
   // A reservation lands while the form is open: saving keeps it.
   await card.getByRole("button", { name: "Modifier la taille" }).click();

@@ -10,14 +10,17 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { Color } from "@/generated/prisma/enums";
 import { requireAccess } from "@/lib/auth/session";
 import {
   type CatalogueListing,
+  catalogueColors,
   groupCatalogueSizes,
   hasActiveFilters,
   listCatalogueModels,
   parseCatalogueFilters,
   readCatalogueModels,
+  resolveCatalogueColor,
   resolveCatalogueSize,
 } from "@/lib/catalogue/catalogue-browse";
 import { categoryLabels } from "@/lib/catalogue/costume-labels";
@@ -65,11 +68,13 @@ async function Catalogue({
   // when the screen opens (docs/DECISIONS.md, 021).
   const models = await readCatalogueModels(db);
   const sizes = groupCatalogueSizes(models);
-  // Show the catalogue's own spelling in the select, and ignore a size that no
-  // model offers: the list and the select must agree.
+  const colors = catalogueColors(models);
+  // Show the catalogue's own spelling in the selects, and ignore a size or a
+  // colour that no active variant offers: the list and the selects must agree.
   const filters = {
     ...parsed,
     size: resolveCatalogueSize(sizes, parsed.size),
+    color: resolveCatalogueColor(colors, parsed.color),
   };
   const listing = listCatalogueModels(models, filters);
   const active = hasActiveFilters(filters);
@@ -86,6 +91,7 @@ async function Catalogue({
             key={JSON.stringify(filters)}
             filters={filters}
             sizes={sizes}
+            colors={colors}
             active={active}
           />
         </CardContent>
@@ -100,7 +106,12 @@ async function Catalogue({
           </p>
           <ul className="grid gap-3 sm:grid-cols-2">
             {listing.map((model) => (
-              <ModelCard key={model.id} model={model} size={filters.size} />
+              <ModelCard
+                key={model.id}
+                model={model}
+                size={filters.size}
+                color={filters.color}
+              />
             ))}
           </ul>
         </>
@@ -112,9 +123,11 @@ async function Catalogue({
 function ModelCard({
   model,
   size,
+  color,
 }: {
   model: CatalogueListing;
   size: string | null;
+  color: Color | null;
 }) {
   return (
     <li>
@@ -148,7 +161,7 @@ function ModelCard({
                 model.soldOut ? "text-muted-foreground" : "font-medium",
               )}
             >
-              {availableCountLabel(model.availableQty, size)}
+              {availableCountLabel(model.availableQty, size, color)}
             </span>
           </span>
         </span>
@@ -198,6 +211,7 @@ function CatalogueSkeleton() {
             <Skeleton className="h-11 w-full bg-secondary" />
             <Skeleton className="h-11 w-full bg-secondary" />
           </div>
+          <Skeleton className="h-11 w-full bg-secondary" />
           <Skeleton className="h-11 w-full bg-secondary" />
         </CardContent>
       </Card>

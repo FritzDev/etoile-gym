@@ -12,6 +12,7 @@ import {
   catalogueFieldErrors,
   variantUpdateSchema,
 } from "@/lib/catalogue/catalogue-schemas";
+import { colorLabels } from "@/lib/catalogue/colors";
 import { sizeTypeLabels } from "@/lib/catalogue/costume-labels";
 import {
   editLabelTakenMessage,
@@ -50,8 +51,10 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const data = new FormData(event.currentTarget);
     const parsed = variantUpdateSchema.safeParse({
-      ...Object.fromEntries(new FormData(event.currentTarget)),
+      ...Object.fromEntries(data),
+      colors: data.getAll("colors"),
       variantId: variant.id,
     });
     if (!parsed.success) {
@@ -123,6 +126,12 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
         <p className="text-sm text-muted-foreground">
           {sizeTypeLabels[variant.sizeType]} · Ordre {variant.sortOrder}
         </p>
+        {variant.colors.length > 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Couleurs :{" "}
+            {variant.colors.map((color) => colorLabels[color]).join(", ")}
+          </p>
+        ) : null}
       </div>
 
       <dl className="grid grid-cols-3 gap-2 text-sm">
@@ -157,6 +166,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
               sizeType: variant.sizeType,
               sortOrder: variant.sortOrder,
               totalQty: variant.totalQty,
+              colors: variant.colors,
             }}
             errors={errors}
             previousTotal={previousTotal}

@@ -3,7 +3,7 @@
 // is read again on every load.
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import type { Category } from "../src/generated/prisma/enums.ts";
+import type { Category, Color } from "../src/generated/prisma/enums.ts";
 import {
   type Accounts,
   expect,
@@ -28,7 +28,11 @@ async function createCatalogue(accounts: Accounts, token: string) {
     sizeType: "AGE" | "LETTER" | "ONE_SIZE" | "COLOR",
     totalQty: number,
     availableQty: number,
-    options: { sortOrder?: number; archived?: boolean } = {},
+    options: {
+      sortOrder?: number;
+      archived?: boolean;
+      colors?: Color[];
+    } = {},
   ) =>
     client.variant.create({
       data: {
@@ -39,30 +43,38 @@ async function createCatalogue(accounts: Accounts, token: string) {
         totalQty,
         availableQty,
         archivedAt: options.archived ? new Date() : null,
+        colors: {
+          create: (options.colors ?? []).map((color) => ({ color })),
+        },
       },
     });
 
   const summer = await model("Tutus d’été", "BOTTOM");
   const summerSeven = await variant(summer.id, "7 ans", "AGE", 5, 3, {
     sortOrder: 0,
+    colors: ["RED"],
   });
-  await variant(summer.id, "TU", "ONE_SIZE", 1, 1, { sortOrder: 1 });
+  await variant(summer.id, "TU", "ONE_SIZE", 1, 1, {
+    sortOrder: 1,
+    colors: ["WHITE"],
+  });
   await variant(summer.id, "8 ans", "AGE", 4, 4, {
     sortOrder: 2,
     archived: true,
+    colors: ["RED"],
   });
 
   const winter = await model("Tutus d’hiver", "TOP");
-  await variant(winter.id, "7 ans", "AGE", 2, 0);
+  await variant(winter.id, "7 ans", "AGE", 2, 0, { colors: ["RED"] });
 
   const dress = await model("Robes étoilées", "DRESS_JUMPSUIT");
-  await variant(dress.id, "M", "LETTER", 4, 2);
+  await variant(dress.id, "M", "LETTER", 4, 2, { colors: ["BLUE"] });
 
   const pareo = await model("Paréo orangé", "BOTTOM");
-  await variant(pareo.id, "Orange", "COLOR", 4, 0);
+  await variant(pareo.id, "Orange", "COLOR", 4, 0, { colors: ["ORANGE"] });
 
   const archived = await model("Costume archivé", "TOP");
-  await variant(archived.id, "7 ans", "AGE", 5, 5);
+  await variant(archived.id, "7 ans", "AGE", 5, 5, { colors: ["RED"] });
   await client.costumeModel.update({
     where: { id: archived.id },
     data: { archivedAt: new Date() },
@@ -91,6 +103,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   const summer = cardFor(page, catalogue.summer.name);
   const winter = cardFor(page, catalogue.winter.name);
   const dress = cardFor(page, catalogue.dress.name);
+  const pareo = cardFor(page, catalogue.pareo.name);
 
   // A card has a placeholder photo, the name, the category and what is left.
   await expect(summer).toBeVisible();
@@ -143,6 +156,45 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(summer).toBeVisible();
   await expect(winter).toHaveCount(0);
 
+  // The colour filter offers the active variants' colours, in the list's order,
+  // and the size filter no longer lists a colour variant's label.
+  const color = page.getByLabel("Couleur");
+  await expect(color.locator('option[value="RED"]')).toHaveCount(1);
+  await expect(color.locator('option[value="MULTICOLOUR"]')).toHaveCount(0);
+  await expect(size.locator('optgroup[label="Couleur"]')).toHaveCount(0);
+  await expect(size.locator('option[value="Orange"]')).toHaveCount(0);
+
+  // A colour combines with the size: one variant must match both.
+  await page.getByLabel("Disponibilité").selectOption("all");
+  await color.selectOption("RED");
+  await expect(summer).toContainText("3 disponibles en 7 ans, rouge");
+  await expect(winter).toContainText("0 disponible en 7 ans, rouge");
+  await expect(dress).toHaveCount(0);
+
+  // Sold out is worked out on the variants of that colour alone.
+  await page.getByLabel("Disponibilité").selectOption("sold-out");
+  await expect(winter).toBeVisible();
+  await expect(summer).toHaveCount(0);
+  await page.getByLabel("Disponibilité").selectOption("all");
+
+  // The colour on its own counts every variant of it, and names it.
+  await size.selectOption("");
+  await expect(summer).toContainText("3 disponibles en rouge");
+  await expect(dress).toHaveCount(0);
+
+  await color.selectOption("ORANGE");
+  await expect(pareo).toHaveAttribute("data-sold-out", "true");
+  await expect(pareo).toContainText("0 disponible en orange");
+
+  // A colour that no active variant has is ignored, not filtered on.
+  await page.goto("/portal/catalogue?color=MULTICOLOUR");
+  await expect(page.getByLabel("Couleur")).toHaveValue("");
+  await expect(summer).toBeVisible();
+
+  // Back to the filters the rest of the journey uses.
+  await page.getByLabel("Taille").selectOption("7 ans");
+  await page.getByLabel("Disponibilité").selectOption("available");
+
   await page.getByLabel("Nom du costume").fill(token);
   await page.getByRole("button", { name: "Rechercher" }).click();
   await page.getByLabel("Catégorie").selectOption("TOP");
@@ -161,6 +213,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   ).toBeVisible();
   await expect(main(page).getByText("3 disponibles sur 5")).toBeVisible();
   await expect(main(page).getByText("1 disponible sur 1")).toBeVisible();
+  await expect(main(page).getByText("Couleurs : Rouge")).toBeVisible();
   await expect(main(page).getByText("8 ans")).toHaveCount(0);
   await expectNoSidewaysScroll(page);
 

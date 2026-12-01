@@ -13,13 +13,14 @@ is the single mapping between the two. Read it before naming anything; never int
 | variant | `Variant` | Taille | What stock is counted on: usually a size, sometimes a colour. A model has 1..n variants |
 | a variant's costume model | `Variant.costumeModel`, `costumeModelId` | Costume | Not `model`, which Prisma uses for something else |
 | variant label | `Variant.label` | Taille | The size or colour shown, for example « 7 ans » |
+| colour | `VariantColor.color`, `Color` | Couleur | A colour of a variant, from the fixed list below. Zero, one or several |
 | size type | `Variant.sizeType`, `SizeType` | Type de taille | `AGE` (Âge), `LETTER` (Lettre), `NUMBER` (Numéro), `ONE_SIZE` (Taille unique, TU), `CUSTOM` (Sur mesure), `COLOR` (Couleur) |
 | sort order | `Variant.sortOrder` | Ordre | Order of the variants of a model |
 | photo | `CostumeModel.photoKey` | Photo | The key says where the stored photo is |
 | archive | `archivedAt` | Archiver, Archivé | Hidden and not bookable; the history is kept |
 | total quantity | `Variant.totalQty` | Stock total | What the club owns |
 | available quantity | `Variant.availableQty` | Disponible | What can be booked now |
-| sold out | — (worked out) | Épuisé | No available quantity in the listed size, or in any active variant. A model with no active variant is not sold out |
+| sold out | — (worked out) | Épuisé | No available quantity in the listed size or colour, or in any active variant. A model with no active variant is not sold out |
 | basket | — (kept on the phone) | Panier | Lines chosen but not confirmed. Holds no stock |
 | reservation | `Reservation` | Réservation (résa) | What a coach has confirmed, for one team or show |
 | reservation line | `ReservationLine` | Ligne | One variant and a quantity |
@@ -30,6 +31,31 @@ is the single mapping between the two. Read it before naming anything; never int
 | coach of a reservation | `Reservation.coachId` | Coach | The account that booked, also when it is an admin's |
 | submission id | `Reservation.submissionId` | — (never shown) | Created by the phone for one basket submission |
 | confirmation result | `Reservation.confirmationResult` | Résultat de la réservation | What the confirmation answered |
+
+### Colours
+
+`Color` holds the English value; the screens show the French label. This order is the order of
+the list, which the colour filter and a variant's colours follow.
+
+| Code (English) | UI (French) |
+| --- | --- |
+| `BLACK` | Noir |
+| `WHITE` | Blanc |
+| `GREY` | Gris |
+| `SILVER` | Argenté |
+| `GOLD` | Doré |
+| `BEIGE` | Beige |
+| `BROWN` | Marron |
+| `RED` | Rouge |
+| `PINK` | Rose |
+| `ORANGE` | Orange |
+| `YELLOW` | Jaune |
+| `GREEN` | Vert |
+| `KHAKI` | Kaki |
+| `BLUE` | Bleu |
+| `NAVY` | Bleu marine |
+| `PURPLE` | Violet |
+| `MULTICOLOUR` | Multicolore |
 
 ## Reservation life cycle
 

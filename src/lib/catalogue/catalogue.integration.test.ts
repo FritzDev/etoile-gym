@@ -20,7 +20,8 @@ import { emptyDatabase } from "../../../tests/support/empty-database";
 
 beforeEach(() => emptyDatabase(db));
 
-const stored = (id: string) => db.variant.findUniqueOrThrow({ where: { id } });
+const stored = (id: string) =>
+  db.variant.findUniqueOrThrow({ where: { id }, include: { colors: true } });
 const modelOf = (id: string) =>
   db.costumeModel.findUniqueOrThrow({ where: { id } });
 
@@ -31,6 +32,7 @@ async function variantFields(id: string) {
     label: variant.label,
     sizeType: variant.sizeType,
     sortOrder: variant.sortOrder,
+    colors: variant.colors.map(({ color }) => color),
   };
 }
 
@@ -273,6 +275,43 @@ describe("models", () => {
 });
 
 describe("variants and their labels", () => {
+  test("keep their colours in the list's order, and an edit replaces them", async () => {
+    const model = await createCostumeModel(db);
+
+    const created = await addVariant(db, {
+      costumeModelId: model.id,
+      label: "7 ans",
+      sizeType: "AGE",
+      sortOrder: 0,
+      totalQty: 3,
+      colors: ["BLUE", "RED"],
+    });
+    if (created.status !== "created") {
+      throw new Error(created.status);
+    }
+    expect((await stored(created.variantId)).colors).toHaveLength(2);
+    // The database keeps the rows; the read puts them in the list's order.
+    expect((await findModel(db, model.id))?.variants[0]?.colors).toEqual([
+      "RED",
+      "BLUE",
+    ]);
+
+    await updateVariant(db, {
+      variantId: created.variantId,
+      label: "7 ans",
+      sizeType: "AGE",
+      sortOrder: 0,
+      totalQty: 3,
+      previousTotal: 3,
+      colors: ["GREEN"],
+    });
+
+    expect((await findModel(db, model.id))?.variants[0]?.colors).toEqual([
+      "GREEN",
+    ]);
+    expect(await db.variantColor.count()).toBe(1);
+  });
+
   test("are created with the one spelling and both quantities equal", async () => {
     const model = await createCostumeModel(db);
 
@@ -282,6 +321,7 @@ describe("variants and their labels", () => {
       sizeType: "AGE",
       sortOrder: 2,
       totalQty: 6,
+      colors: [],
     });
 
     if (result.status !== "created") {
@@ -305,6 +345,7 @@ describe("variants and their labels", () => {
       sizeType: "LETTER",
       sortOrder: 0,
       totalQty: 1,
+      colors: [],
     });
     if (result.status !== "created") {
       throw new Error(result.status);
@@ -320,6 +361,7 @@ describe("variants and their labels", () => {
       sizeType: "COLOR",
       sortOrder: 0,
       totalQty: 2,
+      colors: ["NAVY"],
     });
 
     const second = await addVariant(db, {
@@ -328,6 +370,7 @@ describe("variants and their labels", () => {
       sizeType: "COLOR",
       sortOrder: 1,
       totalQty: 2,
+      colors: ["NAVY"],
     });
 
     expect(second).toMatchObject({
@@ -349,6 +392,7 @@ describe("variants and their labels", () => {
       sizeType: "LETTER",
       sortOrder: 0,
       totalQty: 3,
+      colors: [],
     });
     if (created.status !== "created") {
       throw new Error(created.status);
@@ -365,6 +409,7 @@ describe("variants and their labels", () => {
         sizeType: "LETTER",
         sortOrder: 1,
         totalQty: 1,
+        colors: [],
       }),
     ).toEqual({
       status: "label-taken",
@@ -386,6 +431,7 @@ describe("variants and their labels", () => {
         sizeType: "LETTER",
         sortOrder: 1,
         totalQty: 1,
+        colors: [],
       }),
     ).toMatchObject({ status: "label-taken", archived: false });
   });
@@ -404,6 +450,7 @@ describe("variants and their labels", () => {
         sizeType: "LETTER",
         sortOrder: 0,
         totalQty: 2,
+        colors: [],
       }),
     ).toEqual({ status: "model-archived" });
     expect(
@@ -421,6 +468,7 @@ describe("variants and their labels", () => {
         sizeType: "LETTER",
         sortOrder: 0,
         totalQty: 2,
+        colors: [],
       }),
     ).toMatchObject({ status: "created" });
   });
@@ -436,6 +484,7 @@ describe("variants and their labels", () => {
           sizeType: "LETTER",
           sortOrder: index,
           totalQty: 1,
+          colors: [],
         }),
       ),
     );
@@ -459,6 +508,7 @@ describe("variants and their labels", () => {
       sizeType: "LETTER",
       sortOrder: 0,
       totalQty: 3,
+      colors: [],
     });
     const second = await addVariant(db, {
       costumeModelId: model.id,
@@ -466,6 +516,7 @@ describe("variants and their labels", () => {
       sizeType: "LETTER",
       sortOrder: 1,
       totalQty: 4,
+      colors: [],
     });
     if (first.status !== "created" || second.status !== "created") {
       throw new Error("setup");
@@ -477,6 +528,7 @@ describe("variants and their labels", () => {
       sizeType: "LETTER",
       sortOrder: 1,
       totalQty: 9,
+      colors: [],
       previousTotal: 4,
     });
 
@@ -587,6 +639,7 @@ describe("an admin quantity edit", () => {
         sizeType: "CUSTOM",
         sortOrder: 0,
         totalQty: 4,
+        colors: [],
         previousTotal: 3,
       }),
     ).toEqual({ status: "not-found" });
@@ -610,6 +663,7 @@ describe("quantity edits at the same moment as other stock changes", () => {
           ...fields,
           previousTotal: 100,
           totalQty: 101,
+          colors: [],
         }),
       );
       const bookings = Array.from({ length: 10 }, () =>

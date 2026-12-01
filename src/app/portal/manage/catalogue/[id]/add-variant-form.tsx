@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
+import type { Color } from "@/generated/prisma/enums";
 import {
   type CatalogueErrors,
   catalogueFieldErrors,
@@ -21,9 +22,11 @@ type Errors = CatalogueErrors & { form?: string };
 export function AddVariantForm({
   costumeModelId,
   nextSortOrder,
+  defaultColors,
 }: {
   costumeModelId: string;
   nextSortOrder: number;
+  defaultColors: Color[];
 }) {
   const hydrated = useHydrated();
   const form = useRef<HTMLFormElement>(null);
@@ -50,8 +53,10 @@ export function AddVariantForm({
     event.preventDefault();
     // Kept now: React clears currentTarget once this handler waits.
     const current = event.currentTarget;
+    const data = new FormData(current);
     const parsed = newVariantSchema.safeParse({
-      ...Object.fromEntries(new FormData(current)),
+      ...Object.fromEntries(data),
+      colors: data.getAll("colors"),
       costumeModelId,
     });
     if (!parsed.success) {
@@ -139,6 +144,7 @@ export function AddVariantForm({
           sizeType: "AGE",
           sortOrder: nextSortOrder,
           totalQty: 0,
+          colors: defaultColors,
         }}
         errors={errors}
       />

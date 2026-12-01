@@ -3,7 +3,8 @@
 // Actions check the session, the role and validate the input before calling
 // these functions.
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
-import type { Category, SizeType } from "@/generated/prisma/enums";
+import type { Category, Color, SizeType } from "@/generated/prisma/enums";
+import { sortColors } from "@/lib/catalogue/colors";
 import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 
 type Client = PrismaClient | Prisma.TransactionClient;
@@ -20,6 +21,7 @@ export type VariantSummary = {
   label: string;
   sizeType: SizeType;
   sortOrder: number;
+  colors: Color[];
   totalQty: number;
   availableQty: number;
   // What is reserved or checked out: total minus available.
@@ -41,6 +43,7 @@ const variantFields = {
   label: true,
   sizeType: true,
   sortOrder: true,
+  colors: { select: { color: true } },
   totalQty: true,
   availableQty: true,
   archivedAt: true,
@@ -57,13 +60,22 @@ function toModel(model: StoredModel): ModelSummary {
 }
 
 function toVariant(variant: StoredVariant): VariantSummary {
-  const { id, label, sizeType, sortOrder, totalQty, availableQty, archivedAt } =
-    variant;
+  const {
+    id,
+    label,
+    sizeType,
+    sortOrder,
+    colors,
+    totalQty,
+    availableQty,
+    archivedAt,
+  } = variant;
   return {
     id,
     label,
     sizeType,
     sortOrder,
+    colors: sortColors(colors.map(({ color }) => color)),
     totalQty,
     availableQty,
     outQty: totalQty - availableQty,
@@ -211,12 +223,14 @@ export async function addVariant(
     sizeType,
     sortOrder,
     totalQty,
+    colors,
   }: {
     costumeModelId: string;
     label: string;
     sizeType: SizeType;
     sortOrder: number;
     totalQty: number;
+    colors: Color[];
   },
 ) {
   const normalized = normalizeCostumeText(label);
@@ -246,6 +260,7 @@ export async function addVariant(
           sortOrder,
           totalQty,
           availableQty: totalQty,
+          colors: { create: colors.map((color) => ({ color })) },
         },
         select: { id: true },
       });
@@ -281,6 +296,7 @@ export async function updateVariant(
     sortOrder,
     totalQty,
     previousTotal,
+    colors,
   }: {
     variantId: string;
     label: string;
@@ -288,6 +304,7 @@ export async function updateVariant(
     sortOrder: number;
     totalQty: number;
     previousTotal: number;
+    colors: Color[];
   },
 ) {
   const normalized = normalizeCostumeText(label);
@@ -340,7 +357,15 @@ export async function updateVariant(
 
       await tx.variant.update({
         where: { id: variantId },
-        data: { label: normalized, sizeType, sortOrder },
+        data: {
+          label: normalized,
+          sizeType,
+          sortOrder,
+          colors: {
+            deleteMany: {},
+            create: colors.map((color) => ({ color })),
+          },
+        },
       });
       return { status: "updated" as const };
     });

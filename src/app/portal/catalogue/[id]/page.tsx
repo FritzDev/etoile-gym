@@ -13,6 +13,7 @@ import {
   readCatalogueModel,
 } from "@/lib/catalogue/catalogue-browse";
 import { costumeModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
+import { colorLabels } from "@/lib/catalogue/colors";
 import { categoryLabels, sizeTypeLabels } from "@/lib/catalogue/costume-labels";
 import {
   availableCountLabel,
@@ -137,6 +138,12 @@ function VariantRow({
           <span className="block text-sm text-muted-foreground">
             {sizeTypeLabels[variant.sizeType]}
           </span>
+          {variant.colors.length > 0 ? (
+            <span className="block text-sm text-muted-foreground">
+              Couleurs :{" "}
+              {variant.colors.map((color) => colorLabels[color]).join(", ")}
+            </span>
+          ) : null}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
           {soldOut ? (

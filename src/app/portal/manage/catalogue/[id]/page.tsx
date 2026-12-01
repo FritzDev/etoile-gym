@@ -8,6 +8,7 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { requireAccess } from "@/lib/auth/session";
 import { findModel } from "@/lib/catalogue/catalogue";
 import { costumeModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
+import { sameColors } from "@/lib/catalogue/colors";
 import { categoryLabels } from "@/lib/catalogue/costume-labels";
 import { db } from "@/lib/core/db";
 import { AddVariantForm } from "./add-variant-form";
@@ -45,6 +46,14 @@ async function Model({
       (highest, variant) => Math.max(highest, variant.sortOrder),
       -1,
     ) + 1;
+  // The next variant of a model whose sizes all share their colours starts with
+  // them, so that an admin does not retype what is already true.
+  const [firstActive] = active;
+  const defaultColors =
+    firstActive !== undefined &&
+    active.every((variant) => sameColors(variant.colors, firstActive.colors))
+      ? firstActive.colors
+      : [];
 
   return (
     <div className="grid gap-3">
@@ -87,6 +96,7 @@ async function Model({
           <AddVariantForm
             costumeModelId={model.id}
             nextSortOrder={nextSortOrder}
+            defaultColors={defaultColors}
           />
         )}
       </Section>

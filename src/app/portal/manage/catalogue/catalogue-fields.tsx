@@ -2,8 +2,9 @@ import { useId } from "react";
 import { FieldError } from "@/components/form-message";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { Category, SizeType } from "@/generated/prisma/enums";
+import type { Category, Color, SizeType } from "@/generated/prisma/enums";
 import type { CatalogueErrors } from "@/lib/catalogue/catalogue-schemas";
+import { colorLabels, colors } from "@/lib/catalogue/colors";
 import {
   categories,
   categoryLabels,
@@ -77,6 +78,7 @@ export function VariantFields({
     sizeType: SizeType;
     sortOrder: number;
     totalQty: number;
+    colors: Color[];
   };
   errors: CatalogueErrors;
   // The total the form showed: the edit sends the difference back.
@@ -85,6 +87,7 @@ export function VariantFields({
   const id = useId();
   const labelId = `${id}label`;
   const sizeTypeId = `${id}size-type`;
+  const colorsId = `${id}colors`;
   const sortOrderId = `${id}sort-order`;
   const totalId = `${id}total`;
 
@@ -125,6 +128,30 @@ export function VariantFields({
         </select>
         <FieldError id={`${sizeTypeId}-error`} message={errors.sizeType} />
       </div>
+      <fieldset
+        className="grid gap-2"
+        aria-describedby={errors.colors ? `${colorsId}-error` : undefined}
+      >
+        <legend className="mb-2 text-sm font-medium">Couleurs</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {colors.map((value) => (
+            <label
+              key={value}
+              className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border p-3 has-checked:border-primary has-checked:bg-secondary"
+            >
+              <input
+                type="checkbox"
+                name="colors"
+                value={value}
+                defaultChecked={defaults.colors.includes(value)}
+                className="size-4 shrink-0 accent-primary"
+              />
+              <span className="min-w-0 break-words">{colorLabels[value]}</span>
+            </label>
+          ))}
+        </div>
+        <FieldError id={`${colorsId}-error`} message={errors.colors} />
+      </fieldset>
       <div className="grid grid-cols-2 gap-3">
         <div className="grid gap-2">
           <Label htmlFor={sortOrderId}>Ordre</Label>

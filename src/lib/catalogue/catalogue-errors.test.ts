@@ -26,6 +26,7 @@ const variant = {
   sizeType: "LETTER" as const,
   sortOrder: 0,
   totalQty: 1,
+  colors: [],
 };
 
 const holder = { id: variantId, label: "S", archivedAt: null };
