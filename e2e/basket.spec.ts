@@ -224,6 +224,70 @@ test("a basket with a short line books the rest and keeps what is left", async (
   await expect(basketLines(page).first()).toContainText(shortLabel);
 });
 
+test("a failed stock read after a confirmation is retried when a line is removed", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Justaucorps du gala ${token}`;
+  const teamName = `Poussines — relecture ${token}`;
+  const bookedLabel = `Réservée ${token}`;
+  const firstShortLabel = `Courte une ${token}`;
+  const secondShortLabel = `Courte deux ${token}`;
+  const coach = await accounts.newUser({ role: "COACH" });
+  await openBookingWindow(accounts);
+  const { model } = await createModel(accounts, modelName, [
+    { label: bookedLabel, totalQty: 5, availableQty: 5 },
+    { label: firstShortLabel, totalQty: 2, availableQty: 2 },
+    { label: secondShortLabel, totalQty: 2, availableQty: 2 },
+  ]);
+
+  await signIn(page, coach);
+  await addFromModel(page, model.id, modelName, bookedLabel, 1);
+  await addFromModel(page, model.id, modelName, firstShortLabel, 3);
+  await addFromModel(page, model.id, modelName, secondShortLabel, 3);
+  await openBasket(page);
+
+  // The screen's first stock read must finish before the failing ones start.
+  await expect(
+    basketLines(page)
+      .filter({ hasText: bookedLabel })
+      .getByText("5 disponibles"),
+  ).toBeVisible();
+
+  // Every stock read from here on fails; the confirmation itself still runs.
+  let stockReads = 0;
+  await page.route("**/portal/basket", async (route) => {
+    const request = route.request();
+    const body = request.postDataBuffer()?.toString("utf8") ?? "";
+    if (request.method() === "POST" && body.includes("variantIds")) {
+      stockReads += 1;
+      await route.abort();
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.getByLabel("Équipe ou spectacle").fill(teamName);
+  await page.getByRole("button", { name: "Confirmer le panier" }).click();
+
+  // One line was booked; the two short lines stay and need a fresh read.
+  await expect(basketLines(page)).toHaveCount(2);
+  const failure =
+    "Le stock n’a pas pu être vérifié. Rechargez la page avant de confirmer.";
+  await expect(main(page).getByText(failure)).toBeVisible();
+  const readsAfterConfirmation = stockReads;
+
+  // Removing a line must not accept the read that just failed: the remaining
+  // line is read again instead of keeping the values from before the booking.
+  await basketLines(page)
+    .filter({ hasText: firstShortLabel })
+    .getByRole("button", { name: `Retirer ${modelName} ${firstShortLabel}` })
+    .click();
+  await expect(basketLines(page)).toHaveCount(1);
+  await expect.poll(() => stockReads).toBeGreaterThan(readsAfterConfirmation);
+});
+
 test("a lost answer is retried with the same submission, even after an edit", async ({
   page,
   accounts,

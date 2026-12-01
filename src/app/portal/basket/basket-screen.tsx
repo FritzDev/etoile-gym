@@ -171,14 +171,20 @@ export function BasketScreen({
       return;
     }
 
+    // A revision change means the stock changed: the values from before it are
+    // stale, so they are not kept while the new read runs or when it fails.
+    const revisionChanged = lastStockRevision.current !== stockRevision;
+
     // Removing a line must not make the remaining ones look unknown: keep what
     // is already known for the ids still held, and forget only the removed id.
     setAvailability((current) => {
       const byId: Record<string, BasketAvailabilityLine> = {};
-      for (const variantId of variantIds) {
-        const known = current.byId[variantId];
-        if (known) {
-          byId[variantId] = known;
+      if (!revisionChanged) {
+        for (const variantId of variantIds) {
+          const known = current.byId[variantId];
+          if (known) {
+            byId[variantId] = known;
+          }
         }
       }
       return { status: "loading", byId };
@@ -187,13 +193,12 @@ export function BasketScreen({
     // A removal changes the line set but not the stock: only a new id, or a
     // revision that says the stock changed, needs another read.
     const mustRead =
-      lastStockRevision.current !== stockRevision ||
+      revisionChanged ||
       variantIds.some((variantId) => !readVariantIds.current.has(variantId));
     if (!mustRead) {
       setAvailability((current) => ({ ...current, status: "ready" }));
       return;
     }
-    lastStockRevision.current = stockRevision;
 
     let cancelled = false;
     void readBasketAvailability({ variantIds })
@@ -205,6 +210,9 @@ export function BasketScreen({
           return;
         }
         if (answer.status === "available") {
+          // Only a read that answered may be remembered as read: a cancelled
+          // or failed one must be tried again by the next effect run.
+          lastStockRevision.current = stockRevision;
           readVariantIds.current = new Set(variantIds);
           setAvailability({
             status: "ready",
@@ -215,7 +223,7 @@ export function BasketScreen({
         } else {
           setAvailability((current) => ({
             status: "failed",
-            byId: current.byId,
+            byId: revisionChanged ? {} : current.byId,
           }));
         }
       })
@@ -223,7 +231,7 @@ export function BasketScreen({
         if (!cancelled) {
           setAvailability((current) => ({
             status: "failed",
-            byId: current.byId,
+            byId: revisionChanged ? {} : current.byId,
           }));
         }
       });
