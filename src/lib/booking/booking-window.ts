@@ -24,8 +24,8 @@ type WindowRow = {
   opensAt: Date;
   closesAt: Date;
   closedAt: Date | null;
-  started: boolean;
-  open: boolean;
+  // The database's clock, taken in the same statement as the row.
+  now: Date;
 };
 
 // The one decision: is booking open now? It uses the database's clock, never
@@ -37,7 +37,14 @@ type WindowRow = {
 // `lock: true`: an admin's change then waits until it ends, and several
 // confirmations may read at the same time.
 //
-// Inside a transaction, now() is the time that transaction started.
+// The clock is read again for the locked decision, in a statement of its own.
+// now() is frozen at the transaction's start, and a clock read in the locking
+// statement itself would be taken before its wait: PostgreSQL evaluates a
+// SELECT's output expressions in its scan, before the row lock above it is
+// taken. A confirmation that began just before closesAt and then waited
+// behind the advisory lock or this row's FOR SHARE must still see the
+// deadline as passed. The row is held until the transaction ends, so between
+// the two statements no one can change it.
 export async function bookingWindowStatus(
   client: Client,
   { lock = false }: { lock?: boolean } = {},
@@ -45,11 +52,7 @@ export async function bookingWindowStatus(
   // A lock mode is a statement, not a value: compose it, never interpolate text.
   const shareLock = lock ? Prisma.sql`FOR SHARE` : Prisma.empty;
   const rows = await client.$queryRaw<WindowRow[]>`
-    SELECT "opensAt", "closesAt", "closedAt",
-      "opensAt" <= now() AS "started",
-      "closedAt" IS NULL
-        AND "opensAt" <= now()
-        AND now() < "closesAt" AS "open"
+    SELECT "opensAt", "closesAt", "closedAt", now() AS "now"
     FROM "BookingWindow"
     WHERE "id" = 1
     ${shareLock}`;
@@ -58,18 +61,30 @@ export async function bookingWindowStatus(
     return { state: "not-configured", window: null };
   }
 
+  let now = row.now;
+  if (lock) {
+    // Once the FOR SHARE above is held, this statement begins after any wait:
+    // statement_timestamp() is the time it starts at.
+    const [clock] = await client.$queryRaw<{ now: Date }[]>`
+      SELECT statement_timestamp() AS "now"`;
+    now = clock.now;
+  }
+
   const window = {
     opensAt: row.opensAt,
     closesAt: row.closesAt,
     closedAt: row.closedAt,
   };
-  if (row.closedAt !== null) {
+  if (window.closedAt !== null) {
     return { state: "closed", window };
   }
-  if (!row.started) {
+  if (window.opensAt.getTime() > now.getTime()) {
     return { state: "not-open", window };
   }
-  return { state: row.open ? "open" : "closed", window };
+  return {
+    state: window.closesAt.getTime() > now.getTime() ? "open" : "closed",
+    window,
+  };
 }
 
 export async function saveBookingWindow(

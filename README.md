@@ -12,9 +12,9 @@ catalogue, accounts and loans. The public showroom comes later, in the same app.
 ## Status
 
 Under active development, nothing deployed yet. Sign-in, account management, the costume catalogue
-(admin and coach views), the booking window and the development seed are in place. The reservation
-engine, photos, loan tracking and the public showroom are still to come. GitHub issues track the
-work.
+(admin and coach views), the booking window, the reservation engine and the development seed are in
+place. The basket and confirmation screens, photos, loan tracking and the public showroom are still
+to come. GitHub issues track the work.
 
 ## Stack
 
