@@ -397,6 +397,25 @@ describe("admin actions", () => {
     expect(
       await db.variantColor.findMany({ where: { variantId: stored.id } }),
     ).toEqual([{ variantId: stored.id, color: "GREEN" }]);
+
+    // A request that names no colours is refused, not taken as "none": an
+    // update replaces them, so writing [] would delete what is stored.
+    expect(
+      await actions.updateVariant({
+        variantId: stored.id,
+        label: "7 ans",
+        sizeType: "COLOR",
+        sortOrder: 0,
+        totalQty: 1,
+        previousTotal: 1,
+      }),
+    ).toEqual({
+      status: "invalid-fields",
+      errors: { colors: "Choisissez une couleur de la liste." },
+    });
+    expect(
+      await db.variantColor.findMany({ where: { variantId: stored.id } }),
+    ).toEqual([{ variantId: stored.id, color: "GREEN" }]);
   });
 
   test("a quantity edit keeps a reservation made since the form was opened", async () => {
@@ -417,6 +436,7 @@ describe("admin actions", () => {
       sortOrder: variant.sortOrder,
       totalQty: 7,
       previousTotal: 5,
+      colors: [],
     });
 
     expect(result).toEqual({ status: "updated" });
@@ -440,6 +460,7 @@ describe("admin actions", () => {
         sortOrder: variant.sortOrder,
         totalQty: 2,
         previousTotal: 5,
+        colors: [],
       }),
     ).toEqual({ status: "not-enough-available", outQty: 3 });
   });
@@ -523,6 +544,7 @@ describe("admin actions", () => {
         sortOrder: 0,
         totalQty: 1,
         previousTotal: 1,
+        colors: [],
       }),
     ).toEqual({ status: "not-found" });
     expect(

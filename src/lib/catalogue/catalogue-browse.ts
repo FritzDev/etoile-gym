@@ -337,8 +337,16 @@ export function resolveCatalogueColor(
 
 function variantsFor(model: CatalogueModel, filters: CatalogueFilters) {
   return model.variants.filter((variant) => {
-    if (filters.size !== null && !sameLabel(variant.label, filters.size)) {
-      return false;
+    // A colour is a size of its own, and the size select does not offer it
+    // (see `groupCatalogueSizes`): a size that another model spells the same
+    // way must not list this model, nor count its colour variant's stock.
+    if (filters.size !== null) {
+      if (
+        variant.sizeType === "COLOR" ||
+        !sameLabel(variant.label, filters.size)
+      ) {
+        return false;
+      }
     }
     return filters.color === null || variant.colors.includes(filters.color);
   });

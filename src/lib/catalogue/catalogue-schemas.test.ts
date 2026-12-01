@@ -192,6 +192,7 @@ describe("variant schemas", () => {
       variantId,
       totalQty: "7",
       previousTotal: "5",
+      colors: ["BLUE"],
     });
 
     expect(result.data).toEqual({
@@ -199,11 +200,42 @@ describe("variant schemas", () => {
       variantId,
       totalQty: 7,
       previousTotal: 5,
-      colors: [],
+      colors: ["BLUE"],
     });
     expect(
-      variantUpdateSchema.safeParse({ ...variant, variantId }).success,
+      variantUpdateSchema.safeParse({
+        ...variant,
+        variantId,
+        colors: [],
+      }).success,
     ).toBe(false);
+  });
+
+  // An update replaces the colours: a request that names none would delete them.
+  test("refuses an update that names no colours at all", () => {
+    const result = variantUpdateSchema.safeParse({
+      ...variant,
+      variantId,
+      previousTotal: 5,
+    });
+    if (result.success) {
+      throw new Error("the schema accepted the update");
+    }
+
+    expect(catalogueFieldErrors(result.error)).toEqual({
+      colors: "Choisissez une couleur de la liste.",
+    });
+  });
+
+  test("accepts an update with no colours, which clears them", () => {
+    expect(
+      variantUpdateSchema.parse({
+        ...variant,
+        variantId,
+        previousTotal: 5,
+        colors: [],
+      }).colors,
+    ).toEqual([]);
   });
 });
 

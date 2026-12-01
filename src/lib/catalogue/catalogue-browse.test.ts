@@ -343,6 +343,37 @@ describe("listCatalogueModels", () => {
     ]);
   });
 
+  test("a size lists no colour variant that spells it the same way", () => {
+    const withColour = [
+      ...models,
+      model({
+        id: "couleurs",
+        name: "Tutus colorés",
+        variants: [
+          variant({
+            label: "7 ans",
+            sizeType: "COLOR",
+            colors: ["RED"],
+            availableQty: 4,
+            totalQty: 4,
+          }),
+        ],
+      }),
+    ];
+
+    // The size select does not offer a colour variant, so filtering on that
+    // size must not list its model nor count its stock.
+    expect(
+      listCatalogueModels(
+        withColour,
+        parseCatalogueFilters({ size: "7 ans" }),
+      ).map(({ id, availableQty }) => ({ id, availableQty })),
+    ).toEqual([
+      { id: "ete", availableQty: 2 },
+      { id: "hiver", availableQty: 0 },
+    ]);
+  });
+
   test("a model sold out in the selected size is sold out, even if another size is free", () => {
     const filters = parseCatalogueFilters({ size: "TU" });
     expect(

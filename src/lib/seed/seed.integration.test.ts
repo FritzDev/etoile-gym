@@ -173,6 +173,24 @@ describe("a second run", () => {
     expect(await counts()).toEqual(everything);
   });
 
+  test("leaves a colour an admin changed as it is", async () => {
+    await seedDatabase(db);
+    const variant = seedCostumes[0]?.variants[0];
+    const replaced = seedCostumes[0]?.variants[0]?.colors.includes("PINK")
+      ? "RED"
+      : "PINK";
+    await db.variantColor.deleteMany({ where: { variantId: variant?.id } });
+    await db.variantColor.create({
+      data: { variantId: variant?.id ?? "", color: replaced },
+    });
+    const before = await snapshot();
+
+    // The variant has a colour, so the seed does not add the one it was
+    // seeded with beside the admin's.
+    expect(await seedDatabase(db)).toEqual(seeded(nothing));
+    expect(await snapshot()).toEqual(before);
+  });
+
   test("adds no twin of a label or an email already there", async () => {
     await seedDatabase(db);
     const [costume] = seedCostumes;

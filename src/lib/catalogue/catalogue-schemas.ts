@@ -91,13 +91,13 @@ export const variantDetailsSchema = z.object({
   sizeType: sizeTypeSchema,
   sortOrder: sortOrderSchema,
   totalQty: quantitySchema,
-  // A form sends one value per checked colour. Duplicates are dropped and the
-  // list's order is kept, so a crafted request stores each colour once.
-  colors: z
-    .array(colorSchema)
-    .optional()
-    .transform((values) => sortColors(values ?? [])),
 });
+
+// A form sends one value per checked colour. Duplicates are dropped and the
+// list's order is kept, so a crafted request stores each colour once.
+const colorListSchema = z
+  .array(colorSchema, { error: "Choisissez une couleur de la liste." })
+  .transform(sortColors);
 
 export const variantTargetSchema = z.object({ variantId: variantIdSchema });
 
@@ -120,6 +120,8 @@ function colourNeeded(
 export const newVariantSchema = variantDetailsSchema
   .extend({
     costumeModelId: costumeModelIdSchema,
+    // The creation form may send no colour at all.
+    colors: colorListSchema.optional().transform((values) => values ?? []),
   })
   .superRefine(colourNeeded);
 
@@ -129,6 +131,10 @@ export const variantUpdateSchema = variantDetailsSchema
     // The total the form showed when it was loaded. Only the difference is
     // written, so a reservation made since then keeps its effect on stock.
     previousTotal: quantitySchema,
+    // An update replaces the variant's colours, so it must state them: a
+    // request without this field (`undefined`) is refused instead of deleting
+    // every stored colour. An empty array is a variant with no colour.
+    colors: colorListSchema,
   })
   .superRefine(colourNeeded);
 

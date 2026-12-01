@@ -114,10 +114,19 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
     select: { id: true },
   });
   const presentIds = new Set(present.map(({ id }) => id));
+  // A variant that already has a colour was coloured here or by an admin. The
+  // rows are only added to variants that have none, so an admin's change stands
+  // instead of coming back beside the seed's colour.
+  const coloured = await transaction.variantColor.findMany({
+    where: { variantId: { in: [...presentIds] } },
+    select: { variantId: true },
+    distinct: ["variantId"],
+  });
+  const colouredIds = new Set(coloured.map(({ variantId }) => variantId));
   const variantColors = await transaction.variantColor.createMany({
     data: seedCostumes.flatMap((model) =>
       model.variants.flatMap((variant) =>
-        presentIds.has(variant.id)
+        presentIds.has(variant.id) && !colouredIds.has(variant.id)
           ? variant.colors.map((color) => ({ variantId: variant.id, color }))
           : [],
       ),
