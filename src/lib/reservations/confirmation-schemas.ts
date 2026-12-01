@@ -36,9 +36,14 @@ export const basketLineSchema = z.object({
 export const confirmBasketSchema = z.object({
   teamName: teamNameSchema,
   submissionId: submissionIdSchema,
+  // One line costs several queries inside the single transaction that holds
+  // the booking window row FOR SHARE: without an upper bound a coach (or a
+  // script with a coach session) could hold that lock, and an admin closing
+  // booking with it, for as long as the transaction allows.
   lines: z
     .array(basketLineSchema)
     .min(1, { error: "Le panier est vide." })
+    .max(100, { error: "Le panier ne peut pas contenir plus de 100 tailles." })
     .refine(
       (lines) =>
         new Set(lines.map(({ variantId }) => variantId)).size === lines.length,

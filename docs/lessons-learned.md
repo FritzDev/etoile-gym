@@ -6,32 +6,28 @@ repository is public. Shorten the oldest entries before the file passes 100 line
 
 **L1 — Before pushing, check the author and committer of every new commit: both must be a GitHub
 `users.noreply.github.com` address.** On T001 no Git identity was configured, so Git built an
-email from the computer's user and host names. Check with
-`git log --format='%ae %ce' origin/main..HEAD`.
+email from the computer's names: check `git log --format='%ae %ce' origin/main..HEAD`.
 
 **L2 — A check must fail when it cannot run. Test that case, not only the finding.** On T001 the
 pre-commit hook trusted gitleaks' exit code: gitleaks 8.30.1 exits 0 and reports no leaks when it
 cannot read Git. `scripts/scan-secrets.sh` also fails when the gitleaks log holds an error.
 
 **L3 — In every new clone or worktree, run `git hook run pre-commit` before the first commit:
-installing the hooks does not prove that Git finds them.** On T002 the worktree had its own
-`core.hooksPath`, pointing to a folder that did not exist; `git config --worktree --unset
-core.hooksPath` removes it, and `git -c core.hooksPath=.husky/_ commit` overrides one command.
+installing the hooks does not prove that Git finds them.** On T002 the worktree's own
+`core.hooksPath` pointed at nothing: unset it per worktree, or pass `-c core.hooksPath=.husky/_`.
 
 **L4 — When a test guards a protection, remove the protection and watch the test fail.** On T002
-the test that checks that no secret is logged still passed with `onAPIError: { throw: true }`
-removed: its failure happened before the code that setting protects
-(`src/lib/auth/auth-logs.integration.test.ts`).
+the no-secret-logged test still passed with `onAPIError: { throw: true }` removed: its failure
+happened before the code that setting protects (`src/lib/auth/auth-logs.integration.test.ts`).
 
 **L5 — Check what a security library relaxes in test mode, and force the protection on.** On T002
 two requests sent from another site got 200 instead of 403: Better Auth skips its origin check
 when `NODE_ENV` is `test`, and when any `TEST` variable is set. `src/lib/auth/auth.ts` sets
 `disableOriginCheck: false`.
 
-**L6 — In end-to-end tests, look only at what is on screen, and run the whole suite, not only the
-new file: Next.js keeps earlier pages in the document, hidden.** On T003 text lookups also
-matched the hidden account list, passing alone and failing in the full run; use `getByRole`,
-which skips hidden pages (`e2e/accounts.spec.ts`).
+**L6 — In end-to-end tests, look only at what is on screen, and run the whole suite: Next.js
+keeps earlier pages in the document, hidden.** On T003 text lookups matched the hidden account
+list, alone passing and failing in the full run: use `getByRole` (`e2e/accounts.spec.ts`).
 
 **L7 — Leave room below the last button of a screen for a toast, and let the page scroll
 there.** On T003 the « Compte créé. » toast covered « Terminé » on a 360 px screen, at the bottom
@@ -44,9 +40,8 @@ links; a reset link they had made for another admin still worked (`src/lib/accou
 
 **L9 — To keep a secret out of test output, make tests fail on purpose and search what they print:
 Playwright also quotes addresses a test never handed to it.** On T003 a failing address assertion
-could print an activation token a page kept in its address. `e2e/support/links.ts` compares
-addresses with what follows `?` or `#` hidden (`expectAddress()`), and CI hides what follows
-`activate#`; a page that reloads by itself can still print one.
+could print an activation token a page kept in its address: `expectAddress()`
+(`e2e/support/links.ts`) hides what follows `?` or `#`; a page that reloads can still print one.
 
 **L10 — In a new worktree, check that `.husky/_` and `src/generated/prisma` exist: a passing hook
 check can come from another checkout's hooks.** On T005 `pnpm install` skipped its scripts, and the
@@ -84,8 +79,7 @@ prerendering". Keep the guard in the child and render every data-reading compone
 
 **L17 — When a test checks that the screen it just left no longer holds a secret, poll: Next.js
 cleans that page up a tick after the next one appears.** On #17 (WebKit) the greeting was visible
-but the hidden account form still held the activation link for about 20 ms. Read `browserHolds`
-through an `expect.poll` (`expectBrowserForgets`), never once.
+while the hidden form still held the link ~20 ms: poll `browserHolds` (`expectBrowserForgets`).
 
 **L18 — A Prisma query is lazy: it reaches the database only once awaited or handled; a stored
 promise has not started.** On #18 a lock test polled `pg_stat_activity` for a second waiting
@@ -97,3 +91,9 @@ be taken with `$executeRaw`.** On #18 the reservation engine took its advisory l
 `$queryRaw`, and every confirmation failed with "Failed to deserialize column of type 'void'":
 the reader maps result columns, and `pg_advisory_xact_lock` returns none. `$executeRaw` runs the
 command and reads nothing.
+
+**L20 — A deadline checked in the statement that takes its lock is read before the wait: take the
+clock from its own statement, once the lock is held.** On #18 the booking window was decided by
+the very SELECT that locked its row FOR SHARE: `now()` is frozen at the transaction's start, and
+PostgreSQL evaluates a SELECT's output before the row lock waits, so a confirmation held past
+`closesAt` still booked (`src/lib/booking/booking-window.ts`).

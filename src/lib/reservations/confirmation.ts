@@ -112,9 +112,12 @@ export async function confirmBasket(
       teamName: normalizeCostumeText(teamName),
       submissionId,
       // What this confirmation answered, returned again for the same
-      // submission id (stock rule 5). Only booked lines are stored: a line
-      // that stayed in the basket took no stock.
+      // submission id (stock rule 5). The whole answer is stored — short,
+      // archived and not-found lines included — so a later reader sees every
+      // line's outcome, not only the booked ones.
       confirmationResult: { lines: answer },
+      // Only booked lines become reservation lines: a line that stayed in
+      // the basket took no stock.
       lines: {
         create: booked.map(({ variantId, quantity }) => ({
           variantId,
@@ -135,7 +138,8 @@ export async function confirmBasket(
 // (stock rules 2 and 3). The model row is locked FOR SHARE before the stock
 // update and stays locked until the transaction ends, so archiving the model
 // waits, and a booking that waited for another transaction still sees the
-// model as it was (docs/DECISIONS.md, 028).
+// model as it was (docs/DECISIONS.md, 028). The variant row itself is not
+// locked, so an admin can raise its stock while a confirmation runs.
 async function bookLine(
   client: Client,
   { variantId, quantity }: BasketLineInput,
@@ -152,37 +156,50 @@ async function bookLine(
     return { status: "not-found", variantId };
   }
 
-  // The update is authoritative: it re-checks stock and archive under its own
-  // lock, whatever the read above saw.
-  const update = await client.variant.updateMany({
-    where: {
-      id: variantId,
-      availableQty: { gte: quantity },
-      archivedAt: null,
-      costumeModel: { archivedAt: null },
-    },
-    data: { availableQty: { decrement: quantity } },
-  });
-  if (update.count === 1) {
-    return { status: "booked", variantId, label: row.label, quantity };
-  }
+  // Each pass is one decision: the update is authoritative, re-checking stock
+  // and archive under its own lock, whatever the read above saw.
+  for (let attempt = 0; ; attempt += 1) {
+    const update = await client.variant.updateMany({
+      where: {
+        id: variantId,
+        availableQty: { gte: quantity },
+        archivedAt: null,
+        costumeModel: { archivedAt: null },
+      },
+      data: { availableQty: { decrement: quantity } },
+    });
+    if (update.count === 1) {
+      return { status: "booked", variantId, label: row.label, quantity };
+    }
 
-  // Not booked: say why, with what is left to try.
-  const [left] = await client.$queryRaw<
-    { availableQty: number; archivedAt: Date | null }[]
-  >`
-    SELECT "availableQty", "archivedAt" FROM "Variant" WHERE "id" = ${variantId}`;
-  if (!left) {
-    return { status: "not-found", variantId };
+    // Not booked: say why, with what is left to try.
+    const [left] = await client.$queryRaw<
+      { availableQty: number; archivedAt: Date | null }[]
+    >`
+      SELECT "availableQty", "archivedAt" FROM "Variant" WHERE "id" = ${variantId}`;
+    if (!left) {
+      return { status: "not-found", variantId };
+    }
+    if (left.archivedAt !== null || row.modelArchivedAt !== null) {
+      return { status: "archived", variantId, label: row.label };
+    }
+    if (left.availableQty >= quantity && attempt < 2) {
+      // This re-read is a new statement, so under READ COMMITTED it can see
+      // stock an admin added and committed after the failed decrement: a
+      // single pass would answer "short" while showing more available than
+      // requested, and that answer is stored and replayed. The decrement
+      // decides again, a bounded number of times.
+      continue;
+    }
+    return {
+      status: "short",
+      variantId,
+      label: row.label,
+      requested: quantity,
+      // Never more than just below the request: if the attempts are spent the
+      // re-read can still show stock that appeared meanwhile, and a short
+      // answer must not contradict itself.
+      available: Math.min(left.availableQty, quantity - 1),
+    };
   }
-  if (left.archivedAt !== null || row.modelArchivedAt !== null) {
-    return { status: "archived", variantId, label: row.label };
-  }
-  return {
-    status: "short",
-    variantId,
-    label: row.label,
-    requested: quantity,
-    available: left.availableQty,
-  };
 }

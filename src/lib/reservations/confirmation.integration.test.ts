@@ -481,6 +481,47 @@ describe("the booking window", () => {
     expect(await reservationCount()).toBe(0);
     expect(await availableOf(variant.id)).toBe(5);
   });
+
+  test("a confirmation that began inside the window but waited past the closing date does not book", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { label: "7 ans", totalQty: 5 });
+    const submissionId = randomUUID();
+    const input = {
+      coachId: coach.id,
+      teamName: "Équipe d'exemple",
+      submissionId,
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    };
+    await openWindow({ closesAt: new Date(Date.now() + 2_000) });
+    let confirmation: ReturnType<typeof confirm> | undefined;
+
+    // The confirmation starts while the window is open but is held at the
+    // advisory lock of its coach and submission id, released only once the
+    // closing date has passed: its decision must use the time after the wait,
+    // not the time its transaction began.
+    await db.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`
+          SELECT pg_advisory_xact_lock(
+            hashtextextended(${coach.id} || ':' || ${submissionId}::text, 0))`;
+        confirmation = confirm(input);
+        await untilRequestsWait(1);
+        await new Promise((resolve) => setTimeout(resolve, 2_500));
+      },
+      { timeout: 15_000 },
+    );
+
+    const outcome = await confirmation;
+    if (!outcome) {
+      throw new Error("the confirmation never ran");
+    }
+    if (outcome.status !== "window-closed") {
+      throw new Error("the confirmation booked past the closing date");
+    }
+    expect(outcome.window.state).toBe("closed");
+    expect(await reservationCount()).toBe(0);
+    expect(await availableOf(variant.id)).toBe(5);
+  });
 });
 
 describe("the locks an admin waits for", () => {

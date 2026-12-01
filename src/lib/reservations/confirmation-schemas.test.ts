@@ -98,6 +98,27 @@ describe("confirmBasketSchema", () => {
     ).toContain("Chaque taille ne peut apparaître qu’une fois.");
   });
 
+  test("refuses more than 100 lines, as a message about the whole basket", () => {
+    const result = confirmBasketSchema.safeParse({
+      ...basket,
+      lines: Array.from({ length: 101 }, (_, index) => ({
+        variantId: `01932f3e-7b2a-7c10-9d4e-${String(index + 1).padStart(12, "0")}`,
+        quantity: 1,
+      })),
+    });
+    if (result.success) {
+      throw new Error("the schema accepted the oversized basket");
+    }
+
+    expect(result.error.issues.map((issue) => issue.message)).toEqual([
+      "Le panier ne peut pas contenir plus de 100 tailles.",
+    ]);
+    // The refusal is about the basket as a whole, so the form shows it there.
+    expect(confirmBasketFieldErrors(result.error)).toEqual({
+      basket: "Le panier ne peut pas contenir plus de 100 tailles.",
+    });
+  });
+
   test("refuses a variant id that is not a uuid", () => {
     expect(
       confirmBasketSchema.safeParse({
