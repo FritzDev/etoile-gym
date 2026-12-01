@@ -41,6 +41,15 @@ describe("refusalMessage", () => {
     );
   });
 
+  test("says the reservation is not out any more, or its form is stale", () => {
+    expect(refusalMessage("not-checked-out")).toBe(
+      "Cette réservation n’est plus marquée sortie. Rechargez la page.",
+    );
+    expect(refusalMessage("invalid-lines")).toBe(
+      "Le formulaire ne correspond plus à cette réservation. Rechargez la page.",
+    );
+  });
+
   test("words the refusals the Server Actions add themselves", () => {
     expect(refusalMessage("invalid")).toBe(
       "La demande n’est pas valable. Rechargez la page.",
@@ -59,8 +68,10 @@ describe("refusalMessage", () => {
       "failed",
       "not-found",
       "not-reserved",
+      "not-checked-out",
       "already-removed",
       "line-not-found",
+      "invalid-lines",
     ];
     for (const status of statuses) {
       expect(refusalMessage(status).trim()).not.toBe("");

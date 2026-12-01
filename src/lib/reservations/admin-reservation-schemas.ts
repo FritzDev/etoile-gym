@@ -22,9 +22,26 @@ export const cancelAdminReservationSchema = z.object({
   reservationId: reservationIdSchema,
 });
 
+// What the return form sends: the quantity that came back on one line. The
+// upper bound is what was booked, which only the database knows: the engine
+// checks it (src/lib/reservations/returns.ts).
+export const returnLineSchema = z.object({
+  lineId: z.uuid(),
+  returnedQty: z.number().int().min(0),
+});
+
+export const recordReturnSchema = z.object({
+  reservationId: reservationIdSchema,
+  // One answer per line that was not removed: the engine refuses a line
+  // without one, so a return sets a returned quantity on every open line
+  // (docs/DECISIONS.md, 028).
+  lines: z.array(returnLineSchema).min(1),
+});
+
 export type CheckOutReservationInput = z.infer<
   typeof checkOutReservationSchema
 >;
 export type CancelAdminReservationInput = z.infer<
   typeof cancelAdminReservationSchema
 >;
+export type RecordReturnInput = z.infer<typeof recordReturnSchema>;

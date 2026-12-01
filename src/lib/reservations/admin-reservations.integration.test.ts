@@ -84,6 +84,7 @@ describe("the admin list", () => {
         id: expect.any(String),
         variantId: variant.id,
         quantity: 1,
+        returnedQty: null,
         removedAt: null,
         costumeModelName: "Short d'exemple",
         label: "7 ans",

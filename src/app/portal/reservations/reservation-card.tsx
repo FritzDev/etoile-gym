@@ -30,6 +30,9 @@ export function ReservationCard({
           {reservation.status === "CANCELLED" && reservation.cancelledAt
             ? `, annulée le ${formatDateTime(reservation.cancelledAt)}`
             : null}
+          {reservation.status === "RETURNED" && reservation.returnedAt
+            ? `, rendue le ${formatDateTime(reservation.returnedAt)}`
+            : null}
         </p>
       </CardHeader>
       <CardContent className="grid gap-3">
@@ -52,7 +55,13 @@ export function ReservationCard({
                 {pieceCount(line.quantity)}
                 {line.removedAt
                   ? `, retirée le ${formatDateTime(line.removedAt)}`
-                  : null}
+                  : line.returnedQty !== null
+                    ? `, rendues : ${line.returnedQty}${
+                        line.quantity > line.returnedQty
+                          ? `, manquantes ou abîmées : ${line.quantity - line.returnedQty}`
+                          : ""
+                      }`
+                    : ""}
               </span>
             </li>
           ))}

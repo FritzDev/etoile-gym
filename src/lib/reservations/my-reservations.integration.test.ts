@@ -68,6 +68,7 @@ describe("the list of one's own reservations", () => {
         id: expect.any(String),
         variantId: variant.id,
         quantity: 2,
+        returnedQty: null,
         removedAt: null,
         costumeModelName: "Short d'exemple",
         label: "7 ans",

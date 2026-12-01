@@ -17,6 +17,7 @@ import {
   readAdminReservation,
 } from "@/lib/reservations/admin-reservations";
 import { AdminReservationActions } from "./reservation-actions";
+import { ReturnForm } from "./return-form";
 
 // Without the name: titles stay in the history of a shared phone.
 export const metadata: Metadata = { title: "Remise" };
@@ -49,14 +50,17 @@ async function Handout({
   );
   const pieces = openLines.reduce((total, line) => total + line.quantity, 0);
   // Only a RESERVED reservation still has costumes to give: on a cancelled
-  // (stock already back) or returned one, "à remettre" and its total would tell
-  // the admin to hand out what is not there (docs/GLOSSARY.md, life cycle).
+  // (stock already back), returned (stock settled at the return) one, "à
+  // remettre" and its total would tell the admin to hand out what is not there
+  // (docs/GLOSSARY.md, life cycle).
   const toHandOut = reservation.status === "RESERVED";
   const linesTitle = toHandOut
     ? "À remettre"
     : reservation.status === "CHECKED_OUT"
       ? "Costumes sortis"
-      : "Costumes";
+      : reservation.status === "RETURNED"
+        ? "Costumes rendus"
+        : "Costumes";
 
   return (
     <div className="grid gap-3">
@@ -110,7 +114,7 @@ async function Handout({
         </Section>
       ) : null}
 
-      <Section title="Sortie">
+      <Section title="Sortie et retour">
         <p>{checkoutStateMessage(reservation)}</p>
         {reservation.status === "RESERVED" ? (
           <AdminReservationActions
@@ -119,13 +123,28 @@ async function Handout({
             coachName={reservation.coachName}
           />
         ) : null}
+        {reservation.status === "CHECKED_OUT" && openLines.length > 0 ? (
+          <ReturnForm
+            reservationId={reservation.id}
+            teamName={reservation.teamName}
+            lines={openLines.map(
+              ({ id, costumeModelName, label, quantity }) => ({
+                lineId: id,
+                costumeModelName,
+                label,
+                quantity,
+              }),
+            )}
+          />
+        ) : null}
       </Section>
     </div>
   );
 }
 
 // One line as the handout shows it: big enough to read on a phone, without
-// having to scroll sideways.
+// having to scroll sideways. On a returned reservation, the line also says
+// what came back and what did not.
 function HandoutLine({
   line,
   removed = false,
@@ -133,6 +152,8 @@ function HandoutLine({
   line: AdminReservationLine;
   removed?: boolean;
 }) {
+  const missing =
+    line.returnedQty === null ? 0 : line.quantity - line.returnedQty;
   return (
     <li
       data-line={line.id}
@@ -143,8 +164,18 @@ function HandoutLine({
           : "flex items-center justify-between gap-3 rounded-lg border p-3"
       }
     >
-      <span className="min-w-0 flex-1 font-medium break-words">
-        {line.costumeModelName} — taille {line.label}
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium break-words">
+          {line.costumeModelName} — taille {line.label}
+        </span>
+        {line.returnedQty !== null ? (
+          <span className="block text-sm text-muted-foreground">
+            Rendues : {line.returnedQty}
+            {missing > 0
+              ? ` · manquant ou abîmé : ${missing}`
+              : " · rien de manquant"}
+          </span>
+        ) : null}
       </span>
       <span className="shrink-0 rounded-full bg-secondary px-3 py-1 font-heading text-lg font-semibold">
         {line.quantity}
@@ -154,25 +185,40 @@ function HandoutLine({
 }
 
 // What happened to the reservation, in the words of the life cycle table
-// (docs/GLOSSARY.md), with the date and the admin the database recorded. The
-// database check says which status has which date (docs/DECISIONS.md, 028);
-// the guards here only keep the screen honest if one is ever missing.
+// (docs/GLOSSARY.md), with the dates and the admins the database recorded. The
+// database check says which status has which dates and admins
+// (docs/DECISIONS.md, 028); the guards here only keep the screen honest if one
+// is ever missing.
 function checkoutStateMessage(reservation: AdminReservation) {
+  const checkedOut = reservation.checkedOutAt
+    ? `Sortie le ${formatDateTime(reservation.checkedOutAt)}${
+        reservation.checkedOutByName
+          ? ` par ${reservation.checkedOutByName}`
+          : ""
+      }.`
+    : "";
   switch (reservation.status) {
     case "RESERVED":
       return "Pas encore sortie. Après la remise des costumes, marquez la sortie : la date et votre nom seront enregistrés.";
     case "CHECKED_OUT":
       return reservation.checkedOutAt
-        ? `Sortie le ${formatDateTime(reservation.checkedOutAt)}${
-            reservation.checkedOutByName
-              ? ` par ${reservation.checkedOutByName}`
-              : ""
-          }.`
-        : "Sortie.";
+        ? `${checkedOut} Enregistrez le retour quand les costumes reviennent.`
+        : "Sortie. Enregistrez le retour quand les costumes reviennent.";
     case "RETURNED":
-      return reservation.returnedAt
-        ? `Rendue le ${formatDateTime(reservation.returnedAt)}.`
-        : "Rendue.";
+      // The checkout sentence can be empty, exactly when its guard exists:
+      // the parts join without leaving a stray space at the front.
+      return [
+        checkedOut,
+        reservation.returnedAt
+          ? `Rendue le ${formatDateTime(reservation.returnedAt)}${
+              reservation.returnedByName
+                ? ` par ${reservation.returnedByName}`
+                : ""
+            }.`
+          : "Rendue.",
+      ]
+        .filter(Boolean)
+        .join(" ");
     case "CANCELLED":
       return reservation.cancelledAt
         ? `Annulée le ${formatDateTime(reservation.cancelledAt)}.`

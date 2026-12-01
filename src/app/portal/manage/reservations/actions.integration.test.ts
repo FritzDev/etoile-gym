@@ -60,7 +60,10 @@ async function reservationOfCoach(coachId: string) {
     teamName: "Poussines — pirates",
     lines: [{ variantId: variant.id, quantity: 2 }],
   });
-  return { variant, reservation };
+  const lines = await db.reservationLine.findMany({
+    where: { reservationId: reservation.id },
+  });
+  return { variant, reservation, lines };
 }
 
 const stateOf = async (variantId: string, reservationId: string) => ({
@@ -72,18 +75,36 @@ const stateOf = async (variantId: string, reservationId: string) => ({
   }),
 });
 
+// What the return form sends for a reservation: everything came back.
+const returnAnswerOf = (
+  reservationId: string,
+  lines: { id: string; quantity: number }[],
+) => ({
+  reservationId,
+  lines: lines.map(({ id, quantity }) => ({
+    lineId: id,
+    returnedQty: quantity,
+  })),
+});
+
 describe("who may call the admin reservation actions", () => {
-  const requestsFor = (reservationId: string) => ({
+  const requestsFor = (
+    reservationId: string,
+    lines: { id: string; quantity: number }[],
+  ) => ({
     checkOutReservation: () => actions.checkOutReservation({ reservationId }),
     cancelReservation: () => actions.cancelReservation({ reservationId }),
+    recordReturn: () =>
+      actions.recordReturn(returnAnswerOf(reservationId, lines)),
   });
 
   test("the list below names every action", () => {
     expect(Object.keys(actions).sort()).toEqual([
       "cancelReservation",
       "checkOutReservation",
+      "recordReturn",
     ]);
-    expect(Object.keys(requestsFor(randomUUID())).sort()).toEqual(
+    expect(Object.keys(requestsFor(randomUUID(), [])).sort()).toEqual(
       Object.keys(actions).sort(),
     );
   });
@@ -126,11 +147,15 @@ describe("who may call the admin reservation actions", () => {
           email: `coach-${randomUUID()}@example.com`,
         },
       });
-      const { variant, reservation } = await reservationOfCoach(coach.id);
+      const { variant, reservation, lines } = await reservationOfCoach(
+        coach.id,
+      );
       await become();
       const before = await stateOf(variant.id, reservation.id);
 
-      for (const [name, send] of Object.entries(requestsFor(reservation.id))) {
+      for (const [name, send] of Object.entries(
+        requestsFor(reservation.id, lines),
+      )) {
         const result = await send();
 
         expect(result, name).toEqual({ status: refusal });
@@ -192,6 +217,107 @@ describe("an admin acts on a reservation", () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
+  test("records a return: the reservation closes, every answer is kept and the stock settles once", async () => {
+    const { id: adminId } = await signedIn("ADMIN");
+    const coach = await db.user.create({
+      data: {
+        name: "Aline Martin",
+        email: `coach-${randomUUID()}@example.com`,
+      },
+    });
+    const { variant, reservation, lines } = await reservationOfCoach(coach.id);
+    await actions.checkOutReservation({ reservationId: reservation.id });
+    vi.mocked(refresh).mockClear();
+
+    // One of the two pieces did not come back.
+    const result = await actions.recordReturn({
+      reservationId: reservation.id,
+      lines: lines.map(({ id, quantity }) => ({
+        lineId: id,
+        returnedQty: quantity - 1,
+      })),
+    });
+
+    expect(result).toEqual({ status: "returned" });
+    const row = await db.reservation.findUniqueOrThrow({
+      where: { id: reservation.id },
+    });
+    expect(row.status).toBe("RETURNED");
+    expect(row.returnedAt).toEqual(expect.any(Date));
+    expect(row.returnedById).toBe(adminId);
+    const line = await db.reservationLine.findUniqueOrThrow({
+      where: { id: lines[0]?.id ?? "" },
+    });
+    expect(line.returnedQty).toBe(1);
+    // The missing piece left the stock; the returned one is available again.
+    expect(
+      await db.variant.findUniqueOrThrow({ where: { id: variant.id } }),
+    ).toMatchObject({ availableQty: 4, totalQty: 4 });
+    expect(refresh).toHaveBeenCalledOnce();
+  }, 30_000);
+
+  test("refuses a return of a reservation that is not out, and re-reads it", async () => {
+    await signedIn("ADMIN");
+    const coach = await db.user.create({
+      data: {
+        name: "Aline Martin",
+        email: `coach-${randomUUID()}@example.com`,
+      },
+    });
+    const { variant, reservation, lines } = await reservationOfCoach(coach.id);
+    const before = await stateOf(variant.id, reservation.id);
+
+    expect(
+      await actions.recordReturn(returnAnswerOf(reservation.id, lines)),
+    ).toEqual({ status: "not-checked-out" });
+    expect(await stateOf(variant.id, reservation.id)).toEqual(before);
+    expect(refresh).toHaveBeenCalledOnce();
+  }, 30_000);
+
+  test("refuses a return whose lines do not match the reservation, and re-reads it", async () => {
+    await signedIn("ADMIN");
+    const coach = await db.user.create({
+      data: {
+        name: "Aline Martin",
+        email: `coach-${randomUUID()}@example.com`,
+      },
+    });
+    const { variant, reservation } = await reservationOfCoach(coach.id);
+    await actions.checkOutReservation({ reservationId: reservation.id });
+    vi.mocked(refresh).mockClear();
+    const before = await stateOf(variant.id, reservation.id);
+
+    expect(
+      await actions.recordReturn({
+        reservationId: reservation.id,
+        lines: [{ lineId: randomUUID(), returnedQty: 1 }],
+      }),
+    ).toEqual({ status: "invalid-lines" });
+    expect(await stateOf(variant.id, reservation.id)).toEqual(before);
+    expect(refresh).toHaveBeenCalledOnce();
+  }, 30_000);
+
+  test("refuses a second return of the same reservation, and re-reads it", async () => {
+    await signedIn("ADMIN");
+    const coach = await db.user.create({
+      data: {
+        name: "Aline Martin",
+        email: `coach-${randomUUID()}@example.com`,
+      },
+    });
+    const { variant, reservation, lines } = await reservationOfCoach(coach.id);
+    await actions.checkOutReservation({ reservationId: reservation.id });
+    await actions.recordReturn(returnAnswerOf(reservation.id, lines));
+    vi.mocked(refresh).mockClear();
+    const before = await stateOf(variant.id, reservation.id);
+
+    expect(
+      await actions.recordReturn(returnAnswerOf(reservation.id, lines)),
+    ).toEqual({ status: "not-checked-out" });
+    expect(await stateOf(variant.id, reservation.id)).toEqual(before);
+    expect(refresh).toHaveBeenCalledOnce();
+  }, 30_000);
+
   test("refuses a reservation another admin changed meanwhile, and re-reads it", async () => {
     await signedIn("ADMIN");
     const coach = await db.user.create({
@@ -226,7 +352,13 @@ describe("an admin acts on a reservation", () => {
     expect(
       await actions.cancelReservation({ reservationId: randomUUID() }),
     ).toEqual({ status: "not-found" });
-    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(
+      await actions.recordReturn({
+        reservationId: randomUUID(),
+        lines: [{ lineId: randomUUID(), returnedQty: 1 }],
+      }),
+    ).toEqual({ status: "not-found" });
+    expect(refresh).toHaveBeenCalledTimes(3);
   });
 
   test("treats a crafted request as invalid, without a word about it", async () => {
@@ -238,6 +370,18 @@ describe("an admin acts on a reservation", () => {
     expect(await actions.cancelReservation({ reservationId: "no" })).toEqual({
       status: "invalid",
     });
+    expect(
+      await actions.recordReturn({
+        reservationId: randomUUID(),
+        lines: [],
+      }),
+    ).toEqual({ status: "invalid" });
+    expect(
+      await actions.recordReturn({
+        reservationId: randomUUID(),
+        lines: [{ lineId: "no", returnedQty: 1 }],
+      }),
+    ).toEqual({ status: "invalid" });
     expect(refresh).not.toHaveBeenCalled();
   });
 
@@ -249,13 +393,16 @@ describe("an admin acts on a reservation", () => {
         email: `coach-${randomUUID()}@example.com`,
       },
     });
-    const { reservation } = await reservationOfCoach(coach.id);
-    vi.spyOn(db, "$transaction").mockRejectedValueOnce(
-      new Error("connection lost"),
-    );
+    const { reservation, lines } = await reservationOfCoach(coach.id);
+    vi.spyOn(db, "$transaction")
+      .mockRejectedValueOnce(new Error("connection lost"))
+      .mockRejectedValueOnce(new Error("connection lost"));
 
     expect(
       await actions.checkOutReservation({ reservationId: reservation.id }),
+    ).toEqual({ status: "failed" });
+    expect(
+      await actions.recordReturn(returnAnswerOf(reservation.id, lines)),
     ).toEqual({ status: "failed" });
     expect(refresh).not.toHaveBeenCalled();
   });

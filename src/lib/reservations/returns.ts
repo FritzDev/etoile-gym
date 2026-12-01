@@ -1,0 +1,262 @@
+// Recording what came back from a handout, and what did not ("Stock rules" in
+// docs/TECHNICAL_PLAN.md, rules 4, 6 and 8; docs/DECISIONS.md, 010 and 028).
+// One return closes the reservation: what came back goes available again, and
+// the rest, missing or damaged, leaves the stock for good. A late or repaired
+// item is added back by adjusting stock, never by a second return. Server
+// only. The Server Action checks the session, the role and validates the
+// input before calling this, and wraps the change in one transaction.
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+
+type Client = PrismaClient | Prisma.TransactionClient;
+
+// What the return form answers for one line.
+export type ReturnLineChange = {
+  lineId: string;
+  returnedQty: number;
+};
+
+// Why a return was refused, when the reservation row was not held.
+export type RecordReturnRefusal =
+  // No reservation has that id.
+  | { status: "not-found" }
+  // The reservation is not CHECKED_OUT: reserved, cancelled, or already
+  // returned. Another admin recorded the return meanwhile: nothing changed
+  // here.
+  | { status: "not-checked-out" };
+
+export type RecordReturnResult =
+  | RecordReturnRefusal
+  // The form's lines do not match the reservation's open lines: a stale page
+  // or a crafted call. Nothing changed.
+  | { status: "invalid-lines" }
+  | { status: "returned" };
+
+export async function recordReturn(
+  client: Client,
+  {
+    reservationId,
+    adminId,
+    lines,
+  }: {
+    reservationId: string;
+    adminId: string;
+    lines: ReturnLineChange[];
+  },
+): Promise<RecordReturnResult> {
+  // Stock rule 6: the reservation row is held first, with the expected status
+  // in the condition. The row's own fields do not change yet, so a refusal
+  // below changes nothing, not even "updatedAt". A second return waits here
+  // and then matches no row once the first one has committed.
+  const held = await client.$queryRaw<{ held: number }[]>`
+    SELECT 1 AS held
+    FROM "Reservation"
+    WHERE "id" = ${reservationId} AND "status" = 'CHECKED_OUT'
+    FOR UPDATE`;
+  if (held.length === 0) {
+    return refusalOf(client, reservationId);
+  }
+
+  // The lines that were handed out. A removed line gave its quantity back
+  // before the handout, so it is not part of the return. Lines cannot change
+  // from here: removing one requires the RESERVED status, and this
+  // transaction holds the row.
+  const openLines = await client.reservationLine.findMany({
+    where: { reservationId, removedAt: null },
+    select: { id: true, variantId: true, quantity: true },
+  });
+
+  // The form must answer for every open line exactly once, within what was
+  // booked: the return sets a returned quantity on each of them
+  // (docs/DECISIONS.md, 028). An answer for another line, a repeated answer,
+  // or a quantity beyond what was booked is a stale form or a crafted call.
+  const answers = new Map<string, number>();
+  for (const { lineId, returnedQty } of lines) {
+    answers.set(lineId, returnedQty);
+  }
+  const joined = openLines.flatMap(({ id, ...line }) => {
+    const returnedQty = answers.get(id);
+    return returnedQty === undefined
+      ? []
+      : [{ ...line, lineId: id, returnedQty }];
+  });
+  if (
+    answers.size !== lines.length ||
+    answers.size !== openLines.length ||
+    joined.length !== openLines.length ||
+    joined.some(
+      ({ returnedQty, quantity }) => returnedQty < 0 || returnedQty > quantity,
+    )
+  ) {
+    return { status: "invalid-lines" };
+  }
+
+  // Stock rule 6: the status change names the status it expects. The row is
+  // held by this transaction, so the condition stays as a guard, not as the
+  // lock. The database's clock stamps the date and the signed-in admin is
+  // recorded, as everywhere here.
+  await client.$executeRaw`
+    UPDATE "Reservation"
+    SET "status" = 'RETURNED', "returnedAt" = now(),
+        "returnedById" = ${adminId}, "updatedAt" = now()
+    WHERE "id" = ${reservationId} AND "status" = 'CHECKED_OUT'`;
+
+  // Stock rules 4 and 8: each variant in id order, so simultaneous operations
+  // cannot deadlock on the variant rows. What came back goes available again
+  // and the rest leaves the stock. Relative updates, never a read written
+  // back (stock rule 2).
+  const ordered = [...joined].sort((a, b) =>
+    a.variantId < b.variantId ? -1 : a.variantId > b.variantId ? 1 : 0,
+  );
+  for (const { lineId, variantId, quantity, returnedQty } of ordered) {
+    await client.reservationLine.update({
+      where: { id: lineId },
+      data: { returnedQty },
+    });
+    await client.variant.update({
+      where: { id: variantId },
+      data: {
+        availableQty: { increment: returnedQty },
+        totalQty: { decrement: quantity - returnedQty },
+      },
+    });
+  }
+  return { status: "returned" };
+}
+
+// Why the row was not held: no such reservation, or another admin's change.
+// The row is not locked here: this only names a refusal for a change that has
+// already been refused.
+async function refusalOf(
+  client: Client,
+  reservationId: string,
+): Promise<RecordReturnRefusal> {
+  const reservation = await client.reservation.findUnique({
+    where: { id: reservationId },
+    select: { status: true },
+  });
+  return reservation ? { status: "not-checked-out" } : { status: "not-found" };
+}
+
+// One line of the list of all losses: what a return recorded as missing or
+// damaged, with the return's date and admin.
+export type LossLine = {
+  lineId: string;
+  reservationId: string;
+  teamName: string;
+  coachName: string;
+  // When the return was recorded, and by which admin. The database check for
+  // RETURNED guarantees both exist; nullable so a missing one is visible on
+  // the screen instead of hidden behind a cast or a made-up value.
+  returnedAt: Date | null;
+  returnedByName: string | null;
+  costumeModelName: string;
+  label: string;
+  // What was booked, what came back, what did not.
+  quantity: number;
+  returnedQty: number;
+  missingQty: number;
+  // The variant's order in its model, as the query read it.
+  sortOrder: number;
+};
+
+const lossSelect = {
+  id: true,
+  reservationId: true,
+  quantity: true,
+  returnedQty: true,
+  variant: {
+    select: {
+      label: true,
+      sortOrder: true,
+      costumeModel: { select: { name: true } },
+    },
+  },
+  reservation: {
+    select: {
+      teamName: true,
+      returnedAt: true,
+      coach: { select: { name: true } },
+      returnedBy: { select: { name: true } },
+    },
+  },
+} satisfies Prisma.ReservationLineSelect;
+
+// The row the losses query reads, as the unit test builds it too.
+export type StoredLossLine = Prisma.ReservationLineGetPayload<{
+  select: typeof lossSelect;
+}>;
+
+// The list of all losses: every line of a recorded return whose quantity did
+// not all come back. A removed line was never handed out, so it is not a
+// loss; a fully returned line lost nothing, and the database keeps it out
+// of what is read. The database check for RETURNED guarantees the date and
+// the admin exist (docs/DECISIONS.md, 028).
+export async function listLosses(client: Client): Promise<LossLine[]> {
+  const rows = await client.reservationLine.findMany({
+    where: {
+      removedAt: null,
+      // Only a return sets a returned quantity, and only a line that lost
+      // something is a loss: the filter runs in the database, against the
+      // quantity of the same row.
+      returnedQty: {
+        not: null,
+        lt: client.reservationLine.fields.quantity,
+      },
+      reservation: { status: "RETURNED" },
+    },
+    select: lossSelect,
+    // Most recent return first, then ordered the way the screens next to it
+    // order lines (docs/lessons-learned.md, L25): by model, then by the
+    // variant's sort order. The label is only the last tiebreaker, because
+    // as text « 10 ans » sorts before « 8 ans ». `lossesOf` sorts the same
+    // way, so the two cannot disagree.
+    orderBy: [
+      { reservation: { returnedAt: "desc" } },
+      { variant: { costumeModel: { name: "asc" } } },
+      { variant: { sortOrder: "asc" } },
+      { variant: { label: "asc" } },
+    ],
+  });
+  return lossesOf(rows);
+}
+
+// What the rows above become on the screen: only the lines that lost
+// something, most recent return first, then ordered the way the query
+// already orders them. A row the query should not have returned — one
+// without a returned quantity, or fully returned — counts as nothing came
+// back: the query filters, this only keeps the screen honest.
+export function lossesOf(rows: StoredLossLine[]): LossLine[] {
+  return rows
+    .filter(({ quantity, returnedQty }) => (returnedQty ?? 0) < quantity)
+    .map((row) => ({
+      lineId: row.id,
+      reservationId: row.reservationId,
+      teamName: row.reservation.teamName,
+      coachName: row.reservation.coach.name,
+      // Kept as read, missing value included: the screen guards them, the
+      // way the handout page guards its dates and names.
+      returnedAt: row.reservation.returnedAt,
+      returnedByName: row.reservation.returnedBy?.name ?? null,
+      costumeModelName: row.variant.costumeModel.name,
+      label: row.variant.label,
+      sortOrder: row.variant.sortOrder,
+      quantity: row.quantity,
+      returnedQty: row.returnedQty ?? 0,
+      missingQty: row.quantity - (row.returnedQty ?? 0),
+    }))
+    .sort((a, b) => {
+      // A row without a date, were it ever to appear, sorts as the oldest.
+      const aTime = a.returnedAt?.getTime() ?? 0;
+      const bTime = b.returnedAt?.getTime() ?? 0;
+      if (aTime !== bTime) {
+        return bTime - aTime;
+      }
+      if (a.costumeModelName !== b.costumeModelName) {
+        return a.costumeModelName < b.costumeModelName ? -1 : 1;
+      }
+      if (a.sortOrder !== b.sortOrder) {
+        return a.sortOrder - b.sortOrder;
+      }
+      return a.label < b.label ? -1 : a.label > b.label ? 1 : 0;
+    });
+}

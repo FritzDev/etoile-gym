@@ -10,6 +10,7 @@ import type {
   CancelMyReservationResult,
   RemoveMyLineResult,
 } from "@/lib/reservations/my-reservations";
+import type { RecordReturnResult } from "@/lib/reservations/returns";
 
 // The four statuses, as the life cycle table names them.
 export const reservationStatusLabels: Record<ReservationStatus, string> = {
@@ -33,7 +34,8 @@ export type RefusalStatus =
   | Exclude<CancelMyReservationResult, { status: "cancelled" }>["status"]
   | Exclude<RemoveMyLineResult, { status: "removed" }>["status"]
   | Exclude<CheckOutReservationResult, { status: "checked-out" }>["status"]
-  | Exclude<CancelReservationResult, { status: "cancelled" }>["status"];
+  | Exclude<CancelReservationResult, { status: "cancelled" }>["status"]
+  | Exclude<RecordReturnResult, { status: "returned" }>["status"];
 
 // The refusals of the reservation actions. The two access ones are normally
 // handled by leaveWithoutAccess, which leaves the page: they are worded here
@@ -43,6 +45,10 @@ const refusals: Record<RefusalStatus, string> = {
   failed: "L’opération a échoué. Réessayez.",
   "not-found": "Réservation introuvable. Rechargez la page.",
   "not-reserved": "Cette réservation n’est plus réservée. Rechargez la page.",
+  "not-checked-out":
+    "Cette réservation n’est plus marquée sortie. Rechargez la page.",
+  "invalid-lines":
+    "Le formulaire ne correspond plus à cette réservation. Rechargez la page.",
   "already-removed": "Cette ligne a déjà été retirée. Rechargez la page.",
   "line-not-found":
     "Cette ligne n’est pas dans cette réservation. Rechargez la page.",
