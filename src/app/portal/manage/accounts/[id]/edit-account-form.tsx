@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useRef, useState } from "react";
+import { ConfirmStep } from "@/components/confirm-step";
 import { FormError } from "@/components/form-message";
 import {
   leaveWithoutAccess,
@@ -25,7 +26,6 @@ import {
 } from "@/lib/accounts/messages";
 import { AccountFields } from "../account-fields";
 import { type UpdateAccountResult, updateAccount } from "../actions";
-import { ConfirmStep } from "../confirm-step";
 
 const savedMessage = "Compte enregistré.";
 const accessEndedMessage =

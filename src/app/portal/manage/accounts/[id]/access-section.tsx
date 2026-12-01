@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ConfirmStep } from "@/components/confirm-step";
 import { FormError } from "@/components/form-message";
 import {
   leaveWithoutAccess,
@@ -17,7 +18,6 @@ import {
   refusalMessage,
 } from "@/lib/accounts/messages";
 import { deactivateAccount, reactivateAccount } from "../actions";
-import { ConfirmStep } from "../confirm-step";
 
 const deactivatedMessage = "Compte désactivé.";
 const reactivatedMessage =

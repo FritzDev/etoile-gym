@@ -2,6 +2,7 @@
 
 import { LinkIcon } from "lucide-react";
 import { useState } from "react";
+import { ConfirmStep } from "@/components/confirm-step";
 import { FormError } from "@/components/form-message";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,6 @@ import {
   refusalMessage,
 } from "@/lib/accounts/messages";
 import { type CreateLinkResult, createLink } from "../actions";
-import { ConfirmStep } from "../confirm-step";
 import { LinkPanel } from "../link-panel";
 import { useNewLink } from "../use-new-link";
 

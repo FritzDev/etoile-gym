@@ -79,7 +79,7 @@ is the single mapping between the two. Read it before naming anything; never int
 | basket (`/portal/basket`) | Panier |
 | new costume model (`/portal/manage/catalogue/new`) | Ajouter un costume |
 | costume model (`/portal/manage/catalogue/[id]`) | Costume |
-| my reservations | Mes réservations |
+| my reservations (`/portal/reservations`) | Mes réservations |
 | management (admin area, `/portal/manage`) | Gestion |
 | booking window (`/portal/manage/booking-window`) | Période de réservation |
 | accounts (`/portal/manage/accounts`) | Comptes |

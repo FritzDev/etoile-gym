@@ -49,13 +49,34 @@ export async function createVariant(
   });
 }
 
-export function createReservation(client: PrismaClient, coachId: string) {
-  return client.reservation.create({
+// A reservation with its lines, holding the stock those lines hold, the way
+// a confirmation leaves it: what the tests of cancelling and removing start
+// from.
+export async function createReservation(
+  client: PrismaClient,
+  coachId: string,
+  {
+    teamName = "Équipe d'exemple",
+    lines = [],
+  }: {
+    teamName?: string;
+    lines?: { variantId: string; quantity: number }[];
+  } = {},
+) {
+  const reservation = await client.reservation.create({
     data: {
       coachId,
-      teamName: "Équipe d'exemple",
+      teamName,
       submissionId: randomUUID(),
       confirmationResult: {},
+      lines: { create: lines },
     },
   });
+  for (const { variantId, quantity } of lines) {
+    await client.variant.update({
+      where: { id: variantId },
+      data: { availableQty: { decrement: quantity } },
+    });
+  }
+  return reservation;
 }

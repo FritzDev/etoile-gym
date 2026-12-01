@@ -1,0 +1,48 @@
+// The words the reservation screens share: what the server renders (the list,
+// the statuses) and what the screens answer (the refusals). Terms follow
+// docs/GLOSSARY.md.
+import type { ReservationStatus } from "@/generated/prisma/enums";
+import type {
+  CancelMyReservationResult,
+  RemoveMyLineResult,
+} from "@/lib/reservations/my-reservations";
+
+// The four statuses, as the life cycle table names them.
+export const reservationStatusLabels: Record<ReservationStatus, string> = {
+  RESERVED: "Réservé",
+  CHECKED_OUT: "Sorti",
+  RETURNED: "Rendu",
+  CANCELLED: "Annulé",
+};
+
+// Every status the two actions answer when they did not do their work: the
+// engine's refusals (the results minus their success statuses), plus the
+// ones the Server Actions add before the engine runs. A refusal added to
+// one of the results reaches a call site that this union does not cover,
+// and the Record below fails to compile until the message is worded.
+export type RefusalStatus =
+  | "signed-out"
+  | "forbidden"
+  | "invalid"
+  | "failed"
+  | Exclude<CancelMyReservationResult, { status: "cancelled" }>["status"]
+  | Exclude<RemoveMyLineResult, { status: "removed" }>["status"];
+
+// The refusals of the my-reservations actions. The two access ones are
+// normally handled by leaveWithoutAccess, which leaves the page: they are
+// worded here so the Record stays complete anyway.
+const refusals: Record<RefusalStatus, string> = {
+  invalid: "La demande n’est pas valable. Rechargez la page.",
+  failed: "L’opération a échoué. Réessayez.",
+  "not-found": "Réservation introuvable. Rechargez la page.",
+  "not-reserved": "Cette réservation n’est plus réservée. Rechargez la page.",
+  "already-removed": "Cette ligne a déjà été retirée. Rechargez la page.",
+  "line-not-found":
+    "Cette ligne n’est pas dans cette réservation. Rechargez la page.",
+  "signed-out": "Votre session a pris fin. Reconnectez-vous.",
+  forbidden: "Vous n’avez plus accès à cette page.",
+};
+
+export function refusalMessage(status: RefusalStatus) {
+  return refusals[status];
+}
