@@ -5,6 +5,10 @@
 // and wrap each call in one transaction (stock rule 6).
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { ReservationStatus } from "@/generated/prisma/enums";
+import {
+  restoreReservationStock,
+  restoreStock,
+} from "@/lib/reservations/reservation-stock";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
@@ -107,7 +111,7 @@ export async function cancelMyReservation(
     return refusalOf(client, { coachId, reservationId });
   }
 
-  await restoreOpenLines(client, reservationId);
+  await restoreReservationStock(client, reservationId);
   return { status: "cancelled" };
 }
 
@@ -210,30 +214,4 @@ async function refusalOf(
     select: { status: true },
   });
   return reservation ? { status: "not-reserved" } : { status: "not-found" };
-}
-
-// What the open lines took goes back (stock rule 7). The caller holds the
-// reservation lock, so this list is stable while it runs. Stock rule 4: one
-// order for every stock change, by variant id.
-async function restoreOpenLines(client: Client, reservationId: string) {
-  const lines = await client.reservationLine.findMany({
-    where: { reservationId, removedAt: null },
-    select: { variantId: true, quantity: true },
-  });
-  await restoreStock(client, lines);
-}
-
-async function restoreStock(
-  client: Client,
-  lines: { variantId: string; quantity: number }[],
-) {
-  const ordered = [...lines].sort((a, b) =>
-    a.variantId < b.variantId ? -1 : a.variantId > b.variantId ? 1 : 0,
-  );
-  for (const { variantId, quantity } of ordered) {
-    await client.variant.update({
-      where: { id: variantId },
-      data: { availableQty: { increment: quantity } },
-    });
-  }
 }

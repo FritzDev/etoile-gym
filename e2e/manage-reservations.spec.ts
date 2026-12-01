@@ -1,0 +1,326 @@
+// An admin finds what a team booked at the handout, checks it out after a
+// confirmation and cancels another reservation, restoring its stock. Search by
+// coach, team and costume, filter by status, and a coach cannot open the admin
+// screen (docs/TECHNICAL_PLAN.md, "Stock rules"; docs/DECISIONS.md, 010 and
+// 028).
+import { randomUUID } from "node:crypto";
+import type { Page } from "@playwright/test";
+import {
+  type Accounts,
+  expect,
+  expectNoSidewaysScroll,
+  signIn,
+  test,
+  toast,
+} from "./support/test.ts";
+
+const main = (page: Page) => page.getByRole("main");
+const heading = (page: Page) =>
+  page.getByRole("heading", { level: 1, name: "Réservations" });
+const rows = (page: Page) => main(page).locator("[data-reservation]");
+const rowOf = (page: Page, teamName: string) =>
+  rows(page).filter({ hasText: teamName });
+
+// A reservation holding stock, as a confirmation leaves it.
+async function bookFor(
+  accounts: Accounts,
+  coachId: string,
+  teamName: string,
+  lines: { variantId: string; quantity: number }[],
+) {
+  const reservation = await accounts.client.reservation.create({
+    data: {
+      coachId,
+      teamName,
+      submissionId: randomUUID(),
+      confirmationResult: { lines: [] },
+      lines: { create: lines },
+    },
+  });
+  for (const { variantId, quantity } of lines) {
+    await accounts.client.variant.update({
+      where: { id: variantId },
+      data: { availableQty: { decrement: quantity } },
+    });
+  }
+  return reservation;
+}
+
+async function openFromManage(page: Page) {
+  const menu = page.getByRole("navigation", { name: "Menu principal" });
+  await menu.getByRole("link", { name: "Gestion" }).click();
+  await main(page)
+    .getByRole("link", { name: /Réservations/ })
+    .click();
+  await expect(heading(page)).toBeVisible();
+}
+
+async function search(page: Page, text: string) {
+  await page.getByLabel("Rechercher").fill(text);
+  await page.getByRole("button", { name: "Rechercher" }).click();
+}
+
+test("an admin finds a team's reservation, checks it out and cancels another", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const modelOne = `Tutus du gala ${token}`;
+  const modelTwo = `Jupes du gala ${token}`;
+  const teamOne = `Poussines pirates ${token}`;
+  const teamTwo = `Benjamins acros ${token}`;
+  const small = `Petite ${token}`;
+  const large = `Grande ${token}`;
+  const unique = `Unique ${token}`;
+  const coachOne = await accounts.newUser({ role: "COACH" });
+  const coachTwo = await accounts.newUser({ role: "COACH" });
+  const coachOneName = `Aline Martin ${token}`;
+  const coachTwoName = `Bruno Petit ${token}`;
+  await accounts.client.user.update({
+    where: { id: coachOne.id },
+    data: { name: coachOneName },
+  });
+  await accounts.client.user.update({
+    where: { id: coachTwo.id },
+    data: { name: coachTwoName },
+  });
+  const admin = await accounts.newUser({ role: "ADMIN" });
+
+  const modelA = await accounts.client.costumeModel.create({
+    data: { name: modelOne, category: "BOTTOM" },
+  });
+  const modelB = await accounts.client.costumeModel.create({
+    data: { name: modelTwo, category: "BOTTOM" },
+  });
+  const smallVariant = await accounts.client.variant.create({
+    data: {
+      costumeModelId: modelA.id,
+      label: small,
+      sizeType: "CUSTOM",
+      sortOrder: 0,
+      totalQty: 6,
+      availableQty: 6,
+    },
+  });
+  const largeVariant = await accounts.client.variant.create({
+    data: {
+      costumeModelId: modelA.id,
+      label: large,
+      sizeType: "CUSTOM",
+      sortOrder: 1,
+      totalQty: 6,
+      availableQty: 6,
+    },
+  });
+  const uniqueVariant = await accounts.client.variant.create({
+    data: {
+      costumeModelId: modelB.id,
+      label: unique,
+      sizeType: "CUSTOM",
+      sortOrder: 0,
+      totalQty: 6,
+      availableQty: 6,
+    },
+  });
+  const first = await bookFor(accounts, coachOne.id, teamOne, [
+    { variantId: smallVariant.id, quantity: 2 },
+    { variantId: largeVariant.id, quantity: 3 },
+  ]);
+  const second = await bookFor(accounts, coachOne.id, teamTwo, [
+    { variantId: uniqueVariant.id, quantity: 1 },
+  ]);
+  await bookFor(accounts, coachTwo.id, `Minimes étoiles ${token}`, [
+    { variantId: uniqueVariant.id, quantity: 1 },
+  ]);
+
+  await signIn(page, admin);
+  await openFromManage(page);
+  await expectNoSidewaysScroll(page);
+
+  // Searching by the team leaves the other teams out.
+  await search(page, teamOne);
+  await expect(rowOf(page, teamOne)).toHaveCount(1);
+  await expect(main(page).getByText(teamTwo)).toHaveCount(0);
+
+  // Searching by the costume finds every reservation that has it.
+  await search(page, modelOne);
+  await expect(rowOf(page, teamOne)).toHaveCount(1);
+  await expect(rowOf(page, teamTwo)).toHaveCount(0);
+
+  // Searching by the coach finds all of their teams, under their name.
+  await search(page, coachOneName);
+  await expect(rowOf(page, teamOne)).toHaveCount(1);
+  await expect(rowOf(page, teamTwo)).toHaveCount(1);
+  await expect(
+    main(page).getByRole("heading", { level: 2, name: coachOneName }),
+  ).toBeVisible();
+
+  // Filtering by status: nothing has been handed out yet.
+  await page.getByLabel("Statut").selectOption("CHECKED_OUT");
+  await expect(
+    main(page).getByText("Aucune réservation ne correspond à ces filtres."),
+  ).toBeVisible();
+  await page.getByLabel("Statut").selectOption("all");
+  await expect(rowOf(page, teamOne)).toHaveCount(1);
+  await expectNoSidewaysScroll(page);
+
+  // The handout view lists what to give to this team, on a phone.
+  await rowOf(page, teamOne).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: teamOne }),
+  ).toBeVisible();
+  await expect(page.getByText(`Coach : ${coachOneName}`)).toBeVisible();
+  await expect(page.getByText(`${modelOne} — taille ${small}`)).toBeVisible();
+  await expect(page.getByText(`${modelOne} — taille ${large}`)).toBeVisible();
+  await expectNoSidewaysScroll(page);
+
+  // Checking out asks first; leaving the question changes nothing.
+  await page.getByRole("button", { name: "Marquer sorti" }).click();
+  await page.getByRole("button", { name: "Annuler" }).click();
+  await expect(
+    page.getByRole("button", { name: "Marquer sorti" }),
+  ).toBeVisible();
+  expect(
+    (
+      await accounts.client.reservation.findUniqueOrThrow({
+        where: { id: first.id },
+      })
+    ).status,
+  ).toBe("RESERVED");
+
+  await page.getByRole("button", { name: "Marquer sorti" }).click();
+  await page.getByRole("button", { name: "Confirmer" }).click();
+  await expect(toast(page, "Réservation marquée sortie.").last()).toBeVisible();
+  await expect(main(page).locator("[data-status]").first()).toHaveAttribute(
+    "data-status",
+    "CHECKED_OUT",
+  );
+  await expect(page.getByText(/^Sortie le/)).toBeVisible();
+  await expect(page.getByText(`par ${admin.name}`)).toBeVisible();
+  // What was to hand out is now out: the section says so, and no total invites
+  // the admin to give the costumes a second time.
+  await expect(
+    main(page).getByRole("heading", {
+      level: 2,
+      name: "Costumes sortis",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("heading", {
+      level: 2,
+      name: "À remettre",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  const checkedOut = await accounts.client.reservation.findUniqueOrThrow({
+    where: { id: first.id },
+  });
+  expect(checkedOut.status).toBe("CHECKED_OUT");
+  expect(checkedOut.checkedOutAt).not.toBeNull();
+  expect(checkedOut.checkedOutById).toBe(admin.id);
+  // The handout still holds the stock.
+  expect(
+    (
+      await accounts.client.variant.findUniqueOrThrow({
+        where: { id: smallVariant.id },
+      })
+    ).availableQty,
+  ).toBe(4);
+
+  // Cancelling the other reservation asks too, and gives its stock back.
+  await main(page).getByRole("link", { name: "Réservations" }).click();
+  await expect(heading(page)).toBeVisible();
+  await search(page, teamTwo);
+  await expect(rowOf(page, teamTwo)).toHaveCount(1);
+  await rowOf(page, teamTwo).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: teamTwo }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Annuler la réservation" }).click();
+  await page.getByRole("button", { name: "Confirmer" }).click();
+  await expect(
+    toast(page, "Réservation annulée. Le stock redevient disponible.").last(),
+  ).toBeVisible();
+  await expect(main(page).locator("[data-status]").first()).toHaveAttribute(
+    "data-status",
+    "CANCELLED",
+  );
+  const cancelled = await accounts.client.reservation.findUniqueOrThrow({
+    where: { id: second.id },
+  });
+  expect(cancelled.status).toBe("CANCELLED");
+  expect(cancelled.cancelledAt).not.toBeNull();
+  // Its piece is back: the other team still holds one of this variant.
+  expect(
+    (
+      await accounts.client.variant.findUniqueOrThrow({
+        where: { id: uniqueVariant.id },
+      })
+    ).availableQty,
+  ).toBe(5);
+  // A cancelled reservation has nothing to hand out: the section is neutral.
+  await expect(
+    main(page).getByRole("heading", {
+      level: 2,
+      name: "Costumes",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("heading", {
+      level: 2,
+      name: "À remettre",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
+
+  // Two admins at the handout, or a coach who cancelled first: the refusal
+  // re-reads the page, so the stale buttons and status do not stay on screen.
+  const racedTeam = `Cadettes jungle ${token}`;
+  const raced = await bookFor(accounts, coachTwo.id, racedTeam, [
+    { variantId: largeVariant.id, quantity: 1 },
+  ]);
+  await main(page).getByRole("link", { name: "Réservations" }).click();
+  await expect(heading(page)).toBeVisible();
+  await search(page, racedTeam);
+  await expect(rowOf(page, racedTeam)).toHaveCount(1);
+  await rowOf(page, racedTeam).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: racedTeam }),
+  ).toBeVisible();
+  await accounts.client.reservation.update({
+    where: { id: raced.id },
+    data: { status: "CANCELLED", cancelledAt: new Date() },
+  });
+  await page.getByRole("button", { name: "Annuler la réservation" }).click();
+  await page.getByRole("button", { name: "Confirmer" }).click();
+  await expect(
+    toast(
+      page,
+      "Cette réservation n’est plus réservée. Rechargez la page.",
+    ).last(),
+  ).toBeVisible();
+  await expect(main(page).locator("[data-status]").first()).toHaveAttribute(
+    "data-status",
+    "CANCELLED",
+  );
+  await expect(
+    page.getByRole("button", { name: "Annuler la réservation" }),
+  ).toHaveCount(0);
+
+  // A coach cannot open the admin screen, not even by typing its address.
+  await page.getByRole("button", { name: "Se déconnecter" }).click();
+  await expect(page).toHaveURL("/sign-in");
+  await signIn(page, { ...coachOne, name: coachOneName });
+  for (const path of [
+    "/portal/manage/reservations",
+    `/portal/manage/reservations/${second.id}`,
+  ]) {
+    await page.goto(path);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Page introuvable" }),
+    ).toBeVisible();
+  }
+});

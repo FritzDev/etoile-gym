@@ -1,0 +1,283 @@
+// The admin's view of every reservation: finding what a team booked at the
+// handout, checking out and cancelling ("Stock rules" in
+// docs/TECHNICAL_PLAN.md; docs/DECISIONS.md, 010 and 028). Server only. The
+// Server Actions check the session, the role and validate the input before
+// calling these functions, and wrap each change in one transaction (stock rule
+// 6).
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import type { ReservationStatus } from "@/generated/prisma/enums";
+import { reservationStatusSchema } from "@/lib/reservations/admin-reservation-schemas";
+import { restoreReservationStock } from "@/lib/reservations/reservation-stock";
+
+type Client = PrismaClient | Prisma.TransactionClient;
+
+export type AdminReservationLine = {
+  id: string;
+  variantId: string;
+  quantity: number;
+  // Set when the coach removed the line before checkout. It stays in the
+  // history (docs/DECISIONS.md, 010).
+  removedAt: Date | null;
+  costumeModelName: string;
+  label: string;
+};
+
+export type AdminReservation = {
+  id: string;
+  status: ReservationStatus;
+  teamName: string;
+  // When the reservation was confirmed.
+  createdAt: Date;
+  cancelledAt: Date | null;
+  checkedOutAt: Date | null;
+  // The admin who recorded the handout, once it happened.
+  checkedOutByName: string | null;
+  returnedAt: Date | null;
+  coachId: string;
+  coachName: string;
+  lines: AdminReservationLine[];
+};
+
+// What the admin list shows: the reservations of one coach, under their name.
+export type AdminCoachGroup = {
+  coachId: string;
+  coachName: string;
+  reservations: AdminReservation[];
+};
+
+export type AdminReservationFilters = {
+  // null is every status.
+  status: ReservationStatus | null;
+  search: string;
+};
+
+export type AdminReservationFiltersInput = {
+  [key: string]: string | string[] | undefined;
+};
+
+// The handout is the reason the screen exists: it opens on what is still to
+// give. "all" and an unknown value are both answered explicitly, because a
+// link shared with an old status must still open the list.
+export const defaultAdminReservationStatus: ReservationStatus = "RESERVED";
+
+function firstValue(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export function parseAdminReservationFilters(
+  input: AdminReservationFiltersInput,
+): AdminReservationFilters {
+  const rawStatus = firstValue(input.status);
+  const parsed = reservationStatusSchema.safeParse(rawStatus);
+  return {
+    status:
+      rawStatus === "all"
+        ? null
+        : parsed.success
+          ? parsed.data
+          : defaultAdminReservationStatus,
+    search: (firstValue(input.q) ?? "").trim().slice(0, 100),
+  };
+}
+
+export function hasActiveAdminFilters(filters: AdminReservationFilters) {
+  return (
+    filters.status !== defaultAdminReservationStatus || filters.search !== ""
+  );
+}
+
+// The same line order as the coach's list and the catalogue (docs/DECISIONS.md,
+// 028; docs/lessons-learned.md, L25): by model, then by the variant's sort
+// order. The label is only the last tiebreaker, because as text « 10 ans »
+// sorts before « 8 ans ».
+const lineSelect = {
+  id: true,
+  variantId: true,
+  quantity: true,
+  removedAt: true,
+  variant: {
+    select: { label: true, costumeModel: { select: { name: true } } },
+  },
+} satisfies Prisma.ReservationLineSelect;
+
+const reservationSelect = {
+  id: true,
+  status: true,
+  teamName: true,
+  createdAt: true,
+  cancelledAt: true,
+  checkedOutAt: true,
+  returnedAt: true,
+  coach: { select: { id: true, name: true } },
+  checkedOutBy: { select: { name: true } },
+  lines: {
+    orderBy: [
+      { variant: { costumeModel: { name: "asc" } } },
+      { variant: { sortOrder: "asc" } },
+      { variant: { label: "asc" } },
+    ],
+    select: lineSelect,
+  },
+} satisfies Prisma.ReservationSelect;
+
+type StoredReservation = Prisma.ReservationGetPayload<{
+  select: typeof reservationSelect;
+}>;
+
+function toAdminReservation(row: StoredReservation): AdminReservation {
+  const { coach, checkedOutBy, lines, ...reservation } = row;
+  return {
+    ...reservation,
+    coachId: coach.id,
+    coachName: coach.name,
+    checkedOutByName: checkedOutBy?.name ?? null,
+    lines: lines.map(({ variant, ...line }) => ({
+      ...line,
+      costumeModelName: variant.costumeModel.name,
+      label: variant.label,
+    })),
+  };
+}
+
+// Groups the rows as the screen shows them: one block per coach. The rows come
+// ordered by coach, then team, so a group keeps the order it was read in.
+export function groupReservationsByCoach(
+  reservations: AdminReservation[],
+): AdminCoachGroup[] {
+  const groups = new Map<string, AdminCoachGroup>();
+  for (const reservation of reservations) {
+    const group = groups.get(reservation.coachId);
+    if (group) {
+      group.reservations.push(reservation);
+      continue;
+    }
+    groups.set(reservation.coachId, {
+      coachId: reservation.coachId,
+      coachName: reservation.coachName,
+      reservations: [reservation],
+    });
+  }
+  return [...groups.values()];
+}
+
+// Searches the coach's name, the team or show, and the costume names of the
+// lines. Case is ignored, as a phone types it.
+export async function listAdminReservations(
+  client: Client,
+  { status, search }: AdminReservationFilters,
+): Promise<AdminCoachGroup[]> {
+  const term = search.trim();
+  const where: Prisma.ReservationWhereInput = {};
+  if (status !== null) {
+    where.status = status;
+  }
+  if (term !== "") {
+    where.OR = [
+      { teamName: { contains: term, mode: "insensitive" } },
+      { coach: { name: { contains: term, mode: "insensitive" } } },
+      {
+        lines: {
+          some: {
+            // A removed line is struck through on the handout: searching its
+            // costume must not send the admin to a team that will not get it.
+            removedAt: null,
+            variant: {
+              costumeModel: {
+                name: { contains: term, mode: "insensitive" },
+              },
+            },
+          },
+        },
+      },
+    ];
+  }
+  const rows = await client.reservation.findMany({
+    where,
+    orderBy: [
+      { coach: { name: "asc" } },
+      { teamName: "asc" },
+      { createdAt: "desc" },
+    ],
+    select: reservationSelect,
+  });
+  return groupReservationsByCoach(rows.map(toAdminReservation));
+}
+
+// One reservation, for the handout screen. An unknown id has no page.
+export async function readAdminReservation(
+  client: Client,
+  reservationId: string,
+): Promise<AdminReservation | null> {
+  const row = await client.reservation.findUnique({
+    where: { id: reservationId },
+    select: reservationSelect,
+  });
+  return row ? toAdminReservation(row) : null;
+}
+
+// What a refusal names, when a conditional update on a reservation matched no
+// row.
+export type StatusRefusal =
+  // No reservation has that id.
+  | { status: "not-found" }
+  // The reservation is not RESERVED any more: cancelled, checked out or
+  // returned. Another admin changed it meanwhile: nothing changed here.
+  | { status: "not-reserved" };
+
+export type CheckOutReservationResult =
+  | StatusRefusal
+  | { status: "checked-out" };
+
+// Stock rule 6: the status change names the status it expects, which locks the
+// reservation row. The database's clock stamps the date and the signed-in
+// admin is recorded, as everywhere here.
+export async function checkOutReservation(
+  client: Client,
+  { reservationId, adminId }: { reservationId: string; adminId: string },
+): Promise<CheckOutReservationResult> {
+  const changed = await client.$executeRaw`
+    UPDATE "Reservation"
+    SET "status" = 'CHECKED_OUT', "checkedOutAt" = now(),
+        "checkedOutById" = ${adminId}, "updatedAt" = now()
+    WHERE "id" = ${reservationId} AND "status" = 'RESERVED'`;
+  if (changed === 0) {
+    return statusRefusalOf(client, reservationId);
+  }
+  return { status: "checked-out" };
+}
+
+export type CancelReservationResult = StatusRefusal | { status: "cancelled" };
+
+// Stock rule 6: the reservation row is updated first, conditional on
+// RESERVED, which locks it. A cancellation or a checkout that lands first
+// matches no row and never touches stock. Stock rule 7 then puts the open
+// lines' quantity back.
+export async function cancelReservation(
+  client: Client,
+  { reservationId }: { reservationId: string },
+): Promise<CancelReservationResult> {
+  const changed = await client.$executeRaw`
+    UPDATE "Reservation"
+    SET "status" = 'CANCELLED', "cancelledAt" = now(), "updatedAt" = now()
+    WHERE "id" = ${reservationId} AND "status" = 'RESERVED'`;
+  if (changed === 0) {
+    return statusRefusalOf(client, reservationId);
+  }
+
+  await restoreReservationStock(client, reservationId);
+  return { status: "cancelled" };
+}
+
+// Why a conditional update on a reservation matched no row. The row is not
+// locked here: this only names a refusal for a change that has already been
+// refused.
+async function statusRefusalOf(
+  client: Client,
+  reservationId: string,
+): Promise<StatusRefusal> {
+  const reservation = await client.reservation.findUnique({
+    where: { id: reservationId },
+    select: { status: true },
+  });
+  return reservation ? { status: "not-reserved" } : { status: "not-found" };
+}
