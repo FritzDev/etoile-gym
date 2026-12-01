@@ -36,7 +36,7 @@ was handed out or what came back.
 
 | Feature | Behaviour |
 | --- | --- |
-| Catalogue | Models with photos; filter by category, size and availability; search by name |
+| Catalogue | Models with photos; filter by category, size, colour and availability; search by name |
 | Basket | A coach collects sizes and quantities from several models for one team or show. Nothing is held until confirmation |
 | Confirmation | Lines with enough stock are booked. A short line is not booked at all (no partial quantity) and stays in the basket with what is left |
 | Booking window | An admin sets when booking opens and closes, and can close it at any time. The app stays online all year; only new bookings are time-boxed |
@@ -45,12 +45,19 @@ was handed out or what came back.
 | Catalogue admin | Add, edit and archive models, sizes, quantities and photos |
 | Coach admin | Add accounts with a name, email and role; edit, deactivate and reactivate them; create activation and reset links to send |
 
-### Sizes
+### Sizes and colours
 
 Sizes are mixed: ages (« 7 ans »), letters (XS to 2XL), numbers (34, 36), one size (« TU »), made to
 measure, and sometimes a colour is the variant. A variant has a free `label`, a `sizeType` (`AGE`,
 `LETTER`, `NUMBER`, `ONE_SIZE`, `CUSTOM`, `COLOR`) and a `sortOrder`. A combination of size and
 colour is one variant with one label.
+
+A variant also has zero, one or several **colours**, from a fixed list of 17 (`docs/DECISIONS.md` →
+033). They are stored in `VariantColor`, not in the label, so a costume whose colour is only in its
+name is still found by the colour filter. A variant of type `COLOR` needs at least one colour; its
+label stays in the variant's own data and unique per model, but the « Taille » filter leaves those
+variants out. With a size and a colour selected, the catalogue counts only the variants that match
+both; sold out is worked out on them alone.
 
 ## Tech stack
 
@@ -112,7 +119,8 @@ Names are indicative; the authentication tables follow Better Auth.
 | `User` | name, email (unique), role (`ADMIN`, `COACH`), deactivation date |
 | `ActivationToken` | user, token hash, expiry, date used |
 | `CostumeModel` | name, category (`BOTTOM`, `TOP`, `DRESS_JUMPSUIT`), photo key, archive date |
-| `Variant` | model, label (unique per model), `sizeType`, `sortOrder`, `totalQty`, `availableQty`, archive date |
+| `Variant` | model, label (unique per model), `sizeType`, `sortOrder`, colours (fixed list), `totalQty`, `availableQty`, archive date |
+| `VariantColor` | variant, colour (from the fixed list); at most once per variant |
 | `BookingWindow` | single row: `opensAt`, `closesAt`, `closedAt` (closed by an admin) |
 | `Reservation` | coach, team or show (free text), status, submission id (unique per coach), confirmation result, status dates, admins who checked out and recorded the return |
 | `ReservationLine` | reservation, variant, quantity, returned quantity, removal date |

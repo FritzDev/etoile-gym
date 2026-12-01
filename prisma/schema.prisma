@@ -138,6 +138,29 @@ enum SizeType {
   COLOR
 }
 
+// The fixed list of a variant's colours, in the order the filter offers them
+// (docs/DECISIONS.md, 033). The French labels are in src/lib/catalogue/colors.ts;
+// adding a value here needs a migration.
+enum Color {
+  BLACK
+  WHITE
+  GREY
+  SILVER
+  GOLD
+  BEIGE
+  BROWN
+  RED
+  PINK
+  ORANGE
+  YELLOW
+  GREEN
+  KHAKI
+  BLUE
+  NAVY
+  PURPLE
+  MULTICOLOUR
+}
+
 enum ReservationStatus {
   RESERVED
   CHECKED_OUT
@@ -180,7 +203,20 @@ model Variant {
   updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
 
   costumeModel CostumeModel      @relation(fields: [costumeModelId], references: [id], onDelete: Restrict)
+  colors       VariantColor[]
   lines        ReservationLine[]
+}
+
+// A variant's colours, from the fixed list. The primary key is what stops a
+// duplicate, and the rows belong to their variant: they go with it, unlike the
+// records with history, which the other foreign keys make undeletable.
+model VariantColor {
+  variantId String
+  color     Color
+
+  variant Variant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@id([variantId, color])
 }
 
 // At most one row, with id 1. No row means booking has never been opened.

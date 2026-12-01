@@ -85,7 +85,57 @@ describe("variant schemas", () => {
       sizeType: "AGE",
       sortOrder: 2,
       totalQty: 12,
+      colors: [],
     });
+  });
+
+  test("keeps each colour once, in the list's order", () => {
+    expect(
+      newVariantSchema.parse({
+        ...variant,
+        costumeModelId: modelId,
+        colors: ["BLUE", "RED", "BLUE", "NAVY"],
+      }).colors,
+    ).toEqual(["RED", "BLUE", "NAVY"]);
+  });
+
+  test("refuses a colour that is not in the list", () => {
+    const result = newVariantSchema.safeParse({
+      ...variant,
+      costumeModelId: modelId,
+      colors: ["TURQUOISE"],
+    });
+
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(
+      "Choisissez une couleur de la liste.",
+    );
+  });
+
+  test("a colour variant needs a colour, another type does not", () => {
+    const colourType = newVariantSchema.safeParse({
+      ...variant,
+      costumeModelId: modelId,
+      sizeType: "COLOR",
+    });
+
+    expect(colourType.error?.issues.map((issue) => issue.message)).toContain(
+      "Choisissez au moins une couleur.",
+    );
+    expect(
+      newVariantSchema.safeParse({
+        ...variant,
+        costumeModelId: modelId,
+        sizeType: "COLOR",
+        colors: ["ORANGE"],
+      }).success,
+    ).toBe(true);
+    expect(
+      newVariantSchema.safeParse({
+        ...variant,
+        costumeModelId: modelId,
+        sizeType: "AGE",
+      }).success,
+    ).toBe(true);
   });
 
   test.each(["", " ", "\u200B", "\u00A0", "\u0000", "\u0085"])(
@@ -142,6 +192,7 @@ describe("variant schemas", () => {
       variantId,
       totalQty: "7",
       previousTotal: "5",
+      colors: ["BLUE"],
     });
 
     expect(result.data).toEqual({
@@ -149,10 +200,42 @@ describe("variant schemas", () => {
       variantId,
       totalQty: 7,
       previousTotal: 5,
+      colors: ["BLUE"],
     });
     expect(
-      variantUpdateSchema.safeParse({ ...variant, variantId }).success,
+      variantUpdateSchema.safeParse({
+        ...variant,
+        variantId,
+        colors: [],
+      }).success,
     ).toBe(false);
+  });
+
+  // An update replaces the colours: a request that names none would delete them.
+  test("refuses an update that names no colours at all", () => {
+    const result = variantUpdateSchema.safeParse({
+      ...variant,
+      variantId,
+      previousTotal: 5,
+    });
+    if (result.success) {
+      throw new Error("the schema accepted the update");
+    }
+
+    expect(catalogueFieldErrors(result.error)).toEqual({
+      colors: "Choisissez une couleur de la liste.",
+    });
+  });
+
+  test("accepts an update with no colours, which clears them", () => {
+    expect(
+      variantUpdateSchema.parse({
+        ...variant,
+        variantId,
+        previousTotal: 5,
+        colors: [],
+      }).colors,
+    ).toEqual([]);
   });
 });
 
@@ -181,5 +264,20 @@ describe("catalogueFieldErrors", () => {
         ],
       }),
     ).toEqual({});
+  });
+
+  test("shows a colour message on the colours field", () => {
+    const result = newVariantSchema.safeParse({
+      ...variant,
+      costumeModelId: modelId,
+      sizeType: "COLOR",
+    });
+    if (result.success) {
+      throw new Error("the schema accepted the form");
+    }
+
+    expect(catalogueFieldErrors(result.error)).toEqual({
+      colors: "Choisissez au moins une couleur.",
+    });
   });
 });

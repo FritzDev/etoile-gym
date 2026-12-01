@@ -282,6 +282,49 @@ describe("one variant label per model, ignoring case", () => {
   });
 });
 
+describe("a variant's colours come from the fixed list", () => {
+  const insertColor = (variantId: string, color: string) =>
+    refusalOf(
+      () => db.$executeRaw`
+        INSERT INTO "VariantColor" ("variantId", "color")
+        VALUES (${variantId}, ${color}::"Color")`,
+    );
+
+  test("a value outside the list is refused", async () => {
+    const variant = await createVariant(db);
+
+    expect(await insertColor(variant.id, "TURQUOISE")).toBe("22P02");
+  });
+
+  test("a colour is stored once per variant", async () => {
+    const variant = await createVariant(db);
+
+    expect(await insertColor(variant.id, "RED")).toBe("accepted");
+    expect(await insertColor(variant.id, "RED")).toBe(
+      "23505 VariantColor_pkey",
+    );
+  });
+
+  test("the same colour belongs to several variants", async () => {
+    const first = await createVariant(db);
+    const second = await createVariant(db);
+    await insertColor(first.id, "RED");
+
+    expect(await insertColor(second.id, "RED")).toBe("accepted");
+  });
+
+  test("a colour needs its variant, and goes with it", async () => {
+    expect(await insertColor(randomUUID(), "RED")).toBe(
+      "23503 VariantColor_variantId_fkey",
+    );
+
+    const variant = await createVariant(db, { colors: ["RED", "BLUE"] });
+    await db.variant.delete({ where: { id: variant.id } });
+
+    expect(await db.variantColor.count()).toBe(0);
+  });
+});
+
 describe("one booking window, which closes after it opens", () => {
   const opensAt = new Date("2027-01-10T08:00:00.000Z");
   const later = (milliseconds: number) =>
@@ -747,7 +790,7 @@ describe("deleting never removes history", () => {
 });
 
 describe("what the database holds", () => {
-  test("only sign-in data follows its user out", async () => {
+  test("deletes follow only sign-in data and a variant's colours", async () => {
     // Anything that deletes or blanks rows by itself: cascade, set null and
     // set default. A new one must be argued for here.
     const rows = await db.$queryRaw<{ name: string }[]>`
@@ -759,6 +802,9 @@ describe("what the database holds", () => {
     expect(rows.map(({ name }) => name)).toEqual([
       "Account_userId_fkey",
       "Session_userId_fkey",
+      // A variant's colours describe the variant, not a record of the past:
+      // they go with it instead of keeping it undeletable (decision 033).
+      "VariantColor_variantId_fkey",
     ]);
   });
 
@@ -794,7 +840,8 @@ describe("what the database holds", () => {
             THEN ' unique ' ELSE ' ' END) AS index
       FROM pg_indexes
       WHERE schemaname = current_schema() AND tablename IN ('CostumeModel',
-        'Variant', 'BookingWindow', 'Reservation', 'ReservationLine')`;
+        'Variant', 'VariantColor', 'BookingWindow', 'Reservation',
+        'ReservationLine')`;
 
     expect(rows.map(({ index }) => index).sort()).toEqual(
       [
@@ -811,6 +858,7 @@ describe("what the database holds", () => {
         "ReservationLine unique (id)",
         'Variant unique ("costumeModelId", lower(label))',
         "Variant unique (id)",
+        'VariantColor unique ("variantId", color)',
       ].sort(),
     );
   });

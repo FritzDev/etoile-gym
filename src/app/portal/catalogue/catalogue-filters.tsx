@@ -7,10 +7,12 @@ import { type ChangeEvent, type FormEvent, useId, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { Color } from "@/generated/prisma/enums";
 import type {
   CatalogueFilters,
   CatalogueSizeGroup,
 } from "@/lib/catalogue/catalogue-browse";
+import { colorLabels } from "@/lib/catalogue/colors";
 import {
   categories,
   categoryLabels,
@@ -25,10 +27,12 @@ const selectClass =
 export function CatalogueFilterForm({
   filters,
   sizes,
+  colors,
   active,
 }: {
   filters: CatalogueFilters;
   sizes: CatalogueSizeGroup[];
+  colors: Color[];
   active: boolean;
 }) {
   const router = useRouter();
@@ -48,6 +52,8 @@ export function CatalogueFilterForm({
     if (category !== "") params.set("category", category);
     const size = String(data.get("size") ?? "");
     if (size !== "") params.set("size", size);
+    const color = String(data.get("color") ?? "");
+    if (color !== "") params.set("color", color);
     const availability = String(data.get("availability") ?? "");
     if (availability !== "" && availability !== "all") {
       params.set("availability", availability);
@@ -147,6 +153,25 @@ export function CatalogueFilterForm({
                 </option>
               ))}
             </optgroup>
+          ))}
+        </select>
+      </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor={`${id}color`}>Couleur</Label>
+        <select
+          id={`${id}color`}
+          name="color"
+          defaultValue={filters.color ?? ""}
+          onChange={applyOnChange}
+          disabled={isPending}
+          className={selectClass}
+        >
+          <option value="">Toutes les couleurs</option>
+          {colors.map((color) => (
+            <option key={color} value={color}>
+              {colorLabels[color]}
+            </option>
           ))}
         </select>
       </div>

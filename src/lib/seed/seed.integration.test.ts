@@ -24,14 +24,20 @@ beforeEach(async () => {
 
 afterAll(() => markDatabase(null));
 
-const nothing = { coaches: 0, models: 0, variants: 0 };
-const everything = { coaches: 3, models: 15, variants: 35 };
+const nothing = { coaches: 0, models: 0, variants: 0, variantColors: 0 };
+const everything = {
+  coaches: 3,
+  models: 15,
+  variants: 35,
+  variantColors: 35,
+};
 
 async function counts() {
   return {
     coaches: await db.user.count(),
     models: await db.costumeModel.count(),
     variants: await db.variant.count(),
+    variantColors: await db.variantColor.count(),
   };
 }
 
@@ -42,6 +48,9 @@ async function snapshot() {
     users: await db.user.findMany({ orderBy }),
     models: await db.costumeModel.findMany({ orderBy }),
     variants: await db.variant.findMany({ orderBy }),
+    variantColors: await db.variantColor.findMany({
+      orderBy: [{ variantId: "asc" }, { color: "asc" }],
+    }),
   };
 }
 
@@ -60,13 +69,14 @@ describe("a first run", () => {
         ...costume,
         archivedAt: null,
         photoKey: null,
-        variants: costume.variants.map((variant) => ({
+        variants: costume.variants.map(({ colors: _colors, ...variant }) => ({
           ...variant,
           availableQty: variant.totalQty,
           archivedAt: null,
         })),
       })),
     );
+    expect(await db.variantColor.count()).toBe(35);
     expect(
       await db.variant.aggregate({
         _sum: { totalQty: true, availableQty: true },
@@ -146,8 +156,39 @@ describe("a second run", () => {
     const id = seedCostumes[0]?.variants[0]?.id;
     await db.variant.delete({ where: { id } });
 
-    expect(await seedDatabase(db)).toEqual(seeded({ ...nothing, variants: 1 }));
+    // The variant's colours went with it, and the seed brings both back.
+    expect(await seedDatabase(db)).toEqual(
+      seeded({ ...nothing, variants: 1, variantColors: 1 }),
+    );
     expect(await counts()).toEqual(everything);
+  });
+
+  test("adds the colours of a database seeded before they existed", async () => {
+    await seedDatabase(db);
+    await db.variantColor.deleteMany();
+
+    expect(await seedDatabase(db)).toEqual(
+      seeded({ ...nothing, variantColors: 35 }),
+    );
+    expect(await counts()).toEqual(everything);
+  });
+
+  test("leaves a colour an admin changed as it is", async () => {
+    await seedDatabase(db);
+    const variant = seedCostumes[0]?.variants[0];
+    const replaced = seedCostumes[0]?.variants[0]?.colors.includes("PINK")
+      ? "RED"
+      : "PINK";
+    await db.variantColor.deleteMany({ where: { variantId: variant?.id } });
+    await db.variantColor.create({
+      data: { variantId: variant?.id ?? "", color: replaced },
+    });
+    const before = await snapshot();
+
+    // The variant has a colour, so the seed does not add the one it was
+    // seeded with beside the admin's.
+    expect(await seedDatabase(db)).toEqual(seeded(nothing));
+    expect(await snapshot()).toEqual(before);
   });
 
   test("adds no twin of a label or an email already there", async () => {
@@ -172,7 +213,8 @@ describe("a second run", () => {
     });
 
     expect(await seedDatabase(db)).toEqual(seeded(nothing));
-    expect(await counts()).toEqual(everything);
+    // The copy has another id, so the seed cannot give it its colours back.
+    expect(await counts()).toEqual({ ...everything, variantColors: 34 });
   });
 });
 
@@ -243,7 +285,7 @@ describe("the whole command", () => {
 
     expect(done).toBe(true);
     expect(lines).toEqual([
-      "Added 3 coaches, 15 costume models and 35 variants. Rows already there were left as they are.",
+      "Added 3 coaches, 15 costume models, 35 variants and 35 colours. Rows already there were left as they are.",
     ]);
     expect(await counts()).toEqual(everything);
   });

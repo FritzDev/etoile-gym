@@ -56,6 +56,7 @@ describe("reading the catalogue as a coach", () => {
       label: "M",
       totalQty: 5,
       availableQty: 2,
+      colors: ["BLUE", "RED"],
     });
     const second = await createVariant(db, {
       costumeModelId: model.id,
@@ -77,10 +78,26 @@ describe("reading the catalogue as a coach", () => {
 
     expect(found?.variants.map(({ label }) => label)).toEqual(["M", "S"]);
     expect(found?.variants.find(({ label }) => label === "M")).toMatchObject({
+      colors: ["RED", "BLUE"],
       totalQty: 5,
       availableQty: 2,
       outQty: 3,
     });
+  });
+
+  test("a variant comes with its colours in the list's order", async () => {
+    const model = await createCostumeModel(db);
+    await createVariant(db, {
+      costumeModelId: model.id,
+      label: "TU",
+      sizeType: "ONE_SIZE",
+      totalQty: 2,
+      colors: ["NAVY", "WHITE"],
+    });
+
+    const [found] = await readCatalogueModels(db);
+
+    expect(found?.variants[0]?.colors).toEqual(["WHITE", "NAVY"]);
   });
 
   test("an active model without an active size is still listed", async () => {

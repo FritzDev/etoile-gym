@@ -6,8 +6,9 @@
 // be tested without PostgreSQL. The page still re-reads the database on every
 // request (docs/DECISIONS.md, 021).
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import type { Category, SizeType } from "@/generated/prisma/enums";
-import { categorySchema } from "@/lib/catalogue/catalogue-schemas";
+import type { Category, Color, SizeType } from "@/generated/prisma/enums";
+import { categorySchema, colorSchema } from "@/lib/catalogue/catalogue-schemas";
+import { colors, sortColors } from "@/lib/catalogue/colors";
 import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 
 export type CatalogueVariant = {
@@ -15,6 +16,8 @@ export type CatalogueVariant = {
   label: string;
   sizeType: SizeType;
   sortOrder: number;
+  // The fixed list's order, whatever order the rows came back in.
+  colors: Color[];
   totalQty: number;
   availableQty: number;
   // What is reserved or checked out.
@@ -28,8 +31,8 @@ export type CatalogueModel = {
   variants: CatalogueVariant[];
 };
 
-// A model as the list shows it: the available quantity is that of the selected
-// size, or of every active variant when no size is selected.
+// A model as the list shows it: the available quantity is that of the matching
+// size and colour, or of every active variant when neither is selected.
 export type CatalogueListing = CatalogueModel & {
   availableQty: number;
   soldOut: boolean;
@@ -41,6 +44,7 @@ export type CatalogueFilters = {
   search: string;
   category: Category | null;
   size: string | null;
+  color: Color | null;
   availability: AvailabilityFilter;
 };
 
@@ -84,6 +88,7 @@ const modelSelect = {
       label: true,
       sizeType: true,
       sortOrder: true,
+      colors: { select: { color: true } },
       totalQty: true,
       availableQty: true,
     },
@@ -111,15 +116,18 @@ function byVariantOrder(a: CatalogueVariant, b: CatalogueVariant) {
 
 function toModel(model: StoredModel): CatalogueModel {
   const variants = model.variants
-    .map(({ id, label, sizeType, sortOrder, totalQty, availableQty }) => ({
-      id,
-      label,
-      sizeType,
-      sortOrder,
-      totalQty,
-      availableQty,
-      outQty: totalQty - availableQty,
-    }))
+    .map(
+      ({ id, label, sizeType, sortOrder, colors, totalQty, availableQty }) => ({
+        id,
+        label,
+        sizeType,
+        sortOrder,
+        colors: sortColors(colors.map(({ color }) => color)),
+        totalQty,
+        availableQty,
+        outQty: totalQty - availableQty,
+      }),
+    )
     .sort(byVariantOrder);
   return {
     id: model.id,
@@ -173,6 +181,7 @@ export function parseCatalogueFilters(
   input: CatalogueFiltersInput,
 ): CatalogueFilters {
   const category = categorySchema.safeParse(firstValue(input.category));
+  const color = colorSchema.safeParse(firstValue(input.color));
   const availability = firstValue(input.availability);
   const size = normalizeCostumeText(firstValue(input.size) ?? "").slice(0, 50);
 
@@ -180,6 +189,7 @@ export function parseCatalogueFilters(
     search: normalizeCostumeText(firstValue(input.q) ?? "").slice(0, 100),
     category: category.success ? category.data : null,
     size: size === "" ? null : size,
+    color: color.success ? color.data : null,
     availability:
       availability === "available" || availability === "sold-out"
         ? availability
@@ -192,6 +202,7 @@ export function hasActiveFilters(filters: CatalogueFilters) {
     filters.search !== "" ||
     filters.category !== null ||
     filters.size !== null ||
+    filters.color !== null ||
     filters.availability !== "all"
   );
 }
@@ -250,6 +261,10 @@ export function groupCatalogueSizes(
 
   for (const model of models) {
     for (const variant of model.variants) {
+      // A colour is a size of its own: the colour filter is where it belongs.
+      if (variant.sizeType === "COLOR") {
+        continue;
+      }
       const key = variant.label.toLocaleLowerCase("fr");
       const rank = sizeTypeOrder.indexOf(variant.sizeType);
       const known = sizes.get(key);
@@ -293,12 +308,48 @@ export function resolveCatalogueSize(
   return null;
 }
 
+// --- Colours -----------------------------------------------------------------
+
+// The colours of the active variants, in the order of the fixed list. A colour
+// that no active variant has is not offered.
+export function catalogueColors(models: CatalogueModel[]): Color[] {
+  const offered = new Set<Color>();
+  for (const model of models) {
+    for (const variant of model.variants) {
+      for (const color of variant.colors) {
+        offered.add(color);
+      }
+    }
+  }
+  return colors.filter((color) => offered.has(color));
+}
+
+// A shared address may name a colour that no active variant has: ignore it
+// instead of filtering the list while the select shows « Toutes les couleurs ».
+export function resolveCatalogueColor(
+  offered: readonly Color[],
+  color: Color | null,
+): Color | null {
+  return color !== null && offered.includes(color) ? color : null;
+}
+
 // --- Listing -----------------------------------------------------------------
 
-function variantsForSize(model: CatalogueModel, size: string | null) {
-  return size === null
-    ? model.variants
-    : model.variants.filter((variant) => sameLabel(variant.label, size));
+function variantsFor(model: CatalogueModel, filters: CatalogueFilters) {
+  return model.variants.filter((variant) => {
+    // A colour is a size of its own, and the size select does not offer it
+    // (see `groupCatalogueSizes`): a size that another model spells the same
+    // way must not list this model, nor count its colour variant's stock.
+    if (filters.size !== null) {
+      if (
+        variant.sizeType === "COLOR" ||
+        !sameLabel(variant.label, filters.size)
+      ) {
+        return false;
+      }
+    }
+    return filters.color === null || variant.colors.includes(filters.color);
+  });
 }
 
 export function listCatalogueModels(
@@ -306,9 +357,13 @@ export function listCatalogueModels(
   filters: CatalogueFilters,
 ): CatalogueListing[] {
   return models.flatMap((model) => {
-    const variants = variantsForSize(model, filters.size);
-    // A selected size lists only the models that offer it, sold out or not.
-    if (filters.size !== null && variants.length === 0) {
+    const variants = variantsFor(model, filters);
+    // A selected size or colour lists only the models that offer it, sold out
+    // or not; with both, one variant must match both.
+    if (
+      (filters.size !== null || filters.color !== null) &&
+      variants.length === 0
+    ) {
       return [];
     }
     if (filters.category !== null && model.category !== filters.category) {
@@ -322,8 +377,8 @@ export function listCatalogueModels(
       (total, variant) => total + variant.availableQty,
       0,
     );
-    // A model without an active size has no stock yet, which is not the same as
-    // being sold out: it has no « Épuisé » mark and no sold-out filter match.
+    // A model without an active matching variant has no stock to list, which is
+    // not the same as being sold out: no « Épuisé » mark, no sold-out match.
     const soldOut = variants.length > 0 && availableQty === 0;
     if (filters.availability === "available" && availableQty === 0) {
       return [];

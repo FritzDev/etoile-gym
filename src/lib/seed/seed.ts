@@ -94,13 +94,42 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
     })),
     skipDuplicates: true,
   });
+  const variantRows = seedCostumes.flatMap((model) =>
+    model.variants.map(({ colors: _colors, ...variant }) => ({
+      ...variant,
+      costumeModelId: model.id,
+      availableQty: variant.totalQty,
+    })),
+  );
   const variants = await transaction.variant.createMany({
+    data: variantRows,
+    skipDuplicates: true,
+  });
+  // A colour row points at a seed variant that this database has. On a database
+  // seeded before colours existed, the variant rows are there but their colours
+  // are not: this run inserts only those rows and leaves everything else alone.
+  const seedVariantIds = new Set(variantRows.map(({ id }) => id));
+  const present = await transaction.variant.findMany({
+    where: { id: { in: [...seedVariantIds] } },
+    select: { id: true },
+  });
+  const presentIds = new Set(present.map(({ id }) => id));
+  // A variant that already has a colour was coloured here or by an admin. The
+  // rows are only added to variants that have none, so an admin's change stands
+  // instead of coming back beside the seed's colour.
+  const coloured = await transaction.variantColor.findMany({
+    where: { variantId: { in: [...presentIds] } },
+    select: { variantId: true },
+    distinct: ["variantId"],
+  });
+  const colouredIds = new Set(coloured.map(({ variantId }) => variantId));
+  const variantColors = await transaction.variantColor.createMany({
     data: seedCostumes.flatMap((model) =>
-      model.variants.map((variant) => ({
-        ...variant,
-        costumeModelId: model.id,
-        availableQty: variant.totalQty,
-      })),
+      model.variants.flatMap((variant) =>
+        presentIds.has(variant.id) && !colouredIds.has(variant.id)
+          ? variant.colors.map((color) => ({ variantId: variant.id, color }))
+          : [],
+      ),
     ),
     skipDuplicates: true,
   });
@@ -108,6 +137,7 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
     coaches: coaches.count,
     models: models.count,
     variants: variants.count,
+    variantColors: variantColors.count,
   };
 }
 
@@ -160,9 +190,9 @@ export async function runSeed({
     if (result.status === "refused") {
       return refuse(result.reason);
     }
-    const { coaches, models, variants } = result.added;
+    const { coaches, models, variants, variantColors } = result.added;
     print(
-      `Added ${coaches} coaches, ${models} costume models and ${variants} variants. Rows already there were left as they are.`,
+      `Added ${coaches} coaches, ${models} costume models, ${variants} variants and ${variantColors} colours. Rows already there were left as they are.`,
     );
     return true;
   } finally {

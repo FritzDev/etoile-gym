@@ -2,10 +2,16 @@
 // text rules follow docs/DECISIONS.md, 028: one spelling, no invisibles, no
 // blank name or label.
 import { z } from "zod";
+import type { Color } from "@/generated/prisma/enums";
+import { colors, sortColors } from "@/lib/catalogue/colors";
 import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 
 export const categorySchema = z.enum(["BOTTOM", "TOP", "DRESS_JUMPSUIT"], {
   error: "Choisissez une catégorie.",
+});
+
+export const colorSchema = z.enum(colors, {
+  error: "Choisissez une couleur de la liste.",
 });
 
 export const sizeTypeSchema = z.enum(
@@ -87,24 +93,57 @@ export const variantDetailsSchema = z.object({
   totalQty: quantitySchema,
 });
 
+// A form sends one value per checked colour. Duplicates are dropped and the
+// list's order is kept, so a crafted request stores each colour once.
+const colorListSchema = z
+  .array(colorSchema, { error: "Choisissez une couleur de la liste." })
+  .transform(sortColors);
+
 export const variantTargetSchema = z.object({ variantId: variantIdSchema });
 
-export const newVariantSchema = variantDetailsSchema.extend({
-  costumeModelId: costumeModelIdSchema,
-});
+// The database cannot compare a variant with the rows of another table, so the
+// code refuses a colour variant that names no colour. A form that names no type
+// gets its own message from `sizeTypeSchema` instead.
+function colourNeeded(
+  data: { sizeType: string; colors: Color[] },
+  context: z.RefinementCtx,
+) {
+  if (data.sizeType === "COLOR" && data.colors.length === 0) {
+    context.addIssue({
+      code: "custom",
+      path: ["colors"],
+      message: "Choisissez au moins une couleur.",
+    });
+  }
+}
 
-export const variantUpdateSchema = variantDetailsSchema.extend({
-  variantId: variantIdSchema,
-  // The total the form showed when it was loaded. Only the difference is
-  // written, so a reservation made since then keeps its effect on stock.
-  previousTotal: quantitySchema,
-});
+export const newVariantSchema = variantDetailsSchema
+  .extend({
+    costumeModelId: costumeModelIdSchema,
+    // The creation form may send no colour at all.
+    colors: colorListSchema.optional().transform((values) => values ?? []),
+  })
+  .superRefine(colourNeeded);
+
+export const variantUpdateSchema = variantDetailsSchema
+  .extend({
+    variantId: variantIdSchema,
+    // The total the form showed when it was loaded. Only the difference is
+    // written, so a reservation made since then keeps its effect on stock.
+    previousTotal: quantitySchema,
+    // An update replaces the variant's colours, so it must state them: a
+    // request without this field (`undefined`) is refused instead of deleting
+    // every stored colour. An empty array is a variant with no colour.
+    colors: colorListSchema,
+  })
+  .superRefine(colourNeeded);
 
 export type CatalogueErrors = {
   name?: string;
   label?: string;
   category?: string;
   sizeType?: string;
+  colors?: string;
   sortOrder?: string;
   totalQty?: string;
   previousTotal?: string;
@@ -115,6 +154,7 @@ const errorFields = [
   "label",
   "category",
   "sizeType",
+  "colors",
   "sortOrder",
   "totalQty",
   "previousTotal",

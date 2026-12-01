@@ -1,10 +1,21 @@
 // The words of the catalogue screens. Terms follow docs/GLOSSARY.md.
+import type { Color } from "@/generated/prisma/enums";
+import { colorLabels } from "@/lib/catalogue/colors";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
 
-// The coaches' catalogue.
-export function availableCountLabel(quantity: number, size: string | null) {
+// The coaches' catalogue. The selected size and colour, when any, say what the
+// count is about: with both, only the variants that match both are counted.
+export function availableCountLabel(
+  quantity: number,
+  size: string | null,
+  color: Color | null = null,
+) {
   const count = `${quantity} disponible${quantity > 1 ? "s" : ""}`;
-  return size === null ? count : `${count} en ${size}`;
+  const matching = [
+    ...(size === null ? [] : [size]),
+    ...(color === null ? [] : [colorLabels[color].toLocaleLowerCase("fr")]),
+  ];
+  return matching.length === 0 ? count : `${count} en ${matching.join(", ")}`;
 }
 
 // The detail of one size: what can be booked, of what the club owns.
