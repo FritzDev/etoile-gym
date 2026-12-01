@@ -16,6 +16,22 @@ import {
 
 const main = (page: Page) => page.getByRole("main");
 
+// The toast stack covers the bottom of a phone screen, where a form's last
+// button sits, and in the test browser a toast never leaves on its own (its
+// timer stays paused while the window is not focused): close the toasts, as
+// the admin would, before clicking a button the stack can cover
+// (docs/lessons-learned.md, L29). The role engine cannot see the portal's
+// buttons, so address them by their slot.
+async function closeToasts(page: Page) {
+  const toasts = page.locator("[data-slot='toast']");
+  for (let count = await toasts.count(); count > 0; ) {
+    await toasts.first().locator("[data-slot='toast-close']").click();
+    // One toast may also leave on its own while this runs: any drop will do.
+    await expect.poll(() => toasts.count()).toBeLessThan(count);
+    count = await toasts.count();
+  }
+}
+
 async function openBookingWindow(accounts: Accounts) {
   const now = Date.now();
   await accounts.client.bookingWindow.upsert({
@@ -114,6 +130,8 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   await page.getByRole("button", { name: "Confirmer" }).click();
   await expect(toast(page, "Réservation marquée sortie.").last()).toBeVisible();
   await expect(page.getByText(`par ${admin.name}`)).toBeVisible();
+  // The stack (this toast and the ones before it) covers the buttons below.
+  await closeToasts(page);
 
   // The return form shows every line, entered as all came back.
   const answer = main(page).locator("[data-return-line]");
@@ -125,26 +143,16 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   // "nothing came back". The form stays up and nothing is asked yet.
   await answerInput.fill("");
   await page.getByRole("button", { name: "Enregistrer le retour" }).click();
-  const integerToast = toast(
-    page,
-    "Indiquez pour chaque ligne le nombre de pièces rendues, en entier.",
-  );
-  await expect(integerToast.last()).toBeVisible();
+  await expect(
+    toast(
+      page,
+      "Indiquez pour chaque ligne le nombre de pièces rendues, en entier.",
+    ).last(),
+  ).toBeVisible();
   await expect(answerInput).toBeVisible();
 
-  // A toast never times out in the test browser (its timer stays paused
-  // while the window is not focused), and the stack covers the bottom of a
-  // phone screen, where the button to try again sits: close the toasts, as
-  // the admin would, before trying again (docs/lessons-learned.md, L29).
-  const fermer = page.getByRole("button", { name: "Fermer" });
-  for (
-    let count = await fermer.count();
-    count > 0;
-    count = await fermer.count()
-  ) {
-    await fermer.first().click();
-    await expect(fermer).toHaveCount(count - 1);
-  }
+  // The error toast covers the button to try again: close it first.
+  await closeToasts(page);
   await answerInput.fill("1");
   await page.getByRole("button", { name: "Enregistrer le retour" }).click();
 

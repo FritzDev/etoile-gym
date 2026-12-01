@@ -1,8 +1,8 @@
 # Lessons learned
 
-Mistakes already made in this repository and the rule each one gave. Read before starting. Each
-entry is the rule in bold, then what happened and where. No secrets or personal data: the
-repository is public. Shorten the oldest entries before the file passes 100 lines.
+Mistakes already made here and the rule each one gave. Read before starting: the rule in bold,
+then what happened and where. No secrets: the repository is public. Shorten the oldest entries
+before the file passes 100 lines.
 
 **L1 — Before pushing, check the author and committer of every new commit: both must be a GitHub
 `users.noreply.github.com` address.** On T001 Git had no identity and built an email from the computer's names: check `git log --format='%ae %ce' origin/main..HEAD`.
@@ -92,8 +92,8 @@ test crashed the return form with "Cannot read properties of null (reading 'valu
 had worked until the test's interaction order changed: capture the value into a variable before
 the updater (`src/app/portal/manage/reservations/[id]/return-form.tsx`).
 
-**L29 — In the test browser a toast never times out (its timer stays paused while the window is
-not focused), so a stack over the bottom-most button never leaves on its own: close the toasts
-before clicking there.** On #22 round 2 the phone run timed out clicking the return button under
-the toast stack — a pointer held over it only lengthens the pause. Dismiss the toasts with their
-« Fermer » buttons, one by one, then click (`e2e/returns.spec.ts`).
+**L29 — In the test browser a toast never times out (its timer stays paused while the window is not
+focused), so a stack over a form's last button never leaves on its own: close the toasts before
+clicking there — by slot, because the role engine cannot see the portal's buttons.** On #22 rounds 2
+and 3 the phone and WebKit runs timed out clicking the return button under the stack; a
+`getByRole("Fermer")` loop closed nothing: address `[data-slot='toast-close']` first (`e2e/returns.spec.ts`).
