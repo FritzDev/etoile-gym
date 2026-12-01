@@ -205,15 +205,20 @@ function checkoutStateMessage(reservation: AdminReservation) {
         ? `${checkedOut} Enregistrez le retour quand les costumes reviennent.`
         : "Sortie. Enregistrez le retour quand les costumes reviennent.";
     case "RETURNED":
-      return `${checkedOut} ${
+      // The checkout sentence can be empty, exactly when its guard exists:
+      // the parts join without leaving a stray space at the front.
+      return [
+        checkedOut,
         reservation.returnedAt
           ? `Rendue le ${formatDateTime(reservation.returnedAt)}${
               reservation.returnedByName
                 ? ` par ${reservation.returnedByName}`
                 : ""
             }.`
-          : "Rendue."
-      }`;
+          : "Rendue.",
+      ]
+        .filter(Boolean)
+        .join(" ");
     case "CANCELLED":
       return reservation.cancelledAt
         ? `Annulée le ${formatDateTime(reservation.cancelledAt)}.`

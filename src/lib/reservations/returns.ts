@@ -144,9 +144,11 @@ export type LossLine = {
   reservationId: string;
   teamName: string;
   coachName: string;
-  // When the return was recorded, and by which admin.
-  returnedAt: Date;
-  returnedByName: string;
+  // When the return was recorded, and by which admin. The database check for
+  // RETURNED guarantees both exist; nullable so a missing one is visible on
+  // the screen instead of hidden behind a cast or a made-up value.
+  returnedAt: Date | null;
+  returnedByName: string | null;
   costumeModelName: string;
   label: string;
   // What was booked, what came back, what did not.
@@ -186,29 +188,43 @@ export type StoredLossLine = Prisma.ReservationLineGetPayload<{
 
 // The list of all losses: every line of a recorded return whose quantity did
 // not all come back. A removed line was never handed out, so it is not a
-// loss; a fully returned line lost nothing. The database check for RETURNED
-// guarantees the date and the admin exist
-// (docs/DECISIONS.md, 028).
+// loss; a fully returned line lost nothing, and the database keeps it out
+// of what is read. The database check for RETURNED guarantees the date and
+// the admin exist (docs/DECISIONS.md, 028).
 export async function listLosses(client: Client): Promise<LossLine[]> {
   const rows = await client.reservationLine.findMany({
     where: {
       removedAt: null,
-      // Only a return sets a returned quantity.
-      returnedQty: { not: null },
+      // Only a return sets a returned quantity, and only a line that lost
+      // something is a loss: the filter runs in the database, against the
+      // quantity of the same row.
+      returnedQty: {
+        not: null,
+        lt: client.reservationLine.fields.quantity,
+      },
       reservation: { status: "RETURNED" },
     },
     select: lossSelect,
+    // Most recent return first, then ordered the way the screens next to it
+    // order lines (docs/lessons-learned.md, L25): by model, then by the
+    // variant's sort order. The label is only the last tiebreaker, because
+    // as text « 10 ans » sorts before « 8 ans ». `lossesOf` sorts the same
+    // way, so the two cannot disagree.
+    orderBy: [
+      { reservation: { returnedAt: "desc" } },
+      { variant: { costumeModel: { name: "asc" } } },
+      { variant: { sortOrder: "asc" } },
+      { variant: { label: "asc" } },
+    ],
   });
   return lossesOf(rows);
 }
 
 // What the rows above become on the screen: only the lines that lost
-// something, most recent return first, then ordered the way the screens next
-// to it order lines (docs/lessons-learned.md, L25): by model, then by the
-// variant's sort order. The label is only the last tiebreaker, because as
-// text « 10 ans » sorts before « 8 ans ». The query keeps only rows with a
-// returned quantity; one without it, were it ever to appear, counts as
-// nothing came back.
+// something, most recent return first, then ordered the way the query
+// already orders them. A row the query should not have returned — one
+// without a returned quantity, or fully returned — counts as nothing came
+// back: the query filters, this only keeps the screen honest.
 export function lossesOf(rows: StoredLossLine[]): LossLine[] {
   return rows
     .filter(({ quantity, returnedQty }) => (returnedQty ?? 0) < quantity)
@@ -217,8 +233,10 @@ export function lossesOf(rows: StoredLossLine[]): LossLine[] {
       reservationId: row.reservationId,
       teamName: row.reservation.teamName,
       coachName: row.reservation.coach.name,
-      returnedAt: row.reservation.returnedAt as Date,
-      returnedByName: row.reservation.returnedBy?.name ?? "",
+      // Kept as read, missing value included: the screen guards them, the
+      // way the handout page guards its dates and names.
+      returnedAt: row.reservation.returnedAt,
+      returnedByName: row.reservation.returnedBy?.name ?? null,
       costumeModelName: row.variant.costumeModel.name,
       label: row.variant.label,
       sortOrder: row.variant.sortOrder,
@@ -227,8 +245,11 @@ export function lossesOf(rows: StoredLossLine[]): LossLine[] {
       missingQty: row.quantity - (row.returnedQty ?? 0),
     }))
     .sort((a, b) => {
-      if (a.returnedAt.getTime() !== b.returnedAt.getTime()) {
-        return b.returnedAt.getTime() - a.returnedAt.getTime();
+      // A row without a date, were it ever to appear, sorts as the oldest.
+      const aTime = a.returnedAt?.getTime() ?? 0;
+      const bTime = b.returnedAt?.getTime() ?? 0;
+      if (aTime !== bTime) {
+        return bTime - aTime;
       }
       if (a.costumeModelName !== b.costumeModelName) {
         return a.costumeModelName < b.costumeModelName ? -1 : 1;

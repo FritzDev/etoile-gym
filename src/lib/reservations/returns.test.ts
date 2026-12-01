@@ -166,6 +166,7 @@ describe("lossesOf", () => {
       missingQty: 2,
       returnedByName: "Admin Exemple",
     });
-    expect(losses[1]?.returnedByName).toBe("");
+    // A missing admin stays missing instead of a made-up name.
+    expect(losses[1]?.returnedByName).toBe(null);
   });
 });

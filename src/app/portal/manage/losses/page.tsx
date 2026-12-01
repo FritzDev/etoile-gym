@@ -12,7 +12,7 @@ import { requireAccess } from "@/lib/auth/session";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
 import { formatDateTime } from "@/lib/core/dates";
 import { db } from "@/lib/core/db";
-import { listLosses } from "@/lib/reservations/returns";
+import { type LossLine, listLosses } from "@/lib/reservations/returns";
 
 // Without the name: titles stay in the history of a shared phone.
 export const metadata: Metadata = { title: "Manquants ou abîmés" };
@@ -72,12 +72,24 @@ async function Losses() {
             {loss.coachName}
           </span>
           <span className="text-sm text-muted-foreground">
-            Retour enregistré le {formatDateTime(loss.returnedAt)} par{" "}
-            {loss.returnedByName}, sur {pieceCount(loss.quantity)} réservée
-            {loss.quantity > 1 ? "s" : ""}.
+            {recordedMessage(loss)}
           </span>
         </li>
       ))}
     </ul>
   );
+}
+
+// When and by whom the return was recorded. The database check for RETURNED
+// guarantees both; the guards only keep the screen honest if one is ever
+// missing, the way the handout page guards its dates and names: no made-up
+// value, no stray space.
+function recordedMessage(loss: LossLine) {
+  const when = loss.returnedAt
+    ? ` enregistré le ${formatDateTime(loss.returnedAt)}`
+    : " enregistré";
+  const who = loss.returnedByName ? ` par ${loss.returnedByName}` : "";
+  return `Retour${when}${who}, sur ${pieceCount(loss.quantity)} réservée${
+    loss.quantity > 1 ? "s" : ""
+  }.`;
 }

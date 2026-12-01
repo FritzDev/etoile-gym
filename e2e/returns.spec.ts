@@ -121,6 +121,18 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   const answerInput = answer.getByLabel("Quantité rendue");
   await expect(answerInput).toHaveValue("2");
 
+  // A cleared field is no answer: an empty value cannot be recorded as
+  // "nothing came back". The form stays up and nothing is asked yet.
+  await answerInput.fill("");
+  await page.getByRole("button", { name: "Enregistrer le retour" }).click();
+  await expect(
+    toast(
+      page,
+      "Indiquez pour chaque ligne le nombre de pièces rendues, en entier.",
+    ).last(),
+  ).toBeVisible();
+  await expect(answerInput).toBeVisible();
+
   // One piece did not come back. The summary names it; dismissing the
   // question changes nothing.
   await answerInput.fill("1");

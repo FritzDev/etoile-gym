@@ -805,6 +805,9 @@ describe("what the database holds", () => {
         'Reservation (status, "createdAt")',
         'ReservationLine unique ("reservationId", "variantId")',
         'ReservationLine ("variantId")',
+        // Written by hand in the losses migration: only the lines that lost
+        // something, the read of the losses list filters on.
+        'ReservationLine ("reservationId") WHERE (("returnedQty" IS NOT NULL) AND ("returnedQty" < quantity))',
         "ReservationLine unique (id)",
         'Variant unique ("costumeModelId", lower(label))',
         "Variant unique (id)",

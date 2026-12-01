@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
+import { recordReturnSchema } from "@/lib/reservations/admin-reservation-schemas";
 import { refusalMessage } from "@/lib/reservations/messages";
 import { type RecordReturnActionResult, recordReturn } from "../actions";
 
@@ -48,24 +49,39 @@ export function ReturnForm({
   const [reviewed, setReviewed] = useState<Answer[] | null>(null);
   const [pending, setPending] = useState(false);
 
+  // What the form's answers become, or null when they cannot be sent. An
+  // empty or unparsable field is no answer: a number input reports "" for a
+  // cleared field as well as for text it cannot parse, and Number("") would
+  // read as 0 — a line where nothing came back. The payload is checked with
+  // the same schema the Server Action checks, so the screen and the action
+  // cannot disagree on what an answer is. What was booked, and therefore the
+  // upper bound, only this page knows: that check stays here.
   const answersOf = (): Answer[] | null => {
-    const answers = lines.map(({ lineId, ...line }) => ({
-      ...line,
-      lineId,
-      returnedQty: Number(values[lineId]),
-    }));
-    if (
-      answers.some(
-        ({ returnedQty }) => !Number.isInteger(returnedQty) || returnedQty < 0,
-      )
-    ) {
-      toast.add({
-        title:
-          "Indiquez pour chaque ligne le nombre de pièces rendues, en entier.",
-        type: "error",
-      });
+    const integerToast = {
+      title:
+        "Indiquez pour chaque ligne le nombre de pièces rendues, en entier.",
+      type: "error",
+    } as const;
+    if (lines.some(({ lineId }) => (values[lineId] ?? "").trim() === "")) {
+      toast.add(integerToast);
       return null;
     }
+    const parsed = recordReturnSchema.safeParse({
+      reservationId,
+      lines: lines.map(({ lineId }) => ({
+        lineId,
+        returnedQty: Number(values[lineId]),
+      })),
+    });
+    if (!parsed.success) {
+      toast.add(integerToast);
+      return null;
+    }
+    // Zod keeps the array's order: each parsed answer is its line's answer.
+    const answers = lines.map((line, index) => ({
+      ...line,
+      returnedQty: parsed.data.lines[index].returnedQty,
+    }));
     const beyond = answers.find(
       ({ quantity, returnedQty }) => returnedQty > quantity,
     );
@@ -186,12 +202,16 @@ export function ReturnForm({
                 min={0}
                 max={line.quantity}
                 value={values[line.lineId] ?? ""}
-                onChange={(event) =>
+                onChange={(event) => {
+                  // Kept now: React clears currentTarget once this handler
+                  // returns, and the updater below runs during the next
+                  // render, not here.
+                  const value = event.currentTarget.value;
                   setValues((current) => ({
                     ...current,
-                    [line.lineId]: event.currentTarget.value,
-                  }))
-                }
+                    [line.lineId]: value,
+                  }));
+                }}
                 disabled={pending}
                 className="h-11 w-24"
               />

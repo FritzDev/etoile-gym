@@ -85,3 +85,10 @@ token: the run's three browser projects share one database, and each project's r
 next.** On #22 the losses list passed with `toHaveCount(1)` on desktop, then failed with 2 and 3 on
 phone and WebKit (`e2e/returns.spec.ts`). L21's token says which row is yours; count or read only
 inside `filter({ hasText: token })`.
+
+**L28 — Read `event.currentTarget` in the handler, never inside a `setState` updater: the updater
+runs during the next render, after React has cleared it.** On #22 round 1 the new "cleared field"
+test crashed the return form with "Cannot read properties of null (reading 'value')" — a cause the
+finding never mentioned, in code that had worked until the test's interaction order changed
+(`src/app/portal/manage/reservations/[id]/return-form.tsx`): capture the value into a variable
+before the updater, the way the forms that await capture the form.
