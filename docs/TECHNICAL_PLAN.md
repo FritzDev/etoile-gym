@@ -64,7 +64,7 @@ colour is one variant with one label.
 | Database | PostgreSQL: Docker locally, Neon in production |
 | Authentication | Better Auth, email and password |
 | Validation | Zod |
-| Photo storage | Neon Object Storage (S3 API) in production, local files in development, behind one interface |
+| Photo storage | S3 API, behind one interface: Neon Object Storage in production, a local S3 server in development and CI |
 | Unit and integration tests | Vitest |
 | End-to-end tests | Playwright |
 | Git hooks | Husky |
@@ -78,6 +78,8 @@ before using an API.
 ## Local development
 
 - Docker Compose runs PostgreSQL; the app runs with `pnpm dev`.
+- With photos (T007), Docker Compose and CI also run an S3-compatible server, with separate buckets
+  for development and tests (`docs/DECISIONS.md` → 032).
 - Configuration comes from an untracked `.env` file, described by `.env.example` and checked by a
   Zod schema at start.
 - `pnpm db:seed` loads the 15 models of the mock and three invented coaches, only into the local

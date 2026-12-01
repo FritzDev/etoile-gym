@@ -237,9 +237,10 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
 
 ## 032 — Photos in Neon Object Storage, for a trial year
 
-- **Decision**: supersedes the choice of Vercel Blob in 014, and adds to 013.
+- **Decision**: supersedes the choices of Vercel Blob and of local files in development in 014, and adds to 013.
   - Vercel and Neon host a one-year trial. A later production setup gets its own decision.
-  - In production, photos go to a private Neon Object Storage bucket through the S3 API, behind the storage interface of 014. The code only uploads, reads and deletes. Development and CI keep local files.
+  - In production, photos go to a private Neon Object Storage bucket through the S3 API, behind the storage interface of 014. The code only uploads, reads and deletes.
+  - Development and CI run an S3-compatible server in a container, so the same storage code runs everywhere, with different settings. There is no local-file storage. Development and tests use separate buckets.
   - The server makes and stores two sizes of each photo: a thumbnail (about 30 KB) and a full photo (at most 200 KB).
   - The app serves them from its own route, after checking access. No signed storage link reaches the browser: each one is unique, so a browser cannot reuse its cached copy.
   - Each upload gets a new key, so a photo is sent with `Cache-Control: private, max-age=31536000, immutable`. Errors are not cached.
@@ -248,6 +249,7 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
   - The storage settings are not named after Neon, so another S3 provider needs only new values.
 - **Why**:
   - If the club approves the app after the trial, production will most likely be a VPS with the app and the database, and S3 storage for the files. Code written for the S3 API during the trial carries over. This does not choose that later provider.
+  - With local files, the S3 code would first run once deployed. A local S3 server needs no external account, and development already needs Docker.
   - Photos and the database share Neon's transfer, so thumbnails and caching are required. Estimate for a busy month, from assumed figures, not measurements: 30 coaches make 600 visits; there are 60 photos; a visit loads every list photo, opens 10 full ones and views 20 pages of 100 KB of database data; backups take up to 0.5 GB. With full photos in the lists and no caching, that is about 8.9 GB; with thumbnails and no caching, 4.0 GB; with both, when each coach downloads each photo once, 2.1 GB.
   - Neon describes a deletion as a "soft delete", and the documentation read states no delay for erasing the file. Its legal terms were not read.
 - **Consequences**:
@@ -258,3 +260,4 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
   - Restoring the database to an earlier time does not restore photos, so backups copy both.
   - A browser keeps cached photos after sign-out. This is acceptable because they show no one.
   - Neon may still hold a deleted file. Neon Object Storage has been generally available only since September 2026.
+  - The local server can behave differently from Neon, for example with credentials, headers or deletion. Adding, replacing and removing a photo are also checked on the deployment.
