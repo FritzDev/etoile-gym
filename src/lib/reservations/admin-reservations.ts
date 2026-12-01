@@ -178,6 +178,9 @@ export async function listAdminReservations(
       {
         lines: {
           some: {
+            // A removed line is struck through on the handout: searching its
+            // costume must not send the admin to a team that will not get it.
+            removedAt: null,
             variant: {
               costumeModel: {
                 name: { contains: term, mode: "insensitive" },

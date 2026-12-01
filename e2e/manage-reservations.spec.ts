@@ -175,10 +175,10 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expectNoSidewaysScroll(page);
 
   // Checking out asks first; leaving the question changes nothing.
-  await page.getByRole("button", { name: "Marquer comme sorti" }).click();
+  await page.getByRole("button", { name: "Marquer sorti" }).click();
   await page.getByRole("button", { name: "Annuler" }).click();
   await expect(
-    page.getByRole("button", { name: "Marquer comme sorti" }),
+    page.getByRole("button", { name: "Marquer sorti" }),
   ).toBeVisible();
   expect(
     (
@@ -188,17 +188,31 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
     ).status,
   ).toBe("RESERVED");
 
-  await page.getByRole("button", { name: "Marquer comme sorti" }).click();
+  await page.getByRole("button", { name: "Marquer sorti" }).click();
   await page.getByRole("button", { name: "Confirmer" }).click();
-  await expect(
-    toast(page, "Réservation marquée comme sortie.").last(),
-  ).toBeVisible();
+  await expect(toast(page, "Réservation marquée sortie.").last()).toBeVisible();
   await expect(main(page).locator("[data-status]").first()).toHaveAttribute(
     "data-status",
     "CHECKED_OUT",
   );
   await expect(page.getByText(/^Sortie le/)).toBeVisible();
   await expect(page.getByText(`par ${admin.name}`)).toBeVisible();
+  // What was to hand out is now out: the section says so, and no total invites
+  // the admin to give the costumes a second time.
+  await expect(
+    main(page).getByRole("heading", {
+      level: 2,
+      name: "Costumes sortis",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("heading", {
+      level: 2,
+      name: "À remettre",
+      exact: true,
+    }),
+  ).toHaveCount(0);
   const checkedOut = await accounts.client.reservation.findUniqueOrThrow({
     where: { id: first.id },
   });
@@ -245,7 +259,56 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
       })
     ).availableQty,
   ).toBe(5);
+  // A cancelled reservation has nothing to hand out: the section is neutral.
+  await expect(
+    main(page).getByRole("heading", {
+      level: 2,
+      name: "Costumes",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("heading", {
+      level: 2,
+      name: "À remettre",
+      exact: true,
+    }),
+  ).toHaveCount(0);
   await expectNoSidewaysScroll(page);
+
+  // Two admins at the handout, or a coach who cancelled first: the refusal
+  // re-reads the page, so the stale buttons and status do not stay on screen.
+  const racedTeam = `Cadettes jungle ${token}`;
+  const raced = await bookFor(accounts, coachTwo.id, racedTeam, [
+    { variantId: largeVariant.id, quantity: 1 },
+  ]);
+  await main(page).getByRole("link", { name: "Réservations" }).click();
+  await expect(heading(page)).toBeVisible();
+  await search(page, racedTeam);
+  await expect(rowOf(page, racedTeam)).toHaveCount(1);
+  await rowOf(page, racedTeam).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: racedTeam }),
+  ).toBeVisible();
+  await accounts.client.reservation.update({
+    where: { id: raced.id },
+    data: { status: "CANCELLED", cancelledAt: new Date() },
+  });
+  await page.getByRole("button", { name: "Annuler la réservation" }).click();
+  await page.getByRole("button", { name: "Confirmer" }).click();
+  await expect(
+    toast(
+      page,
+      "Cette réservation n’est plus réservée. Rechargez la page.",
+    ).last(),
+  ).toBeVisible();
+  await expect(main(page).locator("[data-status]").first()).toHaveAttribute(
+    "data-status",
+    "CANCELLED",
+  );
+  await expect(
+    page.getByRole("button", { name: "Annuler la réservation" }),
+  ).toHaveCount(0);
 
   // A coach cannot open the admin screen, not even by typing its address.
   await page.getByRole("button", { name: "Se déconnecter" }).click();

@@ -134,6 +134,25 @@ describe("the admin list", () => {
       teamName: "Minimes — étoiles",
       lines: [{ variantId: variant.id, quantity: 1 }],
     });
+    // A costume the coach removed: the handout will never ask for it, so a
+    // search for its name must not bring the team back.
+    const camille = await createUser("Camille Roux");
+    const removedModel = await db.costumeModel.create({
+      data: { name: "Tutu rose", category: "DRESS_JUMPSUIT" },
+    });
+    const removedVariant = await createVariant(db, {
+      costumeModelId: removedModel.id,
+      label: "6 ans",
+      totalQty: 2,
+    });
+    const camilles = await createReservation(db, camille.id, {
+      teamName: "Cadettes — jungle",
+      lines: [{ variantId: removedVariant.id, quantity: 1 }],
+    });
+    await db.reservationLine.updateMany({
+      where: { reservationId: camilles.id },
+      data: { removedAt: new Date() },
+    });
 
     const idsFor = async (search: string) =>
       (await listAdminReservations(db, { status: null, search })).flatMap(
@@ -143,6 +162,7 @@ describe("the admin list", () => {
     expect(await idsFor("aline")).toEqual([alines.id]);
     expect(await idsFor("PIRATES")).toEqual([alines.id]);
     expect(await idsFor("tutu")).toEqual([alines.id, brunos.id]);
+    expect(await idsFor("tutu rose")).toEqual([]);
     expect(await idsFor("inconnu")).toEqual([]);
   });
 

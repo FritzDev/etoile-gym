@@ -52,7 +52,7 @@ export function AdminReservationActions({
     }
     if (result.status === "checked-out") {
       toast.add({
-        title: "Réservation marquée comme sortie.",
+        title: "Réservation marquée sortie.",
         type: "success",
       });
     } else {
@@ -87,7 +87,7 @@ export function AdminReservationActions({
   if (confirming === "check-out") {
     return (
       <ConfirmStep
-        message={`Marquer la réservation « ${teamName} » de ${coachName} comme sortie ? Les costumes sont considérés comme remis.`}
+        message={`La réservation « ${teamName} » de ${coachName} sera marquée sortie. Les costumes sont considérés comme remis.`}
         pending={pending}
         onConfirm={() => void runCheckOut()}
         onCancel={() => setConfirming(null)}
@@ -113,7 +113,7 @@ export function AdminReservationActions({
         disabled={pending}
         onClick={() => setConfirming("check-out")}
       >
-        Marquer comme sorti
+        Marquer sorti
       </Button>
       <Button
         type="button"

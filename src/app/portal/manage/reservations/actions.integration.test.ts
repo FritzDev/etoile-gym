@@ -192,7 +192,7 @@ describe("an admin acts on a reservation", () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
-  test("refuses a reservation another admin changed meanwhile, with nothing moved", async () => {
+  test("refuses a reservation another admin changed meanwhile, and re-reads it", async () => {
     await signedIn("ADMIN");
     const coach = await db.user.create({
       data: {
@@ -212,10 +212,12 @@ describe("an admin acts on a reservation", () => {
       await actions.cancelReservation({ reservationId: reservation.id }),
     ).toEqual({ status: "not-reserved" });
     expect(await stateOf(variant.id, reservation.id)).toEqual(before);
-    expect(refresh).not.toHaveBeenCalled();
+    // The refusal is caused by another admin's change: the page must re-read
+    // it instead of keeping the stale handout on screen.
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 
-  test("answers an unknown reservation with not found", async () => {
+  test("answers an unknown reservation with not found, and re-reads it", async () => {
     await signedIn("ADMIN");
 
     expect(
@@ -224,6 +226,7 @@ describe("an admin acts on a reservation", () => {
     expect(
       await actions.cancelReservation({ reservationId: randomUUID() }),
     ).toEqual({ status: "not-found" });
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 
   test("treats a crafted request as invalid, without a word about it", async () => {

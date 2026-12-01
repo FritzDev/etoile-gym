@@ -46,7 +46,9 @@ export async function checkOutReservation(
 
   // One transaction: the status change is conditional and locks the row
   // (stock rule 6). A checkout does not move stock: the reservation already
-  // holds it.
+  // holds it. A refusal re-reads the page too: another admin changed the
+  // reservation meanwhile, so the handout must show its real status (or the
+  // page's absence) rather than the stale one the admin is looking at.
   return attempt("Reservation checkout failed", async () => {
     const result = await db.$transaction((tx) =>
       runCheckOut(tx, {
@@ -54,9 +56,7 @@ export async function checkOutReservation(
         adminId: access.user.id,
       }),
     );
-    if (result.status === "checked-out") {
-      refresh();
-    }
+    refresh();
     return result;
   });
 }
@@ -74,14 +74,13 @@ export async function cancelReservation(
   }
 
   // One transaction: the conditional status change locks the reservation, then
-  // its open lines' stock goes back (stock rules 6 and 7).
+  // its open lines' stock goes back (stock rules 6 and 7). As on checkout, a
+  // refusal re-reads the page: it was changed by someone else.
   return attempt("Reservation cancel failed", async () => {
     const result = await db.$transaction((tx) =>
       runCancel(tx, { reservationId: parsed.data.reservationId }),
     );
-    if (result.status === "cancelled") {
-      refresh();
-    }
+    refresh();
     return result;
   });
 }

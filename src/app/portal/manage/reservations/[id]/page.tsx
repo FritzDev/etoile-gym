@@ -48,6 +48,15 @@ async function Handout({
     (line) => line.removedAt !== null,
   );
   const pieces = openLines.reduce((total, line) => total + line.quantity, 0);
+  // Only a RESERVED reservation still has costumes to give: on a cancelled
+  // (stock already back) or returned one, "à remettre" and its total would tell
+  // the admin to hand out what is not there (docs/GLOSSARY.md, life cycle).
+  const toHandOut = reservation.status === "RESERVED";
+  const linesTitle = toHandOut
+    ? "À remettre"
+    : reservation.status === "CHECKED_OUT"
+      ? "Costumes sortis"
+      : "Costumes";
 
   return (
     <div className="grid gap-3">
@@ -70,10 +79,12 @@ async function Handout({
         </CardHeader>
       </Card>
 
-      <Section title="À remettre">
+      <Section title={linesTitle}>
         {openLines.length === 0 ? (
           <p className="text-muted-foreground">
-            Aucune ligne à remettre sur cette réservation.
+            {toHandOut
+              ? "Aucune ligne à remettre sur cette réservation."
+              : "Aucune ligne sur cette réservation."}
           </p>
         ) : (
           <>
