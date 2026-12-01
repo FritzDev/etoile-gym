@@ -1,11 +1,13 @@
 import { cn } from "cn";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
+import { basketHoldsNoStockMessage } from "@/lib/basket/messages";
 import {
   type CatalogueVariant,
   readCatalogueModel,
@@ -18,6 +20,7 @@ import {
 } from "@/lib/catalogue/messages";
 import { db } from "@/lib/core/db";
 import { ModelPhoto } from "../model-photo";
+import { AddToBasket } from "./add-to-basket";
 
 // Without the name: titles stay in the history of a shared phone.
 export const metadata: Metadata = { title: "Costume" };
@@ -37,7 +40,7 @@ async function Model({
 }: {
   params: PageProps<"/portal/catalogue/[id]">["params"];
 }) {
-  await requireAccess("COACH");
+  const user = await requireAccess("COACH");
   const id = costumeModelIdSchema.safeParse((await params).id);
   const model = id.success ? await readCatalogueModel(db, id.data) : null;
   if (!model) {
@@ -50,7 +53,15 @@ async function Model({
 
   return (
     <div className="grid gap-3">
-      <BackLink href="/portal/catalogue" label="Catalogue" />
+      <div className="flex items-center justify-between gap-2">
+        <BackLink href="/portal/catalogue" label="Catalogue" />
+        <Link
+          href="/portal/basket"
+          className="flex h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Voir le panier
+        </Link>
+      </div>
 
       <Card>
         <CardContent className="flex gap-3">
@@ -74,6 +85,9 @@ async function Model({
           <h2 className="font-heading text-base font-semibold text-primary">
             Tailles
           </h2>
+          <p className="text-sm text-muted-foreground">
+            {basketHoldsNoStockMessage}
+          </p>
         </CardHeader>
         <CardContent>
           {model.variants.length === 0 ? (
@@ -83,7 +97,12 @@ async function Model({
           ) : (
             <ul className="grid gap-2">
               {model.variants.map((variant) => (
-                <VariantRow key={variant.id} variant={variant} />
+                <VariantRow
+                  key={variant.id}
+                  variant={variant}
+                  userId={user.id}
+                  costumeModelName={model.name}
+                />
               ))}
             </ul>
           )}
@@ -93,38 +112,54 @@ async function Model({
   );
 }
 
-function VariantRow({ variant }: { variant: CatalogueVariant }) {
+function VariantRow({
+  variant,
+  userId,
+  costumeModelName,
+}: {
+  variant: CatalogueVariant;
+  userId: string;
+  costumeModelName: string;
+}) {
   const soldOut = variant.availableQty === 0;
 
   return (
     <li
       data-sold-out={soldOut ? "true" : undefined}
       className={cn(
-        "flex items-center justify-between gap-3 rounded-lg border p-3",
+        "grid gap-3 rounded-lg border p-3",
         soldOut && "bg-muted/40",
       )}
     >
-      <span className="min-w-0">
-        <span className="block font-medium break-words">{variant.label}</span>
-        <span className="block text-sm text-muted-foreground">
-          {sizeTypeLabels[variant.sizeType]}
-        </span>
-      </span>
-      <span className="flex shrink-0 flex-col items-end gap-1">
-        {soldOut ? (
-          <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
-            Épuisé
+      <div className="flex items-center justify-between gap-3">
+        <span className="min-w-0">
+          <span className="block font-medium break-words">{variant.label}</span>
+          <span className="block text-sm text-muted-foreground">
+            {sizeTypeLabels[variant.sizeType]}
           </span>
-        ) : null}
-        <span
-          className={cn(
-            "text-sm",
-            soldOut ? "text-muted-foreground" : "font-medium",
-          )}
-        >
-          {variantQuantityLabel(variant.availableQty, variant.totalQty)}
         </span>
-      </span>
+        <span className="flex shrink-0 flex-col items-end gap-1">
+          {soldOut ? (
+            <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+              Épuisé
+            </span>
+          ) : null}
+          <span
+            className={cn(
+              "text-sm",
+              soldOut ? "text-muted-foreground" : "font-medium",
+            )}
+          >
+            {variantQuantityLabel(variant.availableQty, variant.totalQty)}
+          </span>
+        </span>
+      </div>
+      <AddToBasket
+        userId={userId}
+        variantId={variant.id}
+        costumeModelName={costumeModelName}
+        label={variant.label}
+      />
     </li>
   );
 }

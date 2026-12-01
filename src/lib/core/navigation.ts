@@ -9,6 +9,7 @@ const portalApps = [
     label: "Catalogue",
     roles: ["ADMIN", "COACH"],
   },
+  { href: "/portal/basket", label: "Panier", roles: ["ADMIN", "COACH"] },
   { href: "/portal/manage", label: "Gestion", roles: ["ADMIN"] },
 ] as const satisfies readonly {
   href: string;

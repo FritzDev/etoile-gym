@@ -1,0 +1,249 @@
+// The basket lives on the phone, not in the database: it holds no stock
+// (docs/DECISIONS.md, 005). It survives a reload and belongs to one account,
+// so a shared phone shows each coach their own.
+//
+// This module is shared by the browser and the tests. It only manipulates what
+// it is given: reading and writing the browser's storage is done through the
+// small functions at the end, so a test can supply its own storage.
+import { z } from "zod";
+import {
+  basketLineInputSchema,
+  type LineOutcome,
+  largestBasketLineCount,
+  largestQuantity,
+} from "@/lib/reservations/confirmation-schemas";
+
+export { largestBasketLineCount };
+
+// The basket's line adds what it shows offline to the line a confirmation
+// accepts, so both agree on the quantity rules and their French messages.
+export const basketLineSchema = basketLineInputSchema.extend({
+  // What the basket shows when the basket screen is opened offline.
+  costumeModelName: z.string().min(1).max(200),
+  label: z.string().min(1).max(50),
+});
+
+const teamNameSchema = z.string().max(100);
+const submissionIdSchema = z.uuid().nullable();
+
+export const basketSchema = z.object({
+  lines: z.array(basketLineSchema).max(largestBasketLineCount),
+  teamName: teamNameSchema,
+  // Kept until the confirmation receives an answer (stock rule 5). A reload
+  // after a lost connection must retry with the same one.
+  submissionId: submissionIdSchema,
+});
+
+export type BasketLine = z.infer<typeof basketLineSchema>;
+export type Basket = z.infer<typeof basketSchema>;
+
+// The basket screen asks the server about the ids it holds. A basket holds at
+// most 100 lines, so a longer list is a broken request, not a bigger basket.
+export const basketAvailabilityInputSchema = z.object({
+  variantIds: z.array(z.uuid()).max(largestBasketLineCount),
+});
+
+export function emptyBasket(): Basket {
+  return { lines: [], teamName: "", submissionId: null };
+}
+
+// What the browser stored is data from outside: an invalid field falls back to
+// its empty value, and an invalid line is dropped alone, so one hand-edited
+// line cannot wipe the others or a submission id that prevents double booking.
+// Duplicate lines cannot be confirmed, so a hand-edited copy is merged instead
+// of refused.
+export function parseBasket(value: unknown): Basket {
+  if (typeof value !== "object" || value === null) {
+    return emptyBasket();
+  }
+  const stored = value as Record<string, unknown>;
+  const lines: BasketLine[] = [];
+  if (Array.isArray(stored.lines)) {
+    for (const item of stored.lines) {
+      if (lines.length >= largestBasketLineCount) {
+        break;
+      }
+      const parsed = basketLineSchema.safeParse(item);
+      if (parsed.success) {
+        lines.push(parsed.data);
+      }
+    }
+  }
+  const teamName = teamNameSchema.safeParse(stored.teamName);
+  const submissionId = submissionIdSchema.safeParse(stored.submissionId);
+  return {
+    lines: mergeDuplicateLines(lines),
+    teamName: teamName.success ? teamName.data : "",
+    submissionId: submissionId.success ? submissionId.data : null,
+  };
+}
+
+function mergeDuplicateLines(lines: BasketLine[]): BasketLine[] {
+  const byVariant = new Map<string, BasketLine>();
+  for (const line of lines) {
+    const existing = byVariant.get(line.variantId);
+    byVariant.set(
+      line.variantId,
+      existing
+        ? {
+            ...line,
+            quantity: Math.min(
+              existing.quantity + line.quantity,
+              largestQuantity,
+            ),
+          }
+        : line,
+    );
+  }
+  return [...byVariant.values()];
+}
+
+// Adding the same size twice adds the quantities: the coach sees one line per
+// size, which is what confirmation accepts.
+export function addBasketLine(basket: Basket, line: BasketLine): Basket {
+  const existing = basket.lines.find(
+    (stored) => stored.variantId === line.variantId,
+  );
+  if (!existing) {
+    if (basket.lines.length >= largestBasketLineCount) {
+      return basket;
+    }
+    return { ...basket, lines: [...basket.lines, line] };
+  }
+  return {
+    ...basket,
+    lines: basket.lines.map((stored) =>
+      stored.variantId === line.variantId
+        ? {
+            ...line,
+            quantity: Math.min(
+              stored.quantity + line.quantity,
+              largestQuantity,
+            ),
+          }
+        : stored,
+    ),
+  };
+}
+
+export function setBasketQuantity(
+  basket: Basket,
+  variantId: string,
+  quantity: number,
+): Basket {
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    return basket;
+  }
+  return {
+    ...basket,
+    lines: basket.lines.map((line) =>
+      line.variantId === variantId
+        ? { ...line, quantity: Math.min(quantity, largestQuantity) }
+        : line,
+    ),
+  };
+}
+
+export function removeBasketLine(basket: Basket, variantId: string): Basket {
+  return {
+    ...basket,
+    lines: basket.lines.filter((line) => line.variantId !== variantId),
+  };
+}
+
+export function setBasketTeamName(basket: Basket, teamName: string): Basket {
+  return { ...basket, teamName };
+}
+
+// The phone creates one submission id per confirmation and keeps it until an
+// answer arrives (stock rule 5). Once an answer is applied, lines left in the
+// basket go later under a new id.
+export function basketWithSubmissionId(
+  basket: Basket,
+  submissionId: string | null,
+): Basket {
+  return { ...basket, submissionId };
+}
+
+// What the first answer says each line became: a booked line loses what was
+// actually booked and keeps the rest, so an edit made while the answer was lost
+// is not dropped; a short line stays with what is left (docs/DECISIONS.md, 006),
+// and leaves when nothing is left; archived and unknown sizes cannot be booked
+// again. Lines the answer does not mention (the basket was edited while the
+// request was lost) stay as they are.
+export function applyConfirmation(
+  basket: Basket,
+  outcomes: LineOutcome[],
+): Basket {
+  const byVariant = new Map(
+    outcomes.map((outcome) => [outcome.variantId, outcome]),
+  );
+  const lines = basket.lines.flatMap((line): BasketLine[] => {
+    const outcome = byVariant.get(line.variantId);
+    if (!outcome) {
+      return [line];
+    }
+    if (outcome.status === "booked") {
+      const left = line.quantity - outcome.quantity;
+      return left > 0 ? [{ ...line, quantity: left }] : [];
+    }
+    if (outcome.status === "short") {
+      return outcome.available > 0
+        ? [{ ...line, quantity: Math.min(line.quantity, outcome.available) }]
+        : [];
+    }
+    return [];
+  });
+  return { ...basket, lines };
+}
+
+// The answer applies to what the phone holds now, not to the basket as it was
+// when Confirm was tapped: another page may have added a size while the request
+// was in flight, and that size must not be overwritten by the older snapshot.
+export function applyConfirmationToStoredBasket(
+  basket: Basket,
+  storage: BasketStorage | null,
+  userId: string,
+  outcomes: LineOutcome[],
+): Basket {
+  const current = storage ? readBasket(storage, userId) : basket;
+  const updated = basketWithSubmissionId(
+    applyConfirmation(current, outcomes),
+    null,
+  );
+  if (storage) {
+    writeBasket(storage, userId, updated);
+  }
+  return updated;
+}
+
+// --- Storage -----------------------------------------------------------------
+
+type BasketStorage = Pick<Storage, "getItem" | "setItem">;
+
+// Per account: a phone can be handed from one coach to another.
+export function basketStorageKey(userId: string) {
+  return `basket:v1:${userId}`;
+}
+
+export function readBasket(storage: BasketStorage, userId: string): Basket {
+  try {
+    const stored = storage.getItem(basketStorageKey(userId));
+    return stored === null ? emptyBasket() : parseBasket(JSON.parse(stored));
+  } catch {
+    // Storage can be blocked, or hold something that is not JSON.
+    return emptyBasket();
+  }
+}
+
+export function writeBasket(
+  storage: BasketStorage,
+  userId: string,
+  basket: Basket,
+) {
+  try {
+    storage.setItem(basketStorageKey(userId), JSON.stringify(basket));
+  } catch {
+    // Storage can be blocked or full: only persistence is lost.
+  }
+}

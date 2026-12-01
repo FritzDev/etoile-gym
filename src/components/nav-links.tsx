@@ -9,7 +9,7 @@ export function NavLinks({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
 
   return (
-    <nav aria-label="Menu principal">
+    <nav aria-label="Menu principal" className="min-w-0">
       {/* Scrolls sideways, inside itself, once there are many apps. */}
       <ul className="flex gap-1 overflow-x-auto pb-2">
         {items.map((item) => {

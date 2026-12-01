@@ -76,6 +76,7 @@ is the single mapping between the two. Read it before naming anything; never int
 | catalogue | Catalogue |
 | browse the catalogue (`/portal/catalogue`) | Catalogue |
 | costume model (`/portal/catalogue/[id]`) | Costume |
+| basket (`/portal/basket`) | Panier |
 | new costume model (`/portal/manage/catalogue/new`) | Ajouter un costume |
 | costume model (`/portal/manage/catalogue/[id]`) | Costume |
 | my reservations | Mes réservations |

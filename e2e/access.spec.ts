@@ -21,6 +21,7 @@ test.describe("a visitor", () => {
     "/",
     "/portal",
     "/portal/catalogue",
+    "/portal/basket",
     "/portal/manage",
     "/portal/manage/accounts",
     "/portal/manage/accounts/new",
@@ -47,6 +48,7 @@ test.describe("a visitor", () => {
       for (const [path, secret] of [
         ["/portal", homeText],
         ["/portal/catalogue", "Nom du costume"],
+        ["/portal/basket", "Le panier ne réserve rien"],
         ["/portal/manage", manageText],
         ["/portal/manage/accounts/new", newAccountText],
         ["/portal/manage/catalogue", "Ajouter un costume"],
@@ -70,7 +72,11 @@ test("a coach sees their menu only and cannot open the admin area", async ({
   const coach = await accounts.newUser({ role: "COACH" });
   await signIn(page, coach);
   const menu = page.getByRole("navigation", { name: "Menu principal" });
-  await expect(menu.getByRole("link")).toHaveText(["Accueil", "Catalogue"]);
+  await expect(menu.getByRole("link")).toHaveText([
+    "Accueil",
+    "Catalogue",
+    "Panier",
+  ]);
   await expect(page.getByText("Coach", { exact: true })).toBeVisible();
 
   await page.goto("/portal/manage");
@@ -109,6 +115,7 @@ test("an admin reaches the admin area from the menu", async ({
   await expect(menu.getByRole("link")).toHaveText([
     "Accueil",
     "Catalogue",
+    "Panier",
     "Gestion",
   ]);
 

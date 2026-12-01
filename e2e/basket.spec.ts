@@ -1,0 +1,381 @@
+// A coach fills a basket from several models and confirms it. A line with too
+// little stock is not booked and stays with what is left; the other lines are
+// booked and leave the basket. The same test checks that the basket survives a
+// reload, stays with its account on a shared phone, and cannot be confirmed
+// once booking is closed.
+import { randomUUID } from "node:crypto";
+import type { Page } from "@playwright/test";
+import {
+  type Accounts,
+  expect,
+  expectNoSidewaysScroll,
+  signIn,
+  test,
+  toast,
+} from "./support/test.ts";
+
+const main = (page: Page) => page.getByRole("main");
+const heading = (page: Page, name: string) =>
+  page.getByRole("heading", { level: 1, name });
+const basketLines = (page: Page) => main(page).locator("li[data-basket-line]");
+
+async function openBookingWindow(accounts: Accounts) {
+  const now = Date.now();
+  await accounts.client.bookingWindow.upsert({
+    where: { id: 1 },
+    update: {
+      opensAt: new Date(now - 86_400_000),
+      closesAt: new Date(now + 86_400_000),
+      closedAt: null,
+    },
+    create: {
+      id: 1,
+      opensAt: new Date(now - 86_400_000),
+      closesAt: new Date(now + 86_400_000),
+    },
+  });
+}
+
+async function createModel(
+  accounts: Accounts,
+  name: string,
+  variants: { label: string; totalQty: number; availableQty: number }[],
+) {
+  const model = await accounts.client.costumeModel.create({
+    data: { name, category: "BOTTOM" },
+  });
+  const created = [];
+  for (const [sortOrder, variant] of variants.entries()) {
+    created.push(
+      await accounts.client.variant.create({
+        data: {
+          costumeModelId: model.id,
+          label: variant.label,
+          // Custom labels: a test model must not add a standard size that
+          // another end-to-end test reads from the shared database.
+          sizeType: "CUSTOM",
+          sortOrder,
+          totalQty: variant.totalQty,
+          availableQty: variant.availableQty,
+        },
+      }),
+    );
+  }
+  return { model, variants: created };
+}
+
+async function addFromModel(
+  page: Page,
+  modelId: string,
+  modelName: string,
+  label: string,
+  quantity: number,
+) {
+  await page.goto(`/portal/catalogue/${modelId}`);
+  await expect(heading(page, modelName)).toBeVisible();
+  const row = main(page).getByRole("listitem").filter({ hasText: label });
+  await row.getByLabel("Quantité").fill(String(quantity));
+  await row.getByRole("button", { name: `Ajouter ${label} au panier` }).click();
+  await expect(
+    toast(page, `Ajouté au panier : ${label} × ${quantity}.`).last(),
+  ).toBeVisible();
+}
+
+async function openBasket(page: Page) {
+  await page
+    .getByRole("navigation", { name: "Menu principal" })
+    .getByRole("link", { name: "Panier" })
+    .click();
+  await expect(heading(page, "Panier")).toBeVisible();
+}
+
+async function signOut(page: Page) {
+  await page.getByRole("button", { name: "Se déconnecter" }).click();
+  await expect(page).toHaveURL("/sign-in");
+}
+
+test("a basket with a short line books the rest and keeps what is left", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Tutus du gala ${token}`;
+  const teamName = `Poussines — pirates ${token}`;
+  const shortLabel = `Petite ${token}`;
+  const enoughLabel = `Grande ${token}`;
+  const coach = await accounts.newUser({ role: "COACH" });
+  await openBookingWindow(accounts);
+  const { model, variants } = await createModel(accounts, modelName, [
+    { label: shortLabel, totalQty: 5, availableQty: 2 },
+    { label: enoughLabel, totalQty: 5, availableQty: 5 },
+  ]);
+  const [short, enough] = variants;
+  if (!short || !enough) {
+    throw new Error("the test model needs two sizes");
+  }
+
+  await signIn(page, coach);
+  await addFromModel(page, model.id, modelName, shortLabel, 3);
+  await addFromModel(page, model.id, modelName, enoughLabel, 2);
+
+  await openBasket(page);
+  await expect(
+    main(page)
+      .getByText(
+        "Le panier ne réserve rien : le stock n’est retiré qu’à la confirmation.",
+      )
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await expect(basketLines(page)).toHaveCount(2);
+  await expect(
+    main(page).getByText("Vous en demandez 3, il n’en reste que 2."),
+  ).toBeVisible();
+  await expectNoSidewaysScroll(page);
+
+  // The basket survives a reload: it is on the phone, not in a page's memory.
+  await page.reload();
+  await expect(heading(page, "Panier")).toBeVisible();
+  await expect(basketLines(page)).toHaveCount(2);
+  await expect(
+    basketLines(page)
+      .filter({ hasText: shortLabel })
+      .getByText("2 disponibles"),
+  ).toBeVisible();
+
+  await page.getByLabel("Équipe ou spectacle").fill(teamName);
+  await page.getByRole("button", { name: "Confirmer le panier" }).click();
+
+  const result = main(page).locator('[data-result="booked"]');
+  await expect(result).toBeVisible();
+  await expect(result.locator('[data-outcome="booked"]')).toContainText(
+    "Réservé : 2 pièces.",
+  );
+  await expect(result.locator('[data-outcome="short"]')).toContainText(
+    "La ligne reste dans le panier avec 2.",
+  );
+
+  // The booked line left; the short one stayed with what was left.
+  await expect(basketLines(page)).toHaveCount(1);
+  const remaining = basketLines(page).first();
+  await expect(remaining).toContainText(shortLabel);
+  await expect(remaining.getByLabel("Quantité")).toHaveValue("2");
+  await expect(remaining).not.toContainText(enoughLabel);
+  await expectNoSidewaysScroll(page);
+
+  const reservations = await accounts.client.reservation.findMany({
+    where: { coachId: coach.id },
+    include: { lines: true },
+  });
+  expect(reservations).toHaveLength(1);
+  expect(reservations[0]?.teamName).toBe(teamName);
+  expect(reservations[0]?.lines).toEqual([
+    expect.objectContaining({ variantId: enough.id, quantity: 2 }),
+  ]);
+  expect(
+    (
+      await accounts.client.variant.findUniqueOrThrow({
+        where: { id: short.id },
+      })
+    ).availableQty,
+  ).toBe(2);
+  expect(
+    (
+      await accounts.client.variant.findUniqueOrThrow({
+        where: { id: enough.id },
+      })
+    ).availableQty,
+  ).toBe(3);
+
+  // Filling still works while booking is closed, but confirming says why not.
+  await accounts.client.bookingWindow.update({
+    where: { id: 1 },
+    data: { closedAt: new Date() },
+  });
+  await page.reload();
+  await expect(
+    main(page)
+      .getByText("Les réservations sont fermées.")
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Confirmer le panier" }),
+  ).toBeDisabled();
+  // The team of the first confirmation is proposed for the next basket.
+  await expect(
+    main(page).locator(`datalist option[value="${teamName}"]`),
+  ).toHaveCount(1);
+
+  // Another coach on the same phone gets their own, empty basket.
+  const other = await accounts.newUser({ role: "COACH" });
+  await signOut(page);
+  await signIn(page, other);
+  await openBasket(page);
+  await expect(
+    main(page).getByText(
+      "Votre panier est vide. Ajoutez des tailles depuis le catalogue.",
+    ),
+  ).toBeVisible();
+
+  // The first coach still has their short line when they come back.
+  await signOut(page);
+  await signIn(page, coach);
+  await openBasket(page);
+  await expect(basketLines(page)).toHaveCount(1);
+  await expect(basketLines(page).first()).toContainText(shortLabel);
+});
+
+test("a failed stock read after a confirmation is retried when a line is removed", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Justaucorps du gala ${token}`;
+  const teamName = `Poussines — relecture ${token}`;
+  const bookedLabel = `Réservée ${token}`;
+  const firstShortLabel = `Courte une ${token}`;
+  const secondShortLabel = `Courte deux ${token}`;
+  const coach = await accounts.newUser({ role: "COACH" });
+  await openBookingWindow(accounts);
+  const { model } = await createModel(accounts, modelName, [
+    { label: bookedLabel, totalQty: 5, availableQty: 5 },
+    { label: firstShortLabel, totalQty: 2, availableQty: 2 },
+    { label: secondShortLabel, totalQty: 2, availableQty: 2 },
+  ]);
+
+  await signIn(page, coach);
+  await addFromModel(page, model.id, modelName, bookedLabel, 1);
+  await addFromModel(page, model.id, modelName, firstShortLabel, 3);
+  await addFromModel(page, model.id, modelName, secondShortLabel, 3);
+  await openBasket(page);
+
+  // The screen's first stock read must finish before the failing ones start.
+  await expect(
+    basketLines(page)
+      .filter({ hasText: bookedLabel })
+      .getByText("5 disponibles"),
+  ).toBeVisible();
+
+  // Every stock read from here on fails; the confirmation itself still runs.
+  let stockReads = 0;
+  await page.route("**/portal/basket", async (route) => {
+    const request = route.request();
+    const body = request.postDataBuffer()?.toString("utf8") ?? "";
+    if (request.method() === "POST" && body.includes("variantIds")) {
+      stockReads += 1;
+      await route.abort();
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.getByLabel("Équipe ou spectacle").fill(teamName);
+  await page.getByRole("button", { name: "Confirmer le panier" }).click();
+
+  // One line was booked; the two short lines stay and need a fresh read.
+  await expect(basketLines(page)).toHaveCount(2);
+  const failure =
+    "Le stock n’a pas pu être vérifié. Rechargez la page avant de confirmer.";
+  await expect(main(page).getByText(failure)).toBeVisible();
+  const readsAfterConfirmation = stockReads;
+
+  // Removing a line must not accept the read that just failed: the remaining
+  // line is read again instead of keeping the values from before the booking.
+  await basketLines(page)
+    .filter({ hasText: firstShortLabel })
+    .getByRole("button", { name: `Retirer ${modelName} ${firstShortLabel}` })
+    .click();
+  await expect(basketLines(page)).toHaveCount(1);
+  await expect.poll(() => stockReads).toBeGreaterThan(readsAfterConfirmation);
+});
+
+test("a lost answer is retried with the same submission, even after an edit", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Robes du gala ${token}`;
+  const label = `Unique ${token}`;
+  const teamName = `Robes ${token}`;
+  const coach = await accounts.newUser({ role: "COACH" });
+  await openBookingWindow(accounts);
+  const { model, variants } = await createModel(accounts, modelName, [
+    { label, totalQty: 5, availableQty: 5 },
+  ]);
+  const variant = variants[0];
+  if (!variant) {
+    throw new Error("the test model needs a size");
+  }
+
+  await signIn(page, coach);
+  await addFromModel(page, model.id, modelName, label, 2);
+  await openBasket(page);
+
+  // The server receives the request, but its answer never reaches the phone.
+  // Reading the stock is a POST to this same address: only the confirmation
+  // carries the team name, so only its answer is lost.
+  let dropped = false;
+  await page.route("**/portal/basket", async (route) => {
+    const request = route.request();
+    const isConfirmation = (
+      request.postDataBuffer()?.toString("utf8") ?? ""
+    ).includes(teamName);
+    if (request.method() === "POST" && isConfirmation && !dropped) {
+      dropped = true;
+      // Let the server run the action, then answer the browser with a
+      // failure. WebKit keeps the fetched response otherwise.
+      await route.fetch();
+      await route.fulfill({
+        status: 500,
+        contentType: "text/plain",
+        body: "the answer was lost",
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.getByLabel("Équipe ou spectacle").fill(teamName);
+  await page.getByRole("button", { name: "Confirmer le panier" }).click();
+  const lost =
+    "Pas de réponse du serveur. Réessayez : la même demande ne peut pas être réservée deux fois.";
+  await expect(toast(page, lost).last()).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Confirmer le panier" }),
+  ).toBeEnabled();
+
+  // The coach edits the basket while the first request is in doubt, then
+  // retries: the first result is shown, no second booking is made, and the
+  // quantity added after the lost request stays in the basket.
+  await basketLines(page).first().getByLabel("Quantité").fill("3");
+  await expect(basketLines(page).first().getByLabel("Quantité")).toHaveValue(
+    "3",
+  );
+  await page.getByRole("button", { name: "Confirmer le panier" }).click();
+
+  const result = main(page).locator('[data-result="already-booked"]');
+  await expect(result).toBeVisible();
+  await expect(result.locator('[data-outcome="booked"]')).toContainText(
+    "Réservé : 2 pièces.",
+  );
+  await expect(basketLines(page)).toHaveCount(1);
+  await expect(basketLines(page).first()).toContainText(label);
+  await expect(basketLines(page).first().getByLabel("Quantité")).toHaveValue(
+    "1",
+  );
+
+  const reservations = await accounts.client.reservation.findMany({
+    where: { coachId: coach.id },
+    include: { lines: true },
+  });
+  expect(reservations).toHaveLength(1);
+  expect(reservations[0]?.lines).toEqual([
+    expect.objectContaining({ variantId: variant.id, quantity: 2 }),
+  ]);
+  expect(
+    (
+      await accounts.client.variant.findUniqueOrThrow({
+        where: { id: variant.id },
+      })
+    ).availableQty,
+  ).toBe(3);
+});
