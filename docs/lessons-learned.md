@@ -16,10 +16,7 @@ repository is public. Shorten the oldest entries before the file passes 100 line
 **L4 — When a test guards a protection, remove the protection and watch the test fail.** On T002 the no-secret-logged test still passed without `onAPIError: { throw: true }`:
 it failed before the code that setting protects (`src/lib/auth/auth-logs.integration.test.ts`).
 
-**L5 — Check what a security library relaxes in test mode, and force the protection on.** On T002
-two requests sent from another site got 200 instead of 403: Better Auth skips its origin check
-when `NODE_ENV` is `test`, and when any `TEST` variable is set. `src/lib/auth/auth.ts` sets
-`disableOriginCheck: false`.
+**L5 — Check what a security library relaxes in test mode, and force the protection on.** On T002 Better Auth skipped its origin check under `NODE_ENV=test` and any `TEST` variable, so cross-site sign-ins got 200; `src/lib/auth/auth.ts` sets `disableOriginCheck: false`.
 
 **L6 — In end-to-end tests, look only at what is on screen, and run the whole suite: Next.js
 keeps earlier pages in the document, hidden.** On T003 text lookups matched the hidden account
@@ -96,3 +93,5 @@ PostgreSQL evaluates a SELECT's output before the row lock waits, so a confirmat
 
 **L21 — End-to-end tests share one database, so a test's invented records must not use a size or name another test asserts.** On #19 a basket test left an active « 8 ans » variant:
 the catalogue test then found it in the hidden previous page, and its `getByText("8 ans")` count failed. Put a token in every invented label, and filter to visible text.
+
+**L22 — A test that drops "the first POST" to a Server Action's address drops the wrong action: name it by its payload.** On #52 the basket screen also posts its stock read there, so on slow WebKit runs the stock read got the 500 and the confirmation succeeded, leaving no lost-answer toast: filter on the team name the confirmation carries (`e2e/basket.spec.ts`).

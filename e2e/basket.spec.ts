@@ -231,6 +231,7 @@ test("a lost answer is retried with the same submission, even after an edit", as
   const token = randomUUID().slice(0, 8);
   const modelName = `Robes du gala ${token}`;
   const label = `Unique ${token}`;
+  const teamName = `Robes ${token}`;
   const coach = await accounts.newUser({ role: "COACH" });
   await openBookingWindow(accounts);
   const { model, variants } = await createModel(accounts, modelName, [
@@ -246,9 +247,15 @@ test("a lost answer is retried with the same submission, even after an edit", as
   await openBasket(page);
 
   // The server receives the request, but its answer never reaches the phone.
+  // Reading the stock is a POST to this same address: only the confirmation
+  // carries the team name, so only its answer is lost.
   let dropped = false;
   await page.route("**/portal/basket", async (route) => {
-    if (route.request().method() === "POST" && !dropped) {
+    const request = route.request();
+    const isConfirmation = (
+      request.postDataBuffer()?.toString("utf8") ?? ""
+    ).includes(teamName);
+    if (request.method() === "POST" && isConfirmation && !dropped) {
       dropped = true;
       // Let the server run the action, then answer the browser with a
       // failure. WebKit keeps the fetched response otherwise.
@@ -263,7 +270,7 @@ test("a lost answer is retried with the same submission, even after an edit", as
     await route.continue();
   });
 
-  await page.getByLabel("Équipe ou spectacle").fill(`Robes ${token}`);
+  await page.getByLabel("Équipe ou spectacle").fill(teamName);
   await page.getByRole("button", { name: "Confirmer le panier" }).click();
   const lost =
     "Pas de réponse du serveur. Réessayez : la même demande ne peut pas être réservée deux fois.";
