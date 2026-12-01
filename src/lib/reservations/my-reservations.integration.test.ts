@@ -106,6 +106,68 @@ describe("the list of one's own reservations", () => {
       expect.objectContaining({ id: line.id, removedAt: expect.any(Date) }),
     ]);
   });
+
+  test("orders the lines as the catalogue does: by model, then the size's sort order", async () => {
+    const coach = await createCoach(db);
+    // Two models whose names sort the other way than the booking order,
+    // with labels whose text order would put « 10 ans » before « 8 ans »
+    // and interleave the models.
+    const zorro = await db.costumeModel.create({
+      data: { name: "Zorro d'exemple", category: "BOTTOM" },
+    });
+    const abracadabra = await db.costumeModel.create({
+      data: { name: "Abracadabra d'exemple", category: "TOP" },
+    });
+    const ten = await createVariant(db, {
+      costumeModelId: zorro.id,
+      label: "10 ans",
+      sortOrder: 20,
+      totalQty: 5,
+    });
+    const eight = await createVariant(db, {
+      costumeModelId: abracadabra.id,
+      label: "8 ans",
+      sortOrder: 10,
+      totalQty: 5,
+    });
+    const six = await createVariant(db, {
+      costumeModelId: zorro.id,
+      label: "6 ans",
+      sortOrder: 10,
+      totalQty: 5,
+    });
+    const twelve = await createVariant(db, {
+      costumeModelId: abracadabra.id,
+      label: "12 ans",
+      sortOrder: 30,
+      totalQty: 5,
+    });
+    await createReservation(db, coach.id, {
+      lines: [
+        { variantId: ten.id, quantity: 1 },
+        { variantId: eight.id, quantity: 1 },
+        { variantId: six.id, quantity: 1 },
+        { variantId: twelve.id, quantity: 1 },
+      ],
+    });
+
+    const [listed] = await listMyReservations(db, { coachId: coach.id });
+
+    // The same costume reads the same way here as on the catalogue screen:
+    // model name first, then the variant's sort order. The label is only
+    // the last tiebreaker, because « 10 ans » sorts before « 8 ans » as
+    // text.
+    expect(
+      listed?.lines.map(
+        ({ costumeModelName, label }) => `${costumeModelName} — ${label}`,
+      ),
+    ).toEqual([
+      "Abracadabra d'exemple — 8 ans",
+      "Abracadabra d'exemple — 12 ans",
+      "Zorro d'exemple — 6 ans",
+      "Zorro d'exemple — 10 ans",
+    ]);
+  });
 });
 
 describe("cancelling a reservation", () => {
@@ -353,7 +415,7 @@ describe("removing a line", () => {
     expect(await statusOf(reservation.id)).toBe("RESERVED");
   });
 
-  test("another coach's reservation, another reservation's line, or none: not found", async () => {
+  test("another coach's reservation, or none, says not found; another reservation's line is not one of this one's", async () => {
     const coach = await createCoach(db);
     const other = await createCoach(db);
     const variant = await createVariant(db, { label: "S", totalQty: 9 });
@@ -363,18 +425,24 @@ describe("removing a line", () => {
     const someoneElses = await createReservation(db, other.id, {
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
-    const [ownLine] = await linesOf(own.id);
     const [otherLine] = await linesOf(someoneElses.id);
-    if (!ownLine || !otherLine) {
-      throw new Error("both reservations need a line");
+    if (!otherLine) {
+      throw new Error("the other reservation needs a line");
     }
 
     const results: RemoveMyLineResult[] = [
-      // The line exists, but not on this coach's reservation.
+      // The line exists, but not on this coach's reservation: it is the
+      // line that is missing, not the reservation.
       await removeLine({
         coachId: coach.id,
         reservationId: own.id,
         lineId: otherLine.id,
+      }),
+      // A line that exists nowhere, on the coach's own reservation.
+      await removeLine({
+        coachId: coach.id,
+        reservationId: own.id,
+        lineId: randomUUID(),
       }),
       // The reservation exists, but it is not this coach's.
       await removeLine({
@@ -390,7 +458,8 @@ describe("removing a line", () => {
     ];
 
     expect(results).toEqual([
-      { status: "not-found" },
+      { status: "line-not-found" },
+      { status: "line-not-found" },
       { status: "not-found" },
       { status: "not-found" },
     ]);
@@ -401,6 +470,64 @@ describe("removing a line", () => {
       where: { id: otherLine.id },
     });
     expect(line.removedAt).toBeNull();
+  });
+
+  test("a refused removal changes nothing on the reservation, not even its date", async () => {
+    const coach = await createCoach(db);
+    const other = await createCoach(db);
+    const first = await createVariant(db, { label: "M", totalQty: 5 });
+    const second = await createVariant(db, { label: "L", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [
+        { variantId: first.id, quantity: 1 },
+        { variantId: second.id, quantity: 1 },
+      ],
+    });
+    const someoneElses = await createReservation(db, other.id, {
+      lines: [{ variantId: second.id, quantity: 1 }],
+    });
+    const lines = await linesOf(reservation.id);
+    const removedLine = lines.find(({ variantId }) => variantId === first.id);
+    const [otherLine] = await linesOf(someoneElses.id);
+    if (!removedLine || !otherLine) {
+      throw new Error("both reservations need their lines");
+    }
+    const input = {
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: removedLine.id,
+    };
+
+    // A removal that lands moves the date; the two refusals that follow
+    // must not, although each took the reservation's lock.
+    expect(await removeLine(input)).toEqual({
+      status: "removed",
+      cancelled: false,
+    });
+    const before = await db.reservation.findUniqueOrThrow({
+      where: { id: reservation.id },
+    });
+    // Past the millisecond the successful removal wrote, so a refusal that
+    // wrongly stamped the row would show.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const refused: RemoveMyLineResult[] = [
+      await removeLine(input),
+      await removeLine({
+        coachId: coach.id,
+        reservationId: reservation.id,
+        lineId: otherLine.id,
+      }),
+    ];
+
+    expect(refused).toEqual([
+      { status: "already-removed" },
+      { status: "line-not-found" },
+    ]);
+    const after = await db.reservation.findUniqueOrThrow({
+      where: { id: reservation.id },
+    });
+    expect(after.updatedAt).toEqual(before.updatedAt);
+    expect(await statusOf(reservation.id)).toBe("RESERVED");
   });
 
   test("is refused once the reservation is no longer RESERVED", async () => {

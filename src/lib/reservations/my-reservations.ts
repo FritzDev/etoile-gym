@@ -55,7 +55,15 @@ export async function listMyReservations(
       createdAt: true,
       cancelledAt: true,
       lines: {
-        orderBy: { variant: { label: "asc" } },
+        // The same order as the catalogue (src/lib/catalogue/
+        // catalogue-browse.ts): by model, then by the variant's sort
+        // order. The label is only the last tiebreaker, because as text
+        // « 10 ans » sorts before « 8 ans ».
+        orderBy: [
+          { variant: { costumeModel: { name: "asc" } } },
+          { variant: { sortOrder: "asc" } },
+          { variant: { label: "asc" } },
+        ],
         select: {
           id: true,
           variantId: true,
@@ -108,6 +116,10 @@ export type RemoveMyLineResult =
   // The line had already been removed. Its stock was restored then, and is
   // not restored again (stock rule 6).
   | { status: "already-removed" }
+  // The reservation is the coach's and RESERVED, but the line is not one
+  // of its lines: a stale page, or a crafted call. It names the line, not
+  // the reservation.
+  | { status: "line-not-found" }
   // cancelled: the line was the last open one, and removing it cancelled the
   // reservation (stock rule 7).
   | { status: "removed"; cancelled: boolean };
@@ -121,15 +133,17 @@ export async function removeMyReservationLine(
   }: { coachId: string; reservationId: string; lineId: string },
 ): Promise<RemoveMyLineResult> {
   // Stock rule 6: the reservation row first, with the expected status in the
-  // condition. The row's own fields do not change yet, but the update locks
-  // it, and a cancellation or a checkout that started meanwhile matches no
-  // row once this transaction holds the lock.
-  const held = await client.$executeRaw`
-    UPDATE "Reservation"
-    SET "updatedAt" = now()
+  // condition. The row's own fields do not change: this only takes the lock,
+  // so a refusal that follows changes nothing, not even "updatedAt". A
+  // cancellation or a checkout that started meanwhile matches no row once
+  // this transaction holds the lock.
+  const held = await client.$queryRaw<{ held: number }[]>`
+    SELECT 1 AS held
+    FROM "Reservation"
     WHERE "id" = ${reservationId} AND "coachId" = ${coachId}
-      AND "status" = 'RESERVED'`;
-  if (held === 0) {
+      AND "status" = 'RESERVED'
+    FOR UPDATE`;
+  if (held.length === 0) {
     return refusalOf(client, { coachId, reservationId });
   }
 
@@ -147,8 +161,15 @@ export async function removeMyReservationLine(
       where: { id: lineId, reservationId },
       select: { id: true },
     });
-    return line ? { status: "already-removed" } : { status: "not-found" };
+    return line ? { status: "already-removed" } : { status: "line-not-found" };
   }
+
+  // The removal is real from here, and only now does the row's clock move:
+  // the refused paths above leave "updatedAt" alone.
+  await client.$executeRaw`
+    UPDATE "Reservation"
+    SET "updatedAt" = now()
+    WHERE "id" = ${reservationId}`;
 
   // Stock rule 7: the quantity goes back. A relative update, never a read
   // written back (stock rule 2).
