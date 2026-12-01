@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
 import { useLeaveScreen } from "@/components/use-leave-screen";
 import {
-  applyConfirmation,
+  applyConfirmationToStoredBasket,
   type Basket,
   type BasketLine,
   basketWithSubmissionId,
@@ -107,6 +107,10 @@ export function BasketScreen({
   // A synchronous guard: two taps in the same tick would both pass a state
   // check, and a second request must never be sent.
   const sending = useRef(false);
+  // The revision whose stock was last read, and the ids that read covered, so
+  // removing a line does not read every remaining line again.
+  const lastStockRevision = useRef<number | null>(null);
+  const readVariantIds = useRef<Set<string>>(new Set());
 
   useLeaveScreen(() => {
     setErrors({});
@@ -161,12 +165,37 @@ export function BasketScreen({
     const ids = availabilityKey.slice(availabilityKey.indexOf(":") + 1);
     const variantIds = ids === "" ? [] : ids.split(",");
     if (variantIds.length === 0) {
+      lastStockRevision.current = stockRevision;
+      readVariantIds.current = new Set();
       setAvailability({ status: "ready", byId: {} });
       return;
     }
 
+    // Removing a line must not make the remaining ones look unknown: keep what
+    // is already known for the ids still held, and forget only the removed id.
+    setAvailability((current) => {
+      const byId: Record<string, BasketAvailabilityLine> = {};
+      for (const variantId of variantIds) {
+        const known = current.byId[variantId];
+        if (known) {
+          byId[variantId] = known;
+        }
+      }
+      return { status: "loading", byId };
+    });
+
+    // A removal changes the line set but not the stock: only a new id, or a
+    // revision that says the stock changed, needs another read.
+    const mustRead =
+      lastStockRevision.current !== stockRevision ||
+      variantIds.some((variantId) => !readVariantIds.current.has(variantId));
+    if (!mustRead) {
+      setAvailability((current) => ({ ...current, status: "ready" }));
+      return;
+    }
+    lastStockRevision.current = stockRevision;
+
     let cancelled = false;
-    setAvailability({ status: "loading", byId: {} });
     void readBasketAvailability({ variantIds })
       .then((answer) => {
         if (cancelled) {
@@ -176,6 +205,7 @@ export function BasketScreen({
           return;
         }
         if (answer.status === "available") {
+          readVariantIds.current = new Set(variantIds);
           setAvailability({
             status: "ready",
             byId: Object.fromEntries(
@@ -183,18 +213,24 @@ export function BasketScreen({
             ),
           });
         } else {
-          setAvailability({ status: "failed", byId: {} });
+          setAvailability((current) => ({
+            status: "failed",
+            byId: current.byId,
+          }));
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setAvailability({ status: "failed", byId: {} });
+          setAvailability((current) => ({
+            status: "failed",
+            byId: current.byId,
+          }));
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [loaded, availabilityKey]);
+  }, [loaded, availabilityKey, stockRevision]);
 
   function changeTeamName(teamName: string) {
     setBasket((current) => setBasketTeamName(current, teamName));
@@ -321,14 +357,13 @@ export function BasketScreen({
       };
     });
 
-    const updated = basketWithSubmissionId(
-      applyConfirmation(next, answer.lines),
-      null,
+    const updated = applyConfirmationToStoredBasket(
+      next,
+      storage,
+      userId,
+      answer.lines,
     );
     setBasket(updated);
-    if (storage) {
-      writeBasket(storage, userId, updated);
-    }
     setResult({ status: answer.status, lines: resultLines });
     setStockRevision((revision) => revision + 1);
 

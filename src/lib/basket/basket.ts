@@ -6,27 +6,32 @@
 // it is given: reading and writing the browser's storage is done through the
 // small functions at the end, so a test can supply its own storage.
 import { z } from "zod";
-import type { LineOutcome } from "@/lib/reservations/confirmation-schemas";
+import {
+  basketLineInputSchema,
+  type LineOutcome,
+  largestBasketLineCount,
+  largestQuantity,
+} from "@/lib/reservations/confirmation-schemas";
 
-// PostgreSQL stores quantities as int4: a larger number would fail the write.
-const largestInteger = 2_147_483_647;
-// The confirmation refuses more lines than this, so the basket never holds more.
-export const largestBasketLineCount = 100;
+export { largestBasketLineCount };
 
-export const basketLineSchema = z.object({
-  variantId: z.uuid(),
+// The basket's line adds what it shows offline to the line a confirmation
+// accepts, so both agree on the quantity rules and their French messages.
+export const basketLineSchema = basketLineInputSchema.extend({
   // What the basket shows when the basket screen is opened offline.
   costumeModelName: z.string().min(1).max(200),
   label: z.string().min(1).max(50),
-  quantity: z.number().int().min(1).max(largestInteger),
 });
+
+const teamNameSchema = z.string().max(100);
+const submissionIdSchema = z.uuid().nullable();
 
 export const basketSchema = z.object({
   lines: z.array(basketLineSchema).max(largestBasketLineCount),
-  teamName: z.string().max(100),
+  teamName: teamNameSchema,
   // Kept until the confirmation receives an answer (stock rule 5). A reload
   // after a lost connection must retry with the same one.
-  submissionId: z.uuid().nullable(),
+  submissionId: submissionIdSchema,
 });
 
 export type BasketLine = z.infer<typeof basketLineSchema>;
@@ -35,22 +40,42 @@ export type Basket = z.infer<typeof basketSchema>;
 // The basket screen asks the server about the ids it holds. A basket holds at
 // most 100 lines, so a longer list is a broken request, not a bigger basket.
 export const basketAvailabilityInputSchema = z.object({
-  variantIds: z.array(z.uuid()).max(100),
+  variantIds: z.array(z.uuid()).max(largestBasketLineCount),
 });
 
 export function emptyBasket(): Basket {
   return { lines: [], teamName: "", submissionId: null };
 }
 
-// What the browser stored is data from outside: anything unexpected falls back
-// to an empty basket rather than breaking the screen. Duplicate lines cannot be
-// confirmed, so a hand-edited copy is merged instead of refused.
+// What the browser stored is data from outside: an invalid field falls back to
+// its empty value, and an invalid line is dropped alone, so one hand-edited
+// line cannot wipe the others or a submission id that prevents double booking.
+// Duplicate lines cannot be confirmed, so a hand-edited copy is merged instead
+// of refused.
 export function parseBasket(value: unknown): Basket {
-  const parsed = basketSchema.safeParse(value);
-  if (!parsed.success) {
+  if (typeof value !== "object" || value === null) {
     return emptyBasket();
   }
-  return { ...parsed.data, lines: mergeDuplicateLines(parsed.data.lines) };
+  const stored = value as Record<string, unknown>;
+  const lines: BasketLine[] = [];
+  if (Array.isArray(stored.lines)) {
+    for (const item of stored.lines) {
+      if (lines.length >= largestBasketLineCount) {
+        break;
+      }
+      const parsed = basketLineSchema.safeParse(item);
+      if (parsed.success) {
+        lines.push(parsed.data);
+      }
+    }
+  }
+  const teamName = teamNameSchema.safeParse(stored.teamName);
+  const submissionId = submissionIdSchema.safeParse(stored.submissionId);
+  return {
+    lines: mergeDuplicateLines(lines),
+    teamName: teamName.success ? teamName.data : "",
+    submissionId: submissionId.success ? submissionId.data : null,
+  };
 }
 
 function mergeDuplicateLines(lines: BasketLine[]): BasketLine[] {
@@ -64,7 +89,7 @@ function mergeDuplicateLines(lines: BasketLine[]): BasketLine[] {
             ...line,
             quantity: Math.min(
               existing.quantity + line.quantity,
-              largestInteger,
+              largestQuantity,
             ),
           }
         : line,
@@ -91,7 +116,10 @@ export function addBasketLine(basket: Basket, line: BasketLine): Basket {
       stored.variantId === line.variantId
         ? {
             ...line,
-            quantity: Math.min(stored.quantity + line.quantity, largestInteger),
+            quantity: Math.min(
+              stored.quantity + line.quantity,
+              largestQuantity,
+            ),
           }
         : stored,
     ),
@@ -110,7 +138,7 @@ export function setBasketQuantity(
     ...basket,
     lines: basket.lines.map((line) =>
       line.variantId === variantId
-        ? { ...line, quantity: Math.min(quantity, largestInteger) }
+        ? { ...line, quantity: Math.min(quantity, largestQuantity) }
         : line,
     ),
   };
@@ -137,11 +165,12 @@ export function basketWithSubmissionId(
   return { ...basket, submissionId };
 }
 
-// What the first answer says each line became: booked lines leave the basket;
-// a short line stays with what is left (docs/DECISIONS.md, 006), and leaves
-// when nothing is left; archived and unknown sizes cannot be booked again.
-// Lines the answer does not mention (the basket was edited while the request
-// was lost) stay as they are.
+// What the first answer says each line became: a booked line loses what was
+// actually booked and keeps the rest, so an edit made while the answer was lost
+// is not dropped; a short line stays with what is left (docs/DECISIONS.md, 006),
+// and leaves when nothing is left; archived and unknown sizes cannot be booked
+// again. Lines the answer does not mention (the basket was edited while the
+// request was lost) stay as they are.
 export function applyConfirmation(
   basket: Basket,
   outcomes: LineOutcome[],
@@ -151,8 +180,12 @@ export function applyConfirmation(
   );
   const lines = basket.lines.flatMap((line): BasketLine[] => {
     const outcome = byVariant.get(line.variantId);
-    if (!outcome || outcome.status === "booked") {
-      return outcome ? [] : [line];
+    if (!outcome) {
+      return [line];
+    }
+    if (outcome.status === "booked") {
+      const left = line.quantity - outcome.quantity;
+      return left > 0 ? [{ ...line, quantity: left }] : [];
     }
     if (outcome.status === "short") {
       return outcome.available > 0
@@ -162,6 +195,26 @@ export function applyConfirmation(
     return [];
   });
   return { ...basket, lines };
+}
+
+// The answer applies to what the phone holds now, not to the basket as it was
+// when Confirm was tapped: another page may have added a size while the request
+// was in flight, and that size must not be overwritten by the older snapshot.
+export function applyConfirmationToStoredBasket(
+  basket: Basket,
+  storage: BasketStorage | null,
+  userId: string,
+  outcomes: LineOutcome[],
+): Basket {
+  const current = storage ? readBasket(storage, userId) : basket;
+  const updated = basketWithSubmissionId(
+    applyConfirmation(current, outcomes),
+    null,
+  );
+  if (storage) {
+    writeBasket(storage, userId, updated);
+  }
+  return updated;
 }
 
 // --- Storage -----------------------------------------------------------------

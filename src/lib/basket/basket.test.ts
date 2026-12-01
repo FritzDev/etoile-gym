@@ -2,7 +2,9 @@ import { describe, expect, test } from "vitest";
 import {
   addBasketLine,
   applyConfirmation,
+  applyConfirmationToStoredBasket,
   type Basket,
+  basketLineSchema,
   basketStorageKey,
   basketWithSubmissionId,
   emptyBasket,
@@ -58,9 +60,37 @@ describe("the basket in memory", () => {
     expect(parseBasket(null)).toEqual(emptyBasket());
     expect(parseBasket({ lines: [] })).toEqual(emptyBasket());
     expect(parseBasket({ ...basket(), lines: [line("not-a-uuid")] })).toEqual(
-      emptyBasket(),
+      basket([]),
     );
     expect(parseBasket(basket())).toEqual(basket());
+  });
+
+  test("drops one bad stored line but keeps the others and their submission", () => {
+    const stored = {
+      ...basket([line(first), { ...line(second), quantity: 0 }]),
+      submissionId: submission,
+    };
+
+    expect(parseBasket(stored)).toEqual({
+      ...basket([line(first)]),
+      submissionId: submission,
+    });
+  });
+
+  test("explains a bad quantity in French", () => {
+    for (const [quantity, message] of [
+      [0, "La quantité doit être supérieure à 0."],
+      // AddToBasket reads the field with Number(): an emptied field is 0.
+      [Number(""), "La quantité doit être supérieure à 0."],
+      [1.5, "La quantité doit être un nombre entier."],
+      [Number.NaN, "Saisissez une quantité."],
+    ] as const) {
+      const parsed = basketLineSchema.safeParse({ ...line(first), quantity });
+      expect(parsed.success).toBe(false);
+      if (!parsed.success) {
+        expect(parsed.error.issues[0]?.message).toBe(message);
+      }
+    }
   });
 
   test("merges two lines of the same size", () => {
@@ -118,7 +148,7 @@ describe("the basket in memory", () => {
 
 describe("what a confirmation leaves in the basket", () => {
   test("booked lines leave, and lines the answer does not name stay", () => {
-    const result = applyConfirmation(basket([line(first), line(second)]), [
+    const result = applyConfirmation(basket([line(first, 3), line(second)]), [
       {
         status: "booked",
         variantId: first,
@@ -128,6 +158,19 @@ describe("what a confirmation leaves in the basket", () => {
     ]);
 
     expect(result.lines).toEqual([line(second)]);
+  });
+
+  test("a booked line keeps the quantity added while the answer was lost", () => {
+    const result = applyConfirmation(basket([line(first, 5)]), [
+      {
+        status: "booked",
+        variantId: first,
+        label: "7 ans",
+        quantity: 2,
+      },
+    ]);
+
+    expect(result.lines).toEqual([line(first, 3)]);
   });
 
   test("a short line stays with what is left", () => {
@@ -175,6 +218,31 @@ describe("the basket on the phone", () => {
   test("one key per account", () => {
     expect(basketStorageKey("coach-1")).toBe("basket:v1:coach-1");
     expect(basketStorageKey("coach-2")).not.toBe(basketStorageKey("coach-1"));
+  });
+
+  test("applies an answer to what the phone holds now, not to its older snapshot", () => {
+    const storage = fakeStorage();
+    const submitted = basketWithSubmissionId(
+      basket([line(first, 2)]),
+      submission,
+    );
+    writeBasket(storage, "coach-1", submitted);
+    // Another page adds a size while the confirmation's request is in flight.
+    writeBasket(storage, "coach-1", {
+      ...submitted,
+      lines: [...submitted.lines, line(second)],
+    });
+
+    const updated = applyConfirmationToStoredBasket(
+      submitted,
+      storage,
+      "coach-1",
+      [{ status: "booked", variantId: first, label: "7 ans", quantity: 2 }],
+    );
+
+    expect(updated.lines).toEqual([line(second)]);
+    expect(updated.submissionId).toBeNull();
+    expect(readBasket(storage, "coach-1")).toEqual(updated);
   });
 
   test("writes and reads a basket back", () => {

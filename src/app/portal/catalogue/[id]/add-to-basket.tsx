@@ -95,14 +95,14 @@ export function AddToBasket({
           value={quantity}
           onChange={(event) => setQuantity(event.currentTarget.value)}
           disabled={!hydrated}
-          className="h-9 w-20"
+          className="h-11 w-20"
         />
       </div>
       <Button
         type="submit"
         variant="outline"
         disabled={!hydrated}
-        className="h-9"
+        className="h-11"
         aria-label={`Ajouter ${label} au panier`}
       >
         Ajouter au panier

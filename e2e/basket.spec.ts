@@ -280,8 +280,12 @@ test("a lost answer is retried with the same submission, even after an edit", as
   ).toBeEnabled();
 
   // The coach edits the basket while the first request is in doubt, then
-  // retries: the first result is shown and no second booking is made.
+  // retries: the first result is shown, no second booking is made, and the
+  // quantity added after the lost request stays in the basket.
   await basketLines(page).first().getByLabel("Quantité").fill("3");
+  await expect(basketLines(page).first().getByLabel("Quantité")).toHaveValue(
+    "3",
+  );
   await page.getByRole("button", { name: "Confirmer le panier" }).click();
 
   const result = main(page).locator('[data-result="already-booked"]');
@@ -289,11 +293,11 @@ test("a lost answer is retried with the same submission, even after an edit", as
   await expect(result.locator('[data-outcome="booked"]')).toContainText(
     "Réservé : 2 pièces.",
   );
-  await expect(
-    main(page).getByText(
-      "Votre panier est vide. Ajoutez des tailles depuis le catalogue.",
-    ),
-  ).toBeVisible();
+  await expect(basketLines(page)).toHaveCount(1);
+  await expect(basketLines(page).first()).toContainText(label);
+  await expect(basketLines(page).first().getByLabel("Quantité")).toHaveValue(
+    "1",
+  );
 
   const reservations = await accounts.client.reservation.findMany({
     where: { coachId: coach.id },

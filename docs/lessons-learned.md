@@ -85,13 +85,11 @@ be taken with `$executeRaw`.** On #18 the reservation engine took its advisory l
 the reader maps result columns, and `pg_advisory_xact_lock` returns none. `$executeRaw` runs the
 command and reads nothing.
 
-**L20 — A deadline checked in the statement that takes its lock is read before the wait: take the
-clock from its own statement, once the lock is held.** On #18 the booking window was decided by
-the very SELECT that locked its row FOR SHARE: `now()` is frozen at the transaction's start, and
-PostgreSQL evaluates a SELECT's output before the row lock waits, so a confirmation held past
-`closesAt` still booked (`src/lib/booking/booking-window.ts`).
+**L20 — A deadline checked in the statement that takes its lock is read before the wait: take the clock from its own statement, once the lock is held.** On #18 the window was decided by the SELECT that locked its row FOR SHARE: `now()` is frozen at the transaction's start and output is evaluated before the lock waits, so a confirmation held past `closesAt` still booked (`src/lib/booking/booking-window.ts`).
 
 **L21 — End-to-end tests share one database, so a test's invented records must not use a size or name another test asserts.** On #19 a basket test left an active « 8 ans » variant:
 the catalogue test then found it in the hidden previous page, and its `getByText("8 ans")` count failed. Put a token in every invented label, and filter to visible text.
 
 **L22 — A test that drops "the first POST" to a Server Action's address drops the wrong action: name it by its payload.** On #52 the basket screen also posts its stock read there, so on slow WebKit runs the stock read got the 500 and the confirmation succeeded, leaving no lost-answer toast: filter on the team name the confirmation carries (`e2e/basket.spec.ts`).
+
+**L23 — A delayed answer applies to the state held now, not to the snapshot taken before its request, and must leave whatever it did not consume.** On #19 the basket wrote back its pre-request copy after a confirmation, losing a size added in another page, and deleted a booked line whatever its current quantity, losing an edit made while the answer was lost: re-read storage and keep `current - booked` (`src/lib/basket/basket.ts`).

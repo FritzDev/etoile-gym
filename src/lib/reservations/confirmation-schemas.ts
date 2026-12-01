@@ -6,7 +6,9 @@ import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 
 // PostgreSQL stores quantities as int4: a larger number fails the write, so
 // the form refuses it with the name of the field.
-const largestInteger = 2_147_483_647;
+export const largestQuantity = 2_147_483_647;
+// The confirmation refuses more lines than this, so the basket never holds more.
+export const largestBasketLineCount = 100;
 
 export const teamNameSchema = z
   .string({ error: "Saisissez l’équipe ou le spectacle." })
@@ -24,13 +26,13 @@ export const teamNameSchema = z
 // (docs/GLOSSARY.md): a bad one is a broken request, not a field to correct.
 export const submissionIdSchema = z.uuid();
 
-export const basketLineSchema = z.object({
+export const basketLineInputSchema = z.object({
   variantId: z.uuid(),
   quantity: z
     .number({ error: "Saisissez une quantité." })
     .int({ error: "La quantité doit être un nombre entier." })
     .min(1, { error: "La quantité doit être supérieure à 0." })
-    .max(largestInteger, { error: "La quantité est trop grande." }),
+    .max(largestQuantity, { error: "La quantité est trop grande." }),
 });
 
 export const confirmBasketSchema = z.object({
@@ -41,9 +43,11 @@ export const confirmBasketSchema = z.object({
   // script with a coach session) could hold that lock, and an admin closing
   // booking with it, for as long as the transaction allows.
   lines: z
-    .array(basketLineSchema)
+    .array(basketLineInputSchema)
     .min(1, { error: "Le panier est vide." })
-    .max(100, { error: "Le panier ne peut pas contenir plus de 100 tailles." })
+    .max(largestBasketLineCount, {
+      error: `Le panier ne peut pas contenir plus de ${largestBasketLineCount} tailles.`,
+    })
     .refine(
       (lines) =>
         new Set(lines.map(({ variantId }) => variantId)).size === lines.length,
@@ -51,7 +55,7 @@ export const confirmBasketSchema = z.object({
     ),
 });
 
-export type BasketLineInput = z.infer<typeof basketLineSchema>;
+export type BasketLineInput = z.infer<typeof basketLineInputSchema>;
 export type ConfirmBasketInput = z.infer<typeof confirmBasketSchema>;
 
 export type ConfirmBasketErrors = {
