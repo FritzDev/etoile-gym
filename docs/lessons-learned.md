@@ -88,7 +88,12 @@ inside `filter({ hasText: token })`.
 
 **L28 — Read `event.currentTarget` in the handler, never inside a `setState` updater: the updater
 runs during the next render, after React has cleared it.** On #22 round 1 the new "cleared field"
-test crashed the return form with "Cannot read properties of null (reading 'value')" — a cause the
-finding never mentioned, in code that had worked until the test's interaction order changed
-(`src/app/portal/manage/reservations/[id]/return-form.tsx`): capture the value into a variable
-before the updater, the way the forms that await capture the form.
+test crashed the return form with "Cannot read properties of null (reading 'value')", in code that
+had worked until the test's interaction order changed: capture the value into a variable before
+the updater (`src/app/portal/manage/reservations/[id]/return-form.tsx`).
+
+**L29 — In the test browser a toast never times out (its timer stays paused while the window is
+not focused), so a stack over the bottom-most button never leaves on its own: close the toasts
+before clicking there.** On #22 round 2 the phone run timed out clicking the return button under
+the toast stack — a pointer held over it only lengthens the pause. Dismiss the toasts with their
+« Fermer » buttons, one by one, then click (`e2e/returns.spec.ts`).

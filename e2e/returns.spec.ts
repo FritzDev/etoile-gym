@@ -125,18 +125,31 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   // "nothing came back". The form stays up and nothing is asked yet.
   await answerInput.fill("");
   await page.getByRole("button", { name: "Enregistrer le retour" }).click();
-  await expect(
-    toast(
-      page,
-      "Indiquez pour chaque ligne le nombre de pièces rendues, en entier.",
-    ).last(),
-  ).toBeVisible();
+  const integerToast = toast(
+    page,
+    "Indiquez pour chaque ligne le nombre de pièces rendues, en entier.",
+  );
+  await expect(integerToast.last()).toBeVisible();
   await expect(answerInput).toBeVisible();
+
+  // A toast never times out in the test browser (its timer stays paused
+  // while the window is not focused), and the stack covers the bottom of a
+  // phone screen, where the button to try again sits: close the toasts, as
+  // the admin would, before trying again (docs/lessons-learned.md, L29).
+  const fermer = page.getByRole("button", { name: "Fermer" });
+  for (
+    let count = await fermer.count();
+    count > 0;
+    count = await fermer.count()
+  ) {
+    await fermer.first().click();
+    await expect(fermer).toHaveCount(count - 1);
+  }
+  await answerInput.fill("1");
+  await page.getByRole("button", { name: "Enregistrer le retour" }).click();
 
   // One piece did not come back. The summary names it; dismissing the
   // question changes nothing.
-  await answerInput.fill("1");
-  await page.getByRole("button", { name: "Enregistrer le retour" }).click();
   await expect(
     page.getByText(
       `Manquant ou abîmé dans « ${teamName} » : ${modelName} — taille ${sizeLabel} : 1 sur 2.`,
