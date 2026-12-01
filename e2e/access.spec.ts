@@ -26,6 +26,7 @@ test.describe("a visitor", () => {
     "/portal/manage/accounts/new",
     "/portal/manage/catalogue",
     "/portal/manage/catalogue/new",
+    "/portal/manage/booking-window",
   ]) {
     test(`is led from ${path} to sign-in`, async ({ page }) => {
       await page.goto(path);
@@ -50,6 +51,7 @@ test.describe("a visitor", () => {
         ["/portal/manage/accounts/new", newAccountText],
         ["/portal/manage/catalogue", "Ajouter un costume"],
         ["/portal/manage/catalogue/new", "Créer le costume"],
+        ["/portal/manage/booking-window", "Enregistrer la période"],
       ] as const) {
         const response = await request.get(path, { headers });
         const body = await response.text();
@@ -77,16 +79,18 @@ test("a coach sees their menu only and cannot open the admin area", async ({
     page.getByRole("heading", { level: 1, name: "Page introuvable" }),
   ).toBeVisible();
   await expect(page.getByText(manageText)).toHaveCount(0);
-  // Managing the catalogue is an admin tool.
+  // Managing the catalogue and the booking window is an admin tool.
   for (const path of [
     "/portal/manage/catalogue",
     "/portal/manage/catalogue/new",
+    "/portal/manage/booking-window",
   ]) {
     await page.goto(path);
     await expect(
       page.getByRole("heading", { level: 1, name: "Page introuvable" }),
     ).toBeVisible();
     await expect(page.getByText("Catalogue")).toHaveCount(0);
+    await expect(page.getByText("Période de réservation")).toHaveCount(0);
   }
   // The session cookie is the only difference with a visitor here.
   for (const headers of [{}, { rsc: "1" }] as Record<string, string>[]) {

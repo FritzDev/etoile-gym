@@ -56,6 +56,13 @@ export function browserHolds(page: Page, url: string) {
   }, tokenOf(url));
 }
 
+// Next.js runs the clean-up of the screen it left just after it shows the next
+// one, so read the document again until the link is gone: an immediate read can
+// land between the two.
+export async function expectBrowserForgets(page: Page, url: string) {
+  await expect.poll(() => browserHolds(page, url)).toBe(false);
+}
+
 // Records whether any address sent to the server carries the token. Call the
 // returned function to ask.
 export function watchRequests(page: Page) {

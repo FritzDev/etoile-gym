@@ -12,9 +12,9 @@ import {
 } from "@/lib/accounts/account-schemas";
 import * as accounts from "@/lib/accounts/accounts";
 import { checkAccess } from "@/lib/auth/session";
+import { attempt } from "@/lib/core/attempt";
 import { db } from "@/lib/core/db";
 import { parseAppUrlEnv } from "@/lib/core/env";
-import { logError } from "@/lib/core/log";
 
 // What every action may answer instead of doing its work.
 export type Refusal = {
@@ -230,17 +230,5 @@ function appUrl() {
 function refreshAfterRefusal(status: string) {
   if (status !== "forbidden") {
     refresh();
-  }
-}
-
-async function attempt<T>(
-  context: string,
-  work: () => Promise<T>,
-): Promise<T | { status: "failed" }> {
-  try {
-    return await work();
-  } catch (error) {
-    logError(context, error);
-    return { status: "failed" };
   }
 }

@@ -80,6 +80,7 @@ is the single mapping between the two. Read it before naming anything; never int
 | costume model (`/portal/manage/catalogue/[id]`) | Costume |
 | my reservations | Mes réservations |
 | management (admin area, `/portal/manage`) | Gestion |
+| booking window (`/portal/manage/booking-window`) | Période de réservation |
 | accounts (`/portal/manage/accounts`) | Comptes |
 | new account (`/portal/manage/accounts/new`) | Ajouter un compte |
 | account (`/portal/manage/accounts/[id]`) | Compte |

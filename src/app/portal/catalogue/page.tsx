@@ -23,6 +23,7 @@ import {
 import { categoryLabels } from "@/lib/catalogue/costume-labels";
 import { availableCountLabel } from "@/lib/catalogue/messages";
 import { db } from "@/lib/core/db";
+import { BookingWindowNotice } from "../booking-window-notice";
 import { CatalogueFilterForm } from "./catalogue-filters";
 import { ModelPhoto } from "./model-photo";
 
@@ -56,7 +57,8 @@ async function Catalogue({
 }: {
   searchParams: PageProps<"/portal/catalogue">["searchParams"];
 }) {
-  // The page's own access check (docs/DECISIONS.md, 024).
+  // The page's own access check (docs/DECISIONS.md, 024). It comes before the
+  // booking notice below, which reads the database too.
   await requireAccess("COACH");
   const parsed = parseCatalogueFilters((await searchParams) ?? {});
   // Read at request time, never from a cache: a coach sees the stock as it is
@@ -74,6 +76,10 @@ async function Catalogue({
 
   return (
     <>
+      <Suspense fallback={<Skeleton className="h-16 w-full" />}>
+        <BookingWindowNotice />
+      </Suspense>
+
       <Card size="sm">
         <CardContent>
           <CatalogueFilterForm

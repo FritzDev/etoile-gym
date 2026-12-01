@@ -152,3 +152,22 @@ On the #32 branch, splitting `Verify` failed `pnpm typecheck` with `DATABASE_URL
 `log.ts` and `env.ts` into `src/lib/core/`, but `scripts/check-migrations.ts` and
 `src/lib/migration-check.ts` still imported the old paths, so a README-only PR failed both the
 static check and the migration check. Importers outside `src/` are the ones refactors forget.
+
+## L16
+
+**In this Next.js version a page's default export cannot `await` outside `<Suspense>`, so its access
+check belongs in the Suspense-wrapped child.**
+
+On #17, moving `requireAccess` to the top of `CataloguePage` so that a sibling notice could not read
+the database first failed `next build` with "encountered uncached or runtime data during
+prerendering". Keep the guard in the child and render every data-reading component under that guarded
+child instead of making the page async.
+
+## L17
+
+**When a test checks that the screen it just left no longer holds a secret, poll: Next.js cleans
+that page up a tick after the next one appears.**
+
+CI failed on #17 on WebKit in `e2e/accounts.spec.ts` ("after going to another page, and after Back"):
+the greeting was visible, but the hidden account form still held the activation link for about
+20 ms. Read `browserHolds` through an `expect.poll` (`expectBrowserForgets`), never once.
