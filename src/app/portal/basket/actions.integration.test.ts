@@ -80,8 +80,11 @@ const stateOf = async (variantId: string) => ({
 });
 
 describe("who may confirm a basket", () => {
-  test("the module exports the one action", () => {
-    expect(Object.keys(actions).sort()).toEqual(["confirmBasket"]);
+  test("the module exports the basket actions", () => {
+    expect(Object.keys(actions).sort()).toEqual([
+      "confirmBasket",
+      "readBasketAvailability",
+    ]);
   });
 
   test("a visitor is refused, and nothing changes", async () => {
@@ -296,5 +299,163 @@ describe("failures", () => {
     });
     expect(await db.reservation.count()).toBe(0);
     expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("reading the stock of the basket's lines", () => {
+  test("a visitor gets nothing, and no stock is read", async () => {
+    const { id } = await openBasket();
+    const read = vi.spyOn(db.variant, "findMany");
+
+    expect(await actions.readBasketAvailability({ variantIds: [id] })).toEqual({
+      status: "signed-out",
+    });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  test("a deactivated coach gets nothing", async () => {
+    const { id: coachId } = await signedIn("COACH");
+    const { id } = await openBasket();
+    await db.user.update({
+      where: { id: coachId },
+      data: { deactivatedAt: new Date() },
+    });
+
+    expect(await actions.readBasketAvailability({ variantIds: [id] })).toEqual({
+      status: "signed-out",
+    });
+  });
+
+  test("a broken request is refused", async () => {
+    await signedIn("COACH");
+
+    expect(await actions.readBasketAvailability("text")).toEqual({
+      status: "invalid",
+    });
+    expect(
+      await actions.readBasketAvailability({ variantIds: ["not-a-uuid"] }),
+    ).toEqual({ status: "invalid" });
+    expect(
+      await actions.readBasketAvailability({
+        variantIds: Array.from({ length: 101 }, () => randomUUID()),
+      }),
+    ).toEqual({ status: "invalid" });
+  });
+
+  test("a coach reads the stock, the labels and what cannot be booked", async () => {
+    await signedIn("COACH");
+    const model = await db.costumeModel.create({
+      data: { name: "Tutus d’été", category: "BOTTOM" },
+    });
+    const available = await createVariant(db, {
+      costumeModelId: model.id,
+      label: "7 ans",
+      totalQty: 5,
+      availableQty: 3,
+    });
+    const soldOut = await createVariant(db, {
+      costumeModelId: model.id,
+      label: "8 ans",
+      totalQty: 2,
+      availableQty: 0,
+    });
+    const archivedVariant = await createVariant(db, {
+      costumeModelId: model.id,
+      label: "9 ans",
+      totalQty: 2,
+      availableQty: 2,
+    });
+    await db.variant.update({
+      where: { id: archivedVariant.id },
+      data: { archivedAt: new Date() },
+    });
+    const archivedModel = await db.costumeModel.create({
+      data: {
+        name: "Costume archivé",
+        category: "TOP",
+        archivedAt: new Date(),
+      },
+    });
+    const inArchivedModel = await createVariant(db, {
+      costumeModelId: archivedModel.id,
+      label: "M",
+      totalQty: 4,
+      availableQty: 4,
+    });
+    const unknown = randomUUID();
+
+    const result = await actions.readBasketAvailability({
+      variantIds: [
+        soldOut.id,
+        available.id,
+        archivedVariant.id,
+        inArchivedModel.id,
+        unknown,
+      ],
+    });
+
+    expect(result).toEqual({
+      status: "available",
+      lines: [
+        {
+          variantId: soldOut.id,
+          bookable: true,
+          availableQty: 0,
+          costumeModelName: "Tutus d’été",
+          label: "8 ans",
+        },
+        {
+          variantId: available.id,
+          bookable: true,
+          availableQty: 3,
+          costumeModelName: "Tutus d’été",
+          label: "7 ans",
+        },
+        {
+          variantId: archivedVariant.id,
+          bookable: false,
+          availableQty: 2,
+          costumeModelName: "Tutus d’été",
+          label: "9 ans",
+        },
+        {
+          variantId: inArchivedModel.id,
+          bookable: false,
+          availableQty: 4,
+          costumeModelName: "Costume archivé",
+          label: "M",
+        },
+        {
+          variantId: unknown,
+          bookable: false,
+          availableQty: 0,
+          costumeModelName: null,
+          label: null,
+        },
+      ],
+    });
+  });
+
+  test("an empty basket reads no stock", async () => {
+    await signedIn("COACH");
+    const read = vi.spyOn(db.variant, "findMany");
+
+    expect(await actions.readBasketAvailability({ variantIds: [] })).toEqual({
+      status: "available",
+      lines: [],
+    });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  test("a database failure is answered without saying what it was", async () => {
+    await signedIn("COACH");
+    const { id } = await openBasket();
+    vi.spyOn(db.variant, "findMany").mockRejectedValueOnce(
+      new Error("connection lost"),
+    );
+
+    expect(await actions.readBasketAvailability({ variantIds: [id] })).toEqual({
+      status: "failed",
+    });
   });
 });

@@ -5,20 +5,16 @@ entry is the rule in bold, then what happened and where. No secrets or personal 
 repository is public. Shorten the oldest entries before the file passes 100 lines.
 
 **L1 — Before pushing, check the author and committer of every new commit: both must be a GitHub
-`users.noreply.github.com` address.** On T001 no Git identity was configured, so Git built an
-email from the computer's names: check `git log --format='%ae %ce' origin/main..HEAD`.
+`users.noreply.github.com` address.** On T001 Git had no identity and built an email from the computer's names: check `git log --format='%ae %ce' origin/main..HEAD`.
 
-**L2 — A check must fail when it cannot run. Test that case, not only the finding.** On T001 the
-pre-commit hook trusted gitleaks' exit code: gitleaks 8.30.1 exits 0 and reports no leaks when it
-cannot read Git. `scripts/scan-secrets.sh` also fails when the gitleaks log holds an error.
+**L2 — A check must fail when it cannot run. Test that case, not only the finding.** On T001 gitleaks 8.30.1 exited 0 with no leaks when it could not read Git:
+`scripts/scan-secrets.sh` also fails when its log holds an error.
 
-**L3 — In every new clone or worktree, run `git hook run pre-commit` before the first commit:
-installing the hooks does not prove that Git finds them.** On T002 the worktree's own
+**L3 — In every new clone or worktree, run `git hook run pre-commit` before the first commit: installing the hooks does not prove Git finds them.** On T002 the worktree's
 `core.hooksPath` pointed at nothing: unset it per worktree, or pass `-c core.hooksPath=.husky/_`.
 
-**L4 — When a test guards a protection, remove the protection and watch the test fail.** On T002
-the no-secret-logged test still passed with `onAPIError: { throw: true }` removed: its failure
-happened before the code that setting protects (`src/lib/auth/auth-logs.integration.test.ts`).
+**L4 — When a test guards a protection, remove the protection and watch the test fail.** On T002 the no-secret-logged test still passed without `onAPIError: { throw: true }`:
+it failed before the code that setting protects (`src/lib/auth/auth-logs.integration.test.ts`).
 
 **L5 — Check what a security library relaxes in test mode, and force the protection on.** On T002
 two requests sent from another site got 200 instead of 403: Better Auth skips its origin check
@@ -97,3 +93,6 @@ clock from its own statement, once the lock is held.** On #18 the booking window
 the very SELECT that locked its row FOR SHARE: `now()` is frozen at the transaction's start, and
 PostgreSQL evaluates a SELECT's output before the row lock waits, so a confirmation held past
 `closesAt` still booked (`src/lib/booking/booking-window.ts`).
+
+**L21 — End-to-end tests share one database, so a test's invented records must not use a size or name another test asserts.** On #19 a basket test left an active « 8 ans » variant:
+the catalogue test then found it in the hidden previous page, and its `getByText("8 ans")` count failed. Put a token in every invented label, and filter to visible text.
