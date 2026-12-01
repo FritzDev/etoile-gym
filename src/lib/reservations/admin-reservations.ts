@@ -15,6 +15,9 @@ export type AdminReservationLine = {
   id: string;
   variantId: string;
   quantity: number;
+  // Set when the return is recorded: from 0 to the quantity
+  // (docs/GLOSSARY.md, life cycle). A removed line never has one.
+  returnedQty: number | null;
   // Set when the coach removed the line before checkout. It stays in the
   // history (docs/DECISIONS.md, 010).
   removedAt: Date | null;
@@ -33,6 +36,8 @@ export type AdminReservation = {
   // The admin who recorded the handout, once it happened.
   checkedOutByName: string | null;
   returnedAt: Date | null;
+  // The admin who recorded the return, once it happened.
+  returnedByName: string | null;
   coachId: string;
   coachName: string;
   lines: AdminReservationLine[];
@@ -94,6 +99,7 @@ const lineSelect = {
   id: true,
   variantId: true,
   quantity: true,
+  returnedQty: true,
   removedAt: true,
   variant: {
     select: { label: true, costumeModel: { select: { name: true } } },
@@ -110,6 +116,7 @@ const reservationSelect = {
   returnedAt: true,
   coach: { select: { id: true, name: true } },
   checkedOutBy: { select: { name: true } },
+  returnedBy: { select: { name: true } },
   lines: {
     orderBy: [
       { variant: { costumeModel: { name: "asc" } } },
@@ -125,12 +132,13 @@ type StoredReservation = Prisma.ReservationGetPayload<{
 }>;
 
 function toAdminReservation(row: StoredReservation): AdminReservation {
-  const { coach, checkedOutBy, lines, ...reservation } = row;
+  const { coach, checkedOutBy, returnedBy, lines, ...reservation } = row;
   return {
     ...reservation,
     coachId: coach.id,
     coachName: coach.name,
     checkedOutByName: checkedOutBy?.name ?? null,
+    returnedByName: returnedBy?.name ?? null,
     lines: lines.map(({ variant, ...line }) => ({
       ...line,
       costumeModelName: variant.costumeModel.name,

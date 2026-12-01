@@ -88,6 +88,7 @@ function reservation(
     checkedOutAt: null,
     checkedOutByName: null,
     returnedAt: null,
+    returnedByName: null,
     coachId,
     coachName,
     lines: [],

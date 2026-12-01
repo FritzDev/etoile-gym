@@ -2,6 +2,7 @@ import {
   CalendarClockIcon,
   ChevronRightIcon,
   ClipboardListIcon,
+  PackageXIcon,
   ShirtIcon,
   UsersIcon,
 } from "lucide-react";
@@ -81,6 +82,19 @@ async function Manage() {
             <span className="block font-medium">Réservations</span>
             <span className="block text-muted-foreground">
               Trouver une équipe à la remise, marquer la sortie ou annuler.
+            </span>
+          </span>
+          <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />
+        </Link>
+        <Link
+          href="/portal/manage/losses"
+          className="flex items-center gap-3 rounded-lg border p-3 hover:bg-muted"
+        >
+          <PackageXIcon aria-hidden="true" className="size-5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">Manquants ou abîmés</span>
+            <span className="block text-muted-foreground">
+              Ce qui n’est pas revenu d’un retour, et a quitté le stock.
             </span>
           </span>
           <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />

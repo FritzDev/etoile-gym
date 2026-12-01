@@ -79,3 +79,9 @@ label: as text « 10 ans » sorts before « 8 ans ».** On #20 the reservations 
 
 **L26 — Type a refusal-message map over the actions' refusal statuses, derived from their result
 types, so a status without a message fails to compile instead of falling back silently.** On #20 `refusalMessage(status: string)` showed the generic failure for any unknown key (`src/lib/reservations/messages.ts`); `src/lib/booking/messages.ts` and `src/lib/catalogue/messages.ts` still take `string` — retype them the same way when next touched.
+
+**L27 — An end-to-end assertion on a screen that lists the whole table must filter by the test's
+token: the run's three browser projects share one database, and each project's rows stay for the
+next.** On #22 the losses list passed with `toHaveCount(1)` on desktop, then failed with 2 and 3 on
+phone and WebKit (`e2e/returns.spec.ts`). L21's token says which row is yours; count or read only
+inside `filter({ hasText: token })`.

@@ -14,7 +14,7 @@ catalogue, accounts and loans. The public showroom comes later, in the same app.
 Under active development, nothing deployed yet. Sign-in, account management, the costume catalogue
 (admin and coach views), the booking window, the reservation engine, the basket and confirmation
 screens, the coach's own reservations with cancellation and line removal, the admin handout with
-checkout and cancellation, and the development seed are in place. Photos, loan returns and the
+checkout, cancellation and return recording, and the development seed are in place. Photos and the
 public showroom are still to come. GitHub issues track the work.
 
 ## Stack

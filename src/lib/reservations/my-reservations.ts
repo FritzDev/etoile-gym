@@ -26,6 +26,9 @@ export type MyReservationLine = {
   id: string;
   variantId: string;
   quantity: number;
+  // Set when the return is recorded: from 0 to the quantity
+  // (docs/GLOSSARY.md, life cycle). A removed line never has one.
+  returnedQty: number | null;
   // Set when the coach removed the line before checkout. It stays in the
   // history (docs/DECISIONS.md, 010).
   removedAt: Date | null;
@@ -40,6 +43,8 @@ export type MyReservation = {
   // When the reservation was confirmed.
   createdAt: Date;
   cancelledAt: Date | null;
+  // When the return was recorded.
+  returnedAt: Date | null;
   lines: MyReservationLine[];
 };
 
@@ -58,6 +63,7 @@ export async function listMyReservations(
       teamName: true,
       createdAt: true,
       cancelledAt: true,
+      returnedAt: true,
       lines: {
         // The same order as the catalogue (src/lib/catalogue/
         // catalogue-browse.ts): by model, then by the variant's sort
@@ -72,6 +78,7 @@ export async function listMyReservations(
           id: true,
           variantId: true,
           quantity: true,
+          returnedQty: true,
           removedAt: true,
           variant: {
             select: { label: true, costumeModel: { select: { name: true } } },
