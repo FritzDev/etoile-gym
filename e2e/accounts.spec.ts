@@ -4,6 +4,7 @@ import type { Browser, Locator, Page } from "@playwright/test";
 import {
   browserHolds,
   expectAddress,
+  expectBrowserForgets,
   linksShown,
   openLink,
   readNewLink,
@@ -141,7 +142,7 @@ test("an admin adds an account, shares its link, and the person activates it", a
     onScreen(page, /^Lien d’activation en attente, valable jusqu’au /),
   ).toBeVisible();
   expect(await linksShown(page)).toBe(0);
-  expect(await browserHolds(page, link)).toBe(false);
+  await expectBrowserForgets(page, link);
   await expect(menu(page, "Gestion")).toHaveAttribute("aria-current", "true");
   await expectNoSidewaysScroll(page);
 
@@ -203,17 +204,17 @@ test.describe("a new link is gone", () => {
 
     await menu(page, "Accueil").click();
     await expect(heading(page, /^Bonjour /)).toBeVisible();
-    expect(await browserHolds(page, link)).toBe(false);
+    await expectBrowserForgets(page, link);
 
     await page.goBack();
 
     await expect(heading(page, "Ajouter un compte")).toBeVisible();
     await expect(page.getByLabel("Nom", { exact: true })).toHaveValue("");
     await expect(button(page, "Créer le compte")).toBeEnabled();
-    expect(await browserHolds(page, link)).toBe(false);
+    await expectBrowserForgets(page, link);
     await page.goForward();
     await expect(heading(page, /^Bonjour /)).toBeVisible();
-    expect(await browserHolds(page, link)).toBe(false);
+    await expectBrowserForgets(page, link);
   });
 
   test("from an account's page too", async ({ page, accounts }) => {
@@ -226,14 +227,14 @@ test.describe("a new link is gone", () => {
 
     await main(page).getByRole("link", { name: "Comptes" }).click();
     await expect(heading(page, "Comptes")).toBeVisible();
-    expect(await browserHolds(page, link)).toBe(false);
+    await expectBrowserForgets(page, link);
     await page.goBack();
 
     await expect(heading(page, coach.name)).toBeVisible();
     await expect(
       button(page, "Créer un lien de réinitialisation"),
     ).toBeEnabled();
-    expect(await browserHolds(page, link)).toBe(false);
+    await expectBrowserForgets(page, link);
   });
 
   test("when the answer arrives after the screen was left", async ({
@@ -330,12 +331,12 @@ test.describe("a new link is gone", () => {
 
     await button(page, "Se déconnecter").click();
     await expect(page).toHaveURL("/sign-in");
-    expect(await browserHolds(page, link)).toBe(false);
+    await expectBrowserForgets(page, link);
     await page.goBack();
 
     await expect(page).toHaveURL("/sign-in");
     await expect(button(page, "Se connecter")).toBeVisible();
-    expect(await browserHolds(page, link)).toBe(false);
+    await expectBrowserForgets(page, link);
     await expect(page.getByText(email)).toHaveCount(0);
     expect(carriesToken(link)).toBe(false);
   });
