@@ -1,0 +1,170 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { BackLink } from "@/components/back-link";
+import { PageSkeleton } from "@/components/page-skeleton";
+import { ReservationStatusBadge } from "@/components/reservation-status-badge";
+import { Section } from "@/components/section";
+import { Card, CardHeader } from "@/components/ui/card";
+import { requireAccess } from "@/lib/auth/session";
+import { pieceCount } from "@/lib/catalogue/costume-labels";
+import { formatDateTime } from "@/lib/core/dates";
+import { db } from "@/lib/core/db";
+import { reservationIdSchema } from "@/lib/reservations/admin-reservation-schemas";
+import {
+  type AdminReservation,
+  type AdminReservationLine,
+  readAdminReservation,
+} from "@/lib/reservations/admin-reservations";
+import { AdminReservationActions } from "./reservation-actions";
+
+// Without the name: titles stay in the history of a shared phone.
+export const metadata: Metadata = { title: "Remise" };
+
+export default function AdminReservationPage({
+  params,
+}: PageProps<"/portal/manage/reservations/[id]">) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <Handout params={params} />
+    </Suspense>
+  );
+}
+
+async function Handout({
+  params,
+}: Pick<PageProps<"/portal/manage/reservations/[id]">, "params">) {
+  await requireAccess("ADMIN");
+  const id = reservationIdSchema.safeParse((await params).id);
+  const reservation = id.success
+    ? await readAdminReservation(db, id.data)
+    : null;
+  if (!reservation) {
+    notFound();
+  }
+
+  const openLines = reservation.lines.filter((line) => line.removedAt === null);
+  const removedLines = reservation.lines.filter(
+    (line) => line.removedAt !== null,
+  );
+  const pieces = openLines.reduce((total, line) => total + line.quantity, 0);
+
+  return (
+    <div className="grid gap-3">
+      <BackLink href="/portal/manage/reservations" label="Réservations" />
+
+      <Card data-reservation={reservation.id} data-status={reservation.status}>
+        <CardHeader>
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="font-heading text-xl font-semibold break-words text-primary">
+              {reservation.teamName}
+            </h1>
+            <ReservationStatusBadge status={reservation.status} />
+          </div>
+          <p className="text-muted-foreground">
+            Coach : {reservation.coachName}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Réservée le {formatDateTime(reservation.createdAt)}
+          </p>
+        </CardHeader>
+      </Card>
+
+      <Section title="À remettre">
+        {openLines.length === 0 ? (
+          <p className="text-muted-foreground">
+            Aucune ligne à remettre sur cette réservation.
+          </p>
+        ) : (
+          <>
+            <ul className="grid gap-2">
+              {openLines.map((line) => (
+                <HandoutLine key={line.id} line={line} />
+              ))}
+            </ul>
+            <p className="text-sm text-muted-foreground">
+              Total : {pieceCount(pieces)}.
+            </p>
+          </>
+        )}
+      </Section>
+
+      {removedLines.length > 0 ? (
+        <Section title="Lignes retirées">
+          <ul className="grid gap-2">
+            {removedLines.map((line) => (
+              <HandoutLine key={line.id} line={line} removed />
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+
+      <Section title="Sortie">
+        <p>{checkoutStateMessage(reservation)}</p>
+        {reservation.status === "RESERVED" ? (
+          <AdminReservationActions
+            reservationId={reservation.id}
+            teamName={reservation.teamName}
+            coachName={reservation.coachName}
+          />
+        ) : null}
+      </Section>
+    </div>
+  );
+}
+
+// One line as the handout shows it: big enough to read on a phone, without
+// having to scroll sideways.
+function HandoutLine({
+  line,
+  removed = false,
+}: {
+  line: AdminReservationLine;
+  removed?: boolean;
+}) {
+  return (
+    <li
+      data-line={line.id}
+      data-removed={removed ? "true" : undefined}
+      className={
+        removed
+          ? "flex items-center justify-between gap-3 rounded-lg border bg-muted p-3 text-muted-foreground line-through"
+          : "flex items-center justify-between gap-3 rounded-lg border p-3"
+      }
+    >
+      <span className="min-w-0 flex-1 font-medium break-words">
+        {line.costumeModelName} — taille {line.label}
+      </span>
+      <span className="shrink-0 rounded-full bg-secondary px-3 py-1 font-heading text-lg font-semibold">
+        {line.quantity}
+      </span>
+    </li>
+  );
+}
+
+// What happened to the reservation, in the words of the life cycle table
+// (docs/GLOSSARY.md), with the date and the admin the database recorded. The
+// database check says which status has which date (docs/DECISIONS.md, 028);
+// the guards here only keep the screen honest if one is ever missing.
+function checkoutStateMessage(reservation: AdminReservation) {
+  switch (reservation.status) {
+    case "RESERVED":
+      return "Pas encore sortie. Après la remise des costumes, marquez la sortie : la date et votre nom seront enregistrés.";
+    case "CHECKED_OUT":
+      return reservation.checkedOutAt
+        ? `Sortie le ${formatDateTime(reservation.checkedOutAt)}${
+            reservation.checkedOutByName
+              ? ` par ${reservation.checkedOutByName}`
+              : ""
+          }.`
+        : "Sortie.";
+    case "RETURNED":
+      return reservation.returnedAt
+        ? `Rendue le ${formatDateTime(reservation.returnedAt)}.`
+        : "Rendue.";
+    case "CANCELLED":
+      return reservation.cancelledAt
+        ? `Annulée le ${formatDateTime(reservation.cancelledAt)}.`
+        : "Annulée.";
+  }
+}

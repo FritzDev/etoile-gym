@@ -29,6 +29,7 @@ test.describe("a visitor", () => {
     "/portal/manage/catalogue",
     "/portal/manage/catalogue/new",
     "/portal/manage/booking-window",
+    "/portal/manage/reservations",
   ]) {
     test(`is led from ${path} to sign-in`, async ({ page }) => {
       await page.goto(path);
@@ -56,6 +57,7 @@ test.describe("a visitor", () => {
         ["/portal/manage/catalogue", "Ajouter un costume"],
         ["/portal/manage/catalogue/new", "Créer le costume"],
         ["/portal/manage/booking-window", "Enregistrer la période"],
+        ["/portal/manage/reservations", "Coach, équipe ou costume"],
       ] as const) {
         const response = await request.get(path, { headers });
         const body = await response.text();
@@ -93,6 +95,7 @@ test("a coach sees their menu only and cannot open the admin area", async ({
     "/portal/manage/catalogue",
     "/portal/manage/catalogue/new",
     "/portal/manage/booking-window",
+    "/portal/manage/reservations",
   ]) {
     await page.goto(path);
     await expect(
@@ -100,6 +103,7 @@ test("a coach sees their menu only and cannot open the admin area", async ({
     ).toBeVisible();
     await expect(page.getByText("Catalogue")).toHaveCount(0);
     await expect(page.getByText("Période de réservation")).toHaveCount(0);
+    await expect(page.getByText("Coach, équipe ou costume")).toHaveCount(0);
   }
   // The session cookie is the only difference with a visitor here.
   for (const headers of [{}, { rsc: "1" }] as Record<string, string>[]) {

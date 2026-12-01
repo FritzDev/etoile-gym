@@ -1,0 +1,87 @@
+"use server";
+
+// The admin's reservation actions: checking out and cancelling. Each action is
+// a public endpoint: it checks for an admin before it looks at its input
+// (docs/DECISIONS.md, 024). A coach therefore cannot call any of them, even
+// directly.
+import { refresh } from "next/cache";
+import { checkAccess } from "@/lib/auth/session";
+import { attempt } from "@/lib/core/attempt";
+import { db } from "@/lib/core/db";
+import {
+  cancelAdminReservationSchema,
+  checkOutReservationSchema,
+} from "@/lib/reservations/admin-reservation-schemas";
+import {
+  type CancelReservationResult,
+  type CheckOutReservationResult,
+  cancelReservation as runCancel,
+  checkOutReservation as runCheckOut,
+} from "@/lib/reservations/admin-reservations";
+
+export type Refusal =
+  | { status: "signed-out" }
+  | { status: "forbidden" }
+  | { status: "invalid" }
+  | { status: "failed" };
+
+export type CheckOutReservationActionResult =
+  | Refusal
+  | CheckOutReservationResult;
+export type CancelAdminReservationActionResult =
+  | Refusal
+  | CancelReservationResult;
+
+export async function checkOutReservation(
+  input: unknown,
+): Promise<CheckOutReservationActionResult> {
+  const access = await checkAccess("ADMIN");
+  if (!access.allowed) {
+    return { status: access.reason };
+  }
+  const parsed = checkOutReservationSchema.safeParse(input);
+  if (!parsed.success) {
+    return { status: "invalid" };
+  }
+
+  // One transaction: the status change is conditional and locks the row
+  // (stock rule 6). A checkout does not move stock: the reservation already
+  // holds it.
+  return attempt("Reservation checkout failed", async () => {
+    const result = await db.$transaction((tx) =>
+      runCheckOut(tx, {
+        reservationId: parsed.data.reservationId,
+        adminId: access.user.id,
+      }),
+    );
+    if (result.status === "checked-out") {
+      refresh();
+    }
+    return result;
+  });
+}
+
+export async function cancelReservation(
+  input: unknown,
+): Promise<CancelAdminReservationActionResult> {
+  const access = await checkAccess("ADMIN");
+  if (!access.allowed) {
+    return { status: access.reason };
+  }
+  const parsed = cancelAdminReservationSchema.safeParse(input);
+  if (!parsed.success) {
+    return { status: "invalid" };
+  }
+
+  // One transaction: the conditional status change locks the reservation, then
+  // its open lines' stock goes back (stock rules 6 and 7).
+  return attempt("Reservation cancel failed", async () => {
+    const result = await db.$transaction((tx) =>
+      runCancel(tx, { reservationId: parsed.data.reservationId }),
+    );
+    if (result.status === "cancelled") {
+      refresh();
+    }
+    return result;
+  });
+}

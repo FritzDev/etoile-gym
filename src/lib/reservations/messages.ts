@@ -3,6 +3,10 @@
 // docs/GLOSSARY.md.
 import type { ReservationStatus } from "@/generated/prisma/enums";
 import type {
+  CancelReservationResult,
+  CheckOutReservationResult,
+} from "@/lib/reservations/admin-reservations";
+import type {
   CancelMyReservationResult,
   RemoveMyLineResult,
 } from "@/lib/reservations/my-reservations";
@@ -15,22 +19,25 @@ export const reservationStatusLabels: Record<ReservationStatus, string> = {
   CANCELLED: "Annulé",
 };
 
-// Every status the two actions answer when they did not do their work: the
-// engine's refusals (the results minus their success statuses), plus the
-// ones the Server Actions add before the engine runs. A refusal added to
-// one of the results reaches a call site that this union does not cover,
-// and the Record below fails to compile until the message is worded.
+// Every status the four actions answer when they did not do their work: the
+// engines' refusals (the results minus their success statuses), plus the ones
+// the Server Actions add before the engine runs. A refusal added to one of the
+// results reaches a call site that this union does not cover, and the Record
+// below fails to compile until the message is worded
+// (docs/lessons-learned.md, L26).
 export type RefusalStatus =
   | "signed-out"
   | "forbidden"
   | "invalid"
   | "failed"
   | Exclude<CancelMyReservationResult, { status: "cancelled" }>["status"]
-  | Exclude<RemoveMyLineResult, { status: "removed" }>["status"];
+  | Exclude<RemoveMyLineResult, { status: "removed" }>["status"]
+  | Exclude<CheckOutReservationResult, { status: "checked-out" }>["status"]
+  | Exclude<CancelReservationResult, { status: "cancelled" }>["status"];
 
-// The refusals of the my-reservations actions. The two access ones are
-// normally handled by leaveWithoutAccess, which leaves the page: they are
-// worded here so the Record stays complete anyway.
+// The refusals of the reservation actions. The two access ones are normally
+// handled by leaveWithoutAccess, which leaves the page: they are worded here
+// so the Record stays complete anyway.
 const refusals: Record<RefusalStatus, string> = {
   invalid: "La demande n’est pas valable. Rechargez la page.",
   failed: "L’opération a échoué. Réessayez.",

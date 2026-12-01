@@ -1,0 +1,362 @@
+// The admin reservations engine on a real PostgreSQL: the grouped, filtered
+// and searchable list, the handout screen's read, checkout and cancellation
+// ("Stock rules" in docs/TECHNICAL_PLAN.md; docs/DECISIONS.md, 010 and 028).
+import { randomUUID } from "node:crypto";
+import { beforeEach, describe, expect, test } from "vitest";
+import { db } from "@/lib/core/db";
+import {
+  type CancelReservationResult,
+  type CheckOutReservationResult,
+  cancelReservation,
+  checkOutReservation,
+  listAdminReservations,
+  readAdminReservation,
+} from "@/lib/reservations/admin-reservations";
+import {
+  createReservation,
+  createVariant,
+} from "../../../tests/support/costume-records";
+import { emptyDatabase } from "../../../tests/support/empty-database";
+
+beforeEach(() => emptyDatabase(db));
+
+// What the Server Actions do: each change is one transaction.
+const cancel = (input: Parameters<typeof cancelReservation>[1]) =>
+  db.$transaction((tx) => cancelReservation(tx, input));
+const checkOut = (input: Parameters<typeof checkOutReservation>[1]) =>
+  db.$transaction((tx) => checkOutReservation(tx, input));
+
+function createUser(name: string, role: "COACH" | "ADMIN" = "COACH") {
+  return db.user.create({
+    data: {
+      name,
+      email: `${role.toLowerCase()}-${randomUUID()}@example.com`,
+      role,
+    },
+  });
+}
+
+const availableOf = async (id: string) =>
+  (await db.variant.findUniqueOrThrow({ where: { id } })).availableQty;
+
+const reservationOf = (id: string) =>
+  db.reservation.findUniqueOrThrow({ where: { id } });
+
+const linesOf = (id: string) =>
+  db.reservationLine.findMany({ where: { reservationId: id } });
+
+describe("the admin list", () => {
+  test("groups by coach, then shows each team, with every line", async () => {
+    const aline = await createUser("Aline Martin");
+    const bruno = await createUser("Bruno Petit");
+    const variant = await createVariant(db, { label: "7 ans", totalQty: 9 });
+    await createReservation(db, aline.id, {
+      teamName: "Poussines — pirates",
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    await createReservation(db, aline.id, {
+      teamName: "Benjamins — acros",
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+    await createReservation(db, bruno.id, {
+      teamName: "Minimes — étoiles",
+      lines: [{ variantId: variant.id, quantity: 3 }],
+    });
+
+    const groups = await listAdminReservations(db, {
+      status: null,
+      search: "",
+    });
+
+    expect(groups.map(({ coachName }) => coachName)).toEqual([
+      "Aline Martin",
+      "Bruno Petit",
+    ]);
+    expect(groups[0]?.reservations.map(({ teamName }) => teamName)).toEqual([
+      "Benjamins — acros",
+      "Poussines — pirates",
+    ]);
+    expect(groups[1]?.reservations.map(({ teamName }) => teamName)).toEqual([
+      "Minimes — étoiles",
+    ]);
+    expect(groups[0]?.reservations[0]?.lines).toEqual([
+      {
+        id: expect.any(String),
+        variantId: variant.id,
+        quantity: 1,
+        removedAt: null,
+        costumeModelName: "Short d'exemple",
+        label: "7 ans",
+      },
+    ]);
+  });
+
+  test("filters by status", async () => {
+    const coach = await createUser("Aline Martin");
+    const admin = await createUser("Admin Exemple", "ADMIN");
+    const variant = await createVariant(db, { label: "S", totalQty: 9 });
+    const reserved = await createReservation(db, coach.id, {
+      teamName: "Poussines — pirates",
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+    const checkedOut = await createReservation(db, coach.id, {
+      teamName: "Benjamins — acros",
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+    await checkOut({ reservationId: checkedOut.id, adminId: admin.id });
+
+    const idsOf = async (status: "RESERVED" | "CHECKED_OUT" | null) =>
+      (await listAdminReservations(db, { status, search: "" })).flatMap(
+        ({ reservations }) => reservations.map(({ id }) => id),
+      );
+
+    expect(await idsOf("RESERVED")).toEqual([reserved.id]);
+    expect(await idsOf("CHECKED_OUT")).toEqual([checkedOut.id]);
+    expect(await idsOf(null)).toHaveLength(2);
+  });
+
+  test("searches by coach, team or costume, ignoring case", async () => {
+    const aline = await createUser("Aline Martin");
+    const bruno = await createUser("Bruno Petit");
+    const model = await db.costumeModel.create({
+      data: { name: "Tutu étoilé", category: "DRESS_JUMPSUIT" },
+    });
+    const variant = await createVariant(db, {
+      costumeModelId: model.id,
+      label: "8 ans",
+      totalQty: 9,
+    });
+    const alines = await createReservation(db, aline.id, {
+      teamName: "Poussines — pirates",
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+    const brunos = await createReservation(db, bruno.id, {
+      teamName: "Minimes — étoiles",
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+
+    const idsFor = async (search: string) =>
+      (await listAdminReservations(db, { status: null, search })).flatMap(
+        ({ reservations }) => reservations.map(({ id }) => id),
+      );
+
+    expect(await idsFor("aline")).toEqual([alines.id]);
+    expect(await idsFor("PIRATES")).toEqual([alines.id]);
+    expect(await idsFor("tutu")).toEqual([alines.id, brunos.id]);
+    expect(await idsFor("inconnu")).toEqual([]);
+  });
+
+  test("reads one reservation for the handout, and no page for an unknown id", async () => {
+    const coach = await createUser("Aline Martin");
+    const variant = await createVariant(db, { label: "7 ans", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      teamName: "Poussines — pirates",
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+
+    const read = await readAdminReservation(db, reservation.id);
+
+    expect(read).toMatchObject({
+      id: reservation.id,
+      status: "RESERVED",
+      teamName: "Poussines — pirates",
+      coachId: coach.id,
+      coachName: "Aline Martin",
+      checkedOutAt: null,
+      checkedOutByName: null,
+    });
+    expect(read?.lines).toHaveLength(1);
+    expect(await readAdminReservation(db, randomUUID())).toBeNull();
+  });
+});
+
+describe("checking out", () => {
+  test("records the date and the admin, and keeps the stock held", async () => {
+    const coach = await createUser("Aline Martin");
+    const admin = await createUser("Admin Exemple", "ADMIN");
+    const variant = await createVariant(db, { label: "7 ans", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+
+    const result = await checkOut({
+      reservationId: reservation.id,
+      adminId: admin.id,
+    });
+
+    expect(result).toEqual({ status: "checked-out" });
+    const row = await reservationOf(reservation.id);
+    expect(row.status).toBe("CHECKED_OUT");
+    expect(row.checkedOutAt).toEqual(expect.any(Date));
+    expect(row.checkedOutById).toBe(admin.id);
+    expect(await availableOf(variant.id)).toBe(3);
+    const read = await readAdminReservation(db, reservation.id);
+    expect(read?.checkedOutByName).toBe("Admin Exemple");
+  });
+
+  test("a second checkout changes nothing, not even the date or the admin", async () => {
+    const coach = await createUser("Aline Martin");
+    const first = await createUser("Premier Admin", "ADMIN");
+    const second = await createUser("Second Admin", "ADMIN");
+    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 3 }],
+    });
+    await checkOut({ reservationId: reservation.id, adminId: first.id });
+    const before = await reservationOf(reservation.id);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const again = await checkOut({
+      reservationId: reservation.id,
+      adminId: second.id,
+    });
+
+    expect(again).toEqual({ status: "not-reserved" });
+    const after = await reservationOf(reservation.id);
+    expect(after.checkedOutAt).toEqual(before.checkedOutAt);
+    expect(after.checkedOutById).toBe(first.id);
+    expect(after.updatedAt).toEqual(before.updatedAt);
+  });
+
+  test("an unknown reservation says not found", async () => {
+    const admin = await createUser("Admin Exemple", "ADMIN");
+
+    expect(
+      await checkOut({ reservationId: randomUUID(), adminId: admin.id }),
+    ).toEqual({ status: "not-found" });
+  });
+
+  test("refuses a reservation that is no longer RESERVED", async () => {
+    const coach = await createUser("Aline Martin");
+    const admin = await createUser("Admin Exemple", "ADMIN");
+    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    await cancel({ reservationId: reservation.id });
+
+    const results: CheckOutReservationResult[] = [
+      await checkOut({ reservationId: reservation.id, adminId: admin.id }),
+    ];
+
+    expect(results).toEqual([{ status: "not-reserved" }]);
+    expect((await reservationOf(reservation.id)).status).toBe("CANCELLED");
+  });
+});
+
+describe("cancelling", () => {
+  test("puts the open lines' stock back and keeps the lines in the history", async () => {
+    const coach = await createUser("Aline Martin");
+    const first = await createVariant(db, { label: "7 ans", totalQty: 5 });
+    const second = await createVariant(db, { label: "XS", totalQty: 3 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [
+        { variantId: first.id, quantity: 2 },
+        { variantId: second.id, quantity: 1 },
+      ],
+    });
+
+    const result = await cancel({ reservationId: reservation.id });
+
+    expect(result).toEqual({ status: "cancelled" });
+    const row = await reservationOf(reservation.id);
+    expect(row.status).toBe("CANCELLED");
+    expect(row.cancelledAt).toEqual(expect.any(Date));
+    expect(await availableOf(first.id)).toBe(5);
+    expect(await availableOf(second.id)).toBe(3);
+    const lines = await linesOf(reservation.id);
+    expect(lines).toHaveLength(2);
+    for (const line of lines) {
+      expect(line.removedAt).toBeNull();
+    }
+  });
+
+  test("does not put back the stock of an already removed line", async () => {
+    const coach = await createUser("Aline Martin");
+    const first = await createVariant(db, { label: "M", totalQty: 4 });
+    const second = await createVariant(db, { label: "L", totalQty: 4 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [
+        { variantId: first.id, quantity: 1 },
+        { variantId: second.id, quantity: 2 },
+      ],
+    });
+    const lines = await linesOf(reservation.id);
+    const removed = lines.find(({ variantId }) => variantId === first.id);
+    if (!removed) {
+      throw new Error("the reservation needs its first line");
+    }
+    await db.reservationLine.update({
+      where: { id: removed.id },
+      data: { removedAt: new Date() },
+    });
+    await db.variant.update({
+      where: { id: first.id },
+      data: { availableQty: { increment: removed.quantity } },
+    });
+
+    await cancel({ reservationId: reservation.id });
+
+    expect(await availableOf(first.id)).toBe(4);
+    expect(await availableOf(second.id)).toBe(4);
+  });
+
+  test("a second cancel changes nothing", async () => {
+    const coach = await createUser("Aline Martin");
+    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 3 }],
+    });
+
+    const first = await cancel({ reservationId: reservation.id });
+    const second = await cancel({ reservationId: reservation.id });
+
+    expect(first).toEqual({ status: "cancelled" });
+    expect(second).toEqual({ status: "not-reserved" });
+    expect(await availableOf(variant.id)).toBe(5);
+  });
+
+  test("cancels a checked-out reservation only by refusing it", async () => {
+    const coach = await createUser("Aline Martin");
+    const admin = await createUser("Admin Exemple", "ADMIN");
+    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    await checkOut({ reservationId: reservation.id, adminId: admin.id });
+
+    const result: CancelReservationResult = await cancel({
+      reservationId: reservation.id,
+    });
+
+    expect(result).toEqual({ status: "not-reserved" });
+    expect((await reservationOf(reservation.id)).status).toBe("CHECKED_OUT");
+    // The checkout still holds the stock: only a return releases it.
+    expect(await availableOf(variant.id)).toBe(3);
+  });
+
+  test("an unknown reservation says not found", async () => {
+    expect(await cancel({ reservationId: randomUUID() })).toEqual({
+      status: "not-found",
+    });
+  });
+
+  test("works even once booking is closed", async () => {
+    const coach = await createUser("Aline Martin");
+    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    await db.bookingWindow.create({
+      data: {
+        opensAt: new Date(Date.now() - 7_200_000),
+        closesAt: new Date(Date.now() - 3_600_000),
+      },
+    });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+
+    expect(await cancel({ reservationId: reservation.id })).toEqual({
+      status: "cancelled",
+    });
+    expect(await availableOf(variant.id)).toBe(5);
+  });
+});

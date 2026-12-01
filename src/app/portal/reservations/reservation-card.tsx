@@ -1,31 +1,10 @@
 import { cn } from "cn";
+import { ReservationStatusBadge } from "@/components/reservation-status-badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import type { ReservationStatus } from "@/generated/prisma/enums";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
 import { formatDateTime } from "@/lib/core/dates";
-import { reservationStatusLabels } from "@/lib/reservations/messages";
 import type { MyReservation } from "@/lib/reservations/my-reservations";
 import { ReservationActions } from "./reservation-actions";
-
-const statusStyles: Record<ReservationStatus, string> = {
-  RESERVED: "bg-secondary text-secondary-foreground",
-  CHECKED_OUT: "border border-brand text-foreground",
-  RETURNED: "border bg-muted text-muted-foreground",
-  CANCELLED: "border bg-muted text-muted-foreground",
-};
-
-function StatusBadge({ status }: { status: ReservationStatus }) {
-  return (
-    <span
-      className={cn(
-        "inline-block shrink-0 rounded-full px-2.5 py-0.5 text-sm font-medium",
-        statusStyles[status],
-      )}
-    >
-      {reservationStatusLabels[status]}
-    </span>
-  );
-}
 
 // One reservation of the signed-in coach, with every line it ever had: a
 // removed line and a cancelled reservation stay in the history
@@ -44,7 +23,7 @@ export function ReservationCard({
           <h2 className="font-heading text-base font-semibold break-words text-primary">
             {reservation.teamName}
           </h2>
-          <StatusBadge status={reservation.status} />
+          <ReservationStatusBadge status={reservation.status} />
         </div>
         <p className="text-sm text-muted-foreground">
           Réservée le {formatDateTime(reservation.createdAt)}

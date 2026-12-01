@@ -1,6 +1,7 @@
 import {
   CalendarClockIcon,
   ChevronRightIcon,
+  ClipboardListIcon,
   ShirtIcon,
   UsersIcon,
 } from "lucide-react";
@@ -67,6 +68,19 @@ async function Manage() {
             <span className="block font-medium">Période de réservation</span>
             <span className="block text-muted-foreground">
               Quand les coaches peuvent réserver, et la fermeture immédiate.
+            </span>
+          </span>
+          <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />
+        </Link>
+        <Link
+          href="/portal/manage/reservations"
+          className="flex items-center gap-3 rounded-lg border p-3 hover:bg-muted"
+        >
+          <ClipboardListIcon aria-hidden="true" className="size-5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">Réservations</span>
+            <span className="block text-muted-foreground">
+              Trouver une équipe à la remise, marquer la sortie ou annuler.
             </span>
           </span>
           <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />

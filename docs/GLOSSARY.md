@@ -82,6 +82,8 @@ is the single mapping between the two. Read it before naming anything; never int
 | my reservations (`/portal/reservations`) | Mes réservations |
 | management (admin area, `/portal/manage`) | Gestion |
 | booking window (`/portal/manage/booking-window`) | Période de réservation |
+| reservations (admin, `/portal/manage/reservations`) | Réservations |
+| handout view (`/portal/manage/reservations/[id]`) | Remise |
 | accounts (`/portal/manage/accounts`) | Comptes |
 | new account (`/portal/manage/accounts/new`) | Ajouter un compte |
 | account (`/portal/manage/accounts/[id]`) | Compte |
