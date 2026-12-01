@@ -234,3 +234,27 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
 - A new domain is a new folder, never a new file at the root of `src/lib/`. No barrel file (`index.ts`) re-exports a folder: it defeats tree shaking and blurs the server/client boundary.
 - **Why**: about 90 flat files mixed authentication, accounts, the catalogue, the seed and core helpers. Messages and client helpers already sat in different places per feature, and every new portal app (reservations, returns, backup) would add more files to the same folder. Domain folders make the measured business logic obvious, and give each concern one place.
 - **Consequences**: `vitest.config.ts` still measures `src/lib/**` and the Server Action files, so every moved file is still measured at the same per-file thresholds. Entries 024, 027 and 028 keep the paths they used when written: read `src/lib/session.ts` as `src/lib/auth/session.ts`, `src/lib/accounts.ts` as `src/lib/accounts/accounts.ts`, `src/lib/auth-route.ts` as `src/lib/auth/auth-route.ts`, `src/lib/log.ts` as `src/lib/core/log.ts`, and `src/lib/costume-schema.integration.test.ts` as `src/lib/catalogue/costume-schema.integration.test.ts`. Files loaded by `node` (`seed/seed.ts`, `accounts/admin-cli.ts` and their imports) keep relative imports with their extension, because the scripts do not read the `@/` alias.
+
+## 032 — Photos in Neon Object Storage, for a trial year
+
+- **Decision**: supersedes the choice of Vercel Blob in 014, and adds to 013.
+  - Vercel and Neon host a one-year trial. A later production setup gets its own decision.
+  - In production, photos go to a private Neon Object Storage bucket through the S3 API, behind the storage interface of 014. The code only uploads, reads and deletes. Development and CI keep local files.
+  - The server makes and stores two sizes of each photo: a thumbnail (about 30 KB) and a full photo (at most 200 KB).
+  - The app serves them from its own route, after checking access. No signed storage link reaches the browser: each one is unique, so a browser cannot reuse its cached copy.
+  - Each upload gets a new key, so a photo is sent with `Cache-Control: private, max-age=31536000, immutable`. Errors are not cached.
+  - Lists show thumbnails, loaded lazily. Photos do not go through the Next.js image optimizer, which does not forward the sign-in cookie (`image.md` in the installed Next.js docs).
+  - No stored photo shows a person. One that does is cropped, retaken or left out.
+  - The storage settings are not named after Neon, so another S3 provider needs only new values.
+- **Why**:
+  - If the club approves the app after the trial, production will most likely be a VPS with the app and the database, and S3 storage for the files. Code written for the S3 API during the trial carries over. This does not choose that later provider.
+  - Photos and the database share Neon's transfer, so thumbnails and caching are required. Estimate for a busy month, from assumed figures, not measurements: 30 coaches make 600 visits; there are 60 photos; a visit loads every list photo, opens 10 full ones and views 20 pages of 100 KB of database data; backups take up to 0.5 GB. With full photos in the lists and no caching, that is about 8.9 GB; with thumbnails and no caching, 4.0 GB; with both, when each coach downloads each photo once, 2.1 GB.
+  - Neon describes a deletion as a "soft delete", and the documentation read states no delay for erasing the file. Its legal terms were not read.
+- **Consequences**:
+  - Neon's free limits, checked on 2026-12-01: 5 GB of object storage, and 5 GB of transfer a month shared by the database and the storage. Using up the transfer suspends the database. What happens above 5 GB of stored files is not documented.
+  - Compare Neon's transfer figure with the estimate after the first busy week. Redo the estimate before a public showroom serves photos.
+  - In Europe, Neon offers object storage in Frankfurt only, and a project's region cannot change. The app's functions run in Frankfurt too.
+  - A storage credential cannot be limited to one bucket, and also works on the child branches of its branch. Previews never get production credentials. The NAS gets a read-only one.
+  - Restoring the database to an earlier time does not restore photos, so backups copy both.
+  - A browser keeps cached photos after sign-out. This is acceptable because they show no one.
+  - Neon may still hold a deleted file. Neon Object Storage has been generally available only since September 2026.

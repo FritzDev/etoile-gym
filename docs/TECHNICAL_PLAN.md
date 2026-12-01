@@ -64,12 +64,12 @@ colour is one variant with one label.
 | Database | PostgreSQL: Docker locally, Neon in production |
 | Authentication | Better Auth, email and password |
 | Validation | Zod |
-| Photo storage | Vercel Blob in production, local files in development, behind one interface |
+| Photo storage | Neon Object Storage (S3 API) in production, local files in development, behind one interface |
 | Unit and integration tests | Vitest |
 | End-to-end tests | Playwright |
 | Git hooks | Husky |
 | Package manager | pnpm |
-| Hosting | Vercel |
+| Hosting | Vercel, for a trial year |
 | CI | GitHub Actions |
 
 Pin the latest stable versions when scaffolding, and read the installed version's documentation
@@ -201,18 +201,28 @@ one action without a session: the single-use token is the permission.
 
 Budget is zero.
 
-- **Vercel (Hobby)** for the app and **Neon (free plan)** for the database, both in a European
-  region, close to each other.
+This setup is a one-year trial. If the club approves the app, a production setup will be decided
+then, most likely a VPS with the app and the database, and S3 storage for photos
+(`docs/DECISIONS.md` → 032).
+
+- **Vercel (Hobby)** for the app and **Neon (free plan)** for the database and the photos, all in
+  Frankfurt, the only European region where Neon offers object storage.
 - Vercel's Hobby plan is for non-commercial personal use. No official ruling was found for
   associations: settle this before going live (task H2).
-- Neon free, checked in November 2026: 100 compute hours a month, 1 GB of storage, 5 GB of
-  transfer, and the database sleeps after 5 idle minutes. Check the current limits before relying
-  on them. Photos are **not** stored in the database. The app uses the pooled connection; migrations
-  and backups use the direct one.
-- Preview deployments never use the production database.
+- Neon free: 100 compute hours a month, 1 GB of database storage, and the database sleeps after
+  5 idle minutes (checked in November 2026); 5 GB of object storage, and 5 GB of transfer a month
+  shared by the database and the photos (checked in December 2026). Using up the transfer suspends
+  the database. Check the current limits before relying on them. Photos are **not** stored in the
+  database. The app uses the pooled connection; migrations and backups use the direct one.
+- **Photos** live in a private bucket. Because they share the database's transfer, the app stores a
+  thumbnail and a full photo, shows thumbnails in lists, and serves both from its own route, after
+  checking access, so that browsers cache them (`docs/DECISIONS.md` → 032). Compare Neon's transfer
+  figure with the estimate there after the first busy week.
+- Preview deployments never use the production database or photo storage.
 - **Backups**: during the season, a nightly job on the club's Synology NAS saves a `pg_dump` of the
-  database and a copy of the photos, keeps several versions, and reports failures. A restore is
-  tested before the season. The job reads its secrets from an untracked file on the NAS.
+  database and a copy of the photos, keeps several versions, and reports failures. It downloads only
+  new or changed photos and builds the dated versions from its local copy. A restore is tested
+  before the season. The job reads its secrets from an untracked file on the NAS.
 
 ## Security and the public repository
 
@@ -228,8 +238,8 @@ The repository is public so that GitHub Actions is free. The rules for contribut
 - The only personal data stored is the name and email of coaches and admins, and client IP
   addresses in the sign-in rate-limit counters. Sessions keep no IP address or browser name.
   Old counters are removed during later sign-in activity, not on a schedule.
-- Inventory PDFs and photos stay out of the repository. If photos show children, decide how they
-  are protected before uploading them: public file URLs, even hard to guess, may not be enough.
+- Inventory PDFs and photos stay out of the repository. No stored photo shows a person: one that
+  does is cropped, retaken or left out (`docs/DECISIONS.md` → 032).
 
 ## Design
 

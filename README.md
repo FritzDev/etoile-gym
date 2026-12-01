@@ -32,7 +32,8 @@ public showroom are still to come. GitHub issues track the work.
 | Validation      | Zod 4                                                      |
 | Tests           | Vitest, Playwright                                         |
 | Lint and format | Biome 2                                                    |
-| Hosting         | Vercel                                                     |
+| Photo storage   | Neon Object Storage, S3 API (planned)                      |
+| Hosting         | Vercel, for a trial year                                   |
 
 Exact versions are in `package.json` and its lockfile.
 
