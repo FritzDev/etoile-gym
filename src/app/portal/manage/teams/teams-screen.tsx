@@ -1,7 +1,14 @@
 "use client";
 
-import { type FormEvent, useRef, useState } from "react";
-import { ConfirmStep } from "@/components/confirm-step";
+import {
+  BanIcon,
+  MoreHorizontalIcon,
+  PencilIcon,
+  PlusIcon,
+  RotateCcwIcon,
+} from "lucide-react";
+import { type FormEvent, useId, useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldError, FormError } from "@/components/form-message";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
@@ -11,6 +18,19 @@ import {
   CardDescription,
   CardHeader,
 } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
@@ -45,7 +65,7 @@ export function TeamsScreen({ teams }: { teams: TeamSummary[] }) {
 
   return (
     <div className="grid gap-3">
-      <NewTeamCard />
+      <AddTeam />
 
       <Card>
         <CardHeader>
@@ -96,13 +116,29 @@ export function TeamsScreen({ teams }: { teams: TeamSummary[] }) {
   );
 }
 
-function NewTeamCard() {
+function coachCountLabel(count: number) {
+  if (count === 0) {
+    return "Aucun coach rattaché.";
+  }
+  return `${count} coach${count > 1 ? "s" : ""} rattaché${count > 1 ? "s" : ""}.`;
+}
+
+function AddTeam() {
   const hydrated = useHydrated();
-  const form = useRef<HTMLFormElement>(null);
+  const id = useId();
+  const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
 
-  useLeaveScreen(() => setErrors({}));
+  useLeaveScreen(() => {
+    setOpen(false);
+    setErrors({});
+  });
+
+  function close() {
+    setOpen(false);
+    setErrors({});
+  }
 
   function fail(found: Errors, message: string) {
     setPending(false);
@@ -110,13 +146,13 @@ function NewTeamCard() {
     toast.add({ title: message, type: "error" });
   }
 
-  function apply(result: CreateTeamResult, form: HTMLFormElement) {
+  function apply(result: CreateTeamResult) {
     if (leaveWithoutAccess(result.status)) {
       return;
     }
     if (result.status === "created") {
       setPending(false);
-      form.reset();
+      close();
       toast.add({ title: "Équipe créée.", type: "success" });
     } else if (result.status === "invalid-fields") {
       fail(result.errors, Object.values(result.errors)[0] ?? "");
@@ -131,9 +167,8 @@ function NewTeamCard() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const current = event.currentTarget;
     const parsed = teamSchema.safeParse(
-      Object.fromEntries(new FormData(current)),
+      Object.fromEntries(new FormData(event.currentTarget)),
     );
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message ?? "";
@@ -144,70 +179,113 @@ function NewTeamCard() {
     setPending(true);
     setErrors({});
     try {
-      apply(await createTeam(parsed.data), current);
+      apply(await createTeam(parsed.data));
     } catch {
       const message = refusalMessage("failed");
       fail({ form: message }, message);
     }
   }
 
+  const nameId = `${id}new-name`;
+  const nameErrorId = `${nameId}-error`;
+
   return (
-    <Card>
-      <CardHeader>
-        <h2 className="font-heading text-base font-semibold text-primary">
-          Nouvelle équipe
-        </h2>
-        <CardDescription>
-          Le nom sert aux coaches dans le panier. Il est unique, sans tenir
-          compte des majuscules ni des accents.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form
-          ref={form}
-          method="post"
-          noValidate
-          onSubmit={submit}
-          className="grid gap-3"
-        >
-          <FormError message={errors.form} />
-          <div className="grid gap-2">
-            <Label htmlFor="team-name">Nom de l’équipe</Label>
-            <Input
-              id="team-name"
-              name="name"
-              autoComplete="off"
-              autoCapitalize="sentences"
-              maxLength={100}
-              className="h-11"
-              aria-invalid={errors.name ? true : undefined}
-              aria-describedby={errors.name ? "team-name-error" : undefined}
-            />
-            <FieldError id="team-name-error" message={errors.name} />
-          </div>
-          <Button
-            type="submit"
-            className="h-11 w-full"
-            disabled={!hydrated || pending}
+    <>
+      <Button
+        type="button"
+        className="h-11 w-full"
+        disabled={!hydrated}
+        onClick={() => setOpen(true)}
+      >
+        <PlusIcon aria-hidden="true" />
+        Ajouter une équipe
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (next) {
+            setOpen(true);
+            setErrors({});
+          } else if (!pending) {
+            close();
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Nouvelle équipe</DialogTitle>
+            <DialogDescription>
+              Le nom sert aux coaches dans le panier. Il est unique, sans tenir
+              compte des majuscules ni des accents.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            method="post"
+            noValidate
+            onSubmit={submit}
+            className="grid gap-3"
           >
-            {pending ? "Création…" : "Créer l’équipe"}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+            <FormError message={errors.form} />
+            <div className="grid gap-2">
+              <Label htmlFor={nameId}>Nom de l’équipe</Label>
+              <Input
+                id={nameId}
+                name="name"
+                autoComplete="off"
+                autoCapitalize="sentences"
+                maxLength={100}
+                className="h-11"
+                aria-invalid={errors.name ? true : undefined}
+                aria-describedby={errors.name ? nameErrorId : undefined}
+              />
+              <FieldError id={nameErrorId} message={errors.name} />
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button
+                type="submit"
+                className="h-11"
+                disabled={!hydrated || pending}
+              >
+                {pending ? "Création…" : "Créer l’équipe"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11"
+                disabled={pending}
+                onClick={close}
+              >
+                Annuler
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
 function TeamRow({ team }: { team: TeamSummary }) {
   const hydrated = useHydrated();
+  const id = useId();
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
-  const [deactivating, setDeactivating] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   useLeaveScreen(() => {
     setErrors({});
-    setDeactivating(false);
+    setEditing(false);
+    setConfirming(false);
   });
+
+  function edit(next: boolean) {
+    if (!next && pending) {
+      return;
+    }
+    setEditing(next);
+    setErrors({});
+  }
 
   function fail(found: Errors, message: string) {
     setPending(false);
@@ -238,6 +316,7 @@ function TeamRow({ team }: { team: TeamSummary }) {
       }
       setPending(false);
       if (result.status === "renamed") {
+        setEditing(false);
         toast.add({ title: "Équipe enregistrée.", type: "success" });
       } else if (result.status === "invalid-fields") {
         fail(result.errors, Object.values(result.errors)[0] ?? "");
@@ -257,12 +336,12 @@ function TeamRow({ team }: { team: TeamSummary }) {
     }
   }
 
-  async function changeState(deactivated: boolean) {
+  async function changeState(reactivate: boolean) {
     setPending(true);
     setErrors({});
-    setDeactivating(false);
+    setConfirming(false);
     try {
-      const result = deactivated
+      const result = reactivate
         ? await reactivateTeam({ teamId: team.id })
         : await deactivateTeam({ teamId: team.id });
       if (leaveWithoutAccess(result.status)) {
@@ -292,71 +371,124 @@ function TeamRow({ team }: { team: TeamSummary }) {
     }
   }
 
+  const nameId = `${id}name`;
+  const nameErrorId = `${nameId}-error`;
+
   return (
-    <li data-team={team.id} className="grid gap-3 rounded-lg border p-3">
-      {/* The name as it is now: the field below edits it. */}
-      <p className="font-medium break-words">{team.name}</p>
-      <form method="post" noValidate onSubmit={rename} className="grid gap-2">
-        <FormError message={errors.form} />
-        <div className="grid gap-2">
-          <Label htmlFor={`${team.id}-name`}>Nom de l’équipe</Label>
-          <Input
-            id={`${team.id}-name`}
-            name="name"
-            defaultValue={team.name}
-            autoComplete="off"
-            maxLength={100}
-            className="h-11"
-            aria-invalid={errors.name ? true : undefined}
-            aria-describedby={errors.name ? `${team.id}-name-error` : undefined}
-          />
-          <FieldError id={`${team.id}-name-error`} message={errors.name} />
-        </div>
+    <li
+      data-team={team.id}
+      className="flex items-center gap-2 rounded-lg border p-3"
+    >
+      <div className="min-w-0 flex-1">
+        <p className="font-medium break-words">{team.name}</p>
         <p className="text-sm text-muted-foreground">
-          {team.coachCount === 0
-            ? "Aucun coach rattaché."
-            : `${team.coachCount} coach${team.coachCount > 1 ? "s" : ""} rattaché${
-                team.coachCount > 1 ? "s" : ""
-              }.`}
+          {coachCountLabel(team.coachCount)}
         </p>
-        {deactivating ? (
-          <ConfirmStep
-            message={
-              team.deactivated
-                ? `Réactiver l’équipe « ${team.name} » ?`
-                : `Désactiver l’équipe « ${team.name} » ? Elle ne sera plus proposée aux coaches ; ses réservations restent.`
-            }
-            pending={pending}
-            onConfirm={() => changeState(team.deactivated)}
-            onCancel={() => setDeactivating(false)}
-          />
-        ) : (
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Button
-              type="submit"
-              className="h-11"
-              disabled={!hydrated || pending}
-            >
-              {pending ? "Enregistrement…" : "Enregistrer"}
-            </Button>
+      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          disabled={!hydrated}
+          render={
             <Button
               type="button"
-              variant={team.deactivated ? "default" : "outline"}
+              variant="ghost"
+              size="icon-lg"
+              className="size-11 shrink-0"
+            />
+          }
+        >
+          <MoreHorizontalIcon aria-hidden="true" />
+          <span className="sr-only">{`Actions pour l’équipe ${team.name}`}</span>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuItem className="h-11" onClick={() => setEditing(true)}>
+            <PencilIcon aria-hidden="true" />
+            Modifier
+          </DropdownMenuItem>
+          {team.deactivated ? (
+            <DropdownMenuItem
               className="h-11"
-              disabled={!hydrated || pending}
-              onClick={() => {
-                if (team.deactivated) {
-                  void changeState(true);
-                } else {
-                  setDeactivating(true);
-                }
-              }}
+              onClick={() => void changeState(true)}
             >
-              {team.deactivated ? "Réactiver" : "Désactiver"}
-            </Button>
-          </div>
-        )}
-      </form>
+              <RotateCcwIcon aria-hidden="true" />
+              Réactiver
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem
+              variant="destructive"
+              className="h-11"
+              onClick={() => setConfirming(true)}
+            >
+              <BanIcon aria-hidden="true" />
+              Désactiver
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <Dialog open={editing} onOpenChange={edit}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="break-words">Modifier l’équipe</DialogTitle>
+            <DialogDescription>
+              Le nom sert aux coaches dans le panier. Il est unique, sans tenir
+              compte des majuscules ni des accents.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            method="post"
+            noValidate
+            onSubmit={rename}
+            className="grid gap-3"
+          >
+            <FormError message={errors.form} />
+            <div className="grid gap-2">
+              <Label htmlFor={nameId}>Nom de l’équipe</Label>
+              <Input
+                id={nameId}
+                name="name"
+                defaultValue={team.name}
+                autoComplete="off"
+                maxLength={100}
+                className="h-11"
+                aria-invalid={errors.name ? true : undefined}
+                aria-describedby={errors.name ? nameErrorId : undefined}
+              />
+              <FieldError id={nameErrorId} message={errors.name} />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {coachCountLabel(team.coachCount)}
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button
+                type="submit"
+                className="h-11"
+                disabled={!hydrated || pending}
+              >
+                {pending ? "Enregistrement…" : "Enregistrer"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11"
+                disabled={pending}
+                onClick={() => edit(false)}
+              >
+                Annuler
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={confirming}
+        title={`Désactiver l’équipe « ${team.name} » ?`}
+        message="Elle ne sera plus proposée aux coaches ; ses réservations restent."
+        pending={pending}
+        onConfirm={() => void changeState(false)}
+        onCancel={() => setConfirming(false)}
+      />
     </li>
   );
 }

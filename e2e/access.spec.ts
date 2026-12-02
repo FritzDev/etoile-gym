@@ -60,8 +60,8 @@ test.describe("a visitor", () => {
         ["/portal/manage/catalogue/new", "Créer le costume"],
         ["/portal/manage/booking-window", "Enregistrer la période"],
         ["/portal/manage/reservations", "Coach, équipe ou costume"],
-        ["/portal/manage/teams", "Créer l’équipe"],
-        ["/portal/manage/colours", "Créer la couleur"],
+        ["/portal/manage/teams", "Ajouter une équipe"],
+        ["/portal/manage/colours", "Ajouter une couleur"],
       ] as const) {
         const response = await request.get(path, { headers });
         const body = await response.text();

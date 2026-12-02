@@ -24,21 +24,39 @@ const menu = (page: Page, name: string) =>
     .getByRole("link", { name, exact: true });
 const colourRow = (page: Page, name: string) =>
   main(page).locator("[data-colour]").filter({ hasText: name });
-const newColourForm = (page: Page) => main(page).locator("form").first();
+const colourMenu = (page: Page, name: string) =>
+  colourRow(page, name).getByRole("button", {
+    name: `Actions pour la couleur ${name}`,
+  });
+// A toast is a role="dialog" too: find the panel by its slot.
+const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
 async function openColours(page: Page) {
   await menu(page, "Couleurs").click();
   await expect(heading(page, "Couleurs")).toBeVisible();
 }
 
+async function openNewColour(page: Page) {
+  await expect(dialog(page)).toBeHidden();
+  await main(page).getByRole("button", { name: "Ajouter une couleur" }).click();
+  return dialog(page);
+}
+
 async function createColour(page: Page, name: string, hex: string) {
-  const form = newColourForm(page);
+  const form = await openNewColour(page);
   await form.getByLabel("Nom de la couleur").fill(name);
   await form.getByLabel("Nuance").fill(hex);
   await form.getByLabel("Ordre").fill("30");
   await form.getByRole("button", { name: "Créer la couleur" }).click();
+  await expect(dialog(page)).toBeHidden();
   await expect(toast(page, "Couleur créée.").last()).toBeVisible();
   await expect(colourRow(page, name)).toBeVisible();
+}
+
+async function openEditColour(page: Page, name: string) {
+  await colourMenu(page, name).click();
+  await page.getByRole("menuitem", { name: "Modifier" }).click();
+  return dialog(page);
 }
 
 async function createModelWithColour(
@@ -79,6 +97,13 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
   await createColour(page, created, "#ff7f50");
   await closeToasts(page);
 
+  // The actions open from the keyboard too; each run also taps them.
+  await colourMenu(page, created).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Modifier" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem", { name: "Modifier" })).toBeHidden();
+
   // The swatch is shown with the name, never alone.
   const row = colourRow(page, created);
   await expect(row.locator("[data-swatch]").first()).toHaveAttribute(
@@ -89,10 +114,12 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
   await expectNoSidewaysScroll(page);
 
   // Rename, change the swatch and the order, then deactivate and reactivate.
-  await row.getByLabel("Nom de la couleur").fill(renamed);
-  await row.getByLabel("Nuance").fill("#00bcd4");
-  await row.getByLabel("Ordre").fill("1");
-  await row.getByRole("button", { name: "Enregistrer" }).click();
+  const editForm = await openEditColour(page, created);
+  await editForm.getByLabel("Nom de la couleur").fill(renamed);
+  await editForm.getByLabel("Nuance").fill("#00bcd4");
+  await editForm.getByLabel("Ordre").fill("1");
+  await editForm.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(dialog(page)).toBeHidden();
   await expect(toast(page, "Couleur enregistrée.").last()).toBeVisible();
   const renamedRow = colourRow(page, renamed);
   await expect(renamedRow).toBeVisible();
@@ -102,8 +129,9 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
   );
   await closeToasts(page);
 
-  await renamedRow.getByRole("button", { name: "Désactiver" }).click();
-  await renamedRow.getByRole("button", { name: "Confirmer" }).click();
+  await colourMenu(page, renamed).click();
+  await page.getByRole("menuitem", { name: "Désactiver" }).click();
+  await dialog(page).getByRole("button", { name: "Confirmer" }).click();
   await expect(
     toast(
       page,
@@ -114,9 +142,8 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
     page.getByRole("heading", { name: "Couleurs désactivées" }),
   ).toBeVisible();
   await closeToasts(page);
-  await colourRow(page, renamed)
-    .getByRole("button", { name: "Réactiver" })
-    .click();
+  await colourMenu(page, renamed).click();
+  await page.getByRole("menuitem", { name: "Réactiver" }).click();
   await expect(
     toast(
       page,
@@ -157,9 +184,9 @@ test("the creation form starts again from the default swatch", async ({
   await createColour(page, first, "#ff7f50");
   await closeToasts(page);
 
-  // The swatch is React state, so emptying the form leaves the last shade
-  // there unless the fields are remounted.
-  const form = newColourForm(page);
+  // The swatch is React state inside the dialog, so the form must start again
+  // from the default when it is opened anew.
+  const form = await openNewColour(page);
   await expect(form.getByLabel("Nuance")).toHaveValue("#000000");
   await expect(form.getByLabel("Nom de la couleur")).toHaveValue("");
 
@@ -167,6 +194,7 @@ test("the creation form starts again from the default swatch", async ({
   await form.getByLabel("Nom de la couleur").fill(second);
   await form.getByLabel("Ordre").fill("30");
   await form.getByRole("button", { name: "Créer la couleur" }).click();
+  await expect(dialog(page)).toBeHidden();
   await expect(toast(page, "Couleur créée.").last()).toBeVisible();
   expect(
     await accounts.client.colour.findFirstOrThrow({ where: { name: second } }),
@@ -196,20 +224,25 @@ test("a row re-reads a colour another admin changed before it is saved", async (
   });
 
   // Any action here refreshes the screen from the database: the renamed row
-  // must show the new name in its field, not only in its header.
-  const otherRow = colourRow(page, other);
-  await otherRow.getByLabel("Nuance").fill("#007000");
-  await otherRow.getByRole("button", { name: "Enregistrer" }).click();
+  // must show the new name, and its edit form must open on it.
+  const otherForm = await openEditColour(page, other);
+  await otherForm.getByLabel("Nuance").fill("#007000");
+  await otherForm.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(dialog(page)).toBeHidden();
   await expect(toast(page, "Couleur enregistrée.").last()).toBeVisible();
   await closeToasts(page);
 
   const renamedRow = colourRow(page, renamed);
   await expect(renamedRow).toBeVisible();
-  await expect(renamedRow.getByLabel("Nom de la couleur")).toHaveValue(renamed);
 
   // Saving only the swatch must not write the stale name back.
-  await renamedRow.getByLabel("Nuance").fill("#00bcd4");
-  await renamedRow.getByRole("button", { name: "Enregistrer" }).click();
+  const renamedForm = await openEditColour(page, renamed);
+  await expect(renamedForm.getByLabel("Nom de la couleur")).toHaveValue(
+    renamed,
+  );
+  await renamedForm.getByLabel("Nuance").fill("#00bcd4");
+  await renamedForm.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(dialog(page)).toBeHidden();
   await expect(toast(page, "Couleur enregistrée.").last()).toBeVisible();
   await expect(
     accounts.client.colour.findFirstOrThrow({ where: { name: renamed } }),
@@ -258,12 +291,9 @@ test("a deactivated colour stays on its variants but is no longer offered", asyn
 
   // An admin deactivates it: the offer goes, the variant keeps it.
   await openColours(page);
-  await colourRow(page, colourName)
-    .getByRole("button", { name: "Désactiver" })
-    .click();
-  await colourRow(page, colourName)
-    .getByRole("button", { name: "Confirmer" })
-    .click();
+  await colourMenu(page, colourName).click();
+  await page.getByRole("menuitem", { name: "Désactiver" }).click();
+  await dialog(page).getByRole("button", { name: "Confirmer" }).click();
   await expect(
     toast(
       page,
