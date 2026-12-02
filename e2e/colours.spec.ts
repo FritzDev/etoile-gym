@@ -158,10 +158,13 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
     where: { name: renamed },
   });
   await createModelWithColour(accounts, modelName, colour.id, "COLOR");
-  await page.goto("/portal/catalogue");
+  await page.goto(`/portal/catalogue?q=${token}`);
   const group = page.getByRole("group", { name: "Couleur" });
   await expect(group.getByRole("radio", { name: renamed })).toHaveCount(1);
   await expect(group.getByRole("radio", { name: created })).toHaveCount(0);
+  await expect(
+    main(page).getByText("1 costume", { exact: true }),
+  ).toBeVisible();
   await main(page).getByRole("link").filter({ hasText: modelName }).click();
   await expect(heading(page, modelName)).toBeVisible();
   await expect(

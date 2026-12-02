@@ -946,6 +946,9 @@ describe("what the database holds", () => {
     expect(rows.map(({ index }) => index).sort()).toEqual(
       [
         "BookingWindow unique (id)",
+        // Written by hand in the pagination migration: the catalogue's order
+        // and cursor, on the name without case or accents.
+        'CostumeModel (catalogue_name_key(name), id) WHERE ("archivedAt" IS NULL)',
         "CostumeModel unique (id)",
         'Reservation unique ("coachId", "submissionId")',
         "Reservation unique (id)",
@@ -957,6 +960,9 @@ describe("what the database holds", () => {
         // something, the read of the losses list filters on.
         'ReservationLine ("reservationId") WHERE (("returnedQty" IS NOT NULL) AND ("returnedQty" < quantity))',
         "ReservationLine unique (id)",
+        // The join from a model to its active variants, for the list and its
+        // size options (pagination migration).
+        'Variant ("costumeModelId", "archivedAt")',
         'Variant unique ("costumeModelId", "sizeValue") WHERE ("sizeValue" IS NOT NULL)',
         "Variant unique (id)",
         'VariantColor ("colourId")',

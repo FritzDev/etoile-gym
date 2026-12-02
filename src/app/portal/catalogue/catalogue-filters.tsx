@@ -18,6 +18,7 @@ import {
   categoryLabels,
   sizeTypeLabels,
 } from "@/lib/catalogue/costume-labels";
+import { catalogueHref } from "./catalogue-url";
 
 const selectClass =
   "h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -44,26 +45,24 @@ export function CatalogueFilterForm({
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const params = new URLSearchParams();
 
     const search = String(data.get("q") ?? "").trim();
-    if (search !== "") params.set("q", search);
     const category = String(data.get("category") ?? "");
-    if (category !== "") params.set("category", category);
     const size = String(data.get("size") ?? "");
-    if (size !== "") params.set("size", size);
     const color = String(data.get("color") ?? "");
-    if (color !== "") params.set("color", color);
     const availability = String(data.get("availability") ?? "");
-    if (availability !== "" && availability !== "all") {
-      params.set("availability", availability);
-    }
 
-    const query = params.toString();
+    // A filter change starts again at the first page: the loaded page count
+    // and its cursor leave the address.
+    const href = catalogueHref({
+      q: search,
+      category,
+      size,
+      color,
+      availability,
+    });
     startTransition(() => {
-      router.replace(
-        query === "" ? "/portal/catalogue" : `/portal/catalogue?${query}`,
-      );
+      router.replace(href);
     });
   }
 

@@ -69,6 +69,19 @@ selected, the catalogue counts only the variants that match both; sold out is wo
 alone. The migration starts the list with the 17 colours the fixed list held; the seed only links
 its variants to them.
 
+### Lists and pagination
+
+Every list loads by pages (`docs/DECISIONS.md` → 044), because the database and the photos share
+Neon's transfer limit (032). A page holds 20 rows. A list orders by columns that do not change under
+a row, then by its `id`, and reads one row more than it shows to know whether another page exists.
+The shared cursor, page parsing and `take + 1` slice live in `src/lib/core/pagination.ts`; a list
+adds an index that matches its order and cursor. The catalogue reads the page, its filters and its
+search in the database, and its size and colour options from the whole catalogue. The address holds
+the filters, the search and `p`, the number of loaded pages, so a reload or a return from a detail
+page rebuilds the same list; the client appends the next pages with a skeleton, an inline retry and
+a « Voir plus » link that works without JavaScript. Nothing is cached: stock is read at request
+time, and a change to it is never cached or optimistic.
+
 ## Tech stack
 
 | Layer | Choice |
