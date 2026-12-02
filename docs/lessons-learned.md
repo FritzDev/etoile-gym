@@ -12,9 +12,11 @@ and where. No secrets: the repository is public. Keep this file under 100 lines.
 
 **L5 — Check what a security library relaxes in test mode, and force the protection on.** On T002 Better Auth skipped its origin check under `NODE_ENV=test` and any `TEST` variable, so cross-site sign-ins got 200; `src/lib/auth/auth.ts` sets `disableOriginCheck: false`.
 
-**L6 — In end-to-end tests, look only at what is on screen, and run the whole suite: Next.js keeps earlier pages in the document, hidden.** On T003 lookups matched the hidden list: use `getByRole` (`e2e/accounts.spec.ts`). A one-letter size also sits inside the words of a card or a hidden select: filter a card by its exact title, not `hasText` (`e2e/catalogue.spec.ts`).
+**L6 — In end-to-end tests, look only at what is on screen, and run the whole suite: Next.js
+keeps earlier pages in the document, hidden.** On T003 lookups matched the hidden list: use `getByRole` (`e2e/accounts.spec.ts`). A one-letter size also sits inside the words of a card or a hidden select: filter a card by its exact title, not `hasText` (`e2e/catalogue.spec.ts`).
 
-**L7 — Leave room below the last button of a screen for a toast, and let the page scroll there.** On T003 the « Compte créé. » toast covered « Terminé » on a 360 px screen, on a page that could not scroll further (`src/app/portal/layout.tsx`).
+**L7 — Leave room below the last button of a screen for a toast, and let the page scroll
+there.** On T003 the « Compte créé. » toast covered « Terminé » on a 360 px screen, on a page that could not scroll further (`src/app/portal/layout.tsx`).
 
 **L8 — When you take someone's access away, also revoke what they could have kept to get back
 in.** On T003 deactivating an admin cancelled only their own links; a reset link they had made for another admin still worked (`src/lib/accounts/accounts.ts`).

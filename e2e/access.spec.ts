@@ -32,6 +32,7 @@ test.describe("a visitor", () => {
     "/portal/manage/reservations",
     "/portal/manage/teams",
     "/portal/manage/colours",
+    "/portal/manage/losses",
   ]) {
     test(`is led from ${path} to sign-in`, async ({ page }) => {
       await page.goto(path);
@@ -62,6 +63,7 @@ test.describe("a visitor", () => {
         ["/portal/manage/reservations", "Coach, équipe ou costume"],
         ["/portal/manage/teams", "Ajouter une équipe"],
         ["/portal/manage/colours", "Ajouter une couleur"],
+        ["/portal/manage/losses", "Aucun costume manquant ou abîmé."],
       ] as const) {
         const response = await request.get(path, { headers });
         const body = await response.text();
