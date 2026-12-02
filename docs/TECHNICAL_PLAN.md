@@ -158,7 +158,7 @@ colour links.
 - Booking is open when an admin has not closed it and `opensAt` ≤ now < `closesAt`.
 - Models, variants, teams, colours and users with history are archived or deactivated, never deleted.
 - Teams are a list kept by admins, with several coaches each; a coach has several teams.
-  Admins attach them to a coach on the account form, and the basket offers only the
+  Admins attach coaches from the team's own screen, and the basket offers only the
   coach's own active teams. The coach never types a team name.
 - A reservation stores the team and a copy of its name, so renaming or deactivating a
   team does not rewrite past reservations.

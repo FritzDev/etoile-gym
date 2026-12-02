@@ -58,8 +58,6 @@ const refusals = {
   deactivated: "Ce compte est désactivé. Réactivez-le avant de créer un lien.",
   "already-deactivated": "Ce compte est déjà désactivé.",
   "not-deactivated": "Ce compte n’est pas désactivé.",
-  "invalid-teams":
-    "Une équipe choisie n’est plus disponible. Rechargez la page et recommencez.",
 } as const;
 
 export function refusalMessage(status: keyof typeof refusals) {

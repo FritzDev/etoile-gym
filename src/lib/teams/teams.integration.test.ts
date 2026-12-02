@@ -7,11 +7,15 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { db } from "@/lib/core/db";
 import {
   createTeam as addTeam,
+  findTeam,
+  linkCoach,
   listActiveTeams,
   listActiveTeamsForCoach,
+  listLinkableCoaches,
   listTeams,
   renameTeam,
   setTeamDeactivated,
+  unlinkCoach,
 } from "@/lib/teams/teams";
 import {
   createCoach,
@@ -22,6 +26,28 @@ import { refusalOf } from "../../../tests/support/database-refusal";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
 beforeEach(() => emptyDatabase(db));
+
+// An account that can be linked: the password is fake, only its presence
+// matters outside the sign-in tests.
+async function member(
+  role: "ADMIN" | "COACH" = "COACH",
+  name = "Camille Exemple",
+) {
+  const email = `${role.toLowerCase()}-${randomUUID()}@example.com`;
+  const { id } = await db.user.create({ data: { name, email, role } });
+  await db.account.create({
+    data: {
+      userId: id,
+      providerId: "credential",
+      accountId: id,
+      password: "hashed:test",
+    },
+  });
+  return { id, email, name, role };
+}
+
+const versionOf = async (teamId: string) =>
+  (await findTeam(db, teamId))?.version ?? "";
 
 const insertTeam = (name: string) =>
   refusalOf(
@@ -263,5 +289,335 @@ describe("what an admin does with teams", () => {
         deactivated: true,
       }),
     ).toEqual({ status: "not-found" });
+  });
+});
+
+describe("linking coaches from a team", () => {
+  test("the detail lists its coaches and the options leave out linked, inactive and waiting accounts", async () => {
+    const linked = await member("COACH", "Zoé Exemple");
+    const free = await member("COACH", "Ana Exemple");
+    const deactivated = await member("COACH", "Élodie Exemple");
+    const waiting = await createCoach(db);
+    const admin = await member("ADMIN", "Alex Exemple");
+    const team = await createTeam(db, {
+      name: "Poussines",
+      coachIds: [linked.id],
+    });
+    await createTeam(db, {
+      name: "Benjamins",
+      coachIds: [linked.id],
+    });
+    await db.user.update({
+      where: { id: deactivated.id },
+      data: { deactivatedAt: new Date() },
+    });
+
+    const detail = await findTeam(db, team.id);
+    expect(detail).toMatchObject({
+      id: team.id,
+      name: "Poussines",
+      deactivated: false,
+    });
+    expect(detail?.coaches.map(({ id }) => id)).toEqual([linked.id]);
+    expect(detail?.coaches[0]?.teams.map(({ name }) => name)).toEqual([
+      "Benjamins",
+      "Poussines",
+    ]);
+    expect(detail?.version).toBe(await versionOf(team.id));
+
+    expect(
+      (await listLinkableCoaches(db, team.id)).map(({ id }) => id),
+    ).toEqual([free.id]);
+    expect(
+      (await listLinkableCoaches(db, team.id)).map(({ id }) => id),
+    ).not.toContain(waiting.id);
+    expect(
+      (await listLinkableCoaches(db, team.id)).map(({ id }) => id),
+    ).not.toContain(admin.id);
+  });
+
+  test("an admin links an active coach, and the team's version moves", async () => {
+    const admin = await member("ADMIN");
+    const coach = await member();
+    const team = await createTeam(db, { name: "Poussines" });
+    const before = await versionOf(team.id);
+
+    expect(
+      await linkCoach(db, {
+        actorId: admin.id,
+        teamId: team.id,
+        userId: coach.id,
+        version: before,
+      }),
+    ).toMatchObject({ status: "linked" });
+
+    expect(
+      await db.user.findUniqueOrThrow({
+        where: { id: coach.id },
+        select: { teams: { select: { id: true } } },
+      }),
+    ).toEqual({ teams: [{ id: team.id }] });
+    expect(await versionOf(team.id)).not.toBe(before);
+  });
+
+  test.each([
+    ["an unknown coach", "unknown", "coach-unavailable"],
+    ["a deactivated coach", "deactivated", "coach-unavailable"],
+    ["a coach who has not activated", "waiting", "coach-unavailable"],
+    ["an admin", "admin", "not-coach"],
+    ["a coach already linked", "linked", "already-linked"],
+  ] as const)("refuses %s, and writes nothing", async (_case, kind, status) => {
+    const actor = await member("ADMIN");
+    const team = await createTeam(db, { name: `Équipe ${randomUUID()}` });
+    let userId: string = randomUUID();
+    if (kind === "deactivated") {
+      const coach = await member();
+      await db.user.update({
+        where: { id: coach.id },
+        data: { deactivatedAt: new Date() },
+      });
+      userId = coach.id;
+    } else if (kind === "waiting") {
+      userId = (await createCoach(db)).id;
+    } else if (kind === "admin") {
+      userId = (await member("ADMIN")).id;
+    } else if (kind === "linked") {
+      const coach = await member();
+      await db.user.update({
+        where: { id: coach.id },
+        data: { teams: { connect: { id: team.id } } },
+      });
+      userId = coach.id;
+    }
+    const linkedBefore = await db.team.findUniqueOrThrow({
+      where: { id: team.id },
+      select: { coaches: { select: { id: true } } },
+    });
+    const currentVersion = await versionOf(team.id);
+
+    expect(
+      await linkCoach(db, {
+        actorId: actor.id,
+        teamId: team.id,
+        userId,
+        version: currentVersion,
+      }),
+    ).toEqual({ status });
+    expect(
+      await db.team.findUniqueOrThrow({
+        where: { id: team.id },
+        select: { coaches: { select: { id: true } } },
+      }),
+    ).toEqual(linkedBefore);
+    expect(await versionOf(team.id)).toBe(currentVersion);
+  });
+
+  test("refuses an unknown or deactivated team, a stale screen and another actor", async () => {
+    const admin = await member("ADMIN");
+    const otherAdmin = await member("ADMIN");
+    const coach = await member();
+    const team = await createTeam(db, { name: "Poussines" });
+    const version = await versionOf(team.id);
+
+    expect(
+      await linkCoach(db, {
+        actorId: admin.id,
+        teamId: randomUUID(),
+        userId: coach.id,
+        version,
+      }),
+    ).toEqual({ status: "not-found" });
+    expect(
+      await linkCoach(db, {
+        actorId: admin.id,
+        teamId: team.id,
+        userId: coach.id,
+        version: "2020-01-01T00:00:00.000Z",
+      }),
+    ).toEqual({ status: "stale" });
+    expect(
+      await linkCoach(db, {
+        actorId: coach.id,
+        teamId: team.id,
+        userId: otherAdmin.id,
+        version,
+      }),
+    ).toEqual({ status: "forbidden" });
+    expect(
+      await linkCoach(db, {
+        actorId: otherAdmin.id,
+        teamId: team.id,
+        userId: coach.id,
+        version,
+      }),
+    ).toMatchObject({ status: "linked" });
+
+    const inactive = await createTeam(db, { name: "Minimes" });
+    await setTeamDeactivated(db, { teamId: inactive.id, deactivated: true });
+    expect(
+      await linkCoach(db, {
+        actorId: admin.id,
+        teamId: inactive.id,
+        userId: (await member()).id,
+        version: await versionOf(inactive.id),
+      }),
+    ).toEqual({ status: "team-inactive" });
+  });
+
+  test("an admin unlinks a coach, after a stale screen is refused", async () => {
+    const admin = await member("ADMIN");
+    const coach = await member();
+    const team = await createTeam(db, {
+      name: "Poussines",
+      coachIds: [coach.id],
+    });
+    const version = await versionOf(team.id);
+
+    await renameTeam(db, { teamId: team.id, name: "Poussines étoiles" });
+    expect(
+      await unlinkCoach(db, {
+        actorId: admin.id,
+        teamId: team.id,
+        userId: coach.id,
+        version,
+      }),
+    ).toEqual({ status: "stale" });
+    expect(
+      await db.user.findUniqueOrThrow({
+        where: { id: coach.id },
+        select: { teams: { select: { id: true } } },
+      }),
+    ).toEqual({ teams: [{ id: team.id }] });
+
+    expect(
+      await unlinkCoach(db, {
+        actorId: admin.id,
+        teamId: team.id,
+        userId: coach.id,
+        version: await versionOf(team.id),
+      }),
+    ).toMatchObject({ status: "unlinked" });
+    expect(
+      await db.user.findUniqueOrThrow({
+        where: { id: coach.id },
+        select: { teams: { select: { id: true } } },
+      }),
+    ).toEqual({ teams: [] });
+
+    expect(
+      await unlinkCoach(db, {
+        actorId: admin.id,
+        teamId: team.id,
+        userId: coach.id,
+        version: await versionOf(team.id),
+      }),
+    ).toEqual({ status: "not-linked" });
+  });
+
+  test("unlinks from a deactivated team, and refuses an unknown team or actor", async () => {
+    const admin = await member("ADMIN");
+    const coach = await member();
+    const team = await createTeam(db, {
+      name: "Poussines",
+      coachIds: [coach.id],
+    });
+    await setTeamDeactivated(db, { teamId: team.id, deactivated: true });
+    const version = await versionOf(team.id);
+
+    expect(
+      await unlinkCoach(db, {
+        actorId: coach.id,
+        teamId: team.id,
+        userId: coach.id,
+        version,
+      }),
+    ).toEqual({ status: "forbidden" });
+    expect(
+      await unlinkCoach(db, {
+        actorId: admin.id,
+        teamId: randomUUID(),
+        userId: coach.id,
+        version,
+      }),
+    ).toEqual({ status: "not-found" });
+    expect(
+      await unlinkCoach(db, {
+        actorId: admin.id,
+        teamId: team.id,
+        userId: coach.id,
+        version,
+      }),
+    ).toMatchObject({ status: "unlinked" });
+  });
+
+  test("two admins linking the same coach at once get one link and one refusal", async () => {
+    const admin = await member("ADMIN");
+    const otherAdmin = await member("ADMIN");
+    const coach = await member();
+    const team = await createTeam(db, { name: "Poussines" });
+    const version = await versionOf(team.id);
+
+    const results = await Promise.all([
+      linkCoach(db, {
+        actorId: admin.id,
+        teamId: team.id,
+        userId: coach.id,
+        version,
+      }),
+      linkCoach(db, {
+        actorId: otherAdmin.id,
+        teamId: team.id,
+        userId: coach.id,
+        version,
+      }),
+    ]);
+
+    expect(results.map(({ status }) => status).sort()).toEqual([
+      "linked",
+      "stale",
+    ]);
+    expect(
+      await db.user.findUniqueOrThrow({
+        where: { id: coach.id },
+        select: { teams: { select: { id: true } } },
+      }),
+    ).toEqual({ teams: [{ id: team.id }] });
+  });
+
+  test("two admins unlinking the same coach at once get one removal and one refusal", async () => {
+    const admin = await member("ADMIN");
+    const otherAdmin = await member("ADMIN");
+    const coach = await member();
+    const team = await createTeam(db, {
+      name: "Poussines",
+      coachIds: [coach.id],
+    });
+    const version = await versionOf(team.id);
+
+    const results = await Promise.all([
+      unlinkCoach(db, {
+        actorId: admin.id,
+        teamId: team.id,
+        userId: coach.id,
+        version,
+      }),
+      unlinkCoach(db, {
+        actorId: otherAdmin.id,
+        teamId: team.id,
+        userId: coach.id,
+        version,
+      }),
+    ]);
+
+    expect(results.map(({ status }) => status).sort()).toEqual([
+      "stale",
+      "unlinked",
+    ]);
+    expect(
+      await db.user.findUniqueOrThrow({
+        where: { id: coach.id },
+        select: { teams: { select: { id: true } } },
+      }),
+    ).toEqual({ teams: [] });
   });
 });

@@ -51,12 +51,22 @@ async function created(name = "Poussines") {
   return result;
 }
 
+const versionOf = async (teamId: string) =>
+  (
+    await db.team.findUniqueOrThrow({
+      where: { id: teamId },
+      select: { updatedAt: true },
+    })
+  ).updatedAt.toISOString();
+
 test("exports only the team actions", () => {
   expect(Object.keys(actions).sort()).toEqual([
     "createTeam",
     "deactivateTeam",
+    "linkCoach",
     "reactivateTeam",
     "renameTeam",
+    "unlinkCoach",
   ]);
 });
 
@@ -79,6 +89,13 @@ describe("who may call the team actions", () => {
     expect(await actions.reactivateTeam({ teamId: randomUUID() })).toEqual({
       status,
     });
+    const target = {
+      teamId: randomUUID(),
+      userId: randomUUID(),
+      version: "2026-12-01T10:00:00.000Z",
+    };
+    expect(await actions.linkCoach(target)).toEqual({ status });
+    expect(await actions.unlinkCoach(target)).toEqual({ status });
     expect(await db.team.count()).toBe(0);
   });
 });
@@ -157,6 +174,73 @@ describe("an admin creates, renames, deactivates and reactivates", () => {
       status: "invalid",
     });
     expect(await actions.deactivateTeam("x")).toEqual({ status: "invalid" });
+  });
+
+  test("links and unlinks a coach, and refreshes the team screen", async () => {
+    await signedIn("ADMIN");
+    const { teamId } = await created();
+    const coach = await createAccount({ role: "COACH" });
+    vi.mocked(refresh).mockClear();
+
+    expect(
+      await actions.linkCoach({
+        teamId,
+        userId: coach.id,
+        version: await versionOf(teamId),
+      }),
+    ).toEqual({ status: "linked" });
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(
+      await db.team.findUniqueOrThrow({
+        where: { id: teamId },
+        select: { coaches: { select: { id: true } } },
+      }),
+    ).toEqual({ coaches: [{ id: coach.id }] });
+
+    expect(
+      await actions.unlinkCoach({
+        teamId,
+        userId: coach.id,
+        version: await versionOf(teamId),
+      }),
+    ).toEqual({ status: "unlinked" });
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(
+      await db.team.findUniqueOrThrow({
+        where: { id: teamId },
+        select: { coaches: { select: { id: true } } },
+      }),
+    ).toEqual({ coaches: [] });
+  });
+
+  test("explains an invalid link, an unchanged refusal, and a database failure", async () => {
+    await signedIn("ADMIN");
+    const { teamId } = await created();
+    const coach = await createAccount({ role: "COACH" });
+    vi.mocked(refresh).mockClear();
+
+    expect(
+      await actions.linkCoach({ teamId, userId: coach.id, version: "x" }),
+    ).toEqual({ status: "invalid" });
+    expect(
+      await actions.unlinkCoach({
+        teamId,
+        userId: coach.id,
+        version: await versionOf(teamId),
+      }),
+    ).toEqual({ status: "not-linked" });
+    expect(refresh).toHaveBeenCalledOnce();
+
+    vi.spyOn(db, "$transaction").mockRejectedValueOnce(
+      new Error("connection lost"),
+    );
+    expect(
+      await actions.linkCoach({
+        teamId,
+        userId: coach.id,
+        version: await versionOf(teamId),
+      }),
+    ).toEqual({ status: "failed" });
   });
 
   test("answers a database failure without saying what it was", async () => {

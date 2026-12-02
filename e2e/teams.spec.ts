@@ -1,7 +1,7 @@
-// Teams (« Équipes ») end to end: an admin keeps the list and attaches teams to
-// a coach, the basket only offers the coach's own active teams, and a team that
-// leaves the list refuses a confirmation without touching stock
-// (docs/DECISIONS.md, 034).
+// Teams (« Équipes ») end to end: an admin keeps the list, links coaches from
+// the team's own screen, the basket only offers the coach's own active teams,
+// and a team that leaves the list refuses a confirmation without touching stock
+// (docs/DECISIONS.md, 034 and 047).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
@@ -22,18 +22,27 @@ const menu = (page: Page, name: string) =>
     .getByRole("navigation", { name: "Menu principal" })
     .getByRole("link", { name, exact: true });
 const teamRow = (page: Page, name: string) =>
-  main(page).locator("[data-team]").filter({ hasText: name });
+  main(page)
+    .locator("[data-team]")
+    .filter({ hasText: name })
+    .filter({ visible: true });
 const teamMenu = (page: Page, name: string) =>
   teamRow(page, name).getByRole("button", {
     name: `Actions pour l’équipe ${name}`,
   });
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
+// Next.js keeps the pages left behind in the document, hidden: only the link
+// of the Gestion page now on screen may be clicked.
+const manageLink = (page: Page, name: string) =>
+  main(page)
+    .getByRole("link", { name: new RegExp(`^${name}`) })
+    .filter({ visible: true });
+
 async function openTeams(page: Page) {
   await menu(page, "Gestion").click();
-  await main(page)
-    .getByRole("link", { name: /^Équipes/ })
-    .click();
+  await expect(heading(page, "Gestion")).toBeVisible();
+  await manageLink(page, "Équipes").click();
   await expect(heading(page, "Équipes")).toBeVisible();
 }
 
@@ -122,7 +131,7 @@ async function signOut(page: Page) {
   await expect(page).toHaveURL("/sign-in");
 }
 
-test("an admin keeps teams, attaches one to a coach, and the coach books for it", async ({
+test("an admin keeps teams, links a coach, and the coach books for it", async ({
   page,
   accounts,
 }) => {
@@ -177,17 +186,22 @@ test("an admin keeps teams, attaches one to a coach, and the coach books for it"
   await expectNoSidewaysScroll(page);
   await closeToasts(page);
 
-  // Attach the renamed team to the coach, from the account form.
-  await page.goto(`/portal/manage/accounts/${coach.id}`);
-  await expect(heading(page, coach.name)).toBeVisible();
-  await page.getByRole("checkbox", { name: renamed, exact: true }).check();
-  // Next.js keeps the teams page hidden: scope the button to this form.
+  // Link the renamed team to the coach, from the team's own screen.
+  await teamRow(page, renamed).getByRole("link", { name: renamed }).click();
+  await expect(heading(page, renamed)).toBeVisible();
+  const search = page.getByRole("combobox", { name: "Rattacher un coach" });
+  await search.click();
+  await search.fill(coach.email);
   await page
-    .locator("form")
-    .filter({ hasText: "Changer l’adresse e-mail ou le rôle" })
-    .getByRole("button", { name: "Enregistrer" })
+    .getByRole("option")
+    .filter({ hasText: coach.email })
+    .filter({ visible: true })
     .click();
-  await expect(toast(page, "Compte enregistré.").last()).toBeVisible();
+  await expect(toast(page, "Coach rattaché à l’équipe.").last()).toBeVisible();
+  const linked = main(page).locator(`[data-team-coach="${coach.id}"]`);
+  await expect(linked).toBeVisible();
+  await expect(linked).toContainText(coach.email);
+  await expectNoSidewaysScroll(page);
   await closeToasts(page);
 
   // The coach books for that only team: it is preselected.
@@ -211,8 +225,40 @@ test("an admin keeps teams, attaches one to a coach, and the coach books for it"
   expect(reservation.teamId).toBe(team.id);
   expect(reservation.teamName).toBe(renamed);
 
-  // Renaming the team later does not rewrite the reservation's history.
+  // Unlinking the coach changes no reservation, and renaming the team later
+  // does not rewrite its history either.
   await signIn(page, admin);
+  await openTeams(page);
+  await teamRow(page, renamed).getByRole("link", { name: renamed }).click();
+  await expect(heading(page, renamed)).toBeVisible();
+  await main(page)
+    .locator(`[data-team-coach="${coach.id}"]`)
+    .getByRole("button", { name: `Retirer ${coach.name} de l’équipe` })
+    .click();
+  await dialog(page).getByRole("button", { name: "Confirmer" }).click();
+  await expect(
+    toast(
+      page,
+      "Coach retiré de l’équipe. Les réservations déjà faites restent inchangées.",
+    ).last(),
+  ).toBeVisible();
+  await expect(
+    main(page).locator(`[data-team-coach="${coach.id}"]`),
+  ).toHaveCount(0);
+  expect(
+    await accounts.client.team.findUniqueOrThrow({
+      where: { id: team.id },
+      select: { coaches: { select: { id: true } } },
+    }),
+  ).toEqual({ coaches: [] });
+  expect(
+    await accounts.client.reservation.findUniqueOrThrow({
+      where: { id: reservation.id },
+      select: { teamId: true, teamName: true },
+    }),
+  ).toEqual({ teamId: team.id, teamName: renamed });
+  await closeToasts(page);
+
   await openTeams(page);
   await renameTeam(page, renamed, `Renommée ${token}`);
   expect(
@@ -222,6 +268,53 @@ test("an admin keeps teams, attaches one to a coach, and the coach books for it"
       })
     ).teamName,
   ).toBe(renamed);
+});
+
+test("the team's search offers only active coaches that are not linked yet", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const linked = await accounts.newUser();
+  const deactivated = await accounts.newUser();
+  const free = await accounts.newUser();
+  const freeName = `Noa Exemple ${token}`;
+  await accounts.client.user.update({
+    where: { id: free.id },
+    data: { name: freeName },
+  });
+  const team = await accounts.newTeam({
+    name: `Poussines recherche ${token}`,
+    coachIds: [linked.id],
+  });
+  await accounts.client.user.update({
+    where: { id: deactivated.id },
+    data: { deactivatedAt: new Date() },
+  });
+  const admin = await accounts.newUser({ role: "ADMIN" });
+
+  await signIn(page, admin);
+  await page.goto(`/portal/manage/teams/${team.id}`);
+  await expect(heading(page, team.name)).toBeVisible();
+  const search = page.getByRole("combobox", { name: "Rattacher un coach" });
+
+  await search.click();
+  await search.fill(linked.email);
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await search.fill(deactivated.email);
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await search.fill(`unknown-${token}@example.com`);
+  await expect(page.getByRole("option")).toHaveCount(0);
+
+  await search.fill(free.email);
+  await expect(
+    page.getByRole("option").filter({ hasText: free.email }),
+  ).toBeVisible();
+  await search.fill(freeName);
+  await expect(
+    page.getByRole("option").filter({ hasText: freeName }),
+  ).toBeVisible();
+  await expectNoSidewaysScroll(page);
 });
 
 test("a coach with no team is told to ask an admin and cannot confirm", async ({

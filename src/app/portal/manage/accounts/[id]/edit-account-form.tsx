@@ -39,21 +39,14 @@ type Details = {
   name: string;
   email: string;
   role: "ADMIN" | "COACH";
-  teamIds: string[];
 };
 
 export function EditAccountForm({
   account,
-  teams,
   isSelf,
   isActiveAdmin,
 }: {
-  account: Pick<
-    AccountSummary,
-    "id" | "name" | "email" | "role" | "version" | "teams"
-  >;
-  // The active teams the form may assign.
-  teams: { id: string; name: string }[];
+  account: Pick<AccountSummary, "id" | "name" | "email" | "role" | "version">;
   isSelf: boolean;
   isActiveAdmin: boolean;
 }) {
@@ -76,10 +69,7 @@ export function EditAccountForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
-    const parsed = accountSchema.safeParse({
-      ...Object.fromEntries(formData),
-      teamIds: formData.getAll("teamIds"),
-    });
+    const parsed = accountSchema.safeParse(Object.fromEntries(formData));
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message ?? "";
       fail(accountFieldErrors(parsed.error), message);
@@ -133,9 +123,6 @@ export function EditAccountForm({
       });
     } else if (result.status === "invalid-fields") {
       fail(result.errors, Object.values(result.errors)[0] ?? "");
-    } else if (result.status === "invalid-teams") {
-      const message = refusalMessage(result.status);
-      fail({ teamIds: message }, message);
     } else if (result.status === "email-taken") {
       const message = emailTakenMessage(result.deactivated);
       fail({ email: message }, message);
@@ -166,15 +153,7 @@ export function EditAccountForm({
         onChange={() => setConfirming(undefined)}
         className="grid gap-4"
       >
-        <AccountFields
-          defaults={account}
-          teams={teams}
-          defaultTeamIds={account.teams.map(({ id }) => id)}
-          inactiveTeams={account.teams
-            .filter((team) => team.deactivated)
-            .map(({ id, name }) => ({ id, name }))}
-          errors={errors}
-        />
+        <AccountFields defaults={account} errors={errors} />
         <Hint tone="warning">
           Changer l’adresse e-mail ou le rôle déconnecte la personne et annule
           ses liens en attente.

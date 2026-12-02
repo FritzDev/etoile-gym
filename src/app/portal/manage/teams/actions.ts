@@ -9,6 +9,7 @@ import { attempt } from "@/lib/core/attempt";
 import { db } from "@/lib/core/db";
 import {
   type TeamErrors,
+  teamCoachSchema,
   teamFieldErrors,
   teamSchema,
   teamTargetSchema,
@@ -38,6 +39,24 @@ export type TeamStateResult =
       status: "deactivated" | "reactivated";
     }
   | { status: "not-found" | "already-deactivated" | "not-deactivated" };
+
+export type LinkCoachResult =
+  | Refusal
+  | { status: "linked" }
+  | {
+      status:
+        | "not-found"
+        | "stale"
+        | "team-inactive"
+        | "coach-unavailable"
+        | "not-coach"
+        | "already-linked";
+    };
+
+export type UnlinkCoachResult =
+  | Refusal
+  | { status: "unlinked" }
+  | { status: "not-found" | "stale" | "not-linked" };
 
 export async function createTeam(input: unknown): Promise<CreateTeamResult> {
   const access = await checkAccess("ADMIN");
@@ -97,6 +116,48 @@ export async function reactivateTeam(input: unknown): Promise<TeamStateResult> {
   return changeTeamState(input, false);
 }
 
+export async function linkCoach(input: unknown): Promise<LinkCoachResult> {
+  const access = await checkAccess("ADMIN");
+  if (!access.allowed) {
+    return { status: access.reason };
+  }
+  const parsed = teamCoachSchema.safeParse(input);
+  if (!parsed.success) {
+    return { status: "invalid" };
+  }
+
+  return attempt("Coach link failed", async () => {
+    const result = await teams.linkCoach(db, {
+      ...parsed.data,
+      actorId: access.user.id,
+    });
+    refreshAfterRefusal(result.status);
+    return result.status === "linked" ? { status: "linked" as const } : result;
+  });
+}
+
+export async function unlinkCoach(input: unknown): Promise<UnlinkCoachResult> {
+  const access = await checkAccess("ADMIN");
+  if (!access.allowed) {
+    return { status: access.reason };
+  }
+  const parsed = teamCoachSchema.safeParse(input);
+  if (!parsed.success) {
+    return { status: "invalid" };
+  }
+
+  return attempt("Coach unlink failed", async () => {
+    const result = await teams.unlinkCoach(db, {
+      ...parsed.data,
+      actorId: access.user.id,
+    });
+    refreshAfterRefusal(result.status);
+    return result.status === "unlinked"
+      ? { status: "unlinked" as const }
+      : result;
+  });
+}
+
 async function changeTeamState(
   input: unknown,
   deactivated: boolean,
@@ -117,4 +178,14 @@ async function changeTeamState(
       return result;
     },
   );
+}
+
+// Not exported: every export of this file is an action anyone can call.
+
+// The screen was out of date: send it the team as it is now. Not after
+// "forbidden", where the page itself would now refuse the admin.
+function refreshAfterRefusal(status: string) {
+  if (status !== "forbidden") {
+    refresh();
+  }
 }

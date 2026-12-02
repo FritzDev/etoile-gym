@@ -11,7 +11,6 @@ import { findAccount } from "@/lib/accounts/accounts";
 import { linkKindFor, linkStatus } from "@/lib/accounts/messages";
 import { requireAccess } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
-import { listActiveTeams } from "@/lib/teams/teams";
 import { StateBadge } from "../account-badges";
 import { AccessSection } from "./access-section";
 import { EditAccountForm } from "./edit-account-form";
@@ -35,10 +34,7 @@ async function Account({
 }: Pick<PageProps<"/portal/manage/accounts/[id]">, "params">) {
   const user = await requireAccess("ADMIN");
   const id = accountIdSchema.safeParse((await params).id);
-  const [account, teams] = await Promise.all([
-    id.success ? findAccount(db, id.data) : null,
-    listActiveTeams(db),
-  ]);
+  const account = id.success ? await findAccount(db, id.data) : null;
   if (!account) {
     notFound();
   }
@@ -91,9 +87,7 @@ async function Account({
             email: account.email,
             role: account.role,
             version: account.version,
-            teams: account.teams,
           }}
-          teams={teams}
           isSelf={isSelf}
           isActiveAdmin={isActiveAdmin}
         />

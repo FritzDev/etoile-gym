@@ -6,6 +6,15 @@ export const teamRefusals = {
   "not-found": "Cette équipe est introuvable.",
   "already-deactivated": "Cette équipe est déjà désactivée.",
   "not-deactivated": "Cette équipe n’est pas désactivée.",
+  stale:
+    "Cette équipe a été modifiée entre-temps. Rechargez la page et recommencez.",
+  "team-inactive":
+    "Cette équipe est désactivée. Réactivez-la avant d’y rattacher un coach.",
+  "coach-unavailable":
+    "Ce compte est introuvable, désactivé ou n’a pas encore choisi son mot de passe.",
+  "not-coach": "Seuls les coaches peuvent être rattachés à une équipe.",
+  "already-linked": "Ce coach est déjà rattaché à cette équipe.",
+  "not-linked": "Ce coach n’est pas rattaché à cette équipe.",
 } as const;
 
 export function teamRefusalMessage(status: keyof typeof teamRefusals) {
@@ -23,3 +32,7 @@ export const teamDeactivatedMessage =
 
 export const teamReactivatedMessage =
   "Équipe réactivée. Les coaches rattachés peuvent de nouveau la choisir.";
+
+export const coachLinkedMessage = "Coach rattaché à l’équipe.";
+export const coachUnlinkedMessage =
+  "Coach retiré de l’équipe. Les réservations déjà faites restent inchangées.";

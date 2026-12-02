@@ -7,6 +7,7 @@ import {
   PlusIcon,
   RotateCcwIcon,
 } from "lucide-react";
+import Link from "next/link";
 import { type FormEvent, useId, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldError, FormError } from "@/components/form-message";
@@ -380,7 +381,12 @@ function TeamRow({ team }: { team: TeamSummary }) {
       className="flex items-center gap-2 rounded-lg border p-3"
     >
       <div className="min-w-0 flex-1">
-        <p className="font-medium break-words">{team.name}</p>
+        <Link
+          href={`/portal/manage/teams/${team.id}`}
+          className="font-medium break-words text-primary underline-offset-4 hover:underline"
+        >
+          {team.name}
+        </Link>
         <p className="text-sm text-muted-foreground">
           {coachCountLabel(team.coachCount)}
         </p>

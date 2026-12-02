@@ -9,8 +9,6 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import { requireAccess } from "@/lib/auth/session";
-import { db } from "@/lib/core/db";
-import { listActiveTeams } from "@/lib/teams/teams";
 import { NewAccountForm } from "./new-account-form";
 
 export const metadata: Metadata = { title: "Ajouter un compte" };
@@ -25,7 +23,6 @@ export default function NewAccountPage() {
 
 async function NewAccount() {
   await requireAccess("ADMIN");
-  const teams = await listActiveTeams(db);
 
   return (
     <div className="grid gap-2">
@@ -41,7 +38,7 @@ async function NewAccount() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <NewAccountForm teams={teams} />
+          <NewAccountForm />
         </CardContent>
       </Card>
     </div>
