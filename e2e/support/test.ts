@@ -127,6 +127,26 @@ export function toast(page: Page, text: string) {
     .getByText(text, { exact: true });
 }
 
+// The toast stack covers the bottom of a phone screen, where a form's last
+// button sits, so close it before clicking that button
+// (docs/lessons-learned.md, L29). Address the buttons by slot: the role engine
+// cannot see the portal's buttons. A stacked toast covers the close button of
+// the one under it and both are moving, so call the button's own click instead
+// of aiming a pointer at it. A toast may leave on its own while this runs: the
+// stack only has to shrink.
+export async function closeToasts(page: Page) {
+  const toasts = page.locator("[data-slot='toast']");
+  for (let count = await toasts.count(); count > 0; ) {
+    await toasts
+      .first()
+      .locator("[data-slot='toast-close']")
+      .dispatchEvent("click", { bubbles: true })
+      .catch(() => {});
+    await expect.poll(() => toasts.count()).toBeLessThan(count);
+    count = await toasts.count();
+  }
+}
+
 export async function expectNoSidewaysScroll(page: Page) {
   const overflow = await page.evaluate(
     () =>

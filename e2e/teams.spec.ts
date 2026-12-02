@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
   type Accounts,
+  closeToasts,
   expect,
   expectNoSidewaysScroll,
   signIn,
@@ -34,15 +35,6 @@ async function createTeam(page: Page, name: string) {
   await form.getByRole("button", { name: "Créer l’équipe" }).click();
   await expect(toast(page, "Équipe créée.").last()).toBeVisible();
   await expect(teamRow(page, name)).toBeVisible();
-}
-
-async function closeToasts(page: Page) {
-  const toasts = page.locator("[data-slot='toast']");
-  for (let count = await toasts.count(); count > 0; ) {
-    await toasts.first().locator("[data-slot='toast-close']").click();
-    await expect.poll(() => toasts.count()).toBeLessThan(count);
-    count = await toasts.count();
-  }
 }
 
 async function openBookingWindow(accounts: Accounts) {
