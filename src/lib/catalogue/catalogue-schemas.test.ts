@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import {
   catalogueFieldErrors,
@@ -6,6 +7,7 @@ import {
   newVariantSchema,
   variantUpdateSchema,
 } from "@/lib/catalogue/catalogue-schemas";
+import { largestColourCount, startingColourIds } from "@/lib/catalogue/colors";
 
 const modelId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5e";
 const variantId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5f";
@@ -89,17 +91,37 @@ describe("variant schemas", () => {
     });
   });
 
-  test("keeps each colour once, in the list's order", () => {
+  test("keeps each colour id once", () => {
     expect(
       newVariantSchema.parse({
         ...variant,
         costumeModelId: modelId,
-        colors: ["BLUE", "RED", "BLUE", "NAVY"],
+        colors: [
+          startingColourIds.BLUE,
+          startingColourIds.RED,
+          startingColourIds.BLUE,
+        ],
       }).colors,
-    ).toEqual(["RED", "BLUE", "NAVY"]);
+    ).toEqual([startingColourIds.BLUE, startingColourIds.RED]);
   });
 
-  test("refuses a colour that is not in the list", () => {
+  test("refuses more colours than a variant's label can hold", () => {
+    const result = newVariantSchema.safeParse({
+      ...variant,
+      costumeModelId: modelId,
+      sizeType: "COLOR",
+      sizeValue: null,
+      colors: Array.from({ length: largestColourCount + 1 }, () =>
+        randomUUID(),
+      ),
+    });
+
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(
+      `Une taille ne peut pas porter plus de ${largestColourCount} couleurs.`,
+    );
+  });
+
+  test("refuses an id that is not a colour", () => {
     const result = newVariantSchema.safeParse({
       ...variant,
       costumeModelId: modelId,
@@ -128,7 +150,7 @@ describe("variant schemas", () => {
         costumeModelId: modelId,
         sizeType: "COLOR",
         sizeValue: null,
-        colors: ["ORANGE"],
+        colors: [startingColourIds.ORANGE],
       }).success,
     ).toBe(true);
     expect(
@@ -138,7 +160,7 @@ describe("variant schemas", () => {
           costumeModelId: modelId,
           sizeType: "COLOR",
           sizeValue: "7",
-          colors: ["ORANGE"],
+          colors: [startingColourIds.ORANGE],
         })
         .error?.issues.map((issue) => issue.message),
     ).toContain("Une taille de type couleur n’a pas de valeur.");
@@ -235,7 +257,7 @@ describe("variant schemas", () => {
       variantId,
       totalQty: "7",
       previousTotal: "5",
-      colors: ["BLUE"],
+      colors: [startingColourIds.BLUE],
     });
 
     expect(result.data).toEqual({
@@ -243,7 +265,7 @@ describe("variant schemas", () => {
       variantId,
       totalQty: 7,
       previousTotal: 5,
-      colors: ["BLUE"],
+      colors: [startingColourIds.BLUE],
     });
     expect(
       variantUpdateSchema.safeParse({

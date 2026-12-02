@@ -2,7 +2,11 @@
 // through Prisma, to set a test up: the writes under test use SQL.
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "../../src/generated/prisma/client.ts";
-import type { Color, SizeType } from "../../src/generated/prisma/enums.ts";
+import type { SizeType } from "../../src/generated/prisma/enums.ts";
+import {
+  type StartingColourKey,
+  startingColourIds,
+} from "../../src/lib/catalogue/colors.ts";
 
 export function createCoach(client: PrismaClient) {
   return client.user.create({
@@ -87,7 +91,8 @@ export async function createVariant(
     sortOrder?: number;
     totalQty?: number;
     availableQty?: number;
-    colors?: Color[];
+    // The keys of the starting colours, which emptyDatabase restores.
+    colors?: StartingColourKey[];
   } = {},
 ) {
   const type = sizeType ?? inferSizeType(sizeValue);
@@ -99,7 +104,9 @@ export async function createVariant(
       sortOrder,
       totalQty,
       availableQty,
-      colors: { create: colors.map((color) => ({ color })) },
+      colors: {
+        create: colors.map((key) => ({ colourId: startingColourIds[key] })),
+      },
     },
   });
 }

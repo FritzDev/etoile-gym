@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import { setBookingClosed } from "@/lib/booking/booking-window";
+import { createColour } from "@/lib/catalogue/colour-list";
 import { db } from "@/lib/core/db";
 import {
   type ConfirmBasketOutcome,
@@ -162,6 +163,55 @@ describe("what a confirmation books", () => {
     });
     expect(reservation.teamId).toBe(team.id);
     expect(reservation.teamName).toBe("Poussines — pirates");
+  });
+
+  test("orders a colour variant's label like the screens, not like the database", async () => {
+    const { coach } = await basketReady();
+    const token = randomUUID().slice(0, 8);
+    // The same sort order, so the name decides. The database's collation puts
+    // digits before a space; the screens' French order does the opposite.
+    const byName = await createColour(db, {
+      name: `a b ${token}`,
+      hex: "#111111",
+      sortOrder: 50,
+    });
+    const byDatabase = await createColour(db, {
+      name: `a0 ${token}`,
+      hex: "#222222",
+      sortOrder: 50,
+    });
+    if (byName.status !== "created" || byDatabase.status !== "created") {
+      throw new Error("a colour could not be created");
+    }
+    const model = await createCostumeModel(db);
+    const variant = await db.variant.create({
+      data: {
+        costumeModelId: model.id,
+        sizeValue: null,
+        sizeType: "COLOR",
+        sortOrder: 0,
+        totalQty: 2,
+        availableQty: 2,
+        colors: {
+          create: [
+            { colourId: byName.colourId },
+            { colourId: byDatabase.colourId },
+          ],
+        },
+      },
+    });
+
+    const outcome = await confirm(
+      inputOf(coach, [{ variantId: variant.id, quantity: 1 }]),
+    );
+    if (outcome.status !== "booked") {
+      throw new Error("the confirmation did not book");
+    }
+
+    expect(outcome.lines[0]).toMatchObject({
+      status: "booked",
+      label: `a b ${token}, a0 ${token}`,
+    });
   });
 
   test("a short line is not booked at all, and the result says what is left", async () => {

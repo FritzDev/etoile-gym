@@ -3,8 +3,12 @@
 // French label, which is derived here and never stored. The order of a list is
 // the order the filter and the screens show its values in.
 import type { Prisma } from "@/generated/prisma/client";
-import type { Color, SizeType } from "@/generated/prisma/enums";
-import { colorLabels, colors, sortColors } from "@/lib/catalogue/colors";
+import type { SizeType } from "@/generated/prisma/enums";
+import {
+  type ColourOption,
+  type ColourRef,
+  sortColours,
+} from "@/lib/catalogue/colors";
 
 export const ageValues = [
   "2",
@@ -94,52 +98,81 @@ export function sizeValueLabel(sizeType: SizeType, value: string): string {
   return value;
 }
 
+// The label of a colour variant from names already in the list's order, or
+// from a raw query that ordered them.
+export function joinColourNames(names: readonly string[]): string {
+  return names.length === 0 ? "Couleur" : names.join(", ");
+}
+
 // The one label every screen shows for a variant. A colour variant is named by
-// its colours, in the fixed list's order.
+// its colours' current names, in the list's order: a rename shows everywhere.
 export function variantLabel({
   sizeType,
   sizeValue,
-  colors,
+  colours,
 }: {
   sizeType: SizeType;
   sizeValue: string | null;
-  colors: readonly Color[];
+  colours: readonly ColourOption[];
 }): string {
   if (sizeType === "COLOR") {
-    const labels = sortColors(colors).map((color) => colorLabels[color]);
-    return labels.length === 0 ? "Couleur" : labels.join(", ");
+    return joinColourNames(sortColours(colours).map(({ name }) => name));
   }
   return sizeValue === null ? "" : sizeValueLabel(sizeType, sizeValue);
 }
 
-// The columns every screen reads to derive a variant's label. Query them with
-// this select, so no screen can build a label from half of its inputs.
+// The columns of a colour every screen reads. Query them with this select, so
+// no screen builds a label from half of its inputs.
+export const colourFields = {
+  id: true,
+  name: true,
+  hex: true,
+  sortOrder: true,
+  deactivatedAt: true,
+} satisfies Prisma.ColourSelect;
+
 export const variantLabelSelect = {
   sizeValue: true,
   sizeType: true,
-  colors: { select: { color: true } },
+  colors: { select: { colour: { select: colourFields } } },
 } satisfies Prisma.VariantSelect;
 
-// The label of a variant whose colours are already values (a raw query).
+export type StoredColour = Prisma.ColourGetPayload<{
+  select: typeof colourFields;
+}>;
+
+export function toColourRef(row: StoredColour): ColourRef {
+  const { deactivatedAt, ...colour } = row;
+  return { ...colour, active: deactivatedAt === null };
+}
+
+// The label of a variant whose colours are already read.
 export function toVariantLabel(row: {
   sizeType: SizeType;
   sizeValue: string | null;
-  colors: readonly Color[];
+  colours: readonly ColourOption[];
 }): string {
-  return variantLabel({ ...row, colors: sortColors(row.colors) });
+  return variantLabel(row);
 }
 
 // The label of a variant read with variantLabelSelect, whose colours are rows.
 export function toVariantLabelFromRow(row: {
   sizeType: SizeType;
   sizeValue: string | null;
-  colors: readonly { color: Color }[];
+  colors: readonly { colour: StoredColour }[];
 }): string {
   return toVariantLabel({
     sizeType: row.sizeType,
     sizeValue: row.sizeValue,
-    colors: row.colors.map(({ color }) => color),
+    colours: row.colors.map(({ colour }) => toColourRef(colour)),
   });
+}
+
+// What a variant read with variantLabelSelect carries as its colours.
+export function toColourRefs(
+  rows: readonly { colour: StoredColour }[],
+): ColourRef[] {
+  return sortColours(rows.map(({ colour }) => toColourRef(colour)));
 }
 
 // Two variants of one model tie on their sort order: the order is the value's
@@ -156,17 +189,3 @@ export function compareVariantOrder(
     a.label.localeCompare(b.label, "fr")
   );
 }
-
-// The longest label variantLabel() can derive, so the basket's copy of a label
-// follows the lists instead of a hand-picked number.
-export const largestVariantLabelLength = Math.max(
-  sortColors(colors)
-    .map((color) => colorLabels[color])
-    .join(", ").length,
-  ...Object.entries(sizeValues).flatMap(([sizeType, values]) =>
-    values.map(
-      (value) => sizeValueLabel(sizeType as SizeTypeWithValue, value).length,
-    ),
-  ),
-  "Couleur".length,
-);

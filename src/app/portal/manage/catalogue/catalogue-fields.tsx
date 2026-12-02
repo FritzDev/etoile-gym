@@ -1,13 +1,14 @@
 "use client";
 
 import { useId, useState } from "react";
+import { ColourSwatch } from "@/components/colour-swatch";
 import { FieldError } from "@/components/form-message";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useHydrated } from "@/components/use-hydrated";
-import type { Category, Color, SizeType } from "@/generated/prisma/enums";
+import type { Category, SizeType } from "@/generated/prisma/enums";
 import type { CatalogueErrors } from "@/lib/catalogue/catalogue-schemas";
-import { colorLabels, colors } from "@/lib/catalogue/colors";
+import type { ColourRef } from "@/lib/catalogue/colors";
 import {
   categories,
   categoryLabels,
@@ -82,6 +83,7 @@ export function VariantFields({
   defaults,
   errors,
   previousTotal,
+  colours,
   followListOrder = false,
 }: {
   defaults: {
@@ -89,9 +91,12 @@ export function VariantFields({
     sizeType: SizeType;
     sortOrder: number;
     totalQty: number;
-    colors: Color[];
+    colors: readonly { id: string }[];
   };
   errors: CatalogueErrors;
+  // The colours a form may offer. A new variant gets the active ones only; an
+  // edit also keeps the deactivated colour the variant already has.
+  colours: readonly ColourRef[];
   // The total the form showed: the edit sends the difference back.
   previousTotal?: number;
   // A new variant starts at the position of its value in the list. An admin
@@ -189,19 +194,25 @@ export function VariantFields({
       >
         <legend className="mb-2 text-sm font-medium">Couleurs</legend>
         <div className="grid grid-cols-2 gap-2">
-          {colors.map((value) => (
+          {colours.map((colour) => (
             <label
-              key={value}
-              className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border p-3 has-checked:border-primary has-checked:bg-secondary"
+              key={colour.id}
+              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-3 has-checked:border-primary has-checked:bg-secondary"
             >
               <input
                 type="checkbox"
                 name="colors"
-                value={value}
-                defaultChecked={defaults.colors.includes(value)}
+                value={colour.id}
+                defaultChecked={defaults.colors.some(
+                  ({ id }) => id === colour.id,
+                )}
                 className="size-4 shrink-0 accent-primary"
               />
-              <span className="min-w-0 break-words">{colorLabels[value]}</span>
+              <ColourSwatch hex={colour.hex} />
+              <span className="min-w-0 break-words">
+                {colour.name}
+                {colour.active ? null : " (désactivée)"}
+              </span>
             </label>
           ))}
         </div>

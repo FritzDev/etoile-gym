@@ -3,12 +3,13 @@
 // only. The Server Action checks the session, the role and validates the input
 // before calling this function, and wraps it in one transaction (stock rule 3).
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import type { Color, SizeType } from "@/generated/prisma/enums";
+import type { SizeType } from "@/generated/prisma/enums";
 import {
   type BookingWindowStatus,
   bookingWindowStatus,
 } from "@/lib/booking/booking-window";
-import { toVariantLabel } from "@/lib/catalogue/sizes";
+import { sortColours } from "@/lib/catalogue/colors";
+import { joinColourNames, toVariantLabel } from "@/lib/catalogue/sizes";
 import {
   type BasketLineInput,
   type LineOutcome,
@@ -170,16 +171,19 @@ async function bookLine(
     {
       sizeValue: string | null;
       sizeType: SizeType;
-      colors: string[];
+      colors: { id: string; name: string; sortOrder: number }[];
       modelArchivedAt: Date | null;
     }[]
   >`
     SELECT "v"."sizeValue" AS "sizeValue", "v"."sizeType" AS "sizeType",
       "m"."archivedAt" AS "modelArchivedAt",
-      ARRAY(
-        SELECT "vc"."color"::text FROM "VariantColor" "vc"
+      COALESCE((
+        SELECT jsonb_agg(jsonb_build_object(
+          'id', "c"."id", 'name', "c"."name", 'sortOrder', "c"."sortOrder"))
+        FROM "VariantColor" "vc"
+        JOIN "Colour" "c" ON "c"."id" = "vc"."colourId"
         WHERE "vc"."variantId" = "v"."id"
-      ) AS "colors"
+      ), '[]'::jsonb) AS "colors"
     FROM "Variant" "v"
     JOIN "CostumeModel" "m" ON "m"."id" = "v"."costumeModelId"
     WHERE "v"."id" = ${variantId}
@@ -187,11 +191,16 @@ async function bookLine(
   if (!row) {
     return { status: "not-found", variantId };
   }
-  const label = toVariantLabel({
-    sizeType: row.sizeType,
-    sizeValue: row.sizeValue,
-    colors: row.colors as Color[],
-  });
+  // The screens' order (sort order, French name, id), never the database's
+  // collation: the label here must read as it does on the other screens (L25).
+  const label =
+    row.sizeType === "COLOR"
+      ? joinColourNames(sortColours(row.colors).map(({ name }) => name))
+      : toVariantLabel({
+          sizeType: row.sizeType,
+          sizeValue: row.sizeValue,
+          colours: [],
+        });
 
   // Each pass is one decision: the update is authoritative, re-checking stock
   // and archive under its own lock, whatever the read above saw.

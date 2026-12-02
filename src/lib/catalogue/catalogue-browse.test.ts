@@ -12,7 +12,20 @@ import {
   resolveCatalogueColor,
   resolveCatalogueSize,
 } from "@/lib/catalogue/catalogue-browse";
+import { type ColourRef, startingColours } from "@/lib/catalogue/colors";
 import { variantLabel } from "@/lib/catalogue/sizes";
+
+function starting(key: string) {
+  const found = startingColours.find((row) => row.key === key);
+  if (!found) {
+    throw new Error(`the starting colour ${key} is missing`);
+  }
+  return found;
+}
+
+const colourId = (key: string) => starting(key).id;
+const colour = (key: string): ColourRef => ({ ...starting(key), active: true });
+const colours = (...keys: string[]) => keys.map(colour);
 
 const baseVariant: CatalogueVariant = {
   id: "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5e",
@@ -28,7 +41,14 @@ const baseVariant: CatalogueVariant = {
 
 function variant(overrides: Partial<CatalogueVariant>): CatalogueVariant {
   const merged = { ...baseVariant, ...overrides };
-  return { ...merged, label: variantLabel(merged) };
+  return {
+    ...merged,
+    label: variantLabel({
+      sizeType: merged.sizeType,
+      sizeValue: merged.sizeValue,
+      colours: merged.colors,
+    }),
+  };
 }
 
 function model(overrides: Partial<CatalogueModel>): CatalogueModel {
@@ -82,14 +102,14 @@ describe("parseCatalogueFilters", () => {
         q: ["  Tutus\u200B ", "ignored"],
         category: ["TOP", "BOTTOM"],
         size: " 7 ",
-        color: ["RED", "BLUE"],
+        color: [colourId("RED"), colourId("BLUE")],
         availability: "available",
       }),
     ).toEqual({
       search: "Tutus",
       category: "TOP",
       size: "7",
-      color: "RED",
+      color: colourId("RED"),
       availability: "available",
     });
   });
@@ -99,7 +119,7 @@ describe("parseCatalogueFilters", () => {
       parseCatalogueFilters({
         category: "SHOES",
         size: "",
-        color: "TURQUOISE",
+        color: "not-a-colour-id",
         availability: "maybe",
       }),
     ).toEqual({
@@ -116,7 +136,7 @@ describe("parseCatalogueFilters", () => {
       { q: "tutu" },
       { category: "TOP" },
       { size: "M" },
-      { color: "RED" },
+      { color: colourId("RED") },
       { availability: "sold-out" },
     ]) {
       expect(hasActiveFilters(parseCatalogueFilters(input))).toBe(true);
@@ -152,7 +172,11 @@ describe("groupCatalogueSizes", () => {
     model({
       id: "colours",
       variants: [
-        variant({ sizeValue: null, sizeType: "COLOR", colors: ["ORANGE"] }),
+        variant({
+          sizeValue: null,
+          sizeType: "COLOR",
+          colors: colours("ORANGE"),
+        }),
       ],
     }),
   ];
@@ -194,7 +218,7 @@ describe("groupCatalogueSizes", () => {
             variant({
               sizeValue: null,
               sizeType: "COLOR",
-              colors: ["ORANGE"],
+              colors: colours("ORANGE"),
             }),
             variant({ sizeValue: "7", sizeType: "AGE" }),
           ],
@@ -267,29 +291,56 @@ describe("the colour filter's options", () => {
         variant({
           sizeValue: null,
           sizeType: "COLOR",
-          colors: ["NAVY", "RED"],
+          colors: colours("NAVY", "RED"),
         }),
-        variant({ sizeValue: "M", sizeType: "LETTER", colors: ["BLUE"] }),
+        variant({
+          sizeValue: "M",
+          sizeType: "LETTER",
+          colors: colours("BLUE"),
+        }),
       ],
     }),
     model({
       id: "two",
       variants: [
-        variant({ sizeValue: "S", sizeType: "LETTER", colors: ["RED"] }),
+        variant({ sizeValue: "S", sizeType: "LETTER", colors: colours("RED") }),
       ],
     }),
     model({ id: "none", variants: [] }),
   ];
 
-  test("offers the colours of the active variants, in the list's order", () => {
-    expect(catalogueColors(models)).toEqual(["RED", "BLUE", "NAVY"]);
+  test("offers the active colours of the active variants, in the list's order", () => {
+    expect(catalogueColors(models).map(({ name }) => name)).toEqual([
+      "Rouge",
+      "Bleu",
+      "Bleu marine",
+    ]);
     expect(catalogueColors([])).toEqual([]);
+  });
+
+  test("leaves a deactivated colour out of the options", () => {
+    const inactive = [
+      model({
+        id: "one",
+        variants: [
+          variant({
+            sizeValue: null,
+            sizeType: "COLOR",
+            colors: [{ ...colour("RED"), active: false }],
+          }),
+        ],
+      }),
+    ];
+
+    expect(catalogueColors(inactive)).toEqual([]);
   });
 
   test("uses an offered colour, and ignores an unknown or unused one", () => {
     const offered = catalogueColors(models);
-    expect(resolveCatalogueColor(offered, "NAVY")).toBe("NAVY");
-    expect(resolveCatalogueColor(offered, "GREEN")).toBeNull();
+    expect(resolveCatalogueColor(offered, colourId("NAVY"))?.name).toBe(
+      "Bleu marine",
+    );
+    expect(resolveCatalogueColor(offered, colourId("GREEN"))).toBeNull();
     expect(resolveCatalogueColor(offered, null)).toBeNull();
   });
 });
@@ -303,14 +354,14 @@ describe("listCatalogueModels", () => {
       variants: [
         variant({
           sizeValue: "7",
-          colors: ["RED"],
+          colors: colours("RED"),
           availableQty: 2,
           totalQty: 5,
         }),
         variant({
           sizeValue: "ADULT",
           sizeType: "ONE_SIZE",
-          colors: ["WHITE"],
+          colors: colours("WHITE"),
           availableQty: 0,
           totalQty: 1,
         }),
@@ -323,7 +374,7 @@ describe("listCatalogueModels", () => {
       variants: [
         variant({
           sizeValue: "7",
-          colors: ["RED"],
+          colors: colours("RED"),
           availableQty: 0,
           totalQty: 2,
         }),
@@ -337,7 +388,7 @@ describe("listCatalogueModels", () => {
         variant({
           sizeValue: "M",
           sizeType: "LETTER",
-          colors: ["BLUE"],
+          colors: colours("BLUE"),
           availableQty: 3,
           totalQty: 4,
         }),
@@ -393,7 +444,7 @@ describe("listCatalogueModels", () => {
           variant({
             sizeValue: null,
             sizeType: "COLOR",
-            colors: ["RED"],
+            colors: colours("RED"),
             availableQty: 4,
             totalQty: 4,
           }),
@@ -424,9 +475,10 @@ describe("listCatalogueModels", () => {
 
   test("with a colour, lists its models with only its variants' availability", () => {
     expect(
-      listCatalogueModels(models, parseCatalogueFilters({ color: "RED" })).map(
-        ({ id, availableQty, soldOut }) => ({ id, availableQty, soldOut }),
-      ),
+      listCatalogueModels(
+        models,
+        parseCatalogueFilters({ color: colourId("RED") }),
+      ).map(({ id, availableQty, soldOut }) => ({ id, availableQty, soldOut })),
     ).toEqual([
       { id: "ete", availableQty: 2, soldOut: false },
       { id: "hiver", availableQty: 0, soldOut: true },
@@ -435,7 +487,7 @@ describe("listCatalogueModels", () => {
     expect(
       listCatalogueModels(
         models,
-        parseCatalogueFilters({ color: "WHITE" }),
+        parseCatalogueFilters({ color: colourId("WHITE") }),
       ).map(({ id, availableQty, soldOut }) => ({ id, availableQty, soldOut })),
     ).toEqual([{ id: "ete", availableQty: 0, soldOut: true }]);
   });
@@ -444,7 +496,7 @@ describe("listCatalogueModels", () => {
     expect(
       listCatalogueModels(
         models,
-        parseCatalogueFilters({ size: "7", color: "RED" }),
+        parseCatalogueFilters({ size: "7", color: colourId("RED") }),
       ).map(({ id, availableQty, soldOut }) => ({ id, availableQty, soldOut })),
     ).toEqual([
       { id: "ete", availableQty: 2, soldOut: false },
@@ -453,13 +505,13 @@ describe("listCatalogueModels", () => {
     expect(
       listCatalogueModels(
         models,
-        parseCatalogueFilters({ size: "7", color: "BLUE" }),
+        parseCatalogueFilters({ size: "7", color: colourId("BLUE") }),
       ),
     ).toEqual([]);
     expect(
       listCatalogueModels(
         models,
-        parseCatalogueFilters({ size: "M", color: "RED" }),
+        parseCatalogueFilters({ size: "M", color: colourId("RED") }),
       ),
     ).toEqual([]);
   });
@@ -468,25 +520,31 @@ describe("listCatalogueModels", () => {
     expect(
       listCatalogueModels(
         models,
-        parseCatalogueFilters({ color: "RED", availability: "available" }),
+        parseCatalogueFilters({
+          color: colourId("RED"),
+          availability: "available",
+        }),
       ).map(({ id }) => id),
     ).toEqual(["ete"]);
     expect(
       listCatalogueModels(
         models,
-        parseCatalogueFilters({ color: "RED", availability: "sold-out" }),
+        parseCatalogueFilters({
+          color: colourId("RED"),
+          availability: "sold-out",
+        }),
       ).map(({ id }) => id),
     ).toEqual(["hiver"]);
     expect(
       listCatalogueModels(
         models,
-        parseCatalogueFilters({ color: "BLUE", category: "TOP" }),
+        parseCatalogueFilters({ color: colourId("BLUE"), category: "TOP" }),
       ),
     ).toEqual([]);
     expect(
       listCatalogueModels(
         models,
-        parseCatalogueFilters({ color: "BLUE", q: "etoilees" }),
+        parseCatalogueFilters({ color: colourId("BLUE"), q: "etoilees" }),
       ).map(({ id }) => id),
     ).toEqual(["robes"]);
   });

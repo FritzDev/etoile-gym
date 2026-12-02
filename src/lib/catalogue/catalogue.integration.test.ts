@@ -10,6 +10,10 @@ import {
   setVariantArchived,
   updateVariant,
 } from "@/lib/catalogue/catalogue";
+import {
+  type StartingColourKey,
+  startingColourIds,
+} from "@/lib/catalogue/colors";
 import { db } from "@/lib/core/db";
 import {
   createCoach,
@@ -20,6 +24,8 @@ import {
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
 beforeEach(() => emptyDatabase(db));
+
+const colour = (key: StartingColourKey) => startingColourIds[key];
 
 const stored = (id: string) =>
   db.variant.findUniqueOrThrow({ where: { id }, include: { colors: true } });
@@ -33,7 +39,7 @@ async function variantFields(id: string) {
     sizeValue: variant.sizeValue,
     sizeType: variant.sizeType,
     sortOrder: variant.sortOrder,
-    colors: variant.colors.map(({ color }) => color),
+    colors: variant.colors.map(({ colourId }) => colourId),
   };
 }
 
@@ -291,17 +297,18 @@ describe("variants and their sizes", () => {
       sizeType: "AGE",
       sortOrder: 0,
       totalQty: 3,
-      colors: ["BLUE", "RED"],
+      colors: [colour("BLUE"), colour("RED")],
     });
     if (created.status !== "created") {
       throw new Error(created.status);
     }
     expect((await stored(created.variantId)).colors).toHaveLength(2);
     // The database keeps the rows; the read puts them in the list's order.
-    expect((await findModel(db, model.id))?.variants[0]?.colors).toEqual([
-      "RED",
-      "BLUE",
-    ]);
+    expect(
+      (await findModel(db, model.id))?.variants[0]?.colors.map(
+        ({ name }) => name,
+      ),
+    ).toEqual(["Rouge", "Bleu"]);
 
     await updateVariant(db, {
       variantId: created.variantId,
@@ -310,12 +317,14 @@ describe("variants and their sizes", () => {
       sortOrder: 0,
       totalQty: 3,
       previousTotal: 3,
-      colors: ["GREEN"],
+      colors: [colour("GREEN")],
     });
 
-    expect((await findModel(db, model.id))?.variants[0]?.colors).toEqual([
-      "GREEN",
-    ]);
+    expect(
+      (await findModel(db, model.id))?.variants[0]?.colors.map(
+        ({ name }) => name,
+      ),
+    ).toEqual(["Vert"]);
     expect(await db.variantColor.count()).toBe(1);
   });
 
@@ -352,7 +361,7 @@ describe("variants and their sizes", () => {
       sizeType: "COLOR",
       sortOrder: 0,
       totalQty: 2,
-      colors: ["NAVY"],
+      colors: [colour("NAVY")],
     });
 
     const second = await addVariant(db, {
@@ -361,7 +370,7 @@ describe("variants and their sizes", () => {
       sizeType: "COLOR",
       sortOrder: 1,
       totalQty: 2,
-      colors: ["NAVY"],
+      colors: [colour("NAVY")],
     });
 
     if (first.status !== "created") {
@@ -386,7 +395,7 @@ describe("variants and their sizes", () => {
       sizeType: "COLOR",
       sortOrder: 0,
       totalQty: 2,
-      colors: ["NAVY", "RED"],
+      colors: [colour("NAVY"), colour("RED")],
     });
     if (created.status !== "created") {
       throw new Error(created.status);
@@ -399,7 +408,7 @@ describe("variants and their sizes", () => {
         sizeType: "COLOR",
         sortOrder: 1,
         totalQty: 2,
-        colors: ["RED", "NAVY"],
+        colors: [colour("RED"), colour("NAVY")],
       }),
     ).toEqual({
       status: "colors-taken",
@@ -417,7 +426,7 @@ describe("variants and their sizes", () => {
       sizeType: "COLOR",
       sortOrder: 0,
       totalQty: 2,
-      colors: ["NAVY"],
+      colors: [colour("NAVY")],
     });
     if (created.status !== "created") {
       throw new Error(created.status);
@@ -434,7 +443,7 @@ describe("variants and their sizes", () => {
         sizeType: "COLOR",
         sortOrder: 1,
         totalQty: 1,
-        colors: ["NAVY"],
+        colors: [colour("NAVY")],
       }),
     ).toEqual({
       status: "colors-taken",

@@ -2,12 +2,22 @@ import { describe, expect, test } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { readBasketAvailability } from "@/lib/basket/basket-availability";
 
+const colour = (id: string, name: string, sortOrder: number) => ({
+  colour: {
+    id,
+    name,
+    hex: "#000000",
+    sortOrder,
+    deactivatedAt: null,
+  },
+});
+
 function fakeClient(
   variants: {
     id: string;
     sizeValue: string | null;
     sizeType: "AGE" | "COLOR";
-    colors: { color: "RED" | "NAVY" }[];
+    colors: { colour: ReturnType<typeof colour>["colour"] }[];
     availableQty: number;
     archivedAt: Date | null;
     costumeModel: { name: string; archivedAt: Date | null };
@@ -34,7 +44,7 @@ describe("readBasketAvailability", () => {
         id: "two",
         sizeValue: null,
         sizeType: "COLOR",
-        colors: [{ color: "NAVY" }, { color: "RED" }],
+        colors: [colour("navy", "Bleu marine", 14), colour("red", "Rouge", 7)],
         availableQty: 0,
         archivedAt: new Date(),
         costumeModel: { name: "Paréos", archivedAt: null },

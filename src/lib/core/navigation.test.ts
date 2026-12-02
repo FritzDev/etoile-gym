@@ -9,6 +9,7 @@ test("shows the catalogue, the basket and the reservations to every account, and
     { href: "/portal/reservations", label: "Réservations" },
     { href: "/portal/manage", label: "Gestion" },
     { href: "/portal/manage/teams", label: "Équipes" },
+    { href: "/portal/manage/colours", label: "Couleurs" },
   ]);
   expect(navItemsFor("COACH")).toEqual([
     { href: "/portal", label: "Accueil" },

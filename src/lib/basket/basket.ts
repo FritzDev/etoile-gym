@@ -6,7 +6,7 @@
 // it is given: reading and writing the browser's storage is done through the
 // small functions at the end, so a test can supply its own storage.
 import { z } from "zod";
-import { largestVariantLabelLength } from "@/lib/catalogue/sizes";
+import { largestVariantLabelLength } from "@/lib/catalogue/colors";
 import {
   basketLineInputSchema,
   type LineOutcome,

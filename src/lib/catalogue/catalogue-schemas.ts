@@ -2,8 +2,8 @@
 // text rules follow docs/DECISIONS.md, 028: one spelling and no invisibles for
 // a name. A size is a value of the fixed list of its type (decision 035).
 import { z } from "zod";
-import type { Color, SizeType } from "@/generated/prisma/enums";
-import { colors, sortColors } from "@/lib/catalogue/colors";
+import type { SizeType } from "@/generated/prisma/enums";
+import { largestColourCount } from "@/lib/catalogue/colors";
 import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 import { isSizeValue } from "@/lib/catalogue/sizes";
 
@@ -11,7 +11,8 @@ export const categorySchema = z.enum(["BOTTOM", "TOP", "DRESS_JUMPSUIT"], {
   error: "Choisissez une catégorie.",
 });
 
-export const colorSchema = z.enum(colors, {
+// A form sends the stable id of a colour row, never its name.
+export const colorSchema = z.uuid({
   error: "Choisissez une couleur de la liste.",
 });
 
@@ -98,11 +99,15 @@ export const variantDetailsSchema = z.object({
   totalQty: quantitySchema,
 });
 
-// A form sends one value per checked colour. Duplicates are dropped and the
-// list's order is kept, so a crafted request stores each colour once.
+// A form sends one colour id per checked colour. Duplicates are dropped, so a
+// crafted request stores each colour once; the screens sort by the list's
+// order when they read the rows back.
 const colorListSchema = z
   .array(colorSchema, { error: "Choisissez une couleur de la liste." })
-  .transform(sortColors);
+  .max(largestColourCount, {
+    error: `Une taille ne peut pas porter plus de ${largestColourCount} couleurs.`,
+  })
+  .transform((values) => [...new Set(values)]);
 
 export const variantTargetSchema = z.object({ variantId: variantIdSchema });
 
@@ -110,7 +115,7 @@ export const variantTargetSchema = z.object({ variantId: variantIdSchema });
 // code refuses a colour variant that names no colour. A colour variant has no
 // size value, and every other type needs one from its own list.
 function variantNeeded(
-  data: { sizeType: SizeType; sizeValue: string | null; colors: Color[] },
+  data: { sizeType: SizeType; sizeValue: string | null; colors: string[] },
   context: z.RefinementCtx,
 ) {
   if (data.sizeType === "COLOR") {

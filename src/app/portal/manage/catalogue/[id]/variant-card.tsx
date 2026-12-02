@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
+import { ColourSwatch } from "@/components/colour-swatch";
 import { FormError } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -12,7 +13,7 @@ import {
   catalogueFieldErrors,
   variantUpdateSchema,
 } from "@/lib/catalogue/catalogue-schemas";
-import { colorLabels } from "@/lib/catalogue/colors";
+import { type ColourRef, sortColours } from "@/lib/catalogue/colors";
 import { sizeTypeLabels } from "@/lib/catalogue/costume-labels";
 import {
   editColorsTakenMessage,
@@ -26,7 +27,19 @@ import { runAction } from "../run-action";
 
 type Errors = CatalogueErrors & { form?: string };
 
-export function VariantCard({ variant }: { variant: VariantSummary }) {
+export function VariantCard({
+  variant,
+  availableColours,
+}: {
+  variant: VariantSummary;
+  availableColours: readonly ColourRef[];
+}) {
+  // An active colour is offered to every variant; a deactivated one only stays
+  // on the variant that already has it, where it can be unticked.
+  const colours = sortColours([
+    ...availableColours,
+    ...variant.colors.filter(({ active }) => !active),
+  ]);
   const hydrated = useHydrated();
   const [editing, setEditing] = useState(false);
   // The total the form showed when editing started. A refresh while the form
@@ -131,9 +144,15 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
           {sizeTypeLabels[variant.sizeType]} · Ordre {variant.sortOrder}
         </p>
         {variant.colors.length > 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Couleurs :{" "}
-            {variant.colors.map((color) => colorLabels[color]).join(", ")}
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            <span>Couleurs : </span>
+            {variant.colors.map((colour, index) => (
+              <span key={colour.id} className="inline-flex items-center gap-1">
+                <ColourSwatch hex={colour.hex} />
+                {colour.name}
+                {index < variant.colors.length - 1 ? ", " : null}
+              </span>
+            ))}
           </p>
         ) : null}
       </div>
@@ -173,6 +192,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
               colors: variant.colors,
             }}
             errors={errors}
+            colours={colours}
             previousTotal={previousTotal}
           />
           <p className="text-sm text-muted-foreground">

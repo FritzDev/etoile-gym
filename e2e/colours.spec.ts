@@ -1,0 +1,335 @@
+// Colours (« Couleurs ») end to end: an admin keeps the list from a phone, the
+// variant forms and the catalogue filter offer only active colours, and a
+// deactivated colour stays on the variants that have it (docs/DECISIONS.md,
+// 036).
+import { randomUUID } from "node:crypto";
+import type { Page } from "@playwright/test";
+import { startingColourIds } from "../src/lib/catalogue/colors.ts";
+import {
+  type Accounts,
+  closeToasts,
+  expect,
+  expectNoSidewaysScroll,
+  signIn,
+  test,
+  toast,
+} from "./support/test.ts";
+
+const main = (page: Page) => page.getByRole("main");
+const heading = (page: Page, name: string | RegExp) =>
+  page.getByRole("heading", { level: 1, name });
+const menu = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Menu principal" })
+    .getByRole("link", { name, exact: true });
+const colourRow = (page: Page, name: string) =>
+  main(page).locator("[data-colour]").filter({ hasText: name });
+const newColourForm = (page: Page) => main(page).locator("form").first();
+
+async function openColours(page: Page) {
+  await menu(page, "Couleurs").click();
+  await expect(heading(page, "Couleurs")).toBeVisible();
+}
+
+async function createColour(page: Page, name: string, hex: string) {
+  const form = newColourForm(page);
+  await form.getByLabel("Nom de la couleur").fill(name);
+  await form.getByLabel("Nuance").fill(hex);
+  await form.getByLabel("Ordre").fill("30");
+  await form.getByRole("button", { name: "Créer la couleur" }).click();
+  await expect(toast(page, "Couleur créée.").last()).toBeVisible();
+  await expect(colourRow(page, name)).toBeVisible();
+}
+
+async function createModelWithColour(
+  accounts: Accounts,
+  name: string,
+  colourId: string,
+  sizeType: "COLOR" | "LETTER",
+) {
+  const model = await accounts.client.costumeModel.create({
+    data: { name, category: "BOTTOM" },
+  });
+  const variant = await accounts.client.variant.create({
+    data: {
+      costumeModelId: model.id,
+      sizeValue: sizeType === "COLOR" ? null : "M",
+      sizeType,
+      sortOrder: 0,
+      totalQty: 4,
+      availableQty: 4,
+      colors: { create: [{ colourId }] },
+    },
+  });
+  return { model, variant };
+}
+
+test("an admin keeps colours from a phone, and a rename shows in the catalogue", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const created = `Corail ${token}`;
+  const renamed = `Corail vif ${token}`;
+  const modelName = `Robes corail ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openColours(page);
+
+  await createColour(page, created, "#ff7f50");
+  await closeToasts(page);
+
+  // The swatch is shown with the name, never alone.
+  const row = colourRow(page, created);
+  await expect(row.locator("[data-swatch]").first()).toHaveAttribute(
+    "data-swatch",
+    "#ff7f50",
+  );
+  await expect(row.getByText(created, { exact: true })).toBeVisible();
+  await expectNoSidewaysScroll(page);
+
+  // Rename, change the swatch and the order, then deactivate and reactivate.
+  await row.getByLabel("Nom de la couleur").fill(renamed);
+  await row.getByLabel("Nuance").fill("#00bcd4");
+  await row.getByLabel("Ordre").fill("1");
+  await row.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(toast(page, "Couleur enregistrée.").last()).toBeVisible();
+  const renamedRow = colourRow(page, renamed);
+  await expect(renamedRow).toBeVisible();
+  await expect(renamedRow.locator("[data-swatch]").first()).toHaveAttribute(
+    "data-swatch",
+    "#00bcd4",
+  );
+  await closeToasts(page);
+
+  await renamedRow.getByRole("button", { name: "Désactiver" }).click();
+  await renamedRow.getByRole("button", { name: "Confirmer" }).click();
+  await expect(
+    toast(
+      page,
+      "Couleur désactivée. Elle n’est plus proposée, mais les tailles qui l’ont la gardent.",
+    ).last(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Couleurs désactivées" }),
+  ).toBeVisible();
+  await closeToasts(page);
+  await colourRow(page, renamed)
+    .getByRole("button", { name: "Réactiver" })
+    .click();
+  await expect(
+    toast(
+      page,
+      "Couleur réactivée. Elle est de nouveau proposée dans les tailles et le filtre.",
+    ).last(),
+  ).toBeVisible();
+  await closeToasts(page);
+
+  // A variant that carries the colour is named by its current name, and the
+  // filter offers that name too.
+  const colour = await accounts.client.colour.findFirstOrThrow({
+    where: { name: renamed },
+  });
+  await createModelWithColour(accounts, modelName, colour.id, "COLOR");
+  await page.goto("/portal/catalogue");
+  const group = page.getByRole("group", { name: "Couleur" });
+  await expect(group.getByRole("radio", { name: renamed })).toHaveCount(1);
+  await expect(group.getByRole("radio", { name: created })).toHaveCount(0);
+  await main(page).getByRole("link").filter({ hasText: modelName }).click();
+  await expect(heading(page, modelName)).toBeVisible();
+  await expect(
+    main(page).getByText(`Couleurs : ${renamed}`, { exact: true }),
+  ).toBeVisible();
+  await expectNoSidewaysScroll(page);
+});
+
+test("the creation form starts again from the default swatch", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const first = `Premier ${token}`;
+  const second = `Second ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openColours(page);
+
+  await createColour(page, first, "#ff7f50");
+  await closeToasts(page);
+
+  // The swatch is React state, so emptying the form leaves the last shade
+  // there unless the fields are remounted.
+  const form = newColourForm(page);
+  await expect(form.getByLabel("Nuance")).toHaveValue("#000000");
+  await expect(form.getByLabel("Nom de la couleur")).toHaveValue("");
+
+  // Creating again without touching the swatch uses the default one.
+  await form.getByLabel("Nom de la couleur").fill(second);
+  await form.getByLabel("Ordre").fill("30");
+  await form.getByRole("button", { name: "Créer la couleur" }).click();
+  await expect(toast(page, "Couleur créée.").last()).toBeVisible();
+  expect(
+    await accounts.client.colour.findFirstOrThrow({ where: { name: second } }),
+  ).toMatchObject({ hex: "#000000" });
+});
+
+test("a row re-reads a colour another admin changed before it is saved", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const original = `Rouge test ${token}`;
+  const renamed = `Rouge vif ${token}`;
+  const other = `Autre ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openColours(page);
+  await createColour(page, original, "#e30613");
+  await closeToasts(page);
+  await createColour(page, other, "#008000");
+  await closeToasts(page);
+
+  // Another admin renames the first colour while this screen still shows it.
+  await accounts.client.colour.updateMany({
+    where: { name: original },
+    data: { name: renamed },
+  });
+
+  // Any action here refreshes the screen from the database: the renamed row
+  // must show the new name in its field, not only in its header.
+  const otherRow = colourRow(page, other);
+  await otherRow.getByLabel("Nuance").fill("#007000");
+  await otherRow.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(toast(page, "Couleur enregistrée.").last()).toBeVisible();
+  await closeToasts(page);
+
+  const renamedRow = colourRow(page, renamed);
+  await expect(renamedRow).toBeVisible();
+  await expect(renamedRow.getByLabel("Nom de la couleur")).toHaveValue(renamed);
+
+  // Saving only the swatch must not write the stale name back.
+  await renamedRow.getByLabel("Nuance").fill("#00bcd4");
+  await renamedRow.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(toast(page, "Couleur enregistrée.").last()).toBeVisible();
+  await expect(
+    accounts.client.colour.findFirstOrThrow({ where: { name: renamed } }),
+  ).resolves.toMatchObject({ name: renamed });
+});
+
+test("a deactivated colour stays on its variants but is no longer offered", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const colourName = `Sable ${token}`;
+  const modelName = `Tenues sable ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openColours(page);
+  await createColour(page, colourName, "#c2b280");
+  await closeToasts(page);
+
+  const colour = await accounts.client.colour.findFirstOrThrow({
+    where: { name: colourName },
+  });
+  const { model } = await createModelWithColour(
+    accounts,
+    modelName,
+    colour.id,
+    "LETTER",
+  );
+
+  // The forms offer the active colour, and the catalogue filter does too.
+  await page.goto(`/portal/manage/catalogue/${model.id}`);
+  await expect(heading(page, modelName)).toBeVisible();
+  const card = page
+    .getByRole("listitem")
+    .filter({ has: page.locator("p.font-medium", { hasText: /^M$/ }) });
+  await expect(card).toContainText(`Couleurs : ${colourName}`);
+  await expect(
+    page.getByRole("checkbox", { name: colourName, exact: true }),
+  ).toBeVisible();
+  await page.goto("/portal/catalogue");
+  await expect(
+    page
+      .getByRole("group", { name: "Couleur" })
+      .getByRole("radio", { name: colourName }),
+  ).toHaveCount(1);
+
+  // An admin deactivates it: the offer goes, the variant keeps it.
+  await openColours(page);
+  await colourRow(page, colourName)
+    .getByRole("button", { name: "Désactiver" })
+    .click();
+  await colourRow(page, colourName)
+    .getByRole("button", { name: "Confirmer" })
+    .click();
+  await expect(
+    toast(
+      page,
+      "Couleur désactivée. Elle n’est plus proposée, mais les tailles qui l’ont la gardent.",
+    ).last(),
+  ).toBeVisible();
+  await closeToasts(page);
+
+  await page.goto(`/portal/manage/catalogue/${model.id}`);
+  const deactivatedCard = page
+    .getByRole("listitem")
+    .filter({ has: page.locator("p.font-medium", { hasText: /^M$/ }) });
+  await expect(deactivatedCard).toContainText(`Couleurs : ${colourName}`);
+  // A new variant cannot take it.
+  await expect(
+    page.getByRole("checkbox", { name: colourName, exact: true }),
+  ).toHaveCount(0);
+
+  // The existing variant offers it as a deactivated colour, and can drop it.
+  await deactivatedCard
+    .getByRole("button", { name: "Modifier la taille" })
+    .click();
+  const checkbox = deactivatedCard.getByRole("checkbox", {
+    name: `${colourName} (désactivée)`,
+    exact: true,
+  });
+  await expect(checkbox).toBeChecked();
+  await checkbox.uncheck();
+  await deactivatedCard.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(toast(page, "Taille enregistrée.").last()).toBeVisible();
+  await expect(deactivatedCard).not.toContainText(colourName);
+  await closeToasts(page);
+
+  // The catalogue filter does not offer a deactivated colour, even though the
+  // variant that still had it is active.
+  await page.goto("/portal/catalogue");
+  await expect(
+    page
+      .getByRole("group", { name: "Couleur" })
+      .getByRole("radio", { name: colourName }),
+  ).toHaveCount(0);
+});
+
+test("a coach cannot open the colour admin", async ({ page, accounts }) => {
+  const coach = await accounts.newUser({ role: "COACH" });
+  await signIn(page, coach);
+
+  await page.goto("/portal/manage/colours");
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Page introuvable" }),
+  ).toBeVisible();
+  await expect(main(page).getByText("Couleurs")).toHaveCount(0);
+});
+
+// Keeps the starting colours of the other specs intact: this file only changes
+// colours it invented.
+test("the starting colours are still active before the next spec", async ({
+  accounts,
+}) => {
+  expect(
+    await accounts.client.colour.count({
+      where: {
+        id: { in: Object.values(startingColourIds) },
+        deactivatedAt: null,
+      },
+    }),
+  ).toBe(17);
+});

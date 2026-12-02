@@ -13,7 +13,7 @@ is the single mapping between the two. Read it before naming anything; never int
 | variant | `Variant` | Taille | What stock is counted on: a size value, or a colour. A model has 1..n variants |
 | a variant's costume model | `Variant.costumeModel`, `costumeModelId` | Costume | Not `model`, which Prisma uses for something else |
 | variant label | — (derived by `variantLabel()`) | Taille | The French label shown for a variant, for example « 7 ans », « TU enfant » or « Rouge, Bleu marine ». Never stored |
-| colour | `VariantColor.color`, `Color` | Couleur | A colour of a variant, from the fixed list below. Zero, one or several |
+| colour | `Colour`, `VariantColor.colourId` | Couleur | A colour of a variant, from the list admins keep. French name, swatch, order, deactivated rather than deleted. Zero, one or several |
 | size type | `Variant.sizeType`, `SizeType` | Type de taille | `AGE` (Âge), `LETTER` (Lettre), `NUMBER` (Numéro), `ONE_SIZE` (Taille unique, TU), `CUSTOM` (Sur mesure), `COLOR` (Couleur) |
 | size value | `Variant.sizeValue` | Taille | The chosen value of the fixed list of its type, in English (`7`, `XL`, `34`, `ADULT`, `CHILD`, `CUSTOM`). Empty for `COLOR`: the variant is its colours. Unique per model |
 | one size adult/child | `Variant.sizeValue` (`ADULT`, `CHILD`) | TU adulte, TU enfant | The only two one-size values; no other one-size spelling |
@@ -38,28 +38,12 @@ is the single mapping between the two. Read it before naming anything; never int
 
 ### Colours
 
-`Color` holds the English value; the screens show the French label. This order is the order of
-the list, which the colour filter and a variant's colours follow.
-
-| Code (English) | UI (French) |
-| --- | --- |
-| `BLACK` | Noir |
-| `WHITE` | Blanc |
-| `GREY` | Gris |
-| `SILVER` | Argenté |
-| `GOLD` | Doré |
-| `BEIGE` | Beige |
-| `BROWN` | Marron |
-| `RED` | Rouge |
-| `PINK` | Rose |
-| `ORANGE` | Orange |
-| `YELLOW` | Jaune |
-| `GREEN` | Vert |
-| `KHAKI` | Kaki |
-| `BLUE` | Bleu |
-| `NAVY` | Bleu marine |
-| `PURPLE` | Violet |
-| `MULTICOLOUR` | Multicolore |
+A **colour** is a row of `Colour`, kept by admins (`docs/DECISIONS.md` → 036): a French name, a
+`#rrggbb` swatch, a sort order and a deactivation date. A variant has zero, one or several colours.
+The name is data and can be renamed; the screens always show it next to the swatch. The migration
+starts the list with the 17 colours of the fixed list 033 held, in the same order: Noir, Blanc, Gris,
+Argenté, Doré, Beige, Marron, Rouge, Rose, Orange, Jaune, Vert, Kaki, Bleu, Bleu marine, Violet,
+Multicolore.
 
 ## Reservation life cycle
 
@@ -119,3 +103,4 @@ the list, which the colour filter and a variant's colours follow.
 | new account (`/portal/manage/accounts/new`) | Ajouter un compte |
 | account (`/portal/manage/accounts/[id]`) | Compte |
 | teams (admin, `/portal/manage/teams`) | Équipes |
+| colours (admin, `/portal/manage/colours`) | Couleurs |
