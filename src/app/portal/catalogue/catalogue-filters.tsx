@@ -64,7 +64,7 @@ export function CatalogueFilterForm({
     // The same filters are no navigation for the router: the list added `p` to
     // the address itself, and the coach now asks for the first page again. Read
     // the stock again instead of leaving the loaded pages on screen
-    // (docs/DECISIONS.md, 021, 043).
+    // (docs/DECISIONS.md, 021, 044).
     const sameFilters =
       search === filters.search &&
       category === (filters.category ?? "") &&

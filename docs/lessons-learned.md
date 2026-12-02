@@ -41,11 +41,9 @@ that was already visible proves nothing.** On T009 the test changed a filter whi
 
 **L16 — In this Next.js version a page's default export cannot `await` outside `<Suspense>`, so its access check belongs in the Suspense-wrapped child.** On #17 moving `requireAccess` to the top of `CataloguePage` failed `next build` with "encountered uncached or runtime data during prerendering".
 
-**L17 — When a test checks that the screen it just left no longer holds a secret, poll: Next.js
-cleans that page up a tick after the next one appears.** On #17 (WebKit) the greeting was visible while the hidden form still held the link ~20 ms: poll `browserHolds` (`expectBrowserForgets`).
+**L17 — When a test checks that the screen it just left no longer holds a secret, poll: Next.js cleans that page up a tick after the next one appears.** On #17 (WebKit) the greeting was visible while the hidden form still held the link ~20 ms: poll `browserHolds` (`expectBrowserForgets`).
 
-**L18 — A Prisma query is lazy: it reaches the database only once awaited or handled; a stored
-promise has not started.** On #18 a lock test polled `pg_stat_activity` for a second waiting request while a transaction was held open: none appeared. Attach a `.then()`, or run the write in a function.
+**L18 — A Prisma query is lazy: it reaches the database only once awaited or handled; a stored promise has not started.** On #18 a lock test polled `pg_stat_activity` for a second waiting request while a transaction was held open: none appeared. Attach a `.then()`, or run the write in a function.
 
 **L19 — `$queryRaw` cannot read a column of type `void`; a lock like `pg_advisory_xact_lock` must
 be taken with `$executeRaw`.** On #18 every confirmation failed with "Failed to deserialize column of type 'void'": the reader maps result columns, and the lock returns none.
@@ -96,3 +94,5 @@ show, and never give that field a default in the update schema.** On #63 saving 
 **L35 — A form's DOM and its React state must agree: `reset()` clears fields without state, and a controlled field is still uncontrolled before hydration.** On #64 the add-variant form reset the DOM only, so after a LETTER size the type select showed AGE while the state still held LETTER, and the next size posted the mismatched pair: remount the fields with a key (or reset their state) and let a repeatable choice such as the size type stay. Its CI then failed only on the iPhone run because a type select changed before hydration was reverted; disable controlled fields until `useHydrated()` (`src/app/portal/manage/catalogue/catalogue-fields.tsx`), and any button that opens a dialog or a row's menu, whose tap is lost before hydration (`src/app/portal/manage/colours/colours-screen.tsx`, `teams-screen.tsx`). On #66 the colour form's reset left its swatch in state, and a row seeded its fields once, so a refresh showed a renamed colour beside its old input: key the fields on the values they were seeded from.
 
 **L36 — A page count that the client adds with `window.history.replaceState` is invisible to the Next.js router, so applying the same filters is a no-op navigation.** On #79 resyncing the list when its server props changed fired never: the router still held the first address and had nothing to navigate to, so 25 loaded cards stayed under a `p=1` address. Ask `router.refresh()` when the filters did not change, and prove it with an end-to-end test.
+
+**L37 — The local test database is shared with the other worktrees, so a schema that has drifted is not this branch's fault: run the suite on a fresh database built from this branch's migrations before changing code.** On #79 integration runs failed with a missing pagination index and later a missing `VariantColor` table while the PR touched neither, and `_prisma_migrations` held a migration from another branch. Create a private `<db>_79_test`, run `prisma migrate deploy` against it and point `TEST_DATABASE_URL` at it.

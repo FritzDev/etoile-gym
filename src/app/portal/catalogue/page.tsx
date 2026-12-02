@@ -77,6 +77,10 @@ async function Catalogue({
   // when the screen opens (docs/DECISIONS.md, 021).
   const page = await readCataloguePages(db, filters, pageNumber);
   const active = hasActiveFilters(filters);
+  // The list belongs to this render: a fresh read mounts a new one, so what a
+  // previous screen had loaded, and any page still on its way, cannot land in
+  // it (docs/DECISIONS.md, 021, 044).
+  const listKey = crypto.randomUUID();
 
   return (
     <>
@@ -100,7 +104,7 @@ async function Catalogue({
         <EmptyState active={active} />
       ) : (
         <CatalogueList
-          key={JSON.stringify(filters)}
+          key={listKey}
           initialItems={page.items}
           initialNextCursor={page.nextCursor}
           loadedPages={page.pages}

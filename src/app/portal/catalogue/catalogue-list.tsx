@@ -46,59 +46,37 @@ export function CatalogueList({
   const [items, setItems] = useState(initialItems);
   const [nextCursor, setNextCursor] = useState(initialNextCursor);
   const [pages, setPages] = useState(loadedPages);
-  const [server, setServer] = useState({
-    items: initialItems,
-    nextCursor: initialNextCursor,
-    pages: loadedPages,
-  });
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const loadingRef = useRef(false);
   const pagesRef = useRef(loadedPages);
-  // Which server render the list belongs to: an answer to a load started
-  // before a fresh read no longer applies to the list on screen.
-  const renderToken = useRef(0);
+  // The page keys this component on the server render, so a fresh read mounts
+  // a new instance and unmounts this one (docs/DECISIONS.md, 021, 044). An
+  // answer that arrives after that has no list to append to and must not move
+  // the address.
+  const alive = useRef(true);
   const sentinel = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
   const storageKey = `${scrollStorageKey}:${JSON.stringify(catalogueQuery(filters))}`;
 
-  // A new server render replaces what this client had loaded: applying the
-  // filters again, or a refresh, shows the request's first page and today's
-  // stock, in step with the address (docs/DECISIONS.md, 021, 043). A load
-  // already in flight belongs to the previous list and is dropped when it
-  // answers.
-  if (
-    server.items !== initialItems ||
-    server.nextCursor !== initialNextCursor ||
-    server.pages !== loadedPages
-  ) {
-    renderToken.current += 1;
-    loadingRef.current = false;
-    setServer({
-      items: initialItems,
-      nextCursor: initialNextCursor,
-      pages: loadedPages,
-    });
-    setItems(initialItems);
-    setNextCursor(initialNextCursor);
-    setPages(loadedPages);
-    setLoading(false);
-    setFailed(false);
-    pagesRef.current = loadedPages;
-  }
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   const loadMore = useCallback(async () => {
     const cursor = nextCursor;
     if (cursor === null || loadingRef.current) {
       return;
     }
-    const token = renderToken.current;
     loadingRef.current = true;
     setLoading(true);
     setFailed(false);
     try {
       const result = await loadCataloguePage({ cursor, filters });
-      if (token !== renderToken.current) {
+      if (!alive.current) {
         return;
       }
       if (result.status !== "ok") {
@@ -123,15 +101,14 @@ export function CatalogueList({
         catalogueHref(catalogueQuery(filters), nextPage),
       );
     } catch {
-      if (token !== renderToken.current) {
+      if (!alive.current) {
         return;
       }
       // The error itself is never shown: it could hold private details.
       setFailed(true);
       toast.add({ title: loadFailedMessage, type: "error" });
     } finally {
-      // A fresh read already reset these: they belong to the list on screen.
-      if (token === renderToken.current) {
+      if (alive.current) {
         loadingRef.current = false;
         setLoading(false);
       }
