@@ -117,3 +117,4 @@ helps tell statuses apart (`docs/DECISIONS.md` → 041).
 | Code (English) | UI (French) | Meaning |
 | --- | --- | --- |
 | hint (`src/components/hint.tsx`) | Aucun libellé (icône seulement) | A short explanatory notice, always visible, with an icon and a tinted background. Tones: `info` and `warning`; no text label is rendered |
+| favicon (`src/app/icon.svg`) | Aucun libellé (icône d'onglet) | The blue star of the club's logo in the browser tab; its colour is the logo's own blue (`docs/DECISIONS.md` → 043) |
