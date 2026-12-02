@@ -104,3 +104,9 @@ Multicolore.
 | account (`/portal/manage/accounts/[id]`) | Compte |
 | teams (admin, `/portal/manage/teams`) | Équipes |
 | colours (admin, `/portal/manage/colours`) | Couleurs |
+
+## UI
+
+| Code (English) | UI (French) | Meaning |
+| --- | --- | --- |
+| hint (`src/components/hint.tsx`) | Information / Avertissement | A short explanatory notice, always visible, with an icon and a tinted background. Tones: `info` and `warning` |

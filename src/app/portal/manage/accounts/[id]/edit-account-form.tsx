@@ -3,6 +3,7 @@
 import { type FormEvent, useRef, useState } from "react";
 import { ConfirmStep } from "@/components/confirm-step";
 import { FormError } from "@/components/form-message";
+import { Hint } from "@/components/hint";
 import {
   leaveWithoutAccess,
   loadWithMessage,
@@ -174,13 +175,13 @@ export function EditAccountForm({
             .map(({ id, name }) => ({ id, name }))}
           errors={errors}
         />
-        <p className="text-muted-foreground">
+        <Hint tone="warning">
           Changer l’adresse e-mail ou le rôle déconnecte la personne et annule
           ses liens en attente.
           {isActiveAdmin
             ? " Retirer le rôle de gestionnaire annule les liens en attente de tous les comptes."
             : null}
-        </p>
+        </Hint>
         {confirming ? null : (
           <Button
             type="submit"

@@ -4,6 +4,7 @@ import { LinkIcon } from "lucide-react";
 import { useState } from "react";
 import { ConfirmStep } from "@/components/confirm-step";
 import { FormError } from "@/components/form-message";
+import { Hint } from "@/components/hint";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -96,7 +97,7 @@ export function LinkSection({
 
   return (
     <div className="grid gap-3">
-      <p>{explanations[kind]}</p>
+      <Hint>{explanations[kind]}</Hint>
       <FormError message={error} />
       {confirming ? (
         <ConfirmStep

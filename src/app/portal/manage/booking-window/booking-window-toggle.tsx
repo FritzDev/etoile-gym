@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { FormError } from "@/components/form-message";
+import { Hint } from "@/components/hint";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -72,11 +73,11 @@ export function BookingWindowToggle({ closed }: { closed: boolean }) {
 
   return (
     <div className="grid gap-3">
-      <p className="text-muted-foreground">
+      <Hint tone={closed ? "warning" : "info"}>
         {closed
           ? "Les réservations sont fermées par un gestionnaire, quelles que soient les dates. Les rouvrir ne change pas les dates : si la fermeture est passée, réglez une nouvelle période."
           : "Fermer les réservations tout de suite, quelles que soient les dates. Vous pourrez les rouvrir de la même façon."}
-      </p>
+      </Hint>
       <FormError message={error} />
       <Button
         variant={closed ? "default" : "outline"}

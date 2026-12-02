@@ -111,6 +111,11 @@ test("an admin sets the window, closes and reopens it, and a coach sees it", asy
   await button(page, "Se déconnecter").click();
   await expect(page).toHaveURL("/sign-in");
   await signIn(page, await accounts.newUser({ role: "COACH" }));
+  await expect(
+    main(page)
+      .getByRole("note")
+      .filter({ hasText: /^Réservations\s*Les réservations ouvrent le / }),
+  ).toBeVisible();
   await expect(status(page, /^Les réservations ouvrent le /)).toBeVisible();
   await expectNoSidewaysScroll(page);
 });

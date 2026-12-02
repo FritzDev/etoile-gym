@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { ColourSwatch } from "@/components/colour-swatch";
 import { FieldError } from "@/components/form-message";
+import { Hint } from "@/components/hint";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useHydrated } from "@/components/use-hydrated";
@@ -160,9 +161,7 @@ export function VariantFields({
         <FieldError id={`${sizeTypeId}-error`} message={errors.sizeType} />
       </div>
       {sizeType === "COLOR" ? (
-        <p className="text-sm text-muted-foreground">
-          Une taille de type couleur est nommée par ses couleurs.
-        </p>
+        <Hint>Une taille de type couleur est nommée par ses couleurs.</Hint>
       ) : (
         <div className="grid gap-2">
           <Label htmlFor={sizeValueId}>Taille</Label>

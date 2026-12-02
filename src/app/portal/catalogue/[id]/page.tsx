@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { ColourSwatch } from "@/components/colour-swatch";
+import { Hint } from "@/components/hint";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
@@ -86,9 +87,7 @@ async function Model({
           <h2 className="font-heading text-base font-semibold text-primary">
             Tailles
           </h2>
-          <p className="text-sm text-muted-foreground">
-            {basketHoldsNoStockMessage}
-          </p>
+          <Hint>{basketHoldsNoStockMessage}</Hint>
         </CardHeader>
         <CardContent>
           {model.variants.length === 0 ? (
