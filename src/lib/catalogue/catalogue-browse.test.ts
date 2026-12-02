@@ -124,15 +124,6 @@ describe("groupCatalogueSizes", () => {
     ]);
   });
 
-  test("leaves a colour variant out: the colour filter offers it", () => {
-    expect(
-      groupCatalogueSizes([
-        { sizeType: "COLOR", sizeValue: "RED" },
-        { sizeType: "AGE", sizeValue: "7" },
-      ]),
-    ).toEqual([{ sizeType: "AGE", sizes: [{ value: "7", label: "7 ans" }] }]);
-  });
-
   test("shows a stored value once, however many rows use it", () => {
     expect(
       groupCatalogueSizes([

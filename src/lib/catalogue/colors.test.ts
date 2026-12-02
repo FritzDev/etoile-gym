@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import {
-  largestVariantLabelLength,
   sameColours,
   sortColours,
   startingColourIds,
@@ -76,11 +75,5 @@ describe("sameColours", () => {
     ).toBe(true);
     expect(sameColours([{ id: "r" }], [{ id: "r" }, { id: "b" }])).toBe(false);
     expect(sameColours([], [])).toBe(true);
-  });
-});
-
-describe("largestVariantLabelLength", () => {
-  test("leaves room for a name of 50 characters per colour", () => {
-    expect(largestVariantLabelLength).toBeGreaterThanOrEqual(50 * 2 + 2);
   });
 });

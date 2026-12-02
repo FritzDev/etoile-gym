@@ -81,7 +81,7 @@ export function ColoursScreen({ colours }: { colours: ColourSummary[] }) {
             Couleurs actives
           </h2>
           <CardDescription>
-            Elles sont proposées dans les tailles et le filtre du catalogue.
+            Elles sont proposées dans les costumes et le filtre du catalogue.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -106,7 +106,7 @@ export function ColoursScreen({ colours }: { colours: ColourSummary[] }) {
               Couleurs désactivées
             </h2>
             <CardDescription>
-              Elles ne sont plus proposées, mais les tailles qui les ont les
+              Elles ne sont plus proposées, mais les costumes qui les ont les
               gardent.
             </CardDescription>
           </CardHeader>
@@ -123,11 +123,11 @@ export function ColoursScreen({ colours }: { colours: ColourSummary[] }) {
   );
 }
 
-function variantCountLabel(count: number) {
+function modelCountLabel(count: number) {
   if (count === 0) {
-    return "Aucune taille ne porte cette couleur.";
+    return "Aucun costume ne porte cette couleur.";
   }
-  return `${count} taille${count > 1 ? "s" : ""} porte${count > 1 ? "nt" : ""} cette couleur.`;
+  return `${count} costume${count > 1 ? "s" : ""} porte${count > 1 ? "nt" : ""} cette couleur.`;
 }
 
 // The three fields of a colour, shared by the creation form and each edit
@@ -455,7 +455,7 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
           {colour.name}
         </p>
         <p className="text-sm text-muted-foreground">
-          {variantCountLabel(colour.variantCount)}
+          {modelCountLabel(colour.modelCount)}
         </p>
       </div>
       <DropdownMenu>
@@ -523,7 +523,7 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
               disabled={!hydrated}
             />
             <p className="text-sm text-muted-foreground">
-              {variantCountLabel(colour.variantCount)}
+              {modelCountLabel(colour.modelCount)}
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               <Button
@@ -550,7 +550,7 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
       <ConfirmDialog
         open={confirming}
         title={`Désactiver la couleur « ${colour.name} » ?`}
-        message="Elle ne sera plus proposée ; les tailles qui l’ont la gardent."
+        message="Elle ne sera plus proposée ; les costumes qui l’ont la gardent."
         pending={pending}
         onConfirm={() => void changeState(false)}
         onCancel={() => setConfirming(false)}

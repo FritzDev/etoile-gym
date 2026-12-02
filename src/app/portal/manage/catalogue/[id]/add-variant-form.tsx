@@ -12,12 +12,7 @@ import {
   catalogueFieldErrors,
   newVariantSchema,
 } from "@/lib/catalogue/catalogue-schemas";
-import type { ColourRef } from "@/lib/catalogue/colors";
-import {
-  colorsTakenMessage,
-  labelTakenMessage,
-  refusalMessage,
-} from "@/lib/catalogue/messages";
+import { labelTakenMessage, refusalMessage } from "@/lib/catalogue/messages";
 import { createVariant, restoreVariant } from "../actions";
 import { VariantFields } from "../catalogue-fields";
 import { runAction } from "../run-action";
@@ -27,13 +22,9 @@ type Errors = CatalogueErrors & { form?: string };
 export function AddVariantForm({
   costumeModelId,
   nextSortOrder,
-  defaultColors,
-  availableColours,
 }: {
   costumeModelId: string;
   nextSortOrder: number;
-  defaultColors: readonly { id: string }[];
-  availableColours: readonly ColourRef[];
 }) {
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
@@ -67,7 +58,6 @@ export function AddVariantForm({
     const data = new FormData(current);
     const parsed = newVariantSchema.safeParse({
       ...Object.fromEntries(data),
-      colors: data.getAll("colors"),
       costumeModelId,
     });
     if (!parsed.success) {
@@ -99,17 +89,6 @@ export function AddVariantForm({
             });
           } else {
             fail({ sizeValue: message }, message);
-          }
-        } else if (result.status === "colors-taken") {
-          const message = colorsTakenMessage(result);
-          if (result.archived) {
-            setErrors({ form: message });
-            setArchivedOffer({
-              variantId: result.variantId,
-              label: result.label,
-            });
-          } else {
-            fail({ colors: message }, message);
           }
         } else {
           const message = refusalMessage(result.status);
@@ -168,10 +147,8 @@ export function AddVariantForm({
           sizeType,
           sortOrder: nextSortOrder,
           totalQty: 0,
-          colors: defaultColors,
         }}
         errors={errors}
-        colours={availableColours}
         followListOrder
       />
       {archivedOffer ? (

@@ -6,7 +6,7 @@
 // it is given: reading and writing the browser's storage is done through the
 // small functions at the end, so a test can supply its own storage.
 import { z } from "zod";
-import { largestVariantLabelLength } from "@/lib/catalogue/colors";
+import { largestVariantLabelLength } from "@/lib/catalogue/sizes";
 import {
   basketLineInputSchema,
   type LineOutcome,
@@ -19,8 +19,8 @@ export { largestBasketLineCount };
 // The basket's line adds what it shows offline to the line a confirmation
 // accepts, so both agree on the quantity rules and their French messages.
 export const basketLineSchema = basketLineInputSchema.extend({
-  // What the basket shows when the basket screen is opened offline. A colour
-  // variant's label joins its colours, so the cap follows the fixed lists.
+  // What the basket shows when the basket screen is opened offline. The cap
+  // follows the longest size label.
   costumeModelName: z.string().min(1).max(200),
   label: z.string().min(1).max(largestVariantLabelLength),
 });

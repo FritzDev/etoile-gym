@@ -3,32 +3,18 @@
 import { describe, expect, test } from "vitest";
 import type { SizeType } from "@/generated/prisma/enums";
 import {
-  type StartingColourKey,
-  startingColours,
-} from "@/lib/catalogue/colors";
-import {
   type LossLine,
   lossesOf,
   type StoredLossLine,
 } from "@/lib/reservations/returns";
-
-function storedColour(key: StartingColourKey) {
-  const colour = startingColours.find((row) => row.key === key);
-  if (!colour) {
-    throw new Error(`the starting colour ${key} is missing`);
-  }
-  return { ...colour, deactivatedAt: null };
-}
 
 function row(overrides: {
   quantity: number;
   returnedQty: number | null;
   returnedAt: Date;
   name: string;
-  // null is a colour variant's value, not a missing one.
-  sizeValue?: string | null;
+  sizeValue?: string;
   sizeType?: SizeType;
-  colors?: StartingColourKey[];
   sortOrder?: number;
   team?: string;
   admin?: string;
@@ -41,9 +27,6 @@ function row(overrides: {
     variant: {
       sizeValue: overrides.sizeValue === undefined ? "S" : overrides.sizeValue,
       sizeType: overrides.sizeType ?? "LETTER",
-      colors: (overrides.colors ?? []).map((key) => ({
-        colour: storedColour(key),
-      })),
       sortOrder: overrides.sortOrder ?? 0,
       costumeModel: { name: overrides.name },
     },
@@ -150,32 +133,6 @@ describe("lossesOf", () => {
       "TU adulte",
       "TU enfant",
     ]);
-  });
-
-  test("orders two colour lines of one sort order by their label", () => {
-    const at = new Date("2026-06-01T10:00:00.000Z");
-    const losses = lossesOf([
-      row({
-        quantity: 1,
-        returnedQty: 0,
-        returnedAt: at,
-        name: "Zorro",
-        sizeType: "COLOR",
-        sizeValue: null,
-        colors: ["PINK"],
-      }),
-      row({
-        quantity: 1,
-        returnedQty: 0,
-        returnedAt: at,
-        name: "Zorro",
-        sizeType: "COLOR",
-        sizeValue: null,
-        colors: ["BLUE"],
-      }),
-    ]);
-
-    expect(losses.map(({ label }) => label)).toEqual(["Bleu", "Rose"]);
   });
 
   test("names the coach, the team and the admin of the return", () => {

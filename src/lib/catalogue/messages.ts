@@ -62,10 +62,10 @@ export const colourCreatedMessage = "Couleur créée.";
 export const colourUpdatedMessage = "Couleur enregistrée.";
 
 export const colourDeactivatedMessage =
-  "Couleur désactivée. Elle n’est plus proposée, mais les tailles qui l’ont la gardent.";
+  "Couleur désactivée. Elle n’est plus proposée, mais les costumes qui l’ont la gardent.";
 
 export const colourReactivatedMessage =
-  "Couleur réactivée. Elle est de nouveau proposée dans les tailles et le filtre.";
+  "Couleur réactivée. Elle est de nouveau proposée dans les costumes et le filtre.";
 
 export function notEnoughAvailableMessage(outQty: number) {
   return `Impossible : ${pieceCount(outQty)} en réservation. Le stock total ne peut pas descendre sous ${outQty}.`;
@@ -81,34 +81,6 @@ export function labelTakenMessage({
   return archived
     ? `La taille « ${label} » existe déjà mais elle est archivée. Restaurez-la pour la réutiliser.`
     : "Cette taille existe déjà pour ce costume.";
-}
-
-// A colour variant is named by its colours, so two of them cannot share them.
-// An archived twin is offered to restore, as an archived size is.
-export function colorsTakenMessage({
-  archived,
-  label,
-}: {
-  archived: boolean;
-  label: string;
-}) {
-  return archived
-    ? `La taille « ${label} » existe déjà mais elle est archivée. Restaurez-la pour la réutiliser.`
-    : "Ces couleurs sont déjà celles d’une autre taille de ce costume.";
-}
-
-// The edit form has no restore button: the archived twin is restored from its
-// own card, listed under « Tailles archivées ».
-export function editColorsTakenMessage({
-  archived,
-  label,
-}: {
-  archived: boolean;
-  label: string;
-}) {
-  return archived
-    ? `La taille « ${label} » existe déjà mais elle est archivée. Restaurez-la depuis les tailles archivées.`
-    : "Ces couleurs sont déjà celles d’une autre taille de ce costume.";
 }
 
 // The edit form has no restore button: the archived size is restored from its

@@ -116,16 +116,8 @@ describe("the admin list", () => {
     });
     const variant = (data: NonNullable<Parameters<typeof createVariant>[1]>) =>
       createVariant(db, { costumeModelId: model.id, sortOrder: 0, ...data });
-    const rose = await variant({
-      sizeType: "COLOR",
-      sizeValue: null,
-      colors: ["PINK"],
-    });
-    const bleu = await variant({
-      sizeType: "COLOR",
-      sizeValue: null,
-      colors: ["BLUE"],
-    });
+    const seven = await variant({ sizeType: "AGE", sizeValue: "7" });
+    const ten = await variant({ sizeType: "AGE", sizeValue: "10" });
     const child = await variant({
       sizeType: "ONE_SIZE",
       sizeValue: "CHILD",
@@ -135,7 +127,7 @@ describe("the admin list", () => {
       sizeValue: "ADULT",
     });
     const reservation = await createReservation(db, coach.id, {
-      lines: [rose, bleu, child, adult].map(({ id: variantId }) => ({
+      lines: [ten, child, seven, adult].map(({ id: variantId }) => ({
         variantId,
         quantity: 1,
       })),
@@ -144,10 +136,10 @@ describe("the admin list", () => {
     const listed = await readAdminReservation(db, reservation.id);
 
     expect(listed?.lines.map(({ label }) => label)).toEqual([
-      "Bleu",
-      "Rose",
       "TU adulte",
       "TU enfant",
+      "7 ans",
+      "10 ans",
     ]);
   });
 

@@ -41,9 +41,27 @@ export async function createTeam(
   });
 }
 
-export function createCostumeModel(client: PrismaClient) {
+export async function createCostumeModel(
+  client: PrismaClient,
+  {
+    name = "Short d'exemple",
+    category = "BOTTOM",
+    colours = [],
+  }: {
+    name?: string;
+    category?: "BOTTOM" | "TOP" | "DRESS_JUMPSUIT";
+    // The keys of the starting colours, which emptyDatabase restores.
+    colours?: StartingColourKey[];
+  } = {},
+) {
   return client.costumeModel.create({
-    data: { name: "Short d'exemple", category: "BOTTOM" },
+    data: {
+      name,
+      category,
+      colours: {
+        create: colours.map((key) => ({ colourId: startingColourIds[key] })),
+      },
+    },
   });
 }
 
@@ -53,14 +71,10 @@ const defaultSizeValues = {
   NUMBER: "34",
   ONE_SIZE: "ADULT",
   CUSTOM: "CUSTOM",
-  COLOR: null,
 } as const;
 
 // The callers that only name a size get the type its value belongs to.
-function inferSizeType(sizeValue: string | null | undefined): SizeType {
-  if (sizeValue === null) {
-    return "COLOR";
-  }
+function inferSizeType(sizeValue: string | undefined): SizeType {
   if (sizeValue === undefined || sizeValue === "CUSTOM") {
     return "CUSTOM";
   }
@@ -83,16 +97,13 @@ export async function createVariant(
     sortOrder = 0,
     totalQty = 3,
     availableQty = totalQty,
-    colors = [],
   }: {
     costumeModelId?: string;
     sizeType?: SizeType;
-    sizeValue?: string | null;
+    sizeValue?: string;
     sortOrder?: number;
     totalQty?: number;
     availableQty?: number;
-    // The keys of the starting colours, which emptyDatabase restores.
-    colors?: StartingColourKey[];
   } = {},
 ) {
   const type = sizeType ?? inferSizeType(sizeValue);
@@ -104,9 +115,6 @@ export async function createVariant(
       sortOrder,
       totalQty,
       availableQty,
-      colors: {
-        create: colors.map((key) => ({ colourId: startingColourIds[key] })),
-      },
     },
   });
 }

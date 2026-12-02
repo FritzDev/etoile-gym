@@ -109,6 +109,11 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
     });
     teamLinks += team.coachIds.length;
   }
+  const existingModels = await transaction.costumeModel.findMany({
+    where: { id: { in: seedCostumes.map(({ id }) => id) } },
+    select: { id: true },
+  });
+  const existingModelIds = new Set(existingModels.map(({ id }) => id));
   const models = await transaction.costumeModel.createMany({
     data: seedCostumes.map(({ id, name, category }) => ({
       id,
@@ -118,7 +123,7 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
     skipDuplicates: true,
   });
   const variantRows = seedCostumes.flatMap((model) =>
-    model.variants.map(({ colors: _colors, ...variant }) => ({
+    model.variants.map((variant) => ({
       ...variant,
       costumeModelId: model.id,
       availableQty: variant.totalQty,
@@ -128,36 +133,19 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
     data: variantRows,
     skipDuplicates: true,
   });
-  // A colour row points at a seed variant and a starting colour that this
-  // database has. The migration creates the colours; the seed never does. On a
-  // database seeded before colours existed, the variant rows are there but
-  // their colours are not: this run inserts only those rows and leaves
-  // everything else alone.
-  const seedVariantIds = new Set(variantRows.map(({ id }) => id));
-  const present = await transaction.variant.findMany({
-    where: { id: { in: [...seedVariantIds] } },
-    select: { id: true },
-  });
-  const presentIds = new Set(present.map(({ id }) => id));
-  // A variant that already has a colour was coloured here or by an admin. The
-  // rows are only added to variants that have none, so an admin's change stands
-  // instead of coming back beside the seed's colour.
-  const coloured = await transaction.variantColor.findMany({
-    where: { variantId: { in: [...presentIds] } },
-    select: { variantId: true },
-    distinct: ["variantId"],
-  });
-  const colouredIds = new Set(coloured.map(({ variantId }) => variantId));
-  const variantColors = await transaction.variantColor.createMany({
+  // A colour row points at a seed model and a starting colour that this
+  // database has. The migration creates the colours; the seed never does. Only
+  // a model this run creates gets its colours: zero colours is a state an admin
+  // can choose, so a colour removed from a model that is already there stays
+  // removed (decision 045).
+  const modelColours = await transaction.costumeModelColour.createMany({
     data: seedCostumes.flatMap((model) =>
-      model.variants.flatMap((variant) =>
-        presentIds.has(variant.id) && !colouredIds.has(variant.id)
-          ? variant.colors.map((key) => ({
-              variantId: variant.id,
-              colourId: startingColourIds[key],
-            }))
-          : [],
-      ),
+      existingModelIds.has(model.id)
+        ? []
+        : model.colours.map((key) => ({
+            costumeModelId: model.id,
+            colourId: startingColourIds[key],
+          })),
     ),
     skipDuplicates: true,
   });
@@ -167,7 +155,7 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
     teamLinks,
     models: models.count,
     variants: variants.count,
-    variantColors: variantColors.count,
+    modelColours: modelColours.count,
   };
 }
 
@@ -220,10 +208,10 @@ export async function runSeed({
     if (result.status === "refused") {
       return refuse(result.reason);
     }
-    const { coaches, teams, teamLinks, models, variants, variantColors } =
+    const { coaches, teams, teamLinks, models, variants, modelColours } =
       result.added;
     print(
-      `Added ${coaches} coaches, ${teams} teams with ${teamLinks} team links, ${models} costume models, ${variants} variants and ${variantColors} colours. Rows already there were left as they are.`,
+      `Added ${coaches} coaches, ${teams} teams with ${teamLinks} team links, ${models} costume models, ${variants} variants and ${modelColours} model colours. Rows already there were left as they are.`,
     );
     return true;
   } finally {

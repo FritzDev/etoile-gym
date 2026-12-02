@@ -65,13 +65,12 @@ describe("reading the catalogue as a coach", () => {
   });
 
   test("a model comes with its active sizes in order, and what is out", async () => {
-    const found = await createCostumeModel(db);
+    const found = await createCostumeModel(db, { colours: ["BLUE", "RED"] });
     await createVariant(db, {
       costumeModelId: found.id,
       sizeValue: "M",
       totalQty: 5,
       availableQty: 2,
-      colors: ["BLUE", "RED"],
     });
     const second = await createVariant(db, {
       costumeModelId: found.id,
@@ -97,26 +96,15 @@ describe("reading the catalogue as a coach", () => {
       availableQty: 2,
       outQty: 3,
     });
-    expect(
-      detail?.variants
-        .find(({ label }) => label === "M")
-        ?.colors.map(({ name }) => name),
-    ).toEqual(["Rouge", "Bleu"]);
+    expect(detail?.colours.map(({ name }) => name)).toEqual(["Rouge", "Bleu"]);
   });
 
-  test("a variant comes with its colours in the list's order", async () => {
-    const found = await createCostumeModel(db);
-    await createVariant(db, {
-      costumeModelId: found.id,
-      sizeValue: "ADULT",
-      sizeType: "ONE_SIZE",
-      totalQty: 2,
-      colors: ["NAVY", "WHITE"],
-    });
+  test("a model comes with its colours in the list's order", async () => {
+    const found = await createCostumeModel(db, { colours: ["NAVY", "WHITE"] });
 
     const detail = await readCatalogueModel(db, found.id);
 
-    expect(detail?.variants[0]?.colors.map(({ name }) => name)).toEqual([
+    expect(detail?.colours.map(({ name }) => name)).toEqual([
       "Blanc",
       "Bleu marine",
     ]);
@@ -313,45 +301,55 @@ describe("a page of the list", () => {
 
 describe("the list's filters", () => {
   async function catalogue() {
-    const tutus = await model("Tutus d’été", "BOTTOM");
+    const tutus = await createCostumeModel(db, {
+      name: "Tutus d’été",
+      category: "BOTTOM",
+      colours: ["RED"],
+    });
     await createVariant(db, {
       costumeModelId: tutus.id,
       sizeValue: "7",
       totalQty: 5,
       availableQty: 3,
-      colors: ["RED"],
     });
     await createVariant(db, {
       costumeModelId: tutus.id,
       sizeValue: "S",
       totalQty: 1,
       availableQty: 0,
-      colors: ["RED"],
     });
-    const robes = await model("Robes étoilées", "DRESS_JUMPSUIT");
+    const robes = await createCostumeModel(db, {
+      name: "Robes étoilées",
+      category: "DRESS_JUMPSUIT",
+      colours: ["BLUE"],
+    });
     await createVariant(db, {
       costumeModelId: robes.id,
       sizeValue: "M",
       totalQty: 4,
       availableQty: 2,
-      colors: ["BLUE"],
     });
-    const pareo = await model("Paréo orangé", "BOTTOM");
+    const pareo = await createCostumeModel(db, {
+      name: "Paréo orangé",
+      category: "BOTTOM",
+      colours: ["ORANGE"],
+    });
     await createVariant(db, {
       costumeModelId: pareo.id,
-      sizeValue: null,
-      sizeType: "COLOR",
+      sizeValue: "2",
       totalQty: 4,
       availableQty: 0,
-      colors: ["ORANGE"],
     });
     const vide = await model("Modèle sans taille", "TOP");
-    const hidden = await model("Costume archivé", "TOP");
+    const hidden = await createCostumeModel(db, {
+      name: "Costume archivé",
+      category: "TOP",
+      colours: ["GREEN"],
+    });
     await createVariant(db, {
       costumeModelId: hidden.id,
       sizeValue: "7",
       totalQty: 4,
-      colors: ["GREEN"],
     });
     await archiveModel(hidden.id);
     return { tutus, robes, pareo, vide };
@@ -454,7 +452,7 @@ describe("the list's filters", () => {
     expect(orange.items[0]).toMatchObject({ availableQty: 0, soldOut: true });
   });
 
-  test("a size and a colour must match one variant", async () => {
+  test("a size and a colour must belong to the same model", async () => {
     await catalogue();
 
     expect(
@@ -513,30 +511,31 @@ describe("the list's filters", () => {
 
 describe("the filter options", () => {
   test("offer the catalogue's sizes and active colours, not only a page's", async () => {
-    const first = await model("Tutus");
+    const first = await createCostumeModel(db, {
+      name: "Tutus",
+      colours: ["RED"],
+    });
     await createVariant(db, {
       costumeModelId: first.id,
       sizeValue: "7",
-      colors: ["RED"],
     });
-    const second = await model("Robes");
+    const second = await createCostumeModel(db, {
+      name: "Robes",
+      colours: ["NAVY"],
+    });
     await createVariant(db, {
       costumeModelId: second.id,
       sizeValue: "M",
-      colors: ["NAVY"],
     });
-    const colourOnly = await model("Paréo");
-    await createVariant(db, {
-      costumeModelId: colourOnly.id,
-      sizeValue: null,
-      sizeType: "COLOR",
-      colors: ["ORANGE"],
+    // A colour on an active model with no active variant is still offered.
+    await createCostumeModel(db, { name: "Paréo", colours: ["ORANGE"] });
+    const hidden = await createCostumeModel(db, {
+      name: "Archivé",
+      colours: ["GREEN"],
     });
-    const hidden = await model("Archivé");
     await createVariant(db, {
       costumeModelId: hidden.id,
       sizeValue: "XL",
-      colors: ["GREEN"],
     });
     await archiveModel(hidden.id);
     await db.colour.update({

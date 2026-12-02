@@ -42,7 +42,13 @@ describe("the seeded costumes match the mock", () => {
     const expected = mockCostumes().map(([name, category, , , sizes]) => ({
       name,
       category: categories[category],
-      quantities: Object.values(sizes),
+      // Paréos indiens gave each colour its own quantity in the mock; colours
+      // now belong to the model and stock is counted per size, so the seed
+      // keeps their total on one child size.
+      quantities:
+        name === "Paréos indiens"
+          ? [Object.values(sizes).reduce((sum, quantity) => sum + quantity, 0)]
+          : Object.values(sizes),
     }));
 
     expect(
@@ -54,19 +60,15 @@ describe("the seeded costumes match the mock", () => {
     ).toEqual(expected);
   });
 
-  test("15 models, 35 variants and 246 items", () => {
+  test("15 models, 31 variants and 246 items", () => {
     expect(seedCostumes).toHaveLength(15);
-    expect(variants).toHaveLength(35);
+    expect(variants).toHaveLength(31);
     expect(variants.reduce((sum, { totalQty }) => sum + totalQty, 0)).toBe(246);
   });
 
   test("each stored size is a value of its type's list", () => {
     for (const { sizeType, sizeValue } of variants) {
-      if (sizeType === "COLOR") {
-        expect(sizeValue).toBeNull();
-      } else {
-        expect(sizeValues[sizeType]).toContain(sizeValue);
-      }
+      expect(sizeValues[sizeType]).toContain(sizeValue);
     }
   });
 
@@ -78,16 +80,7 @@ describe("the seeded costumes match the mock", () => {
       if (!variant) {
         throw new Error(`no variant ${index} for ${name}`);
       }
-      return variantLabel({
-        ...variant,
-        colours: variant.colors.map((key) => {
-          const colour = startingColours.find((row) => row.key === key);
-          if (!colour) {
-            throw new Error(`the starting colour ${key} is missing`);
-          }
-          return colour;
-        }),
-      });
+      return variantLabel(variant);
     };
 
     // The mock says « TU 4-5 ans », which no fixed list allows: the seed uses
@@ -96,7 +89,8 @@ describe("the seeded costumes match the mock", () => {
     expect(labelOf("Jupes dorées", 1)).toBe("7 ans");
     expect(labelOf("T-shirt or", 0)).toBe("34");
     expect(labelOf("Costume velours rouge", 0)).toBe("2XL");
-    expect(labelOf("Paréos indiens", 0)).toBe("Orange");
+    // The mock's five colour "sizes" are now one size and five model colours.
+    expect(labelOf("Paréos indiens", 0)).toBe("TU enfant");
   });
 
   test("the variants of a model are numbered from 0, in order", () => {
@@ -107,20 +101,24 @@ describe("the seeded costumes match the mock", () => {
     }
   });
 
-  test("every colour is a starting colour, and a colour variant has one", () => {
+  test("every colour of a model is a starting colour", () => {
     const keys = startingColours.map(({ key }) => key);
-    for (const { sizeType, colors: variantColors } of variants) {
-      for (const color of variantColors) {
-        expect(keys).toContain(color);
+    for (const { colours } of seedCostumes) {
+      for (const colour of colours) {
+        expect(keys).toContain(colour);
       }
-      if (sizeType === "COLOR") {
-        expect(variantColors.length).toBeGreaterThan(0);
-      }
+      // The seed writes at least one colour per costume, so that the filter
+      // works.
+      expect(colours.length).toBeGreaterThan(0);
     }
-    // The seed writes a colour for all its variants, so that the filter works.
-    for (const { colors: variantColors } of variants) {
-      expect(variantColors.length).toBeGreaterThan(0);
-    }
+    // Paréos indiens has the five colours the mock gave it as "sizes".
+    expect(seedCostumes[2]?.colours).toEqual([
+      "ORANGE",
+      "PURPLE",
+      "YELLOW",
+      "RED",
+      "NAVY",
+    ]);
   });
 });
 

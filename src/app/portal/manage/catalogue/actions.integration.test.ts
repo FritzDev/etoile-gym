@@ -57,8 +57,8 @@ async function catalogueState() {
   return {
     models: await db.costumeModel.findMany({ orderBy: { id: "asc" } }),
     variants: await db.variant.findMany({ orderBy: { id: "asc" } }),
-    colors: await db.variantColor.findMany({
-      orderBy: [{ variantId: "asc" }, { colourId: "asc" }],
+    modelColours: await db.costumeModelColour.findMany({
+      orderBy: [{ costumeModelId: "asc" }, { colourId: "asc" }],
     }),
   };
 }
@@ -105,12 +105,17 @@ const requests: Record<
   (target: Target) => Promise<{ status: string }>
 > = {
   createModel: () =>
-    actions.createModel({ name: "Nouveau costume", category: "TOP" }),
+    actions.createModel({
+      name: "Nouveau costume",
+      category: "TOP",
+      colors: [startingColourIds.RED],
+    }),
   updateModel: ({ modelId }) =>
     actions.updateModel({
       costumeModelId: modelId,
       name: "Nom modifié",
       category: "TOP",
+      colors: [startingColourIds.BLUE],
     }),
   archiveModel: ({ modelId }) =>
     actions.archiveModel({ costumeModelId: modelId }),
@@ -123,7 +128,6 @@ const requests: Record<
       sizeType: "LETTER",
       sortOrder: 9,
       totalQty: 2,
-      colors: [startingColourIds.RED],
     }),
   updateVariant: ({ variantId }) =>
     actions.updateVariant({
@@ -133,7 +137,6 @@ const requests: Record<
       sortOrder: 1,
       totalQty: 2,
       previousTotal: 3,
-      colors: [startingColourIds.RED, startingColourIds.BLUE],
     }),
   archiveVariant: ({ variantId }) => actions.archiveVariant({ variantId }),
   restoreVariant: ({ archivedVariantId }) =>
@@ -238,6 +241,7 @@ describe("invalid input from an admin", () => {
       status: "invalid-fields",
       errors: {
         sizeType: "Choisissez un type de taille.",
+        sizeValue: "Choisissez une taille.",
         sortOrder: "Saisissez un ordre.",
         totalQty: "La quantité ne peut pas être négative.",
       },
@@ -307,6 +311,7 @@ describe("admin actions", () => {
     const model = await actions.createModel({
       name: "  Tutus\u200B rouges ",
       category: "BOTTOM",
+      colors: [startingColourIds.RED],
     });
     if (model.status !== "created") {
       throw new Error(model.status);
@@ -332,53 +337,35 @@ describe("admin actions", () => {
     ).toMatchObject({ sizeValue: "7", totalQty: 5, availableQty: 5 });
   });
 
-  test("a variant keeps its colours, and a colour variant needs one", async () => {
+  test("a costume model keeps its colours, and a deactivated one can only be kept or removed", async () => {
     await signedIn("ADMIN");
     const model = await createCostumeModel(db);
 
     expect(
-      await actions.createVariant({
+      await actions.updateModel({
         costumeModelId: model.id,
-        sizeValue: null,
-        sizeType: "COLOR",
-        sortOrder: 0,
-        totalQty: 1,
-      }),
-    ).toEqual({
-      status: "invalid-fields",
-      errors: { colors: "Choisissez au moins une couleur." },
-    });
-
-    expect(
-      await actions.createVariant({
-        costumeModelId: model.id,
-        sizeValue: null,
-        sizeType: "COLOR",
-        sortOrder: 0,
-        totalQty: 1,
+        name: "Short d'exemple",
+        category: "BOTTOM",
         colors: [
           startingColourIds.BLUE,
           startingColourIds.RED,
           startingColourIds.BLUE,
         ],
       }),
-    ).toMatchObject({ status: "created" });
-
-    const stored = await db.variant.findFirstOrThrow({
-      where: { costumeModelId: model.id },
-      include: { colors: true },
-    });
-    expect(stored.colors.map(({ colourId }) => colourId).sort()).toEqual(
-      [startingColourIds.BLUE, startingColourIds.RED].sort(),
-    );
-
+    ).toEqual({ status: "updated" });
     expect(
-      await actions.createVariant({
+      await db.costumeModelColour.findMany({
+        where: { costumeModelId: model.id },
+      }),
+    ).toHaveLength(2);
+
+    // An unknown colour is refused before anything is written.
+    const before = await catalogueState();
+    expect(
+      await actions.updateModel({
         costumeModelId: model.id,
-        sizeValue: "CUSTOM",
-        sizeType: "CUSTOM",
-        sortOrder: 1,
-        totalQty: 1,
+        name: "Short d'exemple",
+        category: "BOTTOM",
         colors: [randomUUID()],
       }),
     ).toEqual({
@@ -387,67 +374,28 @@ describe("admin actions", () => {
         colors: "Cette couleur n’est plus proposée. Rechargez la page.",
       },
     });
+    expect(await catalogueState()).toEqual(before);
 
-    // An edit replaces the colours rather than adding to them.
-    expect(
-      await actions.updateVariant({
-        variantId: stored.id,
-        sizeValue: null,
-        sizeType: "COLOR",
-        sortOrder: 0,
-        totalQty: 1,
-        previousTotal: 1,
-        colors: [startingColourIds.GREEN],
-      }),
-    ).toEqual({ status: "updated" });
-    expect(
-      await db.variantColor.findMany({ where: { variantId: stored.id } }),
-    ).toEqual([{ variantId: stored.id, colourId: startingColourIds.GREEN }]);
-
-    // A request that names no colours is refused, not taken as "none": an
-    // update replaces them, so writing [] would delete what is stored.
-    expect(
-      await actions.updateVariant({
-        variantId: stored.id,
-        sizeValue: null,
-        sizeType: "COLOR",
-        sortOrder: 0,
-        totalQty: 1,
-        previousTotal: 1,
-      }),
-    ).toEqual({
-      status: "invalid-fields",
-      errors: { colors: "Choisissez une couleur de la liste." },
-    });
-    expect(
-      await db.variantColor.findMany({ where: { variantId: stored.id } }),
-    ).toEqual([{ variantId: stored.id, colourId: startingColourIds.GREEN }]);
-  });
-
-  test("a deactivated colour stays on its variant, can be removed, and cannot be added", async () => {
-    await signedIn("ADMIN");
-    const model = await createCostumeModel(db);
-    const variant = await createVariant(db, {
-      costumeModelId: model.id,
-      sizeType: "LETTER",
-      sizeValue: "S",
-      totalQty: 3,
-      colors: ["RED"],
-    });
-    await db.colour.update({
-      where: { id: startingColourIds.RED },
+    // A deactivated colour stays on the model that has it.
+    await db.colour.updateMany({
+      where: { id: { in: [startingColourIds.RED, startingColourIds.BLUE] } },
       data: { deactivatedAt: new Date() },
     });
-
-    // A new variant cannot take it.
     expect(
-      await actions.createVariant({
+      await actions.updateModel({
         costumeModelId: model.id,
-        sizeValue: "M",
-        sizeType: "LETTER",
-        sortOrder: 1,
-        totalQty: 1,
+        name: "Short d'exemple",
+        category: "BOTTOM",
         colors: [startingColourIds.RED],
+      }),
+    ).toEqual({ status: "updated" });
+    // A deactivated colour the model does not have cannot be added.
+    expect(
+      await actions.updateModel({
+        costumeModelId: model.id,
+        name: "Short d'exemple",
+        category: "BOTTOM",
+        colors: [startingColourIds.RED, startingColourIds.BLUE],
       }),
     ).toEqual({
       status: "invalid-fields",
@@ -455,36 +403,78 @@ describe("admin actions", () => {
         colors: "Cette couleur n’est plus proposée. Rechargez la page.",
       },
     });
-
-    // The variant that has it keeps it, then drops it.
+    // Removing it is allowed.
     expect(
-      await actions.updateVariant({
-        variantId: variant.id,
-        sizeValue: "S",
-        sizeType: "LETTER",
-        sortOrder: 0,
-        totalQty: 3,
-        previousTotal: 3,
-        colors: [startingColourIds.RED],
-      }),
-    ).toEqual({ status: "updated" });
-    expect(
-      await actions.updateVariant({
-        variantId: variant.id,
-        sizeValue: "S",
-        sizeType: "LETTER",
-        sortOrder: 0,
-        totalQty: 3,
-        previousTotal: 3,
+      await actions.updateModel({
+        costumeModelId: model.id,
+        name: "Short d'exemple",
+        category: "BOTTOM",
         colors: [],
       }),
     ).toEqual({ status: "updated" });
     expect(
-      await db.variantColor.count({ where: { variantId: variant.id } }),
+      await db.costumeModelColour.count({
+        where: { costumeModelId: model.id },
+      }),
     ).toBe(0);
   });
 
-  test("refuses more colours than a variant's label can hold", async () => {
+  test("a colour refused as unavailable reloads the form that offered it", async () => {
+    await signedIn("ADMIN");
+    const model = await createCostumeModel(db);
+
+    expect(
+      await actions.createModel({
+        name: "Costume",
+        category: "BOTTOM",
+        colors: [randomUUID()],
+      }),
+    ).toEqual({
+      status: "invalid-fields",
+      errors: {
+        colors: "Cette couleur n’est plus proposée. Rechargez la page.",
+      },
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+
+    vi.mocked(refresh).mockClear();
+    expect(
+      await actions.updateModel({
+        costumeModelId: model.id,
+        name: "Costume",
+        category: "BOTTOM",
+        colors: [randomUUID()],
+      }),
+    ).toEqual({
+      status: "invalid-fields",
+      errors: {
+        colors: "Cette couleur n’est plus proposée. Rechargez la page.",
+      },
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  test("refuses more colours than a costume can hold", async () => {
+    await signedIn("ADMIN");
+
+    expect(
+      await actions.createModel({
+        name: "Costume",
+        category: "BOTTOM",
+        colors: Array.from({ length: largestColourCount + 1 }, () =>
+          randomUUID(),
+        ),
+      }),
+    ).toEqual({
+      status: "invalid-fields",
+      errors: {
+        colors: `Un costume ne peut pas porter plus de ${largestColourCount} couleurs.`,
+      },
+    });
+    expect(await db.costumeModel.count()).toBe(0);
+  });
+
+  test("refuses the removed colour size type", async () => {
     await signedIn("ADMIN");
     const model = await createCostumeModel(db);
 
@@ -495,14 +485,12 @@ describe("admin actions", () => {
         sizeType: "COLOR",
         sortOrder: 0,
         totalQty: 1,
-        colors: Array.from({ length: largestColourCount + 1 }, () =>
-          randomUUID(),
-        ),
       }),
     ).toEqual({
       status: "invalid-fields",
       errors: {
-        colors: `Une taille ne peut pas porter plus de ${largestColourCount} couleurs.`,
+        sizeType: "Choisissez un type de taille.",
+        sizeValue: "Choisissez une taille.",
       },
     });
     expect(
@@ -528,7 +516,6 @@ describe("admin actions", () => {
       sortOrder: variant.sortOrder,
       totalQty: 7,
       previousTotal: 5,
-      colors: [],
     });
 
     expect(result).toEqual({ status: "updated" });
@@ -552,7 +539,6 @@ describe("admin actions", () => {
         sortOrder: variant.sortOrder,
         totalQty: 2,
         previousTotal: 5,
-        colors: [],
       }),
     ).toEqual({ status: "not-enough-available", outQty: 3 });
   });
@@ -627,6 +613,7 @@ describe("admin actions", () => {
         costumeModelId: randomUUID(),
         name: "Inconnu",
         category: "TOP",
+        colors: [],
       }),
     ).toEqual({ status: "not-found" });
     expect(
@@ -637,7 +624,6 @@ describe("admin actions", () => {
         sortOrder: 0,
         totalQty: 1,
         previousTotal: 1,
-        colors: [],
       }),
     ).toEqual({ status: "not-found" });
     expect(

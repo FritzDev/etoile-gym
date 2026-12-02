@@ -3,7 +3,6 @@
 import { useId, useState } from "react";
 import { ColourSwatch } from "@/components/colour-swatch";
 import { FieldError } from "@/components/form-message";
-import { Hint } from "@/components/hint";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useHydrated } from "@/components/use-hydrated";
@@ -22,18 +21,28 @@ import {
   sizeValuesFor,
 } from "@/lib/catalogue/sizes";
 
-// The fields of the forms that create and edit a costume model.
+// The fields of the forms that create and edit a costume model. A model
+// carries zero, one or several colours (docs/DECISIONS.md, 045).
 export function ModelFields({
   defaults,
+  colours,
   errors,
 }: {
-  defaults: { name: string; category: Category };
+  defaults: {
+    name: string;
+    category: Category;
+    colors: readonly { id: string }[];
+  };
+  // The colours a form may offer. A new model gets the active ones only; an
+  // edit also keeps the deactivated colours the model already has.
+  colours: readonly ColourRef[];
   errors: CatalogueErrors;
 }) {
   // Next.js keeps earlier forms in the document: no two may share an id.
   const id = useId();
   const nameId = `${id}name`;
   const categoryErrorId = `${id}category-error`;
+  const colorsId = `${id}colors`;
 
   return (
     <>
@@ -73,6 +82,36 @@ export function ModelFields({
         ))}
         <FieldError id={categoryErrorId} message={errors.category} />
       </fieldset>
+      <fieldset
+        className="grid gap-2"
+        aria-describedby={errors.colors ? `${colorsId}-error` : undefined}
+      >
+        <legend className="mb-2 text-sm font-medium">Couleurs</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {colours.map((colour) => (
+            <label
+              key={colour.id}
+              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-3 has-checked:border-primary has-checked:bg-secondary"
+            >
+              <input
+                type="checkbox"
+                name="colors"
+                value={colour.id}
+                defaultChecked={defaults.colors.some(
+                  ({ id }) => id === colour.id,
+                )}
+                className="size-4 shrink-0 accent-primary"
+              />
+              <ColourSwatch hex={colour.hex} />
+              <span className="min-w-0 break-words">
+                {colour.name}
+                {colour.active ? null : " (désactivée)"}
+              </span>
+            </label>
+          ))}
+        </div>
+        <FieldError id={`${colorsId}-error`} message={errors.colors} />
+      </fieldset>
     </>
   );
 }
@@ -84,7 +123,6 @@ export function VariantFields({
   defaults,
   errors,
   previousTotal,
-  colours,
   followListOrder = false,
 }: {
   defaults: {
@@ -92,12 +130,8 @@ export function VariantFields({
     sizeType: SizeType;
     sortOrder: number;
     totalQty: number;
-    colors: readonly { id: string }[];
   };
   errors: CatalogueErrors;
-  // The colours a form may offer. A new variant gets the active ones only; an
-  // edit also keeps the deactivated colour the variant already has.
-  colours: readonly ColourRef[];
   // The total the form showed: the edit sends the difference back.
   previousTotal?: number;
   // A new variant starts at the position of its value in the list. An admin
@@ -111,7 +145,6 @@ export function VariantFields({
   const id = useId();
   const sizeTypeId = `${id}size-type`;
   const sizeValueId = `${id}size-value`;
-  const colorsId = `${id}colors`;
   const sortOrderId = `${id}sort-order`;
   const totalId = `${id}total`;
   const [sizeType, setSizeType] = useState<SizeType>(defaults.sizeType);
@@ -160,63 +193,29 @@ export function VariantFields({
         </select>
         <FieldError id={`${sizeTypeId}-error`} message={errors.sizeType} />
       </div>
-      {sizeType === "COLOR" ? (
-        <Hint>Une taille de type couleur est nommée par ses couleurs.</Hint>
-      ) : (
-        <div className="grid gap-2">
-          <Label htmlFor={sizeValueId}>Taille</Label>
-          <select
-            id={sizeValueId}
-            name="sizeValue"
-            value={sizeValue}
-            disabled={!hydrated}
-            onChange={(event) => changeSizeValue(event.currentTarget.value)}
-            className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
-            aria-invalid={errors.sizeValue ? true : undefined}
-            aria-describedby={
-              errors.sizeValue ? `${sizeValueId}-error` : undefined
-            }
-          >
-            <option value="">Choisissez une taille</option>
-            {sizeValuesFor(sizeType).map((value) => (
-              <option key={value} value={value}>
-                {sizeValueLabel(sizeType, value)}
-              </option>
-            ))}
-          </select>
-          <FieldError id={`${sizeValueId}-error`} message={errors.sizeValue} />
-        </div>
-      )}
-      <fieldset
-        className="grid gap-2"
-        aria-describedby={errors.colors ? `${colorsId}-error` : undefined}
-      >
-        <legend className="mb-2 text-sm font-medium">Couleurs</legend>
-        <div className="grid grid-cols-2 gap-2">
-          {colours.map((colour) => (
-            <label
-              key={colour.id}
-              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-3 has-checked:border-primary has-checked:bg-secondary"
-            >
-              <input
-                type="checkbox"
-                name="colors"
-                value={colour.id}
-                defaultChecked={defaults.colors.some(
-                  ({ id }) => id === colour.id,
-                )}
-                className="size-4 shrink-0 accent-primary"
-              />
-              <ColourSwatch hex={colour.hex} />
-              <span className="min-w-0 break-words">
-                {colour.name}
-                {colour.active ? null : " (désactivée)"}
-              </span>
-            </label>
+      <div className="grid gap-2">
+        <Label htmlFor={sizeValueId}>Taille</Label>
+        <select
+          id={sizeValueId}
+          name="sizeValue"
+          value={sizeValue}
+          disabled={!hydrated}
+          onChange={(event) => changeSizeValue(event.currentTarget.value)}
+          className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
+          aria-invalid={errors.sizeValue ? true : undefined}
+          aria-describedby={
+            errors.sizeValue ? `${sizeValueId}-error` : undefined
+          }
+        >
+          <option value="">Choisissez une taille</option>
+          {sizeValuesFor(sizeType).map((value) => (
+            <option key={value} value={value}>
+              {sizeValueLabel(sizeType, value)}
+            </option>
           ))}
-        </div>
-        <FieldError id={`${colorsId}-error`} message={errors.colors} />
-      </fieldset>
+        </select>
+        <FieldError id={`${sizeValueId}-error`} message={errors.sizeValue} />
+      </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="grid gap-2">
           <Label htmlFor={sortOrderId}>Ordre</Label>

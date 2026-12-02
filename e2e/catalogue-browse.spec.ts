@@ -22,20 +22,29 @@ const cardFor = (page: Page, name: string) =>
 
 async function createCatalogue(accounts: Accounts, token: string) {
   const client = accounts.client;
-  const model = (name: string, category: Category) =>
+  const model = (
+    name: string,
+    category: Category,
+    colours: StartingColourKey[] = [],
+  ) =>
     client.costumeModel.create({
-      data: { name: `${name} ${token}`, category },
+      data: {
+        name: `${name} ${token}`,
+        category,
+        colours: {
+          create: colours.map((key) => ({ colourId: startingColourIds[key] })),
+        },
+      },
     });
   const variant = (
     costumeModelId: string,
-    sizeValue: string | null,
-    sizeType: "AGE" | "LETTER" | "ONE_SIZE" | "COLOR",
+    sizeValue: string,
+    sizeType: "AGE" | "LETTER" | "ONE_SIZE",
     totalQty: number,
     availableQty: number,
     options: {
       sortOrder?: number;
       archived?: boolean;
-      colors?: StartingColourKey[];
     } = {},
   ) =>
     client.variant.create({
@@ -47,40 +56,32 @@ async function createCatalogue(accounts: Accounts, token: string) {
         totalQty,
         availableQty,
         archivedAt: options.archived ? new Date() : null,
-        colors: {
-          create: (options.colors ?? []).map((key) => ({
-            colourId: startingColourIds[key],
-          })),
-        },
       },
     });
 
-  const summer = await model("Tutus d’été", "BOTTOM");
+  const summer = await model("Tutus d’été", "BOTTOM", ["RED"]);
   const summerSeven = await variant(summer.id, "7", "AGE", 5, 3, {
     sortOrder: 0,
-    colors: ["RED"],
   });
   await variant(summer.id, "ADULT", "ONE_SIZE", 1, 1, {
     sortOrder: 1,
-    colors: ["WHITE"],
   });
   await variant(summer.id, "8", "AGE", 4, 4, {
     sortOrder: 2,
     archived: true,
-    colors: ["RED"],
   });
 
-  const winter = await model("Tutus d’hiver", "TOP");
-  await variant(winter.id, "7", "AGE", 2, 0, { colors: ["RED"] });
+  const winter = await model("Tutus d’hiver", "TOP", ["RED"]);
+  await variant(winter.id, "7", "AGE", 2, 0);
 
-  const dress = await model("Robes étoilées", "DRESS_JUMPSUIT");
-  await variant(dress.id, "M", "LETTER", 4, 2, { colors: ["BLUE"] });
+  const dress = await model("Robes étoilées", "DRESS_JUMPSUIT", ["BLUE"]);
+  await variant(dress.id, "M", "LETTER", 4, 2);
 
-  const pareo = await model("Paréo orangé", "BOTTOM");
-  await variant(pareo.id, null, "COLOR", 4, 0, { colors: ["ORANGE"] });
+  const pareo = await model("Paréo orangé", "BOTTOM", ["ORANGE"]);
+  await variant(pareo.id, "CHILD", "ONE_SIZE", 4, 0);
 
-  const archived = await model("Costume archivé", "TOP");
-  await variant(archived.id, "7", "AGE", 5, 5, { colors: ["RED"] });
+  const archived = await model("Costume archivé", "TOP", ["RED"]);
+  await variant(archived.id, "7", "AGE", 5, 5);
   await client.costumeModel.update({
     where: { id: archived.id },
     data: { archivedAt: new Date() },
@@ -177,9 +178,8 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(summer).toBeVisible();
   await expect(winter).toHaveCount(0);
 
-  // The colour filter offers the active variants' colours, in the list's order,
-  // with their swatch and their name, and the size filter no longer lists a
-  // colour variant's label.
+  // The colour filter offers the active models' colours, in the list's order,
+  // with their swatch and their name. Every variant has a size now.
   const colourGroup = page.getByRole("group", { name: "Couleur" });
   await expect(colourGroup.getByRole("radio", { name: "Rouge" })).toHaveCount(
     1,
@@ -196,22 +196,22 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(size.locator('optgroup[label="Couleur"]')).toHaveCount(0);
   await expect(size.locator('option[value="ORANGE"]')).toHaveCount(0);
 
-  // A colour combines with the size: one variant must match both.
+  // A colour combines with the size: the model must offer both.
   await page.getByLabel("Disponibilité").selectOption("all");
   await colourGroup.getByRole("radio", { name: "Rouge" }).check();
   await expect(summer).toContainText("3 disponibles en 7 ans, rouge");
   await expect(winter).toContainText("0 disponible en 7 ans, rouge");
   await expect(dress).toHaveCount(0);
 
-  // Sold out is worked out on the variants of that colour alone.
+  // Sold out is worked out on the size's variants, of a model with the colour.
   await page.getByLabel("Disponibilité").selectOption("sold-out");
   await expect(winter).toBeVisible();
   await expect(summer).toHaveCount(0);
   await page.getByLabel("Disponibilité").selectOption("all");
 
-  // The colour on its own counts every variant of it, and names it.
+  // The colour on its own counts every active variant of the model.
   await size.selectOption("");
-  await expect(summer).toContainText("3 disponibles en rouge");
+  await expect(summer).toContainText("4 disponibles en rouge");
   await expect(dress).toHaveCount(0);
 
   await page

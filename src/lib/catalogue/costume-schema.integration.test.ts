@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import { startingColourIds } from "@/lib/catalogue/colors";
-import { type SizeTypeWithValue, sizeValues } from "@/lib/catalogue/sizes";
+import { sizeValues } from "@/lib/catalogue/sizes";
 import { db } from "@/lib/core/db";
 import {
   createCoach,
@@ -203,7 +203,9 @@ describe("a variant size comes from the fixed list of its type", () => {
   const refused = "23514 Variant_size_check";
 
   test("every value of every list is accepted", async () => {
-    for (const sizeType of Object.keys(sizeValues) as SizeTypeWithValue[]) {
+    for (const sizeType of Object.keys(
+      sizeValues,
+    ) as (keyof typeof sizeValues)[]) {
       for (const sizeValue of sizeValues[sizeType]) {
         const model = await createCostumeModel(db);
 
@@ -259,18 +261,22 @@ describe("a variant size comes from the fixed list of its type", () => {
     ).toBe(refused);
   });
 
-  test("a colour variant has no value, and only it may lack one", async () => {
+  test("a variant without a value is refused, whatever its type", async () => {
+    const model = await createCostumeModel(db);
+
+    for (const sizeType of Object.keys(sizeValues)) {
+      expect(await insertVariant(model.id, { sizeType, sizeValue: null })).toBe(
+        "23502 sizeValue",
+      );
+    }
+  });
+
+  test("the removed COLOR type is refused", async () => {
     const model = await createCostumeModel(db);
 
     expect(
-      await insertVariant(model.id, { sizeType: "COLOR", sizeValue: null }),
-    ).toBe("accepted");
-    expect(
       await insertVariant(model.id, { sizeType: "COLOR", sizeValue: "7" }),
-    ).toBe(refused);
-    expect(
-      await insertVariant(model.id, { sizeType: "AGE", sizeValue: null }),
-    ).toBe(refused);
+    ).toBe("22P02");
   });
 });
 
@@ -336,79 +342,70 @@ describe("one variant size per model", () => {
       ),
     ).toBe(taken);
   });
-
-  test("several colour variants coexist, since they have no value", async () => {
-    const model = await createCostumeModel(db);
-
-    expect(
-      await insertVariant(model.id, { sizeType: "COLOR", sizeValue: null }),
-    ).toBe("accepted");
-    expect(
-      await insertVariant(model.id, { sizeType: "COLOR", sizeValue: null }),
-    ).toBe("accepted");
-  });
 });
 
-describe("a variant's colours point at the Colour table", () => {
-  const insertColor = (variantId: string, colourId: string) =>
+describe("a costume model's colours point at the Colour table", () => {
+  const insertColour = (costumeModelId: string, colourId: string) =>
     refusalOf(
       () => db.$executeRaw`
-        INSERT INTO "VariantColor" ("variantId", "colourId")
-        VALUES (${variantId}, ${colourId})`,
+        INSERT INTO "CostumeModelColour" ("costumeModelId", "colourId")
+        VALUES (${costumeModelId}, ${colourId})`,
     );
 
   test("an unknown colour is refused", async () => {
-    const variant = await createVariant(db);
+    const model = await createCostumeModel(db);
 
-    expect(await insertColor(variant.id, randomUUID())).toBe(
-      "23503 VariantColor_colourId_fkey",
+    expect(await insertColour(model.id, randomUUID())).toBe(
+      "23503 CostumeModelColour_colourId_fkey",
     );
   });
 
-  test("a colour is stored once per variant", async () => {
-    const variant = await createVariant(db);
+  test("a colour is stored once per model", async () => {
+    const model = await createCostumeModel(db);
 
-    expect(await insertColor(variant.id, startingColourIds.RED)).toBe(
+    expect(await insertColour(model.id, startingColourIds.RED)).toBe(
       "accepted",
     );
-    expect(await insertColor(variant.id, startingColourIds.RED)).toBe(
-      "23505 VariantColor_pkey",
+    expect(await insertColour(model.id, startingColourIds.RED)).toBe(
+      "23505 CostumeModelColour_pkey",
     );
   });
 
-  test("the same colour belongs to several variants", async () => {
-    const first = await createVariant(db);
-    const second = await createVariant(db);
-    await insertColor(first.id, startingColourIds.RED);
+  test("the same colour belongs to several models", async () => {
+    const first = await createCostumeModel(db);
+    const second = await createCostumeModel(db);
+    await insertColour(first.id, startingColourIds.RED);
 
-    expect(await insertColor(second.id, startingColourIds.RED)).toBe(
+    expect(await insertColour(second.id, startingColourIds.RED)).toBe(
       "accepted",
     );
   });
 
-  test("a colour needs its variant, and goes with it", async () => {
-    expect(await insertColor(randomUUID(), startingColourIds.RED)).toBe(
-      "23503 VariantColor_variantId_fkey",
+  test("a colour needs its model, and goes with it", async () => {
+    expect(await insertColour(randomUUID(), startingColourIds.RED)).toBe(
+      "23503 CostumeModelColour_costumeModelId_fkey",
     );
 
-    const variant = await createVariant(db, { colors: ["RED", "BLUE"] });
-    await db.variant.delete({ where: { id: variant.id } });
+    const model = await createCostumeModel(db, {
+      colours: ["RED", "BLUE"],
+    });
+    await db.costumeModel.delete({ where: { id: model.id } });
 
-    expect(await db.variantColor.count()).toBe(0);
+    expect(await db.costumeModelColour.count()).toBe(0);
   });
 
-  test("a colour that a variant has cannot be deleted", async () => {
-    const variant = await createVariant(db, { colors: ["RED"] });
+  test("a colour that a costume model has cannot be deleted", async () => {
+    const model = await createCostumeModel(db, { colours: ["RED"] });
 
     expect(
       await refusalOf(() =>
         db.colour.delete({ where: { id: startingColourIds.RED } }),
       ),
-    ).toBe("23001 VariantColor_colourId_fkey");
+    ).toBe("23001 CostumeModelColour_colourId_fkey");
     expect(
       await db.colour.count({ where: { id: startingColourIds.RED } }),
     ).toBe(1);
-    expect(variant.id).toBeTruthy();
+    expect(model.id).toBeTruthy();
   });
 });
 
@@ -881,7 +878,7 @@ describe("deleting never removes history", () => {
 });
 
 describe("what the database holds", () => {
-  test("deletes follow only sign-in data and a variant's colours", async () => {
+  test("deletes follow only sign-in data and a model's colours", async () => {
     // Anything that deletes or blanks rows by itself: cascade, set null and
     // set default. A new one must be argued for here.
     const rows = await db.$queryRaw<{ name: string }[]>`
@@ -892,11 +889,11 @@ describe("what the database holds", () => {
 
     expect(rows.map(({ name }) => name)).toEqual([
       "Account_userId_fkey",
+      // A model's colours describe the model, not a record of the past: they
+      // go with it instead of keeping it undeletable (decision 045). The colour
+      // they point at restricts its deletion.
+      "CostumeModelColour_costumeModelId_fkey",
       "Session_userId_fkey",
-      // A variant's colours describe the variant, not a record of the past:
-      // they go with it instead of keeping it undeletable (decision 036). The
-      // colour they point at restricts its deletion.
-      "VariantColor_variantId_fkey",
       // A coach's teams describe the account, not a record of the past: the
       // links go with it, while reservations and the team itself stay
       // (decision 034). PostgreSQL sorts these identifiers after the others.
@@ -940,7 +937,7 @@ describe("what the database holds", () => {
             THEN ' unique ' ELSE ' ' END) AS index
       FROM pg_indexes
       WHERE schemaname = current_schema() AND tablename IN ('CostumeModel',
-        'Variant', 'VariantColor', 'BookingWindow', 'Reservation',
+        'Variant', 'CostumeModelColour', 'BookingWindow', 'Reservation',
         'ReservationLine')`;
 
     expect(rows.map(({ index }) => index).sort()).toEqual(
@@ -963,10 +960,10 @@ describe("what the database holds", () => {
         // The join from a model to its active variants, for the list and its
         // size options (pagination migration).
         'Variant ("costumeModelId", "archivedAt")',
-        'Variant unique ("costumeModelId", "sizeValue") WHERE ("sizeValue" IS NOT NULL)',
+        'Variant unique ("costumeModelId", "sizeValue")',
         "Variant unique (id)",
-        'VariantColor ("colourId")',
-        'VariantColor unique ("variantId", "colourId")',
+        'CostumeModelColour ("colourId")',
+        'CostumeModelColour unique ("costumeModelId", "colourId")',
       ].sort(),
     );
   });

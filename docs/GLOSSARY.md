@@ -10,12 +10,12 @@ is the single mapping between the two. Read it before naming anything; never int
 | --- | --- | --- | --- |
 | costume model | `CostumeModel` | Costume, modèle | One kind of costume, with a name, a category and a photo, for example red tutus |
 | category | `CostumeModel.category`, `Category` | Catégorie | `BOTTOM` (Bas), `TOP` (Hauts), `DRESS_JUMPSUIT` (Robes & combis) |
-| variant | `Variant` | Taille | What stock is counted on: a size value, or a colour. A model has 1..n variants |
+| variant | `Variant` | Taille | What stock is counted on: a size value. A model has 1..n variants |
 | a variant's costume model | `Variant.costumeModel`, `costumeModelId` | Costume | Not `model`, which Prisma uses for something else |
-| variant label | — (derived by `variantLabel()`) | Taille | The French label shown for a variant, for example « 7 ans », « TU enfant » or « Rouge, Bleu marine ». Never stored |
-| colour | `Colour`, `VariantColor.colourId` | Couleur | A colour of a variant, from the list admins keep. French name, swatch, order, deactivated rather than deleted. Zero, one or several |
-| size type | `Variant.sizeType`, `SizeType` | Type de taille | `AGE` (Âge), `LETTER` (Lettre), `NUMBER` (Numéro), `ONE_SIZE` (Taille unique, TU), `CUSTOM` (Sur mesure), `COLOR` (Couleur) |
-| size value | `Variant.sizeValue` | Taille | The chosen value of the fixed list of its type, in English (`7`, `XL`, `34`, `ADULT`, `CHILD`, `CUSTOM`). Empty for `COLOR`: the variant is its colours. Unique per model |
+| variant label | — (derived by `variantLabel()`) | Taille | The French label shown for a variant, for example « 7 ans » or « TU enfant ». Never stored |
+| colour | `Colour`, `CostumeModelColour.colourId` | Couleur | A colour of a costume model, from the list admins keep. French name, swatch, order, deactivated rather than deleted. Zero, one or several |
+| size type | `Variant.sizeType`, `SizeType` | Type de taille | `AGE` (Âge), `LETTER` (Lettre), `NUMBER` (Numéro), `ONE_SIZE` (Taille unique, TU), `CUSTOM` (Sur mesure) |
+| size value | `Variant.sizeValue` | Taille | The chosen value of the fixed list of its type, in English (`7`, `XL`, `34`, `ADULT`, `CHILD`, `CUSTOM`). Required. Unique per model |
 | one size adult/child | `Variant.sizeValue` (`ADULT`, `CHILD`) | TU adulte, TU enfant | The only two one-size values; no other one-size spelling |
 | sort order | `Variant.sortOrder` | Ordre | Order of the variants of a model |
 | photo | `CostumeModel.photoKey` | Photo | The key says where the stored photo is |
@@ -39,11 +39,12 @@ is the single mapping between the two. Read it before naming anything; never int
 ### Colours
 
 A **colour** is a row of `Colour`, kept by admins (`docs/DECISIONS.md` → 036): a French name, a
-`#rrggbb` swatch, a sort order and a deactivation date. A variant has zero, one or several colours.
-The name is data and can be renamed; the screens always show it next to the swatch. The migration
-starts the list with the 17 colours of the fixed list 033 held, in the same order: Noir, Blanc, Gris,
-Argenté, Doré, Beige, Marron, Rouge, Rose, Orange, Jaune, Vert, Kaki, Bleu, Bleu marine, Violet,
-Multicolore.
+`#rrggbb` swatch, a sort order and a deactivation date. A costume model has zero, one or several
+colours, whatever its sizes, through `CostumeModelColour` (`docs/DECISIONS.md` → 045). The name is
+data and can be renamed; the screens always show it next to the swatch. A deactivated colour stays
+on the models that have it and is never offered for a new one. The migration starts the list with
+the 17 colours of the fixed list 033 held, in the same order: Noir, Blanc, Gris, Argenté, Doré,
+Beige, Marron, Rouge, Rose, Orange, Jaune, Vert, Kaki, Bleu, Bleu marine, Violet, Multicolore.
 
 ### Statuses
 

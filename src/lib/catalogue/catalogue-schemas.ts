@@ -1,6 +1,7 @@
 // Shared by the catalogue forms in the browser and their Server Actions. The
 // text rules follow docs/DECISIONS.md, 028: one spelling and no invisibles for
-// a name. A size is a value of the fixed list of its type (decision 035).
+// a name. A size is a value of the fixed list of its type (decision 035), and
+// colours belong to the costume model (decision 045).
 import { z } from "zod";
 import type { SizeType } from "@/generated/prisma/enums";
 import { largestColourCount } from "@/lib/catalogue/colors";
@@ -17,7 +18,7 @@ export const colorSchema = z.uuid({
 });
 
 export const sizeTypeSchema = z.enum(
-  ["AGE", "LETTER", "NUMBER", "ONE_SIZE", "CUSTOM", "COLOR"],
+  ["AGE", "LETTER", "NUMBER", "ONE_SIZE", "CUSTOM"],
   { error: "Choisissez un type de taille." },
 );
 
@@ -34,15 +35,13 @@ export const costumeModelNameSchema = costumeText(
   "Le nom doit contenir au plus 100 caractères.",
 );
 
-// The chosen value of the fixed list of the variant's type. A COLOR variant
-// sends none, which becomes null: the size filter leaves it out.
+// The chosen value of the fixed list of the variant's type. Everything is
+// normalised here; the shared check below refuses a value outside the list.
 export const variantSizeValueSchema = z
   .string({ error: "Choisissez une taille." })
   .nullish()
-  .transform((value) => {
-    const trimmed = value?.trim() ?? "";
-    return trimmed === "" ? null : trimmed;
-  });
+  .transform((value) => (value ?? "").trim())
+  .pipe(z.string().min(1, { error: "Choisissez une taille." }));
 
 // PostgreSQL stores these as int4: a larger number fails the write, so the
 // form refuses it with the name of the field.
@@ -76,9 +75,24 @@ const quantitySchema = wholeNumber(
   "La quantité est trop grande.",
 );
 
-export const costumeModelSchema = z.object({
+// A form sends one colour id per checked colour. Duplicates are dropped, so a
+// crafted request stores each colour once; the screens sort by the list's
+// order when they read the rows back.
+const colorListSchema = z
+  .array(colorSchema, { error: "Choisissez une couleur de la liste." })
+  .max(largestColourCount, {
+    error: `Un costume ne peut pas porter plus de ${largestColourCount} couleurs.`,
+  })
+  .transform((values) => [...new Set(values)]);
+
+const modelDetailsSchema = z.object({
   name: costumeModelNameSchema,
   category: categorySchema,
+});
+
+// A new costume may send no colour at all.
+export const costumeModelSchema = modelDetailsSchema.extend({
+  colors: colorListSchema.optional().transform((values) => values ?? []),
 });
 
 export const costumeModelIdSchema = z.uuid();
@@ -88,8 +102,12 @@ export const costumeModelTargetSchema = z.object({
   costumeModelId: costumeModelIdSchema,
 });
 
-export const costumeModelUpdateSchema = costumeModelSchema.extend({
+// An edit replaces the model's colours, so it must state them: a request
+// without this field (`undefined`) is refused instead of deleting every stored
+// colour. An empty array is a model with no colour.
+export const costumeModelUpdateSchema = modelDetailsSchema.extend({
   costumeModelId: costumeModelIdSchema,
+  colors: colorListSchema,
 });
 
 export const variantDetailsSchema = z.object({
@@ -99,49 +117,14 @@ export const variantDetailsSchema = z.object({
   totalQty: quantitySchema,
 });
 
-// A form sends one colour id per checked colour. Duplicates are dropped, so a
-// crafted request stores each colour once; the screens sort by the list's
-// order when they read the rows back.
-const colorListSchema = z
-  .array(colorSchema, { error: "Choisissez une couleur de la liste." })
-  .max(largestColourCount, {
-    error: `Une taille ne peut pas porter plus de ${largestColourCount} couleurs.`,
-  })
-  .transform((values) => [...new Set(values)]);
-
 export const variantTargetSchema = z.object({ variantId: variantIdSchema });
 
-// The database cannot compare a variant with the rows of another table, so the
-// code refuses a colour variant that names no colour. A colour variant has no
-// size value, and every other type needs one from its own list.
+// Every variant has a size value from its type's list (decision 045).
 function variantNeeded(
-  data: { sizeType: SizeType; sizeValue: string | null; colors: string[] },
+  data: { sizeType: SizeType; sizeValue: string },
   context: z.RefinementCtx,
 ) {
-  if (data.sizeType === "COLOR") {
-    if (data.sizeValue !== null) {
-      context.addIssue({
-        code: "custom",
-        path: ["sizeValue"],
-        message: "Une taille de type couleur n’a pas de valeur.",
-      });
-    }
-    if (data.colors.length === 0) {
-      context.addIssue({
-        code: "custom",
-        path: ["colors"],
-        message: "Choisissez au moins une couleur.",
-      });
-    }
-    return;
-  }
-  if (data.sizeValue === null) {
-    context.addIssue({
-      code: "custom",
-      path: ["sizeValue"],
-      message: "Choisissez une taille.",
-    });
-  } else if (!isSizeValue(data.sizeType, data.sizeValue)) {
+  if (!isSizeValue(data.sizeType, data.sizeValue)) {
     context.addIssue({
       code: "custom",
       path: ["sizeValue"],
@@ -151,11 +134,7 @@ function variantNeeded(
 }
 
 export const newVariantSchema = variantDetailsSchema
-  .extend({
-    costumeModelId: costumeModelIdSchema,
-    // The creation form may send no colour at all.
-    colors: colorListSchema.optional().transform((values) => values ?? []),
-  })
+  .extend({ costumeModelId: costumeModelIdSchema })
   .superRefine(variantNeeded);
 
 export const variantUpdateSchema = variantDetailsSchema
@@ -164,10 +143,6 @@ export const variantUpdateSchema = variantDetailsSchema
     // The total the form showed when it was loaded. Only the difference is
     // written, so a reservation made since then keeps its effect on stock.
     previousTotal: quantitySchema,
-    // An update replaces the variant's colours, so it must state them: a
-    // request without this field (`undefined`) is refused instead of deleting
-    // every stored colour. An empty array is a variant with no colour.
-    colors: colorListSchema,
   })
   .superRefine(variantNeeded);
 

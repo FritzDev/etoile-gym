@@ -1,7 +1,6 @@
 // Colours (« Couleurs ») end to end: an admin keeps the list from a phone, the
-// variant forms and the catalogue filter offer only active colours, and a
-// deactivated colour stays on the variants that have it (docs/DECISIONS.md,
-// 036).
+// model forms and the catalogue filter offer only active colours, and a
+// deactivated colour stays on the costume that has it (docs/DECISIONS.md, 045).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { startingColourIds } from "../src/lib/catalogue/colors.ts";
@@ -62,20 +61,22 @@ async function createModelWithColour(
   accounts: Accounts,
   name: string,
   colourId: string,
-  sizeType: "COLOR" | "LETTER",
 ) {
   const model = await accounts.client.costumeModel.create({
-    data: { name, category: "BOTTOM" },
+    data: {
+      name,
+      category: "BOTTOM",
+      colours: { create: [{ colourId }] },
+    },
   });
   const variant = await accounts.client.variant.create({
     data: {
       costumeModelId: model.id,
-      sizeValue: sizeType === "COLOR" ? null : "M",
-      sizeType,
+      sizeValue: "M",
+      sizeType: "LETTER",
       sortOrder: 0,
       totalQty: 4,
       availableQty: 4,
-      colors: { create: [{ colourId }] },
     },
   });
   return { model, variant };
@@ -134,7 +135,7 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
   await expect(
     toast(
       page,
-      "Couleur désactivée. Elle n’est plus proposée, mais les tailles qui l’ont la gardent.",
+      "Couleur désactivée. Elle n’est plus proposée, mais les costumes qui l’ont la gardent.",
     ).last(),
   ).toBeVisible();
   await expect(
@@ -146,17 +147,17 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
   await expect(
     toast(
       page,
-      "Couleur réactivée. Elle est de nouveau proposée dans les tailles et le filtre.",
+      "Couleur réactivée. Elle est de nouveau proposée dans les costumes et le filtre.",
     ).last(),
   ).toBeVisible();
   await closeToasts(page);
 
-  // A variant that carries the colour is named by its current name, and the
+  // A costume model that carries the colour shows its current name, and the
   // filter offers that name too.
   const colour = await accounts.client.colour.findFirstOrThrow({
     where: { name: renamed },
   });
-  await createModelWithColour(accounts, modelName, colour.id, "COLOR");
+  await createModelWithColour(accounts, modelName, colour.id);
   await page.goto(`/portal/catalogue?q=${token}`);
   const group = page.getByRole("group", { name: "Couleur" });
   await expect(group.getByRole("radio", { name: renamed })).toHaveCount(1);
@@ -251,7 +252,7 @@ test("a row re-reads a colour another admin changed before it is saved", async (
   ).resolves.toMatchObject({ name: renamed });
 });
 
-test("a deactivated colour stays on its variants but is no longer offered", async ({
+test("a deactivated colour stays on its costume but is no longer offered", async ({
   page,
   accounts,
 }) => {
@@ -267,23 +268,19 @@ test("a deactivated colour stays on its variants but is no longer offered", asyn
   const colour = await accounts.client.colour.findFirstOrThrow({
     where: { name: colourName },
   });
-  const { model } = await createModelWithColour(
-    accounts,
-    modelName,
-    colour.id,
-    "LETTER",
-  );
+  const { model } = await createModelWithColour(accounts, modelName, colour.id);
 
-  // The forms offer the active colour, and the catalogue filter does too.
+  // The model form offers the active colour, and the catalogue filter does too.
   await page.goto(`/portal/manage/catalogue/${model.id}`);
   await expect(heading(page, modelName)).toBeVisible();
-  const card = page
-    .getByRole("listitem")
-    .filter({ has: page.locator("p.font-medium", { hasText: /^M$/ }) });
-  await expect(card).toContainText(`Couleurs : ${colourName}`);
   await expect(
-    page.getByRole("checkbox", { name: colourName, exact: true }),
+    main(page).getByText(`Couleurs : ${colourName}`, { exact: true }),
   ).toBeVisible();
+  const checkbox = page.getByRole("checkbox", {
+    name: colourName,
+    exact: true,
+  });
+  await expect(checkbox).toBeChecked();
   await page.goto("/portal/catalogue");
   await expect(
     page
@@ -291,7 +288,7 @@ test("a deactivated colour stays on its variants but is no longer offered", asyn
       .getByRole("radio", { name: colourName }),
   ).toHaveCount(1);
 
-  // An admin deactivates it: the offer goes, the variant keeps it.
+  // An admin deactivates it: the offer goes, the model keeps it.
   await openColours(page);
   await colourMenu(page, colourName).click();
   await page.getByRole("menuitem", { name: "Désactiver" }).click();
@@ -299,38 +296,38 @@ test("a deactivated colour stays on its variants but is no longer offered", asyn
   await expect(
     toast(
       page,
-      "Couleur désactivée. Elle n’est plus proposée, mais les tailles qui l’ont la gardent.",
+      "Couleur désactivée. Elle n’est plus proposée, mais les costumes qui l’ont la gardent.",
     ).last(),
   ).toBeVisible();
   await closeToasts(page);
 
   await page.goto(`/portal/manage/catalogue/${model.id}`);
-  const deactivatedCard = page
-    .getByRole("listitem")
-    .filter({ has: page.locator("p.font-medium", { hasText: /^M$/ }) });
-  await expect(deactivatedCard).toContainText(`Couleurs : ${colourName}`);
-  // A new variant cannot take it.
+  await expect(
+    main(page).getByText(`Couleurs : ${colourName}`, { exact: true }),
+  ).toBeVisible();
+  // A new costume cannot take it.
+  await page.goto("/portal/manage/catalogue/new");
   await expect(
     page.getByRole("checkbox", { name: colourName, exact: true }),
   ).toHaveCount(0);
 
-  // The existing variant offers it as a deactivated colour, and can drop it.
-  await deactivatedCard
-    .getByRole("button", { name: "Modifier la taille" })
-    .click();
-  const checkbox = deactivatedCard.getByRole("checkbox", {
+  // The existing model offers it as a deactivated colour, and can drop it.
+  await page.goto(`/portal/manage/catalogue/${model.id}`);
+  const kept = page.getByRole("checkbox", {
     name: `${colourName} (désactivée)`,
     exact: true,
   });
-  await expect(checkbox).toBeChecked();
-  await checkbox.uncheck();
-  await deactivatedCard.getByRole("button", { name: "Enregistrer" }).click();
-  await expect(toast(page, "Taille enregistrée.").last()).toBeVisible();
-  await expect(deactivatedCard).not.toContainText(colourName);
+  await expect(kept).toBeChecked();
+  await kept.uncheck();
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(toast(page, "Costume enregistré.").last()).toBeVisible();
+  await expect(
+    main(page).getByText(`Couleurs : ${colourName}`, { exact: true }),
+  ).toHaveCount(0);
   await closeToasts(page);
 
   // The catalogue filter does not offer a deactivated colour, even though the
-  // variant that still had it is active.
+  // costume that still had it is active.
   await page.goto("/portal/catalogue");
   await expect(
     page

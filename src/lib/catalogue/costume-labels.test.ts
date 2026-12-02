@@ -14,18 +14,10 @@ test("names the categories and size types in French", () => {
     TOP: "Hauts",
     DRESS_JUMPSUIT: "Robes & combis",
   });
-  expect(sizeTypes).toEqual([
-    "AGE",
-    "LETTER",
-    "NUMBER",
-    "ONE_SIZE",
-    "CUSTOM",
-    "COLOR",
-  ]);
+  expect(sizeTypes).toEqual(["AGE", "LETTER", "NUMBER", "ONE_SIZE", "CUSTOM"]);
   expect(sizeTypeLabels).toMatchObject({
     AGE: "Âge",
     ONE_SIZE: "Taille unique (TU)",
-    COLOR: "Couleur",
   });
 });
 

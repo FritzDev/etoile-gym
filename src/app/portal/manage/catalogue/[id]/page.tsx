@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
+import { ColourSwatch } from "@/components/colour-swatch";
 import { Hint } from "@/components/hint";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Section } from "@/components/section";
@@ -9,7 +10,7 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { requireAccess } from "@/lib/auth/session";
 import { findModel } from "@/lib/catalogue/catalogue";
 import { costumeModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
-import { sameColours } from "@/lib/catalogue/colors";
+import { sortColours } from "@/lib/catalogue/colors";
 import { listActiveColours } from "@/lib/catalogue/colour-list";
 import { categoryLabels } from "@/lib/catalogue/costume-labels";
 import { db } from "@/lib/core/db";
@@ -40,9 +41,13 @@ async function Model({
   if (!model) {
     notFound();
   }
-  // The forms offer active colours only; a deactivated colour already on a
-  // variant is added to that variant's own options by its card.
+  // The forms offer active colours only; a deactivated colour already on the
+  // model stays offered so it can be kept or removed, never newly added.
   const activeColours = await listActiveColours(db);
+  const modelColours = sortColours([
+    ...activeColours,
+    ...model.colours.filter(({ active }) => !active),
+  ]);
 
   const active = model.variants.filter((variant) => !variant.archived);
   const archived = model.variants.filter((variant) => variant.archived);
@@ -51,14 +56,9 @@ async function Model({
       (highest, variant) => Math.max(highest, variant.sortOrder),
       -1,
     ) + 1;
-  // The next variant of a model whose sizes all share their colours starts with
-  // them, so that an admin does not retype what is already true.
-  const [firstActive] = active;
-  const defaultColors =
-    firstActive !== undefined &&
-    active.every((variant) => sameColours(variant.colors, firstActive.colors))
-      ? firstActive.colors.filter(({ active: isActive }) => isActive)
-      : [];
+  // The model's colours, deactivated ones included: the edit form starts
+  // ticked on them, and an option marked « (désactivée) » can be unticked.
+  const defaultColors = model.colours;
 
   return (
     <div className="grid gap-3">
@@ -72,6 +72,21 @@ async function Model({
             {categoryLabels[model.category]}
             {model.archived ? " · Archivé" : null}
           </p>
+          {model.colours.length > 0 ? (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+              <span>Couleurs : </span>
+              {model.colours.map((colour, index) => (
+                <span
+                  key={colour.id}
+                  className="inline-flex items-center gap-1"
+                >
+                  <ColourSwatch hex={colour.hex} />
+                  {colour.name}
+                  {index < model.colours.length - 1 ? ", " : null}
+                </span>
+              ))}
+            </p>
+          ) : null}
         </CardHeader>
       </Card>
 
@@ -80,6 +95,8 @@ async function Model({
           costumeModelId={model.id}
           name={model.name}
           category={model.category}
+          defaultColors={defaultColors}
+          colours={modelColours}
         />
       </Section>
 
@@ -87,11 +104,7 @@ async function Model({
         {active.length > 0 ? (
           <ul className="grid gap-2">
             {active.map((variant) => (
-              <VariantCard
-                key={variant.id}
-                variant={variant}
-                availableColours={activeColours}
-              />
+              <VariantCard key={variant.id} variant={variant} />
             ))}
           </ul>
         ) : (
@@ -105,8 +118,6 @@ async function Model({
           <AddVariantForm
             costumeModelId={model.id}
             nextSortOrder={nextSortOrder}
-            defaultColors={defaultColors}
-            availableColours={activeColours}
           />
         )}
       </Section>
@@ -115,11 +126,7 @@ async function Model({
         <Section title="Tailles archivées">
           <ul className="grid gap-2">
             {archived.map((variant) => (
-              <VariantCard
-                key={variant.id}
-                variant={variant}
-                availableColours={activeColours}
-              />
+              <VariantCard key={variant.id} variant={variant} />
             ))}
           </ul>
         </Section>
