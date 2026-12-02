@@ -3,6 +3,7 @@
 import { CopyIcon, Share2Icon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { FormError } from "@/components/form-message";
+import { Hint } from "@/components/hint";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { linkNames } from "@/lib/accounts/messages";
@@ -107,11 +108,11 @@ export function LinkPanel({
         ) : null}
       </div>
       <FormError message={error} />
-      <p className="text-muted-foreground">
+      <Hint tone="warning">
         Il ne s’affichera plus une fois cet écran quitté. Il sert une seule
         fois, jusqu’au {formatDateTime(link.expiresAt)}. Un lien copié reste
         dans le presse-papiers : attention sur un téléphone partagé.
-      </p>
+      </Hint>
       <Button variant="ghost" className="h-11" onClick={onDone}>
         Terminé
       </Button>

@@ -3,6 +3,7 @@
 import { type FormEvent, useState } from "react";
 import { flashOnNextPage } from "@/components/flash-toast";
 import { FieldError, FormError } from "@/components/form-message";
+import { Hint } from "@/components/hint";
 import { PasswordField } from "@/components/password-field";
 import { Button } from "@/components/ui/button";
 import { CardContent, CardHeader } from "@/components/ui/card";
@@ -109,9 +110,9 @@ export function SignInForm() {
           >
             {pending ? "Connexion…" : "Se connecter"}
           </Button>
-          <p className="text-sm text-muted-foreground">
+          <Hint>
             Mot de passe oublié ? Demandez un nouveau lien à un gestionnaire.
-          </p>
+          </Hint>
         </form>
       </CardContent>
     </>

@@ -2,6 +2,7 @@
 
 import { type FormEvent, useId, useState } from "react";
 import { FieldError, FormError } from "@/components/form-message";
+import { Hint } from "@/components/hint";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -89,10 +90,10 @@ export function BookingWindowForm({
 
   return (
     <form method="post" noValidate onSubmit={submit} className="grid gap-4">
-      <p className="text-muted-foreground">
+      <Hint>
         Heures de Paris. Les réservations sont ouvertes de l’ouverture à la
         fermeture, sauf si un gestionnaire les ferme.
-      </p>
+      </Hint>
       <FormError message={errors.form} />
       <div className="grid gap-2">
         <Label htmlFor={opensId}>Ouverture</Label>

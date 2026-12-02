@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
+import { Hint } from "@/components/hint";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Section } from "@/components/section";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -97,9 +98,9 @@ async function Model({
           <p className="text-muted-foreground">Aucune taille pour l’instant.</p>
         )}
         {model.archived ? (
-          <p className="text-muted-foreground">
+          <Hint tone="warning">
             Restaurez le costume pour ajouter une taille.
-          </p>
+          </Hint>
         ) : (
           <AddVariantForm
             costumeModelId={model.id}

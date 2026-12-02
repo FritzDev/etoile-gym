@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { Hint } from "@/components/hint";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { requireAccess } from "@/lib/auth/session";
@@ -30,10 +31,10 @@ async function MyReservations() {
           <h1 className="font-heading text-xl font-semibold text-primary">
             Mes réservations
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <Hint>
             Tant qu’une réservation est réservée, vous pouvez annuler ou retirer
             une ligne, même après la fermeture des réservations.
-          </p>
+          </Hint>
         </CardHeader>
         <CardContent>
           <p className="text-sm">

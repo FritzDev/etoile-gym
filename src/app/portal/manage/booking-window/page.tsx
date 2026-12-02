@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
+import { Hint } from "@/components/hint";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Section } from "@/components/section";
 import { Card, CardDescription, CardHeader } from "@/components/ui/card";
@@ -69,9 +70,9 @@ async function BookingWindowSettings() {
         {status.window ? (
           <BookingWindowToggle closed={status.window.closedAt !== null} />
         ) : (
-          <p className="text-muted-foreground">
+          <Hint tone="warning">
             Enregistrez d’abord les dates d’ouverture et de fermeture.
-          </p>
+          </Hint>
         )}
       </Section>
     </div>

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ConfirmStep } from "@/components/confirm-step";
 import { FormError } from "@/components/form-message";
+import { Hint } from "@/components/hint";
 import {
   leaveWithoutAccess,
   loadWithMessage,
@@ -105,10 +106,10 @@ export function AccessSection({
   if (deactivated) {
     return (
       <div className="grid gap-3">
-        <p>
+        <Hint tone="warning">
           Ce compte ne peut pas se connecter. Après la réactivation, créez un
           lien pour que la personne choisisse un nouveau mot de passe.
-        </p>
+        </Hint>
         <FormError message={error} />
         <Button
           className="h-11 w-full"
@@ -123,9 +124,9 @@ export function AccessSection({
 
   return (
     <div className="grid gap-3">
-      <p>
+      <Hint>
         Un compte désactivé ne peut plus se connecter. Il n’est pas supprimé.
-      </p>
+      </Hint>
       <FormError message={error} />
       {confirming ? (
         <ConfirmStep

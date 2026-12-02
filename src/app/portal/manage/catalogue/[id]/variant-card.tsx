@@ -3,6 +3,7 @@
 import { type FormEvent, useState } from "react";
 import { ColourSwatch } from "@/components/colour-swatch";
 import { FormError } from "@/components/form-message";
+import { Hint } from "@/components/hint";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
@@ -195,10 +196,10 @@ export function VariantCard({
             colours={colours}
             previousTotal={previousTotal}
           />
-          <p className="text-sm text-muted-foreground">
+          <Hint>
             La différence avec le stock total est appliquée au disponible. Une
             taille ne peut pas descendre sous ce qui est déjà réservé.
-          </p>
+          </Hint>
           <div className="grid grid-cols-2 gap-2">
             <Button
               type="submit"

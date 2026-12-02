@@ -125,6 +125,11 @@ test("a basket with a short line books the rest and keeps what is left", async (
   await openBasket(page);
   await expect(
     main(page)
+      .getByRole("note")
+      .filter({ hasText: "Le panier ne réserve rien" }),
+  ).toBeVisible();
+  await expect(
+    main(page)
       .getByText(
         "Le panier ne réserve rien : le stock n’est retiré qu’à la confirmation.",
       )

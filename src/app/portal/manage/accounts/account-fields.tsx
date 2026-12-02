@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { FieldError } from "@/components/form-message";
+import { Hint } from "@/components/hint";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Role } from "@/generated/prisma/enums";
@@ -106,10 +107,10 @@ export function AccountFields({
         >
           <legend className="mb-2 text-sm font-medium">Équipes</legend>
           {teams.length === 0 && inactiveTeams.length === 0 ? (
-            <p className="text-muted-foreground">
+            <Hint tone="warning">
               Aucune équipe active. Un gestionnaire peut en créer depuis la
               gestion des équipes.
-            </p>
+            </Hint>
           ) : (
             <div className="grid gap-2">
               {teams.map((team) => (
@@ -146,9 +147,7 @@ export function AccountFields({
               ))}
             </div>
           )}
-          <p className="text-sm text-muted-foreground">
-            Un coach ne peut réserver que pour ses propres équipes.
-          </p>
+          <Hint>Un coach ne peut réserver que pour ses propres équipes.</Hint>
           <FieldError id={teamsErrorId} message={errors.teamIds} />
         </fieldset>
       ) : null}

@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { usePathname } from "next/navigation";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { FieldError, FormError } from "@/components/form-message";
+import { Hint } from "@/components/hint";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -464,9 +465,7 @@ export function BasketScreen({
           <h1 className="font-heading text-xl font-semibold text-primary">
             Panier
           </h1>
-          <p className="text-sm text-muted-foreground">
-            {basketHoldsNoStockMessage}
-          </p>
+          <Hint>{basketHoldsNoStockMessage}</Hint>
         </CardHeader>
         <CardContent className="grid gap-1">
           <p className="text-sm">
@@ -485,15 +484,9 @@ export function BasketScreen({
       </Card>
 
       {loaded && teams.length === 0 ? (
-        <Card>
-          <CardContent>
-            <p role="status" className="text-destructive">
-              {role === "ADMIN"
-                ? basketAdminNoTeamMessage
-                : basketNoTeamMessage}
-            </p>
-          </CardContent>
-        </Card>
+        <Hint tone="warning" live>
+          {role === "ADMIN" ? basketAdminNoTeamMessage : basketNoTeamMessage}
+        </Hint>
       ) : null}
 
       {result ? <ConfirmationResult result={result} /> : null}
@@ -552,9 +545,12 @@ export function BasketScreen({
                   required
                   className="h-11 w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
                   aria-invalid={errors.teamId ? true : undefined}
-                  aria-describedby={
-                    errors.teamId ? `${id}team-error` : undefined
-                  }
+                  aria-describedby={[
+                    `${id}team-help`,
+                    errors.teamId ? `${id}team-error` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
                 >
                   <option value="" disabled>
                     Choisissez une équipe
@@ -565,30 +561,25 @@ export function BasketScreen({
                     </option>
                   ))}
                 </select>
-                <p className="text-sm text-muted-foreground">
+                <p
+                  id={`${id}team-help`}
+                  className="text-sm text-muted-foreground"
+                >
                   Obligatoire. Vous ne pouvez réserver que pour vos équipes.
                 </p>
                 <FieldError id={`${id}team-error`} message={errors.teamId} />
                 {teamNotice && !errors.teamId ? (
-                  <p role="status" className="text-sm text-destructive">
+                  <Hint tone="warning" live>
                     {teamNotice}
-                  </p>
+                  </Hint>
                 ) : null}
               </div>
 
               <FormError message={errors.form ?? errors.basket} />
 
-              <p
-                data-state={bookingWindow.state}
-                className={cn(
-                  "text-sm",
-                  bookingWindow.state === "open"
-                    ? "text-muted-foreground"
-                    : "text-destructive",
-                )}
-              >
+              <Hint tone={bookingWindow.state === "open" ? "info" : "warning"}>
                 {bookingWindowStatusMessage(bookingWindow)}
-              </p>
+              </Hint>
 
               <Button
                 type="submit"
@@ -681,9 +672,9 @@ function BasketLineRow({
         </p>
       ) : null}
       {unavailable ? (
-        <p className="text-sm text-muted-foreground">
+        <Hint tone="warning">
           Confirmez : cette ligne ne sera pas réservée et quittera le panier.
-        </p>
+        </Hint>
       ) : null}
     </li>
   );
