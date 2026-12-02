@@ -5,8 +5,11 @@
 // and wrap each call in one transaction (stock rule 6).
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { ReservationStatus } from "@/generated/prisma/enums";
-import { sortColors } from "@/lib/catalogue/colors";
-import { variantLabel } from "@/lib/catalogue/sizes";
+import {
+  compareVariantOrder,
+  toVariantLabelFromRow,
+  variantLabelSelect,
+} from "@/lib/catalogue/sizes";
 import {
   restoreReservationStock,
   restoreStock,
@@ -68,13 +71,12 @@ export async function listMyReservations(
       returnedAt: true,
       lines: {
         // The same order as the catalogue (src/lib/catalogue/
-        // catalogue-browse.ts): by model, then by the variant's sort
-        // order. The stored size value is only the last tiebreaker, because
-        // as text « 10 » sorts before « 8 ».
+        // catalogue-browse.ts): by model, then by the variant's sort order.
+        // The database cannot rank a derived label, so the map below finishes
+        // the order; the stored value's text order is never used.
         orderBy: [
           { variant: { costumeModel: { name: "asc" } } },
           { variant: { sortOrder: "asc" } },
-          { variant: { sizeValue: "asc" } },
         ],
         select: {
           id: true,
@@ -84,9 +86,8 @@ export async function listMyReservations(
           removedAt: true,
           variant: {
             select: {
-              sizeValue: true,
-              sizeType: true,
-              colors: { select: { color: true } },
+              ...variantLabelSelect,
+              sortOrder: true,
               costumeModel: { select: { name: true } },
             },
           },
@@ -94,18 +95,32 @@ export async function listMyReservations(
       },
     },
   });
-  return reservations.map(({ lines, ...reservation }) => ({
-    ...reservation,
-    lines: lines.map(({ variant, ...line }) => ({
-      ...line,
-      costumeModelName: variant.costumeModel.name,
-      label: variantLabel({
-        sizeType: variant.sizeType,
-        sizeValue: variant.sizeValue,
-        colors: sortColors(variant.colors.map(({ color }) => color)),
-      }),
-    })),
-  }));
+  return reservations.map(({ lines, ...reservation }) => {
+    const labelled = lines.map((line) => ({
+      line,
+      label: toVariantLabelFromRow(line.variant),
+    }));
+    labelled.sort(
+      (a, b) =>
+        a.line.variant.costumeModel.name.localeCompare(
+          b.line.variant.costumeModel.name,
+          "fr",
+        ) ||
+        a.line.variant.sortOrder - b.line.variant.sortOrder ||
+        compareVariantOrder(
+          { ...a.line.variant, label: a.label },
+          { ...b.line.variant, label: b.label },
+        ),
+    );
+    return {
+      ...reservation,
+      lines: labelled.map(({ line: { variant, ...line }, label }) => ({
+        ...line,
+        costumeModelName: variant.costumeModel.name,
+        label,
+      })),
+    };
+  });
 }
 
 export type CancelMyReservationResult = StatusRefusal | { status: "cancelled" };

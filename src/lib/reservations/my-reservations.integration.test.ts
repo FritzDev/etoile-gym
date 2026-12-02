@@ -169,6 +169,34 @@ describe("the list of one's own reservations", () => {
       "Zorro d'exemple — 10 ans",
     ]);
   });
+
+  test("orders two colour lines of one sort order by their label", async () => {
+    const coach = await createCoach(db);
+    // Both have no stored value, so the database alone has no order to give:
+    // the colours' label decides, as on the losses list.
+    const rose = await createVariant(db, {
+      sizeType: "COLOR",
+      colors: ["PINK"],
+      sortOrder: 0,
+      totalQty: 2,
+    });
+    const bleu = await createVariant(db, {
+      sizeType: "COLOR",
+      colors: ["BLUE"],
+      sortOrder: 0,
+      totalQty: 2,
+    });
+    await createReservation(db, coach.id, {
+      lines: [
+        { variantId: rose.id, quantity: 1 },
+        { variantId: bleu.id, quantity: 1 },
+      ],
+    });
+
+    const [listed] = await listMyReservations(db, { coachId: coach.id });
+
+    expect(listed?.lines.map(({ label }) => label)).toEqual(["Bleu", "Rose"]);
+  });
 });
 
 describe("cancelling a reservation", () => {

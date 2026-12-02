@@ -6,7 +6,11 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { Category, Color, SizeType } from "@/generated/prisma/enums";
 import { sameColors, sortColors } from "@/lib/catalogue/colors";
 import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
-import { sizeValueRank, variantLabel } from "@/lib/catalogue/sizes";
+import {
+  compareVariantOrder,
+  toVariantLabel,
+  variantLabelSelect,
+} from "@/lib/catalogue/sizes";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
@@ -44,10 +48,8 @@ const modelFields = {
 
 const variantFields = {
   id: true,
-  sizeValue: true,
-  sizeType: true,
+  ...variantLabelSelect,
   sortOrder: true,
-  colors: { select: { color: true } },
   totalQty: true,
   availableQty: true,
   archivedAt: true,
@@ -79,7 +81,7 @@ function toVariant(variant: StoredVariant): VariantSummary {
     id,
     sizeValue,
     sizeType,
-    label: variantLabel({
+    label: toVariantLabel({
       sizeType,
       sizeValue,
       colors: variantColors,
@@ -120,13 +122,7 @@ export async function findModel(
   }
   const variants = model.variants
     .map(toVariant)
-    .sort(
-      (a, b) =>
-        a.sortOrder - b.sortOrder ||
-        sizeValueRank(a.sizeType, a.sizeValue) -
-          sizeValueRank(b.sizeType, b.sizeValue) ||
-        a.label.localeCompare(b.label, "fr"),
-    );
+    .sort((a, b) => a.sortOrder - b.sortOrder || compareVariantOrder(a, b));
   return { ...toModel(model), variants };
 }
 
@@ -217,10 +213,8 @@ async function variantWithSizeValue(
     },
     select: {
       id: true,
-      sizeValue: true,
-      sizeType: true,
+      ...variantLabelSelect,
       archivedAt: true,
-      colors: { select: { color: true } },
     },
   });
   if (!row) {
@@ -234,18 +228,25 @@ function sizeTaken(holder: SizeHolder) {
     status: "size-taken" as const,
     archived: holder.archivedAt !== null,
     variantId: holder.id,
-    label: variantLabel(holder),
+    label: toVariantLabel(holder),
   };
 }
 
+type ColourHolder = {
+  id: string;
+  archivedAt: Date | null;
+  colors: Color[];
+};
+
 // Two COLOUR variants of one model cannot have the same colours: the database
-// compares no rows, so the code does (decision 033).
+// compares no rows, so the code does (decision 033). Archived ones are read
+// too, so the admin is offered to restore the hidden twin.
 async function colourVariantWithSameColors(
   client: Client,
   costumeModelId: string,
   colors: Color[],
   exceptId?: string,
-) {
+): Promise<ColourHolder | null> {
   if (colors.length === 0) {
     return null;
   }
@@ -257,17 +258,32 @@ async function colourVariantWithSameColors(
     },
     select: {
       id: true,
+      ...variantLabelSelect,
       archivedAt: true,
-      colors: { select: { color: true } },
     },
   });
   const wanted = sortColors(colors);
   for (const row of rows) {
-    if (sameColors(wanted, sortColors(row.colors.map(({ color }) => color)))) {
-      return { id: row.id, archivedAt: row.archivedAt };
+    const rowColors = sortColors(row.colors.map(({ color }) => color));
+    if (sameColors(wanted, rowColors)) {
+      return { id: row.id, archivedAt: row.archivedAt, colors: rowColors };
     }
   }
   return null;
+}
+
+function colorsTaken(holder: ColourHolder) {
+  const label = toVariantLabel({
+    sizeType: "COLOR",
+    sizeValue: null,
+    colors: holder.colors,
+  });
+  return {
+    status: "colors-taken" as const,
+    archived: holder.archivedAt !== null,
+    variantId: holder.id,
+    label,
+  };
 }
 
 function hasCode(error: unknown, code: string) {
@@ -324,11 +340,15 @@ export async function addVariant(
       if (holder) {
         return sizeTaken(holder);
       }
-      if (
-        sizeType === "COLOR" &&
-        (await colourVariantWithSameColors(tx, costumeModelId, colors))
-      ) {
-        return { status: "colors-taken" as const };
+      if (sizeType === "COLOR") {
+        const colourHolder = await colourVariantWithSameColors(
+          tx,
+          costumeModelId,
+          colors,
+        );
+        if (colourHolder) {
+          return colorsTaken(colourHolder);
+        }
       }
       const variant = await tx.variant.create({
         data: {
@@ -345,8 +365,10 @@ export async function addVariant(
       return { status: "created" as const, variantId: variant.id };
     });
   } catch (error) {
-    // Two admins added the same size at once: the index decided.
-    if (hasCode(error, "P2002")) {
+    // Two admins added the same size at once: the index decided. A COLOUR
+    // variant has no size index, so a unique violation there is not ours to
+    // explain: it is rethrown instead of blaming a size that does not exist.
+    if (hasCode(error, "P2002") && sizeValue !== null) {
       const raced = await variantWithSizeValue(
         client,
         costumeModelId,
@@ -358,7 +380,7 @@ export async function addVariant(
             status: "size-taken" as const,
             archived: false,
             variantId: null,
-            label: sizeValue ?? "",
+            label: sizeValue,
           };
     }
     if (hasCode(error, "P2003")) {
@@ -416,16 +438,16 @@ export async function updateVariant(
       if (holder) {
         return sizeTaken(holder);
       }
-      if (
-        sizeType === "COLOR" &&
-        (await colourVariantWithSameColors(
+      if (sizeType === "COLOR") {
+        const colourHolder = await colourVariantWithSameColors(
           tx,
           costumeModelId,
           colors,
           variantId,
-        ))
-      ) {
-        return { status: "colors-taken" as const };
+        );
+        if (colourHolder) {
+          return colorsTaken(colourHolder);
+        }
       }
 
       // Stock rules 2 and 9: one relative update, with its condition in the
@@ -467,8 +489,9 @@ export async function updateVariant(
     });
   } catch (error) {
     // The unique index refused the new size after another admin took it. The
-    // transaction is rolled back: the stock change went with it.
-    if (hasCode(error, "P2002")) {
+    // transaction is rolled back: the stock change went with it. A COLOUR
+    // variant has no size index, so its unique violation is rethrown.
+    if (hasCode(error, "P2002") && sizeValue !== null) {
       const holder = await variantWithSizeValue(
         client,
         costumeModelId,
@@ -481,7 +504,7 @@ export async function updateVariant(
             status: "size-taken" as const,
             archived: false,
             variantId: null,
-            label: sizeValue ?? "",
+            label: sizeValue,
           };
     }
     throw error;

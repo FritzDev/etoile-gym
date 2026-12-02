@@ -1,5 +1,4 @@
 # Lessons learned
-
 Mistakes already made here and the rule each one gave. Read the rule in bold, then what happened
 and where. No secrets: the repository is public. Keep this file under 100 lines.
 
@@ -96,3 +95,5 @@ show, and never give that field a default in the update schema.** On #63 saving 
 **L33 — A migration that rewrites existing rows is untested by a suite whose database is migrated empty: run its own SQL on crafted rows.** On #63 the team backfill was the only data rewrite in the PR and nothing ran it; a scratch schema built with `LIKE public."Team" INCLUDING ALL` plus the migration's marked SQL proved every case/accent/NBSP/NFD/blank/150-character name gets a team (`src/lib/teams/team-backfill.integration.test.ts`).
 
 **L34 — Give the e2e job time for Playwright's system dependencies: `playwright install --with-deps` runs apt on every run, even on a browser cache hit.** On #65 the job hit its 20-minute cap while apt was downloading at ~380 kB/s, before a single test ran: the cap now leaves room for the install as well as the tests (`.github/workflows/ci.yml`).
+
+**L35 — A form's `reset()` clears its DOM fields, not the React state behind them: reset both, and keep a choice that should survive.** On #64 the add-variant form reset the DOM only, so after a LETTER size the type select showed AGE while the state still held LETTER, and the next size posted the mismatched pair; remount the fields with a key (or reset their state) and let a repeatable choice such as the size type stay (`src/app/portal/manage/catalogue/[id]/add-variant-form.tsx`).

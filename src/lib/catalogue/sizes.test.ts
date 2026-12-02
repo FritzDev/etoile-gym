@@ -1,8 +1,10 @@
 import { describe, expect, test } from "vitest";
 import {
   ageValues,
+  compareVariantOrder,
   customValues,
   isSizeValue,
+  largestVariantLabelLength,
   letterValues,
   numberValues,
   oneSizeValues,
@@ -10,6 +12,7 @@ import {
   sizeValueRank,
   sizeValues,
   sizeValuesFor,
+  toVariantLabelFromRow,
   variantLabel,
 } from "@/lib/catalogue/sizes";
 
@@ -87,5 +90,68 @@ describe("the French labels", () => {
     expect(
       variantLabel({ sizeType: "COLOR", sizeValue: null, colors: [] }),
     ).toBe("Couleur");
+  });
+
+  test("derives it from colours read as rows", () => {
+    expect(
+      toVariantLabelFromRow({
+        sizeType: "COLOR",
+        sizeValue: null,
+        colors: [{ color: "NAVY" }, { color: "RED" }],
+      }),
+    ).toBe("Rouge, Bleu marine");
+  });
+
+  test("caps the longest label at every colour joined", () => {
+    expect(largestVariantLabelLength).toBeGreaterThan(50);
+    expect(largestVariantLabelLength).toBe(
+      variantLabel({
+        sizeType: "COLOR",
+        sizeValue: null,
+        colors: [
+          "BLACK",
+          "WHITE",
+          "GREY",
+          "SILVER",
+          "GOLD",
+          "BEIGE",
+          "BROWN",
+          "RED",
+          "PINK",
+          "ORANGE",
+          "YELLOW",
+          "GREEN",
+          "KHAKI",
+          "BLUE",
+          "NAVY",
+          "PURPLE",
+          "MULTICOLOUR",
+        ],
+      }).length,
+    );
+  });
+});
+
+describe("compareVariantOrder", () => {
+  test("follows the list, then the label for equal ranks", () => {
+    expect(
+      compareVariantOrder(
+        { sizeType: "AGE", sizeValue: "8", label: "8 ans" },
+        { sizeType: "AGE", sizeValue: "10", label: "10 ans" },
+      ),
+    ).toBeLessThan(0);
+    expect(
+      compareVariantOrder(
+        { sizeType: "ONE_SIZE", sizeValue: "ADULT", label: "TU adulte" },
+        { sizeType: "ONE_SIZE", sizeValue: "CHILD", label: "TU enfant" },
+      ),
+    ).toBeLessThan(0);
+    // Two colour variants share rank 0: their colour label decides.
+    expect(
+      compareVariantOrder(
+        { sizeType: "COLOR", sizeValue: null, label: "Bleu marine" },
+        { sizeType: "COLOR", sizeValue: null, label: "Rouge" },
+      ),
+    ).toBeLessThan(0);
   });
 });

@@ -364,8 +364,15 @@ describe("variants and their sizes", () => {
       colors: ["NAVY"],
     });
 
-    expect(first).toMatchObject({ status: "created" });
-    expect(second).toEqual({ status: "colors-taken" });
+    if (first.status !== "created") {
+      throw new Error(first.status);
+    }
+    expect(second).toEqual({
+      status: "colors-taken",
+      archived: false,
+      variantId: first.variantId,
+      label: "Bleu marine",
+    });
     expect(
       await db.variant.count({ where: { costumeModelId: model.id } }),
     ).toBe(1);
@@ -373,7 +380,7 @@ describe("variants and their sizes", () => {
 
   test("the order of colours does not make another colour variant", async () => {
     const model = await createCostumeModel(db);
-    await addVariant(db, {
+    const created = await addVariant(db, {
       costumeModelId: model.id,
       sizeValue: null,
       sizeType: "COLOR",
@@ -381,6 +388,9 @@ describe("variants and their sizes", () => {
       totalQty: 2,
       colors: ["NAVY", "RED"],
     });
+    if (created.status !== "created") {
+      throw new Error(created.status);
+    }
 
     expect(
       await addVariant(db, {
@@ -391,7 +401,47 @@ describe("variants and their sizes", () => {
         totalQty: 2,
         colors: ["RED", "NAVY"],
       }),
-    ).toEqual({ status: "colors-taken" });
+    ).toEqual({
+      status: "colors-taken",
+      archived: false,
+      variantId: created.variantId,
+      label: "Rouge, Bleu marine",
+    });
+  });
+
+  test("an archived colour twin is refused with the variant to restore", async () => {
+    const model = await createCostumeModel(db);
+    const created = await addVariant(db, {
+      costumeModelId: model.id,
+      sizeValue: null,
+      sizeType: "COLOR",
+      sortOrder: 0,
+      totalQty: 2,
+      colors: ["NAVY"],
+    });
+    if (created.status !== "created") {
+      throw new Error(created.status);
+    }
+    await setVariantArchived(db, {
+      variantId: created.variantId,
+      archived: true,
+    });
+
+    expect(
+      await addVariant(db, {
+        costumeModelId: model.id,
+        sizeValue: null,
+        sizeType: "COLOR",
+        sortOrder: 1,
+        totalQty: 1,
+        colors: ["NAVY"],
+      }),
+    ).toEqual({
+      status: "colors-taken",
+      archived: true,
+      variantId: created.variantId,
+      label: "Bleu marine",
+    });
   });
 
   test("an archived size is refused with the variant to restore", async () => {

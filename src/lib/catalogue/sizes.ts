@@ -2,8 +2,9 @@
 // 035). The code and the database store the English value; the screens show the
 // French label, which is derived here and never stored. The order of a list is
 // the order the filter and the screens show its values in.
+import type { Prisma } from "@/generated/prisma/client";
 import type { Color, SizeType } from "@/generated/prisma/enums";
-import { colorLabels, sortColors } from "@/lib/catalogue/colors";
+import { colorLabels, colors, sortColors } from "@/lib/catalogue/colors";
 
 export const ageValues = [
   "2",
@@ -110,3 +111,62 @@ export function variantLabel({
   }
   return sizeValue === null ? "" : sizeValueLabel(sizeType, sizeValue);
 }
+
+// The columns every screen reads to derive a variant's label. Query them with
+// this select, so no screen can build a label from half of its inputs.
+export const variantLabelSelect = {
+  sizeValue: true,
+  sizeType: true,
+  colors: { select: { color: true } },
+} satisfies Prisma.VariantSelect;
+
+// The label of a variant whose colours are already values (a raw query).
+export function toVariantLabel(row: {
+  sizeType: SizeType;
+  sizeValue: string | null;
+  colors: readonly Color[];
+}): string {
+  return variantLabel({ ...row, colors: sortColors(row.colors) });
+}
+
+// The label of a variant read with variantLabelSelect, whose colours are rows.
+export function toVariantLabelFromRow(row: {
+  sizeType: SizeType;
+  sizeValue: string | null;
+  colors: readonly { color: Color }[];
+}): string {
+  return toVariantLabel({
+    sizeType: row.sizeType,
+    sizeValue: row.sizeValue,
+    colors: row.colors.map(({ color }) => color),
+  });
+}
+
+// Two variants of one model tie on their sort order: the order is the value's
+// place in its list, then the label. A colour variant has no value, so its
+// colours' label decides. Never the stored value as text, whose order is not
+// the list's (docs/lessons-learned.md, L25).
+export function compareVariantOrder(
+  a: { sizeType: SizeType; sizeValue: string | null; label: string },
+  b: { sizeType: SizeType; sizeValue: string | null; label: string },
+): number {
+  return (
+    sizeValueRank(a.sizeType, a.sizeValue) -
+      sizeValueRank(b.sizeType, b.sizeValue) ||
+    a.label.localeCompare(b.label, "fr")
+  );
+}
+
+// The longest label variantLabel() can derive, so the basket's copy of a label
+// follows the lists instead of a hand-picked number.
+export const largestVariantLabelLength = Math.max(
+  sortColors(colors)
+    .map((color) => colorLabels[color])
+    .join(", ").length,
+  ...Object.entries(sizeValues).flatMap(([sizeType, values]) =>
+    values.map(
+      (value) => sizeValueLabel(sizeType as SizeTypeWithValue, value).length,
+    ),
+  ),
+  "Couleur".length,
+);

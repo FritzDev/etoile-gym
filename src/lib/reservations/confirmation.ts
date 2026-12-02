@@ -8,8 +8,7 @@ import {
   type BookingWindowStatus,
   bookingWindowStatus,
 } from "@/lib/booking/booking-window";
-import { sortColors } from "@/lib/catalogue/colors";
-import { variantLabel } from "@/lib/catalogue/sizes";
+import { toVariantLabel } from "@/lib/catalogue/sizes";
 import {
   type BasketLineInput,
   type LineOutcome,
@@ -188,10 +187,10 @@ async function bookLine(
   if (!row) {
     return { status: "not-found", variantId };
   }
-  const label = variantLabel({
+  const label = toVariantLabel({
     sizeType: row.sizeType,
     sizeValue: row.sizeValue,
-    colors: sortColors(row.colors as Color[]),
+    colors: row.colors as Color[],
   });
 
   // Each pass is one decision: the update is authoritative, re-checking stock

@@ -11,9 +11,11 @@ import { categorySchema, colorSchema } from "@/lib/catalogue/catalogue-schemas";
 import { colors, sortColors } from "@/lib/catalogue/colors";
 import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 import {
+  compareVariantOrder,
   sizeValueLabel,
   sizeValueRank,
-  variantLabel,
+  toVariantLabelFromRow,
+  variantLabelSelect,
 } from "@/lib/catalogue/sizes";
 
 export type CatalogueVariant = {
@@ -85,10 +87,8 @@ const modelSelect = {
     where: { archivedAt: null },
     select: {
       id: true,
-      sizeValue: true,
-      sizeType: true,
+      ...variantLabelSelect,
       sortOrder: true,
-      colors: { select: { color: true } },
       totalQty: true,
       availableQty: true,
     },
@@ -107,12 +107,7 @@ function byName(
 }
 
 function byVariantOrder(a: CatalogueVariant, b: CatalogueVariant) {
-  return (
-    a.sortOrder - b.sortOrder ||
-    sizeValueRank(a.sizeType, a.sizeValue) -
-      sizeValueRank(b.sizeType, b.sizeValue) ||
-    a.id.localeCompare(b.id)
-  );
+  return a.sortOrder - b.sortOrder || compareVariantOrder(a, b);
 }
 
 function toModel(model: StoredModel): CatalogueModel {
@@ -132,11 +127,7 @@ function toModel(model: StoredModel): CatalogueModel {
           id,
           sizeValue,
           sizeType,
-          label: variantLabel({
-            sizeType,
-            sizeValue,
-            colors: variantColors,
-          }),
+          label: toVariantLabelFromRow({ sizeType, sizeValue, colors }),
           sortOrder,
           colors: variantColors,
           totalQty,

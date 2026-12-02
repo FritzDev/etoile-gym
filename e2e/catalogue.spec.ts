@@ -268,11 +268,13 @@ test("an open quantity form keeps the total it showed when it opened", async ({
   await expect(heading(page, "Costume du formulaire ouvert")).toBeVisible();
   const modelId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
 
+  // The type is kept after a create: two sizes of one list are added without
+  // choosing it again, and the cleared value is the only thing left to pick.
+  await field(page, "Type de taille").selectOption("LETTER");
   for (const [sizeValue, order] of [
     ["S", "0"],
     ["M", "1"],
   ]) {
-    await field(page, "Type de taille").selectOption("LETTER");
     await field(page, "Taille").selectOption(sizeValue);
     await field(page, "Ordre").fill(order);
     await field(page, "Stock total").fill("5");

@@ -51,7 +51,12 @@ export type CreateVariantResult =
       variantId: string | null;
       label: string;
     }
-  | { status: "colors-taken" }
+  | {
+      status: "colors-taken";
+      archived: boolean;
+      variantId: string;
+      label: string;
+    }
   | { status: "model-not-found" }
   | { status: "model-archived" };
 
@@ -66,7 +71,12 @@ export type UpdateVariantResult =
       variantId: string | null;
       label: string;
     }
-  | { status: "colors-taken" };
+  | {
+      status: "colors-taken";
+      archived: boolean;
+      variantId: string;
+      label: string;
+    };
 
 export type VariantArchiveResult =
   | Refusal

@@ -56,8 +56,31 @@ export function labelTakenMessage({
 }
 
 // A colour variant is named by its colours, so two of them cannot share them.
-export function colorsTakenMessage() {
-  return "Ces couleurs sont déjà celles d’une autre taille de ce costume.";
+// An archived twin is offered to restore, as an archived size is.
+export function colorsTakenMessage({
+  archived,
+  label,
+}: {
+  archived: boolean;
+  label: string;
+}) {
+  return archived
+    ? `La taille « ${label} » existe déjà mais elle est archivée. Restaurez-la pour la réutiliser.`
+    : "Ces couleurs sont déjà celles d’une autre taille de ce costume.";
+}
+
+// The edit form has no restore button: the archived twin is restored from its
+// own card, listed under « Tailles archivées ».
+export function editColorsTakenMessage({
+  archived,
+  label,
+}: {
+  archived: boolean;
+  label: string;
+}) {
+  return archived
+    ? `La taille « ${label} » existe déjà mais elle est archivée. Restaurez-la depuis les tailles archivées.`
+    : "Ces couleurs sont déjà celles d’une autre taille de ce costume.";
 }
 
 // The edit form has no restore button: the archived size is restored from its

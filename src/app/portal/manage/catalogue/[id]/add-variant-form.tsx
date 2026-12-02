@@ -1,12 +1,12 @@
 "use client";
 
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { FormError } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
-import type { Color } from "@/generated/prisma/enums";
+import type { Color, SizeType } from "@/generated/prisma/enums";
 import {
   type CatalogueErrors,
   catalogueFieldErrors,
@@ -33,7 +33,6 @@ export function AddVariantForm({
   defaultColors: Color[];
 }) {
   const hydrated = useHydrated();
-  const form = useRef<HTMLFormElement>(null);
   const [pending, setPending] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -41,6 +40,11 @@ export function AddVariantForm({
     variantId: string;
     label: string;
   }>();
+  // The type stays on the one the admin just used, so several sizes of a list
+  // can be added in a row. The key remounts the fields after a create or a
+  // restore: the DOM's reset alone would leave their React state in place.
+  const [sizeType, setSizeType] = useState<SizeType>("AGE");
+  const [fieldsKey, setFieldsKey] = useState(0);
 
   useLeaveScreen(() => {
     setErrors({});
@@ -69,6 +73,7 @@ export function AddVariantForm({
       return;
     }
 
+    setSizeType(parsed.data.sizeType);
     setPending(true);
     setErrors({});
     setArchivedOffer(undefined);
@@ -77,7 +82,7 @@ export function AddVariantForm({
       (result) => {
         setPending(false);
         if (result.status === "created") {
-          current.reset();
+          setFieldsKey((key) => key + 1);
           toast.add({ title: "Taille ajoutée.", type: "success" });
         } else if (result.status === "invalid-fields") {
           fail(result.errors, Object.values(result.errors)[0] ?? "");
@@ -93,8 +98,16 @@ export function AddVariantForm({
             fail({ sizeValue: message }, message);
           }
         } else if (result.status === "colors-taken") {
-          const message = colorsTakenMessage();
-          fail({ colors: message }, message);
+          const message = colorsTakenMessage(result);
+          if (result.archived) {
+            setErrors({ form: message });
+            setArchivedOffer({
+              variantId: result.variantId,
+              label: result.label,
+            });
+          } else {
+            fail({ colors: message }, message);
+          }
         } else {
           const message = refusalMessage(result.status);
           fail({ form: message }, message);
@@ -117,8 +130,9 @@ export function AddVariantForm({
         if (result.status === "restored") {
           setArchivedOffer(undefined);
           // The chosen size now names the restored variant: a second submit
-          // would only answer that it already exists.
-          form.current?.reset();
+          // would only answer that it already exists. Remounting clears the
+          // value and the order, keeping the type they were chosen in.
+          setFieldsKey((key) => key + 1);
           toast.add({
             title: "Taille restaurée. Elle est de nouveau dans le catalogue.",
             type: "success",
@@ -137,7 +151,6 @@ export function AddVariantForm({
 
   return (
     <form
-      ref={form}
       method="post"
       noValidate
       onSubmit={submit}
@@ -146,9 +159,10 @@ export function AddVariantForm({
       <p className="font-medium">Ajouter une taille</p>
       <FormError message={errors.form} />
       <VariantFields
+        key={fieldsKey}
         defaults={{
           sizeValue: null,
-          sizeType: "AGE",
+          sizeType,
           sortOrder: nextSortOrder,
           totalQty: 0,
           colors: defaultColors,

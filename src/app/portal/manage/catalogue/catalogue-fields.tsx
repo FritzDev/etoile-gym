@@ -106,6 +106,9 @@ export function VariantFields({
   const [sizeType, setSizeType] = useState<SizeType>(defaults.sizeType);
   const [sizeValue, setSizeValue] = useState(defaults.sizeValue ?? "");
   const [sortOrder, setSortOrder] = useState(String(defaults.sortOrder));
+  // A value picked from the list only proposes an order: an order the admin
+  // typed first is kept.
+  const [sortOrderTouched, setSortOrderTouched] = useState(false);
 
   function changeSizeType(value: SizeType) {
     setSizeType(value);
@@ -114,7 +117,7 @@ export function VariantFields({
 
   function changeSizeValue(value: string) {
     setSizeValue(value);
-    if (followListOrder) {
+    if (followListOrder && !sortOrderTouched) {
       setSortOrder(String(sizeValueRank(sizeType, value)));
     }
   }
@@ -208,7 +211,10 @@ export function VariantFields({
             min={0}
             step={1}
             value={sortOrder}
-            onChange={(event) => setSortOrder(event.currentTarget.value)}
+            onChange={(event) => {
+              setSortOrderTouched(true);
+              setSortOrder(event.currentTarget.value);
+            }}
             className="h-11"
             aria-invalid={errors.sortOrder ? true : undefined}
             aria-describedby={

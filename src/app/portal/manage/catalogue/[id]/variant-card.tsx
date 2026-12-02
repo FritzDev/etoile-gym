@@ -15,7 +15,7 @@ import {
 import { colorLabels } from "@/lib/catalogue/colors";
 import { sizeTypeLabels } from "@/lib/catalogue/costume-labels";
 import {
-  colorsTakenMessage,
+  editColorsTakenMessage,
   editLabelTakenMessage,
   notEnoughAvailableMessage,
   refusalMessage,
@@ -83,7 +83,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
           const message = editLabelTakenMessage(result);
           fail({ form: message }, message);
         } else if (result.status === "colors-taken") {
-          const message = colorsTakenMessage();
+          const message = editColorsTakenMessage(result);
           fail({ colors: message }, message);
         } else {
           const message = refusalMessage(result.status);

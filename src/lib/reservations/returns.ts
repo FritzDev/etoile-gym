@@ -6,8 +6,11 @@
 // only. The Server Action checks the session, the role and validates the
 // input before calling this, and wraps the change in one transaction.
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import { sortColors } from "@/lib/catalogue/colors";
-import { variantLabel } from "@/lib/catalogue/sizes";
+import {
+  compareVariantOrder,
+  toVariantLabelFromRow,
+  variantLabelSelect,
+} from "@/lib/catalogue/sizes";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
@@ -168,9 +171,7 @@ const lossSelect = {
   returnedQty: true,
   variant: {
     select: {
-      sizeValue: true,
-      sizeType: true,
-      colors: { select: { color: true } },
+      ...variantLabelSelect,
       sortOrder: true,
       costumeModel: { select: { name: true } },
     },
@@ -211,59 +212,66 @@ export async function listLosses(client: Client): Promise<LossLine[]> {
     select: lossSelect,
     // Most recent return first, then ordered the way the screens next to it
     // order lines (docs/lessons-learned.md, L25): by model, then by the
-    // variant's sort order. The stored size value is only the last tiebreaker.
-    // `lossesOf` sorts the same way, so the two cannot disagree.
+    // variant's sort order. The database cannot rank a derived label, so
+    // `lossesOf` finishes the order with the value's rank and then the label;
+    // the stored value's text order is never used.
     orderBy: [
       { reservation: { returnedAt: "desc" } },
       { variant: { costumeModel: { name: "asc" } } },
       { variant: { sortOrder: "asc" } },
-      { variant: { sizeValue: "asc" } },
     ],
   });
   return lossesOf(rows);
 }
 
 // What the rows above become on the screen: only the lines that lost
-// something, most recent return first, then ordered the way the query
-// already orders them. A row the query should not have returned — one
-// without a returned quantity, or fully returned — counts as nothing came
-// back: the query filters, this only keeps the screen honest.
+// something, most recent return first, then ordered the way the screens next
+// to it order lines. A row the query should not have returned — one without a
+// returned quantity, or fully returned — counts as nothing came back: the
+// query filters, this only keeps the screen honest.
 export function lossesOf(rows: StoredLossLine[]): LossLine[] {
   return rows
     .filter(({ quantity, returnedQty }) => (returnedQty ?? 0) < quantity)
     .map((row) => ({
-      lineId: row.id,
-      reservationId: row.reservationId,
-      teamName: row.reservation.teamName,
-      coachName: row.reservation.coach.name,
-      // Kept as read, missing value included: the screen guards them, the
-      // way the handout page guards its dates and names.
-      returnedAt: row.reservation.returnedAt,
-      returnedByName: row.reservation.returnedBy?.name ?? null,
-      costumeModelName: row.variant.costumeModel.name,
-      label: variantLabel({
-        sizeType: row.variant.sizeType,
-        sizeValue: row.variant.sizeValue,
-        colors: sortColors(row.variant.colors.map(({ color }) => color)),
-      }),
-      sortOrder: row.variant.sortOrder,
-      quantity: row.quantity,
-      returnedQty: row.returnedQty ?? 0,
-      missingQty: row.quantity - (row.returnedQty ?? 0),
+      row,
+      line: {
+        lineId: row.id,
+        reservationId: row.reservationId,
+        teamName: row.reservation.teamName,
+        coachName: row.reservation.coach.name,
+        // Kept as read, missing value included: the screen guards them, the
+        // way the handout page guards its dates and names.
+        returnedAt: row.reservation.returnedAt,
+        returnedByName: row.reservation.returnedBy?.name ?? null,
+        costumeModelName: row.variant.costumeModel.name,
+        label: toVariantLabelFromRow(row.variant),
+        sortOrder: row.variant.sortOrder,
+        quantity: row.quantity,
+        returnedQty: row.returnedQty ?? 0,
+        missingQty: row.quantity - (row.returnedQty ?? 0),
+      },
     }))
     .sort((a, b) => {
       // A row without a date, were it ever to appear, sorts as the oldest.
-      const aTime = a.returnedAt?.getTime() ?? 0;
-      const bTime = b.returnedAt?.getTime() ?? 0;
+      const aTime = a.line.returnedAt?.getTime() ?? 0;
+      const bTime = b.line.returnedAt?.getTime() ?? 0;
       if (aTime !== bTime) {
         return bTime - aTime;
       }
-      if (a.costumeModelName !== b.costumeModelName) {
-        return a.costumeModelName < b.costumeModelName ? -1 : 1;
+      const byModel = a.line.costumeModelName.localeCompare(
+        b.line.costumeModelName,
+        "fr",
+      );
+      if (byModel !== 0) {
+        return byModel;
       }
-      if (a.sortOrder !== b.sortOrder) {
-        return a.sortOrder - b.sortOrder;
+      if (a.line.sortOrder !== b.line.sortOrder) {
+        return a.line.sortOrder - b.line.sortOrder;
       }
-      return a.label < b.label ? -1 : a.label > b.label ? 1 : 0;
-    });
+      return compareVariantOrder(
+        { ...a.row.variant, label: a.line.label },
+        { ...b.row.variant, label: b.line.label },
+      );
+    })
+    .map(({ line }) => line);
 }

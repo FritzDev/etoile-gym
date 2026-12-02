@@ -1,8 +1,11 @@
 -- A variant's size becomes a value of a fixed list, one list per size type
 -- (docs/DECISIONS.md, 035). Nothing is deployed yet: a free-text label cannot
 -- be mapped onto the lists, so the costume rows that carry one are dropped
--- here, and the local database is reset and seeded again.
+-- here, and the local database is reset and seeded again. The reservations go
+-- with their lines: a reservation without lines would still count as stock
+-- held and as history, with nothing left to explain it.
 DELETE FROM "ReservationLine";
+DELETE FROM "Reservation";
 DELETE FROM "VariantColor";
 DELETE FROM "Variant";
 
