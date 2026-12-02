@@ -63,7 +63,7 @@ describe("the admin list", () => {
       lines: [{ variantId: variant.id, quantity: 3 }],
     });
     // A deactivated team is read with the coach, marked as such: only the
-    // person summary hides it (docs/DECISIONS.md, 037).
+    // person summary hides it (docs/DECISIONS.md, 042).
     await db.team.create({
       data: {
         name: "Anciennes — archives",

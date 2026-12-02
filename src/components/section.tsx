@@ -1,12 +1,12 @@
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 
-// A titled card of an admin screen. A string becomes the title heading; a node
-// brings its own, such as a person summary naming a coach, and is passed as
-// `heading` so a node without a heading cannot leave the card without one.
+// A titled card of an admin screen. A string becomes the title heading; a caller
+// with its own heading node passes it as `heading` (an element, so it cannot be
+// empty), which keeps the card from being left without a heading.
 type SectionHeading =
   | { title: string; heading?: never }
-  | { title?: never; heading: ReactNode };
+  | { title?: never; heading: ReactElement };
 
 export function Section({
   title,
@@ -16,10 +16,12 @@ export function Section({
   return (
     <Card>
       <CardHeader>
-        {heading ?? (
+        {title !== undefined ? (
           <h2 className="font-heading text-base font-semibold text-primary">
             {title}
           </h2>
+        ) : (
+          heading
         )}
       </CardHeader>
       <CardContent className="grid gap-3">{children}</CardContent>

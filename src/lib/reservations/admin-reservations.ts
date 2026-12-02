@@ -46,8 +46,10 @@ export type AdminReservation = {
   returnedByName: string | null;
   coachId: string;
   coachName: string;
-  // The person shown with the reservation: their role and active teams, read
-  // with the row so no screen asks again per coach.
+  // The person shown with the reservation: their role and all their teams, each
+  // marked `deactivated`, read with the row so no screen asks again per coach.
+  // Only PersonSummary hides the deactivated ones, through activeTeams
+  // (docs/DECISIONS.md, 042).
   coachRole: Role;
   coachTeams: PersonTeam[];
   lines: AdminReservationLine[];
@@ -58,6 +60,7 @@ export type AdminCoachGroup = {
   coachId: string;
   coachName: string;
   coachRole: Role;
+  // Same as AdminReservation.coachTeams: every team, deactivated ones marked.
   coachTeams: PersonTeam[];
   reservations: AdminReservation[];
 };
