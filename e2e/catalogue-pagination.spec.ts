@@ -102,6 +102,64 @@ test("applying the same filters again reads the first page again", async ({
   ).toHaveCount(0);
 });
 
+test("a page that answers after a fresh read is dropped", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  await createModels(accounts, token, "Course", 25);
+  await signIn(page, await accounts.newUser({ role: "COACH" }));
+  await openCatalogue(page, token);
+  await expect(cards(page)).toHaveCount(20);
+
+  // Hold the next page's answer so the coach can re-apply the same filters
+  // while that page is on its way.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let intercepted = false;
+  await page.route(
+    (url) => url.pathname === "/portal/catalogue",
+    async (route) => {
+      if (route.request().method() === "POST") {
+        intercepted = true;
+        await held;
+      }
+      await route.continue();
+    },
+  );
+  const answer = page.waitForResponse(
+    (response) => response.request().method() === "POST",
+  );
+
+  await main(page)
+    .getByRole("link", { name: "Voir plus" })
+    .scrollIntoViewIfNeeded();
+  await expect.poll(() => intercepted).toBe(true);
+  // The held page is what the skeleton is standing in for.
+  await expect(main(page).getByText("Chargement de la suite…")).toBeVisible();
+
+  // The same filters read the first page again while the page is in flight.
+  await main(page).getByRole("button", { name: "Rechercher" }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBeNull();
+  await expect(cards(page)).toHaveCount(20);
+  // The fresh read replaced the list: the skeleton is gone, so the reset has
+  // been rendered, not merely the address changed.
+  await expect(main(page).getByText("Chargement de la suite…")).toHaveCount(0);
+
+  // The old answer belongs to the list that is gone: it must neither append
+  // its rows nor advance the address.
+  release();
+  await answer;
+  await page.waitForTimeout(1000);
+  await expect(cards(page)).toHaveCount(20);
+  await expect(
+    main(page).getByText(`Course 21 ${token}`, { exact: true }),
+  ).toHaveCount(0);
+  await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBeNull();
+});
+
 test("a coach comes back to the same filters, pages and place", async ({
   page,
   accounts,

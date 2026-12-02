@@ -59,8 +59,7 @@ name another test asserts.** On #19 a basket test left an active « 8 ans » var
 **L22 — A test that drops "the first POST" to a Server Action's address drops the wrong action:
 name it by its payload.** On #52 the basket screen also posts its stock read there, so the stock read got the 500 and the confirmation succeeded: filter on the team name the confirmation carries (`e2e/basket.spec.ts`).
 
-**L23 — A delayed answer applies to the state held now, not to the snapshot taken before its
-request, and must leave whatever it did not consume.** On #19 the basket wrote back its pre-request copy after a confirmation, losing a size added in another page: re-read storage and keep `current - booked` (`src/lib/basket/basket.ts`).
+**L23 — A delayed answer applies to the state held now, not to the snapshot taken before its request, and must leave whatever it did not consume.** On #19 the basket wrote back its pre-request copy after a confirmation, losing a size added in another page: re-read storage and keep `current - booked` (`src/lib/basket/basket.ts`). On #79 a catalogue page requested before the list was read again appended its rows to the replacement list: tag each load with the render it belongs to and drop an answer whose token changed (`src/app/portal/catalogue/catalogue-list.tsx`).
 
 **L24 — Record an async read as done only when it succeeds, and drop cached values when what they
 describe changed.** On #19 round 2 a failed stock read had already been marked read, so removing a line accepted stale availability: set the revision next to the successful answer, and start from empty when the revision changes (`src/app/portal/basket/basket-screen.tsx`).
