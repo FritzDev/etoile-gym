@@ -133,14 +133,15 @@ export function toast(page: Page, text: string) {
 // cannot see the portal's buttons. A stacked toast covers the close button of
 // the one under it and both are moving, so call the button's own click instead
 // of aiming a pointer at it. A toast may leave on its own while this runs: the
-// stack only has to shrink.
+// click's short timeout covers that, and the poll below decides whether the
+// stack shrank; without one, a vanished toast would wait for the test timeout.
 export async function closeToasts(page: Page) {
   const toasts = page.locator("[data-slot='toast']");
   for (let count = await toasts.count(); count > 0; ) {
     await toasts
       .first()
       .locator("[data-slot='toast-close']")
-      .dispatchEvent("click", { bubbles: true })
+      .dispatchEvent("click", { bubbles: true }, { timeout: 2_000 })
       .catch(() => {});
     await expect.poll(() => toasts.count()).toBeLessThan(count);
     count = await toasts.count();
