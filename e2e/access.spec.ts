@@ -50,7 +50,7 @@ test.describe("a visitor", () => {
     test(`receives no protected content ${JSON.stringify(headers)}`, async ({
       request,
     }) => {
-      for (const [path, secret] of [
+      for (const [path, ...secrets] of [
         ["/portal", homeText],
         ["/portal/catalogue", "Nom du costume"],
         ["/portal/basket", "Le panier ne réserve rien"],
@@ -63,12 +63,19 @@ test.describe("a visitor", () => {
         ["/portal/manage/reservations", "Coach, équipe ou costume"],
         ["/portal/manage/teams", "Ajouter une équipe"],
         ["/portal/manage/colours", "Ajouter une couleur"],
-        ["/portal/manage/losses", "Aucun costume manquant ou abîmé."],
+        [
+          "/portal/manage/losses",
+          // The page renders one branch or the other, so check both.
+          "Aucun costume manquant ou abîmé.",
+          "Manquant ou abîmé",
+        ],
       ] as const) {
         const response = await request.get(path, { headers });
         const body = await response.text();
 
-        expect(body).not.toContain(secret);
+        for (const secret of secrets) {
+          expect(body).not.toContain(secret);
+        }
         expect(body).not.toContain("Se déconnecter");
       }
     });
