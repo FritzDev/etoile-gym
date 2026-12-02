@@ -102,6 +102,7 @@ test("a coach sees their menu only and cannot open the admin area", async ({
     "/portal/manage/reservations",
     "/portal/manage/teams",
     "/portal/manage/colours",
+    "/portal/manage/losses",
   ]) {
     await page.goto(path);
     await expect(
@@ -110,6 +111,7 @@ test("a coach sees their menu only and cannot open the admin area", async ({
     await expect(page.getByText("Catalogue")).toHaveCount(0);
     await expect(page.getByText("Période de réservation")).toHaveCount(0);
     await expect(page.getByText("Coach, équipe ou costume")).toHaveCount(0);
+    await expect(page.getByText("Manquants ou abîmés")).toHaveCount(0);
   }
   // The session cookie is the only difference with a visitor here.
   for (const headers of [{}, { rsc: "1" }] as Record<string, string>[]) {
@@ -131,8 +133,6 @@ test("an admin reaches the admin area from the menu", async ({
     "Panier",
     "Réservations",
     "Gestion",
-    "Équipes",
-    "Couleurs",
   ]);
 
   await menu.getByRole("link", { name: "Gestion" }).click();

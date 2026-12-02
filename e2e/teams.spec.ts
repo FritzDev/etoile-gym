@@ -30,7 +30,10 @@ const teamMenu = (page: Page, name: string) =>
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
 async function openTeams(page: Page) {
-  await menu(page, "Équipes").click();
+  await menu(page, "Gestion").click();
+  await main(page)
+    .getByRole("link", { name: /^Équipes/ })
+    .click();
   await expect(heading(page, "Équipes")).toBeVisible();
 }
 
