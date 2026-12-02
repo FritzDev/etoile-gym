@@ -17,7 +17,9 @@ import {
 const main = (page: Page) => page.getByRole("main");
 const heading = (page: Page) =>
   page.getByRole("heading", { level: 1, name: "Réservations" });
-const rows = (page: Page) => main(page).locator("[data-reservation]");
+// What is on screen: Next.js keeps the pages left behind in the document.
+const rows = (page: Page) =>
+  main(page).locator("[data-reservation]").filter({ visible: true });
 const rowOf = (page: Page, teamName: string) =>
   rows(page).filter({ hasText: teamName });
 // The badge's words and its pastel tone must agree with the status.
@@ -141,10 +143,11 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await openFromManage(page);
   await expectNoSidewaysScroll(page);
 
-  // Searching by the team leaves the other teams out.
+  // Searching by the team leaves the other teams out of the list. The coach's
+  // own teams stay beside their name.
   await search(page, teamOne);
   await expect(rowOf(page, teamOne)).toHaveCount(1);
-  await expect(main(page).getByText(teamTwo)).toHaveCount(0);
+  await expect(rowOf(page, teamTwo)).toHaveCount(0);
 
   // Searching by the costume finds every reservation that has it.
   await search(page, modelOne);
@@ -158,6 +161,12 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expect(
     main(page).getByRole("heading", { level: 2, name: coachOneName }),
   ).toBeVisible();
+  const group = main(page)
+    .locator("[data-person]")
+    .filter({ hasText: coachOneName, visible: true });
+  await expect(group.getByText("Coach", { exact: true })).toBeVisible();
+  await expect(group.getByText(teamOne, { exact: true })).toBeVisible();
+  await expect(group.getByText(teamTwo, { exact: true })).toBeVisible();
 
   // Filtering by status: nothing has been handed out yet.
   await page.getByLabel("Statut").selectOption("CHECKED_OUT");
@@ -173,7 +182,11 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expect(
     page.getByRole("heading", { level: 1, name: teamOne }),
   ).toBeVisible();
-  await expect(page.getByText(`Coach : ${coachOneName}`)).toBeVisible();
+  const coach = main(page)
+    .locator("[data-person]")
+    .filter({ hasText: coachOneName, visible: true });
+  await expect(coach.getByText("Coach", { exact: true })).toBeVisible();
+  await expect(coach.getByText(teamOne, { exact: true })).toBeVisible();
   await expect(page.getByText(`${modelOne} — taille ${small}`)).toBeVisible();
   await expect(page.getByText(`${modelOne} — taille ${large}`)).toBeVisible();
   await expect(statusTone(page)).toHaveAttribute("data-tone", "information");

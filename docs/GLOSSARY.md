@@ -80,6 +80,7 @@ helps tell statuses apart (`docs/DECISIONS.md` → 041).
 | sign in / sign out | `Session` | Se connecter / Se déconnecter | Open or end a session. The screen is « Connexion » |
 | password | `Account.password` | Mot de passe | Stored hashed |
 | account | `User` | Compte | A coach's or an admin's access to the portal |
+| person summary | — (shown by `PersonSummary`) | — | A person as the admin screens show them: name, role, then the labels of their active teams. A deactivated team is never shown |
 | account state: waiting, active, deactivated | — (worked out) | En attente d'activation, Actif, Désactivé | Deactivated; else waiting while it has no password; else active |
 | active admin | — | Gestionnaire actif | Admin role, not deactivated, with a password |
 | deactivate | `User` | Désactiver | Block an account without deleting it |

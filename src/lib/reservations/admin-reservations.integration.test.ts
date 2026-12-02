@@ -62,6 +62,14 @@ describe("the admin list", () => {
       teamName: "Minimes — étoiles",
       lines: [{ variantId: variant.id, quantity: 3 }],
     });
+    // A deactivated team stays on the account, not beside the person.
+    await db.team.create({
+      data: {
+        name: "Anciennes — archives",
+        deactivatedAt: new Date(),
+        coaches: { connect: { id: aline.id } },
+      },
+    });
 
     const groups = await listAdminReservations(db, {
       status: null,
@@ -72,6 +80,13 @@ describe("the admin list", () => {
       "Aline Martin",
       "Bruno Petit",
     ]);
+    expect(groups[0]).toMatchObject({
+      coachRole: "COACH",
+      coachTeams: [
+        { name: "Benjamins — acros", deactivated: false },
+        { name: "Poussines — pirates", deactivated: false },
+      ],
+    });
     expect(groups[0]?.reservations.map(({ teamName }) => teamName)).toEqual([
       "Benjamins — acros",
       "Poussines — pirates",
@@ -225,6 +240,14 @@ describe("the admin list", () => {
       teamName: "Poussines — pirates",
       coachId: coach.id,
       coachName: "Aline Martin",
+      coachRole: "COACH",
+      coachTeams: [
+        {
+          id: expect.any(String),
+          name: "Poussines — pirates",
+          deactivated: false,
+        },
+      ],
       checkedOutAt: null,
       checkedOutByName: null,
     });

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { PersonSummary } from "@/components/person-summary";
 import { Section } from "@/components/section";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { accountIdSchema } from "@/lib/accounts/account-schemas";
@@ -10,7 +11,6 @@ import { findAccount } from "@/lib/accounts/accounts";
 import { linkKindFor, linkStatus } from "@/lib/accounts/messages";
 import { requireAccess } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
-import { roleLabels } from "@/lib/core/navigation";
 import { listActiveTeams } from "@/lib/teams/teams";
 import { StateBadge } from "../account-badges";
 import { AccessSection } from "./access-section";
@@ -55,26 +55,17 @@ async function Account({
       <BackLink href="/portal/manage/accounts" label="Comptes" />
       <Card>
         <CardHeader>
-          <h1 className="font-heading text-xl font-semibold break-words text-primary">
-            {account.name}
-            {isSelf ? " (vous)" : null}
-          </h1>
+          <PersonSummary
+            headingLevel={1}
+            name={account.name}
+            personRole={account.role}
+            teams={account.teams}
+            suffix={isSelf ? " (vous)" : null}
+          />
           <p className="break-all text-muted-foreground">{account.email}</p>
         </CardHeader>
         <CardContent className="grid gap-2">
-          <p className="flex flex-wrap items-center gap-2">
-            <StateBadge state={account.state} />
-            <span>{roleLabels[account.role]}</span>
-          </p>
-          {account.role === "COACH" ? (
-            <p className="text-muted-foreground">
-              {account.teams.length === 0
-                ? "Aucune équipe."
-                : `Équipe${account.teams.length > 1 ? "s" : ""} : ${account.teams
-                    .map((team) => team.name)
-                    .join(", ")}`}
-            </p>
-          ) : null}
+          <StateBadge state={account.state} />
           {status ? <p className="text-muted-foreground">{status}</p> : null}
         </CardContent>
       </Card>

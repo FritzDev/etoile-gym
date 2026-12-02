@@ -3,6 +3,7 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { Role } from "@/generated/prisma/enums";
 import { issueActivationLink, lockUser } from "@/lib/auth/activation-link";
+import { byTeamName, type PersonTeam } from "@/lib/core/people";
 
 // The password of an account that has been activated.
 const withPassword = {
@@ -21,20 +22,16 @@ const activeAdmin = {
 
 export type AccountState = "waiting" | "active" | "deactivated";
 
-export type AccountTeam = {
-  id: string;
-  name: string;
-  deactivated: boolean;
-};
-
 export type AccountSummary = {
   id: string;
   name: string;
   email: string;
   role: Role;
   state: AccountState;
-  // The teams a coach books for. An admin has none.
-  teams: AccountTeam[];
+  // The teams a coach books for, deactivated ones included: the edit form keeps
+  // them, while the person's summary only shows the active ones. An admin has
+  // none.
+  teams: PersonTeam[];
   // The unused link, if any. A deactivated account has none that works.
   link: { expiresAt: Date; expired: boolean } | null;
   // Sent back by the edit form: see accountUpdateSchema.
@@ -83,13 +80,13 @@ function toSummary(
     role,
     state,
     // Sorted here: the database may not put accented names in French order.
-    teams: [...user.teams]
-      .sort((a, b) => a.name.localeCompare(b.name, "fr"))
-      .map(({ id, name, deactivatedAt }) => ({
+    teams: byTeamName(
+      user.teams.map(({ id, name, deactivatedAt }) => ({
         id,
         name,
         deactivated: deactivatedAt !== null,
       })),
+    ),
     link,
     version: updatedAt.toISOString(),
   };

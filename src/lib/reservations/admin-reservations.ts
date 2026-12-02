@@ -5,12 +5,13 @@
 // calling these functions, and wrap each change in one transaction (stock rule
 // 6).
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import type { ReservationStatus } from "@/generated/prisma/enums";
+import type { ReservationStatus, Role } from "@/generated/prisma/enums";
 import {
   compareVariantOrder,
   toVariantLabelFromRow,
   variantLabelSelect,
 } from "@/lib/catalogue/sizes";
+import { byTeamName, type PersonTeam } from "@/lib/core/people";
 import { reservationStatusSchema } from "@/lib/reservations/admin-reservation-schemas";
 import { restoreReservationStock } from "@/lib/reservations/reservation-stock";
 
@@ -45,6 +46,10 @@ export type AdminReservation = {
   returnedByName: string | null;
   coachId: string;
   coachName: string;
+  // The person shown with the reservation: their role and active teams, read
+  // with the row so no screen asks again per coach.
+  coachRole: Role;
+  coachTeams: PersonTeam[];
   lines: AdminReservationLine[];
 };
 
@@ -52,6 +57,8 @@ export type AdminReservation = {
 export type AdminCoachGroup = {
   coachId: string;
   coachName: string;
+  coachRole: Role;
+  coachTeams: PersonTeam[];
   reservations: AdminReservation[];
 };
 
@@ -123,7 +130,19 @@ const reservationSelect = {
   cancelledAt: true,
   checkedOutAt: true,
   returnedAt: true,
-  coach: { select: { id: true, name: true } },
+  coach: {
+    select: {
+      id: true,
+      name: true,
+      role: true,
+      // Only the active teams are shown beside a person: a deactivated team
+      // stays on the account form, not here.
+      teams: {
+        where: { deactivatedAt: null },
+        select: { id: true, name: true },
+      },
+    },
+  },
   checkedOutBy: { select: { name: true } },
   returnedBy: { select: { name: true } },
   lines: {
@@ -161,6 +180,10 @@ function toAdminReservation(row: StoredReservation): AdminReservation {
     ...reservation,
     coachId: coach.id,
     coachName: coach.name,
+    coachRole: coach.role,
+    coachTeams: byTeamName(
+      coach.teams.map(({ id, name }) => ({ id, name, deactivated: false })),
+    ),
     checkedOutByName: checkedOutBy?.name ?? null,
     returnedByName: returnedBy?.name ?? null,
     lines: labelled.map(({ line: { variant, ...line }, label }) => ({
@@ -186,6 +209,8 @@ export function groupReservationsByCoach(
     groups.set(reservation.coachId, {
       coachId: reservation.coachId,
       coachName: reservation.coachName,
+      coachRole: reservation.coachRole,
+      coachTeams: reservation.coachTeams,
       reservations: [reservation],
     });
   }

@@ -91,6 +91,8 @@ function reservation(
     returnedByName: null,
     coachId,
     coachName,
+    coachRole: "COACH",
+    coachTeams: [],
     lines: [],
   };
 }
