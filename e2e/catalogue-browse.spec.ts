@@ -178,27 +178,31 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(summer).toBeVisible();
   await expect(winter).toHaveCount(0);
 
-  // The colour filter offers the active models' colours, in the list's order,
-  // with their swatch and their name. Every variant has a size now.
-  const colourGroup = page.getByRole("group", { name: "Couleur" });
-  await expect(colourGroup.getByRole("radio", { name: "Rouge" })).toHaveCount(
-    1,
+  // The colour filter is a select like the others: it offers the active
+  // models' colours, in the list's order, each with its swatch and its name.
+  const colour = page.getByRole("combobox", { name: "Couleur" });
+  await expect(colour).toContainText("Toutes les couleurs");
+  await colour.click();
+  const rouge = page.getByRole("option", { name: "Rouge", exact: true });
+  await expect(rouge).toHaveCount(1);
+  await expect(rouge.locator("[data-swatch]")).toHaveAttribute(
+    "data-swatch",
+    "#e30613",
   );
-  await expect(
-    colourGroup
-      .locator("label")
-      .filter({ hasText: "Rouge" })
-      .locator("[data-swatch]"),
-  ).toHaveAttribute("data-swatch", "#e30613");
-  await expect(
-    colourGroup.getByRole("radio", { name: "Multicolore" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("option", { name: "Multicolore" })).toHaveCount(
+    0,
+  );
   await expect(size.locator('optgroup[label="Couleur"]')).toHaveCount(0);
   await expect(size.locator('option[value="ORANGE"]')).toHaveCount(0);
+  await rouge.click();
+  await expect(colour).toContainText("Rouge");
+  await expect(colour.locator("[data-swatch]")).toHaveAttribute(
+    "data-swatch",
+    "#e30613",
+  );
 
   // A colour combines with the size: the model must offer both.
   await page.getByLabel("Disponibilité").selectOption("all");
-  await colourGroup.getByRole("radio", { name: "Rouge" }).check();
   await expect(summer).toContainText("3 disponibles en 7 ans, rouge");
   await expect(winter).toContainText("0 disponible en 7 ans, rouge");
   await expect(dress).toHaveCount(0);
@@ -214,22 +218,32 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(summer).toContainText("4 disponibles en rouge");
   await expect(dress).toHaveCount(0);
 
-  await page
-    .getByRole("group", { name: "Couleur" })
-    .getByRole("radio", { name: "Orange" })
-    .check();
+  await colour.click();
+  await page.getByRole("option", { name: "Orange", exact: true }).click();
   await expect(pareo).toHaveAttribute("data-sold-out", "true");
   await expect(pareo).toContainText("0 disponible en orange");
+
+  // The select works from the keyboard: ArrowDown opens it on the chosen
+  // option, Home goes back to the first, and Enter selects it.
+  await colour.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    page.getByRole("option", { name: "Orange", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(
+    page.getByRole("option", { name: "Toutes les couleurs" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(colour).toContainText("Toutes les couleurs");
+  await expect(summer).toBeVisible();
+  await expect(pareo).toHaveAttribute("data-sold-out", "true");
 
   // A colour that no active variant has is ignored, not filtered on.
   await page.goto(
     `/portal/catalogue?q=${token}&color=${startingColourIds.MULTICOLOUR}`,
   );
-  await expect(
-    page
-      .getByRole("group", { name: "Couleur" })
-      .getByRole("radio", { name: "Toutes" }),
-  ).toBeChecked();
+  await expect(colour).toContainText("Toutes les couleurs");
   await expect(summer).toBeVisible();
 
   // Back to the filters the rest of the journey uses.

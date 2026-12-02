@@ -3,11 +3,24 @@
 import { cn } from "cn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ChangeEvent, type FormEvent, useId, useTransition } from "react";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  useId,
+  useRef,
+  useTransition,
+} from "react";
 import { ColourSwatch } from "@/components/colour-swatch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type {
   CatalogueFilters,
   CatalogueSizeGroup,
@@ -38,6 +51,7 @@ export function CatalogueFilterForm({
 }) {
   const router = useRouter();
   const id = useId();
+  const form = useRef<HTMLFormElement>(null);
   // The previous screen stays until the new one is ready: dim the form and
   // refuse input meanwhile, or a second change would read the stale fields.
   const [isPending, startTransition] = useTransition();
@@ -79,16 +93,21 @@ export function CatalogueFilterForm({
     });
   }
 
-  // A select or a colour sends its form as soon as it changes: one tap, not
-  // two.
-  function applyOnChange(
-    event: ChangeEvent<HTMLInputElement | HTMLSelectElement>,
-  ) {
+  // A native select sends its form as soon as it changes: one tap, not two.
+  function applyOnChange(event: ChangeEvent<HTMLSelectElement>) {
     event.currentTarget.form?.requestSubmit();
+  }
+
+  // The colour select keeps its value in a hidden input that React writes
+  // after this handler: submit on the next task, once the field holds the
+  // chosen colour, as the native selects do on change.
+  function applyColour() {
+    setTimeout(() => form.current?.requestSubmit(), 0);
   }
 
   return (
     <form
+      ref={form}
       action="/portal/catalogue"
       method="get"
       onSubmit={apply}
@@ -172,41 +191,54 @@ export function CatalogueFilterForm({
         </select>
       </div>
 
-      <fieldset className="grid gap-2">
-        <legend className="mb-2 text-sm font-medium">Couleur</legend>
-        <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto">
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-2 has-checked:border-primary has-checked:bg-secondary">
-            <input
-              type="radio"
-              name="color"
-              value=""
-              defaultChecked={filters.color === null}
-              onChange={applyOnChange}
-              disabled={isPending}
-              className="size-4 shrink-0 accent-primary"
-            />
-            <span className="min-w-0 break-words">Toutes</span>
-          </label>
-          {colours.map((colour) => (
-            <label
-              key={colour.id}
-              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-2 has-checked:border-primary has-checked:bg-secondary"
-            >
-              <input
-                type="radio"
-                name="color"
+      <div className="grid gap-2">
+        <Label id={`${id}color-label`} htmlFor={`${id}color`}>
+          Couleur
+        </Label>
+        <Select
+          name="color"
+          defaultValue={filters.color ?? ""}
+          onValueChange={applyColour}
+          disabled={isPending}
+        >
+          <SelectTrigger
+            id={`${id}color`}
+            aria-labelledby={`${id}color-label`}
+            size="lg"
+          >
+            <SelectValue>
+              {(value: string | null) => {
+                const selected = colours.find(({ id }) => id === value);
+                return selected ? (
+                  <>
+                    <ColourSwatch hex={selected.hex} />
+                    <span className="min-w-0 break-words">{selected.name}</span>
+                  </>
+                ) : (
+                  <span className="min-w-0 break-words">
+                    Toutes les couleurs
+                  </span>
+                );
+              }}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            <SelectItem value="" className="min-h-11 text-base">
+              Toutes les couleurs
+            </SelectItem>
+            {colours.map((colour) => (
+              <SelectItem
+                key={colour.id}
                 value={colour.id}
-                defaultChecked={filters.color === colour.id}
-                onChange={applyOnChange}
-                disabled={isPending}
-                className="size-4 shrink-0 accent-primary"
-              />
-              <ColourSwatch hex={colour.hex} />
-              <span className="min-w-0 break-words">{colour.name}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+                className="min-h-11 text-base"
+              >
+                <ColourSwatch hex={colour.hex} />
+                <span className="min-w-0 break-words">{colour.name}</span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={isPending} className="h-11 flex-1">

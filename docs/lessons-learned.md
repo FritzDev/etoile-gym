@@ -68,11 +68,7 @@ types, so a status without a message fails to compile instead of falling back si
 
 **L27 — An end-to-end assertion on a screen that lists the whole table must filter by the test's token: the run's three browser projects share one database, and each project's rows stay for the next.** On #22 the losses list passed on desktop, then failed with 2 and 3 on phone and WebKit (`e2e/returns.spec.ts`): count or read only inside `filter({ hasText: token })`.
 
-**L28 — Read `event.currentTarget` in the handler, never inside a `setState` updater: the updater
-runs during the next render, after React has cleared it.** On #22 round 1 the new "cleared field"
-test crashed the return form with "Cannot read properties of null (reading 'value')", in code that
-had worked until the test's interaction order changed: capture the value into a variable before
-the updater (`src/app/portal/manage/reservations/[id]/return-form.tsx`).
+**L28 — Read `event.currentTarget` in the handler, never inside a `setState` updater: the updater runs during the next render, after React has cleared it.** On #22 round 1 the new "cleared field" test crashed the return form with "Cannot read properties of null (reading 'value')", in code that had worked until the test's interaction order changed: capture the value into a variable before the updater (`src/app/portal/manage/reservations/[id]/return-form.tsx`).
 
 **L29 — In the test browser a toast never times out, so close the stack before clicking a form's last button — by slot, because the role engine cannot see the portal's buttons.** On #22 the phone and WebKit runs timed out under the stack; a `getByRole("Fermer")` loop closed nothing: address `[data-slot='toast-close']` (`e2e/returns.spec.ts`). On #64 CI a pointer click on that button waited forever while the stacking toasts moved and covered it: dispatch the button's own click (`dispatchEvent("click")`), give it a short timeout so a toast that leaves on its own cannot hold the test, and let the stack's count decide. Address a modal panel by `[data-slot='dialog-content']`, not by its role alone.
 
@@ -96,3 +92,5 @@ show, and never give that field a default in the update schema.** On #63 saving 
 **L37 — The local test database is shared with the other worktrees, so a schema that has drifted is not this branch's fault: run the suite on a fresh database built from this branch's migrations before changing code.** On #79 integration runs failed with a missing pagination index and later a missing `VariantColor` table while the PR touched neither, and `_prisma_migrations` held a migration from another branch. Create a private `<db>_79_test`, run `prisma migrate deploy` against it and point `TEST_DATABASE_URL` at it.
 
 **L38 — A suite that times out after minutes of waiting is the machine, not the change: re-run the suite, and the failing file alone, before touching code.** On #77 a full `pnpm test:integration` took 712 s and timed out an admin-race test, then the coverage run timed out reservation tests; the same files passed alone in seconds and the suite passed whole on a second run. Check `uptime` first.
+
+**L39 — A select built on Base UI focuses its chosen option a tick after ArrowDown opens it: in a keyboard test, wait for that option to be focused before sending Home or Enter.** On #78 the keys reached the page instead of the list, so the colour stayed and the keyboard check failed on two browser projects.
