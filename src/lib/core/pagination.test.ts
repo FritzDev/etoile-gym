@@ -1,11 +1,9 @@
 import { describe, expect, test } from "vitest";
 import {
-  cursorWhere,
   decodePageCursor,
   defaultPageSize,
   encodePageCursor,
   largestPageNumber,
-  pageSortArgs,
   parsePageNumber,
   readLimit,
   takePage,
@@ -130,52 +128,5 @@ describe("takePage", () => {
 
     expect(page.items).toHaveLength(defaultPageSize);
     expect(page.nextCursor).not.toBeNull();
-  });
-});
-
-describe("Prisma arguments", () => {
-  test("orders by the list's columns and then by id", () => {
-    expect(
-      pageSortArgs([
-        { field: "name" },
-        { field: "createdAt", direction: "desc" },
-      ]),
-    ).toEqual([
-      { field: "name", direction: "asc" },
-      { field: "createdAt", direction: "desc" },
-      { field: "id", direction: "asc" },
-    ]);
-  });
-
-  test("has no condition on the first page", () => {
-    expect(cursorWhere([{ field: "name" }], null)).toBeNull();
-  });
-
-  test("asks for the rows after the cursor, in the list's order", () => {
-    expect(cursorWhere([{ field: "name" }], { key: ["b"], id: "2" })).toEqual({
-      OR: [
-        { AND: [{ name: { gt: "b" } }] },
-        { AND: [{ name: "b" }, { id: { gt: "2" } }] },
-      ],
-    });
-  });
-
-  test("compares a descending column the other way", () => {
-    const at = new Date("2026-12-02T10:00:00.000Z");
-
-    expect(
-      cursorWhere(
-        [{ field: "createdAt", direction: "desc" }, { field: "status" }],
-        { key: [at, "RESERVED"], id: "3" },
-      ),
-    ).toEqual({
-      OR: [
-        { AND: [{ createdAt: { lt: at } }] },
-        { AND: [{ createdAt: at }, { status: { gt: "RESERVED" } }] },
-        {
-          AND: [{ createdAt: at }, { status: "RESERVED" }, { id: { gt: "3" } }],
-        },
-      ],
-    });
   });
 });

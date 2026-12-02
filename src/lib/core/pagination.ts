@@ -15,14 +15,6 @@
 export const defaultPageSize = 20;
 export const largestPageNumber = 20;
 
-export type PageSortDirection = "asc" | "desc";
-
-export type PageSort = {
-  // The column read as the list's main order, never a quantity.
-  field: string;
-  direction?: PageSortDirection;
-};
-
 export type CursorValue = string | number | Date;
 
 // The last row of a page: its ordered values, then its unique id.
@@ -157,48 +149,4 @@ export function takePage<T extends { id: string }>(
         ? encodePageCursor({ key: keyOf(last), id: last.id })
         : null,
   };
-}
-
-// The `orderBy` a Prisma read uses, with the unique tie breaker appended. It
-// matches `cursorWhere`.
-export function pageSortArgs(
-  sort: readonly PageSort[],
-): { field: string; direction: PageSortDirection }[] {
-  return [
-    ...sort.map(({ field, direction }) => ({
-      field,
-      direction: direction ?? "asc",
-    })),
-    { field: "id", direction: "asc" },
-  ];
-}
-
-// The `where` a Prisma read adds for a cursor: the rows ordered after the last
-// row of the previous page. Callers combine it with their own filters under an
-// `AND`, so a list's own `OR` is not overwritten.
-export function cursorWhere(
-  sort: readonly PageSort[],
-  cursor: PageCursor | null,
-): Record<string, unknown> | null {
-  if (cursor === null) {
-    return null;
-  }
-  const branches: Record<string, unknown>[] = [];
-  for (let index = 0; index < sort.length; index += 1) {
-    const conditions: Record<string, unknown>[] = sort
-      .slice(0, index)
-      .map(({ field }, earlier) => ({ [field]: cursor.key[earlier] }));
-    const direction = sort[index].direction ?? "asc";
-    conditions.push({
-      [sort[index].field]: {
-        [direction === "asc" ? "gt" : "lt"]: cursor.key[index],
-      },
-    });
-    branches.push({ AND: conditions });
-  }
-  const equal: Record<string, unknown>[] = sort.map(({ field }, index) => ({
-    [field]: cursor.key[index],
-  }));
-  branches.push({ AND: [...equal, { id: { gt: cursor.id } }] });
-  return { OR: branches };
 }

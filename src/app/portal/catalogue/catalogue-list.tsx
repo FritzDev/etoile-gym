@@ -46,6 +46,11 @@ export function CatalogueList({
   const [items, setItems] = useState(initialItems);
   const [nextCursor, setNextCursor] = useState(initialNextCursor);
   const [pages, setPages] = useState(loadedPages);
+  const [server, setServer] = useState({
+    items: initialItems,
+    nextCursor: initialNextCursor,
+    pages: loadedPages,
+  });
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const loadingRef = useRef(false);
@@ -53,6 +58,25 @@ export function CatalogueList({
   const sentinel = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
   const storageKey = `${scrollStorageKey}:${JSON.stringify(catalogueQuery(filters))}`;
+
+  // A new server render replaces what this client had loaded: applying the
+  // filters again, or a refresh, shows the request's first page and today's
+  // stock, in step with the address (docs/DECISIONS.md, 021, 043).
+  if (
+    server.items !== initialItems ||
+    server.nextCursor !== initialNextCursor ||
+    server.pages !== loadedPages
+  ) {
+    setServer({
+      items: initialItems,
+      nextCursor: initialNextCursor,
+      pages: loadedPages,
+    });
+    setItems(initialItems);
+    setNextCursor(initialNextCursor);
+    setPages(loadedPages);
+    pagesRef.current = loadedPages;
+  }
 
   const loadMore = useCallback(async () => {
     const cursor = nextCursor;
@@ -114,7 +138,9 @@ export function CatalogueList({
   }, [failed, loadMore, nextCursor]);
 
   // The page count is in the address; the exact scroll position is kept here
-  // as a fallback for a reload that dropped the preserved route.
+  // as a fallback for a reload that dropped the preserved route. The last
+  // scroll event already holds the place, so leaving the screen saves nothing:
+  // Next.js may already show the detail page when the cleanup runs.
   useEffect(() => {
     const save = () => {
       try {
@@ -124,10 +150,7 @@ export function CatalogueList({
       }
     };
     window.addEventListener("scroll", save, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", save);
-      save();
-    };
+    return () => window.removeEventListener("scroll", save);
   }, [storageKey]);
 
   useEffect(() => {
@@ -137,6 +160,9 @@ export function CatalogueList({
     restored.current = true;
     try {
       const stored = sessionStorage.getItem(storageKey);
+      // A fallback is used once: a later visit starts from where that visit
+      // last was, not from an old place.
+      sessionStorage.removeItem(storageKey);
       const top = stored === null ? Number.NaN : Number(stored);
       if (Number.isFinite(top)) {
         window.scrollTo(0, top);

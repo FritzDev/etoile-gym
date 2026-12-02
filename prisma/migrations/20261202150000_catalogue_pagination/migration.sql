@@ -1,4 +1,4 @@
--- The coaches' catalogue reads one page at a time (docs/DECISIONS.md, 041).
+-- The coaches' catalogue reads one page at a time (docs/DECISIONS.md, 044).
 --
 -- The search ignores case and accents the way a coach types on a phone, and the
 -- list orders by that same key so the cursor is stable. `unaccent` is only

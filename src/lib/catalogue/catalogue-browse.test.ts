@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import {
   groupCatalogueSizes,
   hasActiveFilters,
-  normalizeForSearch,
   parseCatalogueFilters,
   resolveCatalogueColor,
   resolveCatalogueSize,
@@ -22,20 +21,6 @@ const colour = (key: string): ColourOption => {
   const { key: _key, ...option } = starting(key);
   return option;
 };
-
-describe("normalizeForSearch", () => {
-  test.each([
-    ["Tutus d’été", "tutus d'ete"],
-    ["Tutus d´ete", "tutus d'ete"],
-    ["Tutus d`ete", "tutus d'ete"],
-    ["  ROBES ÉTOILÉES  ", "robes etoilees"],
-    ["Cœur en fête", "coeur en fete"],
-    ["Sæby", "saeby"],
-    ["Deux   espaces", "deux espaces"],
-  ])("turns %j into %j", (value, expected) => {
-    expect(normalizeForSearch(value)).toBe(expected);
-  });
-});
 
 describe("parseCatalogueFilters", () => {
   test("fills the defaults", () => {

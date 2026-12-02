@@ -223,22 +223,60 @@ describe("a page of the list", () => {
     expect(third.items.map(({ name }) => name)).toEqual(["Zzz arrivé après"]);
   });
 
-  test("reads again the pages the address says are loaded", async () => {
+  test("reads again the pages the address says are loaded, in one query", async () => {
+    for (let index = 1; index <= 5; index += 1) {
+      await model(`Modèle ${index}`);
+    }
+    const queries: string[] = [];
+    const logged = new PrismaClient({
+      adapter: new PrismaPg({ connectionString: testDatabaseUrl() }),
+      log: [{ emit: "event", level: "query" }],
+    });
+    logged.$on("query", (event) => queries.push(event.query));
+
+    try {
+      const pages = await readCataloguePages(logged, noFilters, 3, 2);
+
+      expect(pages.items.map(({ name }) => name)).toEqual([
+        "Modèle 1",
+        "Modèle 2",
+        "Modèle 3",
+        "Modèle 4",
+        "Modèle 5",
+      ]);
+      expect(pages.pages).toBe(3);
+      expect(pages.nextCursor).toBeNull();
+      // A reload or a return to a long list costs one round trip, not one per
+      // page, and every row comes from the same snapshot.
+      expect(
+        queries.filter((query) => query.includes('FROM "CostumeModel"')),
+      ).toHaveLength(1);
+    } finally {
+      await logged.$disconnect();
+    }
+  });
+
+  test("the last loaded page hands the next one a cursor after its last row", async () => {
     for (let index = 1; index <= 5; index += 1) {
       await model(`Modèle ${index}`);
     }
 
-    const pages = await readCataloguePages(db, noFilters, 3, 2);
+    const pages = await readCataloguePages(db, noFilters, 2, 2);
+    const next = await readCataloguePage(
+      db,
+      noFilters,
+      decodePageCursor(pages.nextCursor, 1),
+      2,
+    );
 
     expect(pages.items.map(({ name }) => name)).toEqual([
       "Modèle 1",
       "Modèle 2",
       "Modèle 3",
       "Modèle 4",
-      "Modèle 5",
     ]);
-    expect(pages.pages).toBe(3);
-    expect(pages.nextCursor).toBeNull();
+    expect(pages.pages).toBe(2);
+    expect(next.items.map(({ name }) => name)).toEqual(["Modèle 5"]);
   });
 
   test("stops early when the address asks for more pages than there are", async () => {
@@ -337,6 +375,29 @@ describe("the list's filters", () => {
         )
       ).items,
     ).toEqual([]);
+  });
+
+  test("the search and the order use the same name key", async () => {
+    // Characters `unaccent` maps beyond stripping diacritics: the typed name
+    // must find itself, as the order's key is the one it is compared with.
+    const straße = await model("Straße");
+    const øst = await model("Øst");
+    const ﬁn = await model("ﬁn");
+
+    for (const [search, found] of [
+      ["Straße", straße.id],
+      ["STRASSE", straße.id],
+      ["Øst", øst.id],
+      ["ost", øst.id],
+      ["ﬁn", ﬁn.id],
+      ["FIN", ﬁn.id],
+    ] as const) {
+      const page = await readCataloguePage(
+        db,
+        parseCatalogueFilters({ q: search }),
+      );
+      expect(page.items.map(({ id }) => id)).toEqual([found]);
+    }
   });
 
   test("filters by category", async () => {

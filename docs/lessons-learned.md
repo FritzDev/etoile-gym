@@ -26,8 +26,7 @@ print: Playwright also quotes addresses a test never handed to it.** On T003 a f
 
 **L10 — In a new worktree, check that `.husky/_` and `src/generated/prisma` exist.** On T005 `pnpm install` skipped its scripts and the worktree's hooks pointed at the main checkout: `pnpm run prepare` and `pnpm run postinstall` fixed it.
 
-**L11 — To say where a connection goes, ask the driver that connects: reading the address a
-second way can give another answer.** On T003 `pnpm admin:create` could show one server while changing another: the PostgreSQL driver also reads `host` and `port` from the query string (`src/lib/accounts/admin-cli.ts`).
+**L11 — To say where a connection goes, ask the driver that connects: reading the address a second way can give another answer.** On T003 `pnpm admin:create` could show one server while changing another: the PostgreSQL driver also reads `host` and `port` from the query string (`src/lib/accounts/admin-cli.ts`).
 
 **L12 — Check the column type in the migration before casting a raw SQL parameter.** A Prisma
 `String @id @default(uuid(7))` column is `TEXT` in PostgreSQL, not `uuid`. On T006 `AND "id" <> ${exceptId}::uuid` failed with `operator does not exist: text <> uuid`.
@@ -35,8 +34,7 @@ second way can give another answer.** On T003 `pnpm admin:create` could show one
 **L13 — After a client-side navigation, wait for something only the new screen shows; an element
 that was already visible proves nothing.** On T009 the test changed a filter while Next.js still showed the old form, so the address kept the old search (`e2e/catalogue-browse.spec.ts`).
 
-**L14 — A CI job that runs `next typegen` or `next build` needs the app's dummy environment,
-even with no database to reach.** On #32 `pnpm typecheck` failed with `DATABASE_URL: is missing`: `next typegen` loads `next.config.ts`, which validates the environment (`.github/workflows/ci.yml`).
+**L14 — A CI job that runs `next typegen` or `next build` needs the app's dummy environment, even with no database to reach.** On #32 `pnpm typecheck` failed with `DATABASE_URL: is missing`: `next typegen` loads `next.config.ts`, which validates the environment (`.github/workflows/ci.yml`).
 
 **L15 — After moving modules, search the whole repository for the old paths and run
 `pnpm typecheck` and `pnpm test:coverage`, even on a branch that only edits docs.** On #29 `scripts/check-migrations.ts` still imported the old paths: importers outside `src/` are the ones refactors forget.
@@ -97,3 +95,5 @@ show, and never give that field a default in the update schema.** On #63 saving 
 **L34 — Give the e2e job time for Playwright's system dependencies: `playwright install --with-deps` runs apt on every run, even on a browser cache hit.** On #65 the job hit its 20-minute cap while apt was downloading at ~380 kB/s, before a single test ran: the cap now leaves room for the install as well as the tests (`.github/workflows/ci.yml`).
 
 **L35 — A form's DOM and its React state must agree: `reset()` clears fields without state, and a controlled field is still uncontrolled before hydration.** On #64 the add-variant form reset the DOM only, so after a LETTER size the type select showed AGE while the state still held LETTER, and the next size posted the mismatched pair: remount the fields with a key (or reset their state) and let a repeatable choice such as the size type stay. Its CI then failed only on the iPhone run because a type select changed before hydration was reverted; disable controlled fields until `useHydrated()` (`src/app/portal/manage/catalogue/catalogue-fields.tsx`), and any button that opens a dialog or a row's menu, whose tap is lost before hydration (`src/app/portal/manage/colours/colours-screen.tsx`, `teams-screen.tsx`). On #66 the colour form's reset left its swatch in state, and a row seeded its fields once, so a refresh showed a renamed colour beside its old input: key the fields on the values they were seeded from.
+
+**L36 — A page count that the client adds with `window.history.replaceState` is invisible to the Next.js router, so applying the same filters is a no-op navigation.** On #79 resyncing the list when its server props changed fired never: the router still held the first address and had nothing to navigate to, so 25 loaded cards stayed under a `p=1` address. Ask `router.refresh()` when the filters did not change, and prove it with an end-to-end test.

@@ -226,7 +226,7 @@ model Variant {
   colors       VariantColor[]
   lines        ReservationLine[]
 
-  // Serves the catalogue's join to a model's active variants (docs/DECISIONS.md, 041).
+  // Serves the catalogue's join to a model's active variants (docs/DECISIONS.md, 044).
   @@index([costumeModelId, archivedAt])
 }
 

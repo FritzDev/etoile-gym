@@ -25,10 +25,11 @@ import {
   variantLabelSelect,
 } from "@/lib/catalogue/sizes";
 import {
-  decodePageCursor,
   defaultPageSize,
+  encodePageCursor,
   type PageCursor,
   type PageSlice,
+  readLimit,
   takePage,
 } from "@/lib/core/pagination";
 
@@ -215,14 +216,30 @@ function availabilityCondition(availability: AvailabilityFilter) {
   return null;
 }
 
-// One page of the list, read by the database in a single query. `take + 1`
-// says whether another page exists; nothing counts the whole catalogue.
-export async function readCataloguePage(
+function toListItem({
+  id,
+  name,
+  category,
+  availableQty,
+  matchedVariants,
+}: ListingRow): CatalogueListItem {
+  return {
+    id,
+    name,
+    category,
+    availableQty,
+    soldOut: matchedVariants > 0 && availableQty === 0,
+  };
+}
+
+// The rows of a page, read by the database in a single query. `take + 1` rows
+// say whether another page exists; nothing counts the whole catalogue.
+async function readListingRows(
   client: PrismaClient,
   filters: CatalogueFilters,
-  cursor: PageCursor | null = null,
-  pageSize: number = defaultPageSize,
-): Promise<PageSlice<CatalogueListItem>> {
+  cursor: PageCursor | null,
+  take: number,
+): Promise<ListingRow[]> {
   const variantConditions: PrismaModule.Sql[] = [
     PrismaModule.sql`v."costumeModelId" = m."id"`,
     PrismaModule.sql`v."archivedAt" IS NULL`,
@@ -245,10 +262,15 @@ export async function readCataloguePage(
   if (filters.category !== null) {
     conditions.push(PrismaModule.sql`m."category"::text = ${filters.category}`);
   }
-  const search = normalizeForSearch(filters.search);
-  if (search !== "") {
+  if (filters.search !== "") {
+    // The search term goes through `catalogue_name_key` too, the function the
+    // order uses: a typed name can never disagree with the key it is compared
+    // against (docs/DECISIONS.md, 044).
     conditions.push(
-      PrismaModule.sql`strpos(public.catalogue_name_key(m."name"), ${search}) > 0`,
+      PrismaModule.sql`strpos(
+        public.catalogue_name_key(m."name"),
+        public.catalogue_name_key(${filters.search})
+      ) > 0`,
     );
   }
   if (cursor !== null) {
@@ -279,7 +301,7 @@ export async function readCataloguePage(
       ? PrismaModule.empty
       : PrismaModule.sql`HAVING ${PrismaModule.join(having, " AND ")}`;
 
-  const rows = await client.$queryRaw<ListingRow[]>(PrismaModule.sql`
+  return client.$queryRaw<ListingRow[]>(PrismaModule.sql`
     SELECT
       m."id",
       m."name",
@@ -293,50 +315,48 @@ export async function readCataloguePage(
     GROUP BY m."id"
     ${havingClause}
     ORDER BY public.catalogue_name_key(m."name"), m."id"
-    LIMIT ${pageSize + 1}
+    LIMIT ${readLimit(take)}
   `);
+}
 
+// One page of the list.
+export async function readCataloguePage(
+  client: PrismaClient,
+  filters: CatalogueFilters,
+  cursor: PageCursor | null = null,
+  pageSize: number = defaultPageSize,
+): Promise<PageSlice<CatalogueListItem>> {
+  const rows = await readListingRows(client, filters, cursor, pageSize);
   const page = takePage(rows, pageSize, (row) => [row.sortKey]);
   return {
-    items: page.items.map(
-      ({ id, name, category, availableQty, matchedVariants }) => ({
-        id,
-        name,
-        category,
-        availableQty,
-        soldOut: matchedVariants > 0 && availableQty === 0,
-      }),
-    ),
+    items: page.items.map(toListItem),
     nextCursor: page.nextCursor,
   };
 }
 
 // The pages the address says are loaded, read again from the top so a reload
-// shows the same list with today's stock. Each page starts where the previous
-// one ended, so an inserted row cannot shift the boundary.
+// shows the same list with today's stock (docs/DECISIONS.md, 021). One query
+// brings them all, so a return to a long list costs one round trip, not one per
+// page, and every row comes from the same snapshot.
 export async function readCataloguePages(
   client: PrismaClient,
   filters: CatalogueFilters,
   pageCount: number,
   pageSize: number = defaultPageSize,
 ): Promise<CataloguePage> {
-  let cursor: PageCursor | null = null;
-  const items: CatalogueListItem[] = [];
-  let pages = 0;
-  let nextCursor: string | null = null;
-
-  for (let index = 0; index < pageCount; index += 1) {
-    const page = await readCataloguePage(client, filters, cursor, pageSize);
-    items.push(...page.items);
-    pages += 1;
-    nextCursor = page.nextCursor;
-    cursor = decodePageCursor(page.nextCursor, 1);
-    if (cursor === null) {
-      break;
-    }
-  }
-
-  return { items, nextCursor, pages };
+  const take = pageSize * pageCount;
+  const rows = await readListingRows(client, filters, null, take);
+  const shown = rows.slice(0, take);
+  const items = shown.map(toListItem);
+  const last = shown.at(-1);
+  return {
+    items,
+    nextCursor:
+      rows.length > take && last
+        ? encodePageCursor({ key: [last.sortKey], id: last.id })
+        : null,
+    pages: Math.max(1, Math.ceil(items.length / pageSize)),
+  };
 }
 
 // --- Filter options ----------------------------------------------------------
@@ -414,26 +434,6 @@ export function hasActiveFilters(filters: CatalogueFilters) {
     filters.size !== null ||
     filters.color !== null ||
     filters.availability !== "all"
-  );
-}
-
-// Search ignores case and accents, the way a coach types on a phone: « ete »
-// finds « été ». Ligatures and curly apostrophes count as their plain letters.
-// The same normalization is what `catalogue_name_key` gives the database, so
-// the order and the search agree on what a name is.
-export function normalizeForSearch(value: string) {
-  return (
-    value
-      // Before stripping diacritics: U+00B4 and U+0060 are Diacritic, so the
-      // strip would delete them instead of turning them into an apostrophe.
-      .replace(/[’‘`´]/g, "'")
-      .normalize("NFD")
-      .replace(/\p{Diacritic}/gu, "")
-      .replace(/œ/gi, "oe")
-      .replace(/æ/gi, "ae")
-      .toLocaleLowerCase("fr")
-      .replace(/\s+/gu, " ")
-      .trim()
   );
 }
 

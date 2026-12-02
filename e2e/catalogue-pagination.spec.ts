@@ -72,6 +72,36 @@ test("the catalogue reads pages and scrolls without a duplicate or a gap", async
   await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
 });
 
+test("applying the same filters again reads the first page again", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  await createModels(accounts, token, "Filtres", 25);
+  await signIn(page, await accounts.newUser({ role: "COACH" }));
+  await openCatalogue(page, token);
+
+  await main(page)
+    .getByRole("link", { name: "Voir plus" })
+    .scrollIntoViewIfNeeded();
+  await expect(cards(page)).toHaveCount(25);
+  await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
+
+  // A model leaves the catalogue while the coach reads the second page: the
+  // same filters must read the stock again, not keep what this screen loaded.
+  await accounts.client.costumeModel.updateMany({
+    where: { name: `Filtres 01 ${token}` },
+    data: { archivedAt: new Date() },
+  });
+  await main(page).getByRole("button", { name: "Rechercher" }).click();
+
+  await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBeNull();
+  await expect(cards(page)).toHaveCount(20);
+  await expect(
+    main(page).getByText(`Filtres 01 ${token}`, { exact: true }),
+  ).toHaveCount(0);
+});
+
 test("a coach comes back to the same filters, pages and place", async ({
   page,
   accounts,

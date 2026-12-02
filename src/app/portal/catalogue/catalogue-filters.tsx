@@ -61,8 +61,21 @@ export function CatalogueFilterForm({
       color,
       availability,
     });
+    // The same filters are no navigation for the router: the list added `p` to
+    // the address itself, and the coach now asks for the first page again. Read
+    // the stock again instead of leaving the loaded pages on screen
+    // (docs/DECISIONS.md, 021, 043).
+    const sameFilters =
+      search === filters.search &&
+      category === (filters.category ?? "") &&
+      size === (filters.size ?? "") &&
+      color === (filters.color ?? "") &&
+      availability === filters.availability;
     startTransition(() => {
       router.replace(href);
+      if (sameFilters) {
+        router.refresh();
+      }
     });
   }
 
