@@ -27,7 +27,6 @@ const teamMenu = (page: Page, name: string) =>
   teamRow(page, name).getByRole("button", {
     name: `Actions pour l’équipe ${name}`,
   });
-// A toast is a role="dialog" too: find the panel by its slot.
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
 async function openTeams(page: Page) {

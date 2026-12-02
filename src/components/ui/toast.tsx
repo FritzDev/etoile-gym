@@ -36,9 +36,22 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
   );
 }
 
-function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
+function Toast({
+  className,
+  toast: toastItem,
+  ...props
+}: ToastPrimitive.Root.Props) {
+  // A toast is a transient message, not a dialog: assistive technology
+  // announces it without moving focus into a dialog context. A failure is an
+  // alert; every other message is a polite status.
+  const role = toastItem.type === "error" ? "alert" : "status";
+
   return (
     <ToastPrimitive.Root
+      toast={toastItem}
+      role={role}
+      // biome-ignore lint/a11y/useValidAriaValues: undefined drops base-ui's aria-modal, which a status does not take.
+      aria-modal={undefined}
       data-slot="toast"
       className={cn(
         "group/toast pointer-events-auto absolute right-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-2xl border bg-popover text-popover-foreground shadow-lg will-change-transform outline-none select-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",

@@ -28,7 +28,6 @@ const colourMenu = (page: Page, name: string) =>
   colourRow(page, name).getByRole("button", {
     name: `Actions pour la couleur ${name}`,
   });
-// A toast is a role="dialog" too: find the panel by its slot.
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
 async function openColours(page: Page) {
