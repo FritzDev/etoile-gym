@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { FieldError } from "@/components/form-message";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useHydrated } from "@/components/use-hydrated";
 import type { Category, Color, SizeType } from "@/generated/prisma/enums";
 import type { CatalogueErrors } from "@/lib/catalogue/catalogue-schemas";
 import { colorLabels, colors } from "@/lib/catalogue/colors";
@@ -97,6 +98,10 @@ export function VariantFields({
   // can still change it.
   followListOrder?: boolean;
 }) {
+  // The selects and the order are React-controlled: a change made before React
+  // handles events is reverted when it takes over, so they stay disabled until
+  // then, as the submit button does.
+  const hydrated = useHydrated();
   const id = useId();
   const sizeTypeId = `${id}size-type`;
   const sizeValueId = `${id}size-value`;
@@ -133,6 +138,7 @@ export function VariantFields({
           id={sizeTypeId}
           name="sizeType"
           value={sizeType}
+          disabled={!hydrated}
           onChange={(event) =>
             changeSizeType(event.currentTarget.value as SizeType)
           }
@@ -159,6 +165,7 @@ export function VariantFields({
             id={sizeValueId}
             name="sizeValue"
             value={sizeValue}
+            disabled={!hydrated}
             onChange={(event) => changeSizeValue(event.currentTarget.value)}
             className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
             aria-invalid={errors.sizeValue ? true : undefined}
@@ -211,6 +218,7 @@ export function VariantFields({
             min={0}
             step={1}
             value={sortOrder}
+            disabled={!hydrated}
             onChange={(event) => {
               setSortOrderTouched(true);
               setSortOrder(event.currentTarget.value);
