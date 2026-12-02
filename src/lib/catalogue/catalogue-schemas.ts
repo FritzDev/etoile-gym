@@ -3,6 +3,7 @@
 // a name. A size is a value of the fixed list of its type (decision 035).
 import { z } from "zod";
 import type { SizeType } from "@/generated/prisma/enums";
+import { largestColourCount } from "@/lib/catalogue/colors";
 import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 import { isSizeValue } from "@/lib/catalogue/sizes";
 
@@ -103,6 +104,9 @@ export const variantDetailsSchema = z.object({
 // order when they read the rows back.
 const colorListSchema = z
   .array(colorSchema, { error: "Choisissez une couleur de la liste." })
+  .max(largestColourCount, {
+    error: `Une taille ne peut pas porter plus de ${largestColourCount} couleurs.`,
+  })
   .transform((values) => [...new Set(values)]);
 
 export const variantTargetSchema = z.object({ variantId: variantIdSchema });

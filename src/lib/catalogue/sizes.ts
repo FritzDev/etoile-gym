@@ -189,8 +189,3 @@ export function compareVariantOrder(
     a.label.localeCompare(b.label, "fr")
   );
 }
-
-// The longest label variantLabel() can derive, so the basket's copy of a label
-// follows the lists instead of a hand-picked number. A colour name holds at
-// most 50 characters; the bound on how many a variant carries is in colors.ts.
-export { largestVariantLabelLength } from "@/lib/catalogue/colors";

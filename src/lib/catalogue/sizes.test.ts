@@ -1,11 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { startingColours } from "@/lib/catalogue/colors";
+import {
+  largestVariantLabelLength,
+  startingColours,
+} from "@/lib/catalogue/colors";
 import {
   ageValues,
   compareVariantOrder,
   customValues,
   isSizeValue,
-  largestVariantLabelLength,
   letterValues,
   numberValues,
   oneSizeValues,

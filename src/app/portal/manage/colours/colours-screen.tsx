@@ -184,6 +184,9 @@ function NewColourCard({ nextSortOrder }: { nextSortOrder: number }) {
   const id = useId();
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
+  // Remounting the fields clears them, including the swatch held in state:
+  // reset() alone leaves that state on the colour just created.
+  const [formKey, setFormKey] = useState(0);
 
   useLeaveScreen(() => setErrors({}));
 
@@ -193,13 +196,13 @@ function NewColourCard({ nextSortOrder }: { nextSortOrder: number }) {
     toast.add({ title: message, type: "error" });
   }
 
-  function apply(result: CreateColourResult, form: HTMLFormElement) {
+  function apply(result: CreateColourResult) {
     if (leaveWithoutAccess(result.status)) {
       return;
     }
     if (result.status === "created") {
       setPending(false);
-      form.reset();
+      setFormKey((key) => key + 1);
       toast.add({ title: colourCreatedMessage, type: "success" });
     } else if (result.status === "invalid-fields") {
       fail(result.errors, Object.values(result.errors)[0] ?? "");
@@ -227,7 +230,7 @@ function NewColourCard({ nextSortOrder }: { nextSortOrder: number }) {
     setPending(true);
     setErrors({});
     try {
-      apply(await createColour(parsed.data), current);
+      apply(await createColour(parsed.data));
     } catch {
       const message = refusalMessage("failed");
       fail({ form: message }, message);
@@ -248,6 +251,7 @@ function NewColourCard({ nextSortOrder }: { nextSortOrder: number }) {
         <form method="post" noValidate onSubmit={submit} className="grid gap-3">
           <FormError message={errors.form} />
           <ColourFields
+            key={formKey}
             id={`${id}new-`}
             defaults={{ name: "", hex: "#000000", sortOrder: nextSortOrder }}
             errors={errors}
@@ -326,12 +330,12 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
     }
   }
 
-  async function changeState(deactivated: boolean) {
+  async function changeState(reactivate: boolean) {
     setPending(true);
     setErrors({});
     setDeactivating(false);
     try {
-      const result = deactivated
+      const result = reactivate
         ? await reactivateColour({ colourId: colour.id })
         : await deactivateColour({ colourId: colour.id });
       if (leaveWithoutAccess(result.status)) {
@@ -370,6 +374,10 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
       <form method="post" noValidate onSubmit={save} className="grid gap-3">
         <FormError message={errors.form} />
         <ColourFields
+          // The fields are seeded once: a refresh that brings another admin's
+          // change must replace them, or saving one field writes the old
+          // values of the others back over it.
+          key={JSON.stringify([colour.name, colour.hex, colour.sortOrder])}
           id={`${id}${colour.id}-`}
           defaults={{
             name: colour.name,
@@ -388,13 +396,9 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
         </p>
         {deactivating ? (
           <ConfirmStep
-            message={
-              colour.deactivated
-                ? `Réactiver la couleur « ${colour.name} » ?`
-                : `Désactiver la couleur « ${colour.name} » ? Elle ne sera plus proposée ; les tailles qui l’ont la gardent.`
-            }
+            message={`Désactiver la couleur « ${colour.name} » ? Elle ne sera plus proposée ; les tailles qui l’ont la gardent.`}
             pending={pending}
-            onConfirm={() => changeState(colour.deactivated)}
+            onConfirm={() => changeState(false)}
             onCancel={() => setDeactivating(false)}
           />
         ) : (

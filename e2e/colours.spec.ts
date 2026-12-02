@@ -143,6 +143,79 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
   await expectNoSidewaysScroll(page);
 });
 
+test("the creation form starts again from the default swatch", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const first = `Premier ${token}`;
+  const second = `Second ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openColours(page);
+
+  await createColour(page, first, "#ff7f50");
+  await closeToasts(page);
+
+  // The swatch is React state, so emptying the form leaves the last shade
+  // there unless the fields are remounted.
+  const form = newColourForm(page);
+  await expect(form.getByLabel("Nuance")).toHaveValue("#000000");
+  await expect(form.getByLabel("Nom de la couleur")).toHaveValue("");
+
+  // Creating again without touching the swatch uses the default one.
+  await form.getByLabel("Nom de la couleur").fill(second);
+  await form.getByLabel("Ordre").fill("30");
+  await form.getByRole("button", { name: "Créer la couleur" }).click();
+  await expect(toast(page, "Couleur créée.").last()).toBeVisible();
+  expect(
+    await accounts.client.colour.findFirstOrThrow({ where: { name: second } }),
+  ).toMatchObject({ hex: "#000000" });
+});
+
+test("a row re-reads a colour another admin changed before it is saved", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const original = `Rouge test ${token}`;
+  const renamed = `Rouge vif ${token}`;
+  const other = `Autre ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openColours(page);
+  await createColour(page, original, "#e30613");
+  await closeToasts(page);
+  await createColour(page, other, "#008000");
+  await closeToasts(page);
+
+  // Another admin renames the first colour while this screen still shows it.
+  await accounts.client.colour.updateMany({
+    where: { name: original },
+    data: { name: renamed },
+  });
+
+  // Any action here refreshes the screen from the database: the renamed row
+  // must show the new name in its field, not only in its header.
+  const otherRow = colourRow(page, other);
+  await otherRow.getByLabel("Nuance").fill("#007000");
+  await otherRow.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(toast(page, "Couleur enregistrée.").last()).toBeVisible();
+  await closeToasts(page);
+
+  const renamedRow = colourRow(page, renamed);
+  await expect(renamedRow).toBeVisible();
+  await expect(renamedRow.getByLabel("Nom de la couleur")).toHaveValue(renamed);
+
+  // Saving only the swatch must not write the stale name back.
+  await renamedRow.getByLabel("Nuance").fill("#00bcd4");
+  await renamedRow.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(toast(page, "Couleur enregistrée.").last()).toBeVisible();
+  await expect(
+    accounts.client.colour.findFirstOrThrow({ where: { name: renamed } }),
+  ).resolves.toMatchObject({ name: renamed });
+});
+
 test("a deactivated colour stays on its variants but is no longer offered", async ({
   page,
   accounts,

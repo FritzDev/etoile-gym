@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import {
   catalogueFieldErrors,
@@ -6,7 +7,7 @@ import {
   newVariantSchema,
   variantUpdateSchema,
 } from "@/lib/catalogue/catalogue-schemas";
-import { startingColourIds } from "@/lib/catalogue/colors";
+import { largestColourCount, startingColourIds } from "@/lib/catalogue/colors";
 
 const modelId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5e";
 const variantId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5f";
@@ -102,6 +103,22 @@ describe("variant schemas", () => {
         ],
       }).colors,
     ).toEqual([startingColourIds.BLUE, startingColourIds.RED]);
+  });
+
+  test("refuses more colours than a variant's label can hold", () => {
+    const result = newVariantSchema.safeParse({
+      ...variant,
+      costumeModelId: modelId,
+      sizeType: "COLOR",
+      sizeValue: null,
+      colors: Array.from({ length: largestColourCount + 1 }, () =>
+        randomUUID(),
+      ),
+    });
+
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(
+      `Une taille ne peut pas porter plus de ${largestColourCount} couleurs.`,
+    );
   });
 
   test("refuses an id that is not a colour", () => {

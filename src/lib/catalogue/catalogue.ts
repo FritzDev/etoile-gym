@@ -2,7 +2,7 @@
 // 028; "Stock rules" in docs/TECHNICAL_PLAN.md). Server only. The Server
 // Actions check the session, the role and validate the input before calling
 // these functions.
-import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { Category, SizeType } from "@/generated/prisma/enums";
 import {
   type ColourRef,
@@ -279,6 +279,9 @@ async function colourVariantWithSameColors(
 
 // The ids a variant may carry: every active colour, plus the deactivated ones
 // it already has, so an admin can keep or remove them but not add a new one.
+// The rows are locked FOR SHARE: a deactivation waits for the write, and one
+// that committed while the write waited is seen here, so a colour deactivated
+// in the meantime cannot be added (docs/DECISIONS.md, 036).
 async function unavailableColourIds(
   client: Client,
   colourIds: string[],
@@ -287,17 +290,24 @@ async function unavailableColourIds(
   if (colourIds.length === 0) {
     return [];
   }
-  const allowed = await client.colour.findMany({
-    where: {
-      OR: [
-        { deactivatedAt: null },
-        ...(variantId === undefined
-          ? []
-          : [{ variants: { some: { variantId } } }]),
-      ],
-    },
-    select: { id: true },
-  });
+  const ids = Prisma.join(colourIds);
+  const allowed = await (variantId === undefined
+    ? client.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "Colour"
+        WHERE "id" IN (${ids}) AND "deactivatedAt" IS NULL
+        FOR SHARE`
+    : client.$queryRaw<{ id: string }[]>`
+        SELECT "c"."id" AS "id" FROM "Colour" "c"
+        WHERE "c"."id" IN (${ids})
+          AND (
+            "c"."deactivatedAt" IS NULL
+            OR EXISTS (
+              SELECT 1 FROM "VariantColor" "vc"
+              WHERE "vc"."variantId" = ${variantId}
+                AND "vc"."colourId" = "c"."id"
+            )
+          )
+        FOR SHARE OF "c"`);
   const allowedIds = new Set(allowed.map(({ id }) => id));
   return colourIds.filter((id) => !allowedIds.has(id));
 }

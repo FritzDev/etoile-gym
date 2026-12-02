@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { refresh } from "next/cache";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as actions from "@/app/portal/manage/catalogue/actions";
-import { startingColourIds } from "@/lib/catalogue/colors";
+import { largestColourCount, startingColourIds } from "@/lib/catalogue/colors";
 import { db } from "@/lib/core/db";
 import {
   cookieOf,
@@ -481,6 +481,32 @@ describe("admin actions", () => {
     ).toEqual({ status: "updated" });
     expect(
       await db.variantColor.count({ where: { variantId: variant.id } }),
+    ).toBe(0);
+  });
+
+  test("refuses more colours than a variant's label can hold", async () => {
+    await signedIn("ADMIN");
+    const model = await createCostumeModel(db);
+
+    expect(
+      await actions.createVariant({
+        costumeModelId: model.id,
+        sizeValue: null,
+        sizeType: "COLOR",
+        sortOrder: 0,
+        totalQty: 1,
+        colors: Array.from({ length: largestColourCount + 1 }, () =>
+          randomUUID(),
+        ),
+      }),
+    ).toEqual({
+      status: "invalid-fields",
+      errors: {
+        colors: `Une taille ne peut pas porter plus de ${largestColourCount} couleurs.`,
+      },
+    });
+    expect(
+      await db.variant.count({ where: { costumeModelId: model.id } }),
     ).toBe(0);
   });
 
