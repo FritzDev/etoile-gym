@@ -48,14 +48,14 @@ async function checkedOutReservation(coachId: string, adminId: string) {
   const variants = [];
   for (const [sortOrder, quantity] of quantities.entries()) {
     const variant = await createVariant(db, {
-      label: `Taille ${sortOrder}`,
+      sizeValue: String(sortOrder + 2),
       totalQty: 10,
       availableQty: 10,
     });
     variants.push({ ...variant, quantity });
   }
   // A line that was removed before the handout: its stock went back then.
-  const gone = await createVariant(db, { label: "Partie", totalQty: 10 });
+  const gone = await createVariant(db, { sizeValue: "L", totalQty: 10 });
   const reservation = await createReservation(db, coachId, {
     teamName: "Poussines — pirates",
     lines: [
@@ -200,7 +200,7 @@ describe("recording a return", () => {
       ({ returnedQty, quantity }) =>
         returnedQty !== null && returnedQty < quantity,
     );
-    expect(missing.map(({ label }) => label)).toEqual(["Taille 0", "Taille 2"]);
+    expect(missing.map(({ label }) => label)).toEqual(["2 ans", "4 ans"]);
     expect(
       missing.map(({ quantity, returnedQty }) => [quantity, returnedQty]),
     ).toEqual([
@@ -226,7 +226,7 @@ describe("a refused return", () => {
   test("refuses a reservation that is not checked out, changing nothing", async () => {
     const coach = await createUser("Aline Martin");
     const admin = await createUser("Admin Exemple", "ADMIN");
-    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const reserved = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
@@ -385,8 +385,8 @@ describe("the list of all losses", () => {
     // The fully returned line lost nothing and stays out.
     expect(losses).toHaveLength(2);
     expect(losses.map(({ label, missingQty }) => [label, missingQty])).toEqual([
-      ["Taille 0", 1],
-      ["Taille 2", 1],
+      ["2 ans", 1],
+      ["4 ans", 1],
     ]);
     expect(losses[0]).toMatchObject({
       teamName: "Poussines — pirates",

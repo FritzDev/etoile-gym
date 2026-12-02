@@ -147,8 +147,8 @@ export function CatalogueFilterForm({
               key={group.sizeType}
               label={sizeTypeLabels[group.sizeType]}
             >
-              {group.labels.map((label) => (
-                <option key={label} value={label}>
+              {group.sizes.map(({ value, label }) => (
+                <option key={value} value={value}>
                   {label}
                 </option>
               ))}

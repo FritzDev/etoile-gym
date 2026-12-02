@@ -6,6 +6,8 @@
 // only. The Server Action checks the session, the role and validates the
 // input before calling this, and wraps the change in one transaction.
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { sortColors } from "@/lib/catalogue/colors";
+import { variantLabel } from "@/lib/catalogue/sizes";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
@@ -166,7 +168,9 @@ const lossSelect = {
   returnedQty: true,
   variant: {
     select: {
-      label: true,
+      sizeValue: true,
+      sizeType: true,
+      colors: { select: { color: true } },
       sortOrder: true,
       costumeModel: { select: { name: true } },
     },
@@ -207,14 +211,13 @@ export async function listLosses(client: Client): Promise<LossLine[]> {
     select: lossSelect,
     // Most recent return first, then ordered the way the screens next to it
     // order lines (docs/lessons-learned.md, L25): by model, then by the
-    // variant's sort order. The label is only the last tiebreaker, because
-    // as text « 10 ans » sorts before « 8 ans ». `lossesOf` sorts the same
-    // way, so the two cannot disagree.
+    // variant's sort order. The stored size value is only the last tiebreaker.
+    // `lossesOf` sorts the same way, so the two cannot disagree.
     orderBy: [
       { reservation: { returnedAt: "desc" } },
       { variant: { costumeModel: { name: "asc" } } },
       { variant: { sortOrder: "asc" } },
-      { variant: { label: "asc" } },
+      { variant: { sizeValue: "asc" } },
     ],
   });
   return lossesOf(rows);
@@ -238,7 +241,11 @@ export function lossesOf(rows: StoredLossLine[]): LossLine[] {
       returnedAt: row.reservation.returnedAt,
       returnedByName: row.reservation.returnedBy?.name ?? null,
       costumeModelName: row.variant.costumeModel.name,
-      label: row.variant.label,
+      label: variantLabel({
+        sizeType: row.variant.sizeType,
+        sizeValue: row.variant.sizeValue,
+        colors: sortColors(row.variant.colors.map(({ color }) => color)),
+      }),
       sortOrder: row.variant.sortOrder,
       quantity: row.quantity,
       returnedQty: row.returnedQty ?? 0,

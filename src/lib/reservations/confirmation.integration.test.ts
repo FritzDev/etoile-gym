@@ -89,8 +89,8 @@ const inputOf = (
 describe("what a confirmation books", () => {
   test("books every line and stores the reservation with its answer", async () => {
     const { coach } = await basketReady();
-    const first = await createVariant(db, { label: "7 ans", totalQty: 5 });
-    const second = await createVariant(db, { label: "XS", totalQty: 3 });
+    const first = await createVariant(db, { sizeValue: "7", totalQty: 5 });
+    const second = await createVariant(db, { sizeValue: "XS", totalQty: 3 });
     const labelOf = new Map([
       [first.id, "7 ans"],
       [second.id, "XS"],
@@ -144,7 +144,7 @@ describe("what a confirmation books", () => {
 
   test("stores the team's name at booking time, and keeps it when the team is renamed", async () => {
     const { coach, team } = await basketReady("Poussines — pirates");
-    const variant = await createVariant(db, { label: "7 ans", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 5 });
 
     const outcome = await confirm(
       inputOf(coach, [{ variantId: variant.id, quantity: 1 }]),
@@ -167,11 +167,11 @@ describe("what a confirmation books", () => {
   test("a short line is not booked at all, and the result says what is left", async () => {
     const { coach } = await basketReady();
     const short = await createVariant(db, {
-      label: "7 ans",
+      sizeValue: "7",
       totalQty: 4,
       availableQty: 2,
     });
-    const enough = await createVariant(db, { label: "XS", totalQty: 5 });
+    const enough = await createVariant(db, { sizeValue: "XS", totalQty: 5 });
 
     const outcome = await confirm(
       inputOf(coach, [
@@ -216,7 +216,7 @@ describe("what a confirmation books", () => {
 
   test("an archived variant, and one of an archived model, are not booked", async () => {
     const { coach } = await basketReady();
-    const archived = await createVariant(db, { label: "S", totalQty: 5 });
+    const archived = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     await db.variant.update({
       where: { id: archived.id },
       data: { archivedAt: new Date() },
@@ -224,7 +224,7 @@ describe("what a confirmation books", () => {
     const model = await createCostumeModel(db);
     const ofArchivedModel = await createVariant(db, {
       costumeModelId: model.id,
-      label: "M",
+      sizeValue: "M",
       totalQty: 5,
     });
     await db.costumeModel.update({
@@ -254,7 +254,7 @@ describe("what a confirmation books", () => {
   test("a variant that no longer exists is not booked", async () => {
     const { coach } = await basketReady();
     const gone = randomUUID();
-    const enough = await createVariant(db, { label: "XS", totalQty: 5 });
+    const enough = await createVariant(db, { sizeValue: "XS", totalQty: 5 });
 
     const outcome = await confirm(
       inputOf(coach, [
@@ -286,14 +286,14 @@ describe("what a confirmation books", () => {
   test("if nothing can be booked, no reservation is created", async () => {
     const { coach } = await basketReady();
     const emptyStock = await createVariant(db, {
-      label: "7 ans",
+      sizeValue: "7",
       totalQty: 4,
       availableQty: 0,
     });
     const model = await createCostumeModel(db);
     const ofArchivedModel = await createVariant(db, {
       costumeModelId: model.id,
-      label: "M",
+      sizeValue: "M",
       totalQty: 5,
     });
     await db.costumeModel.update({
@@ -330,7 +330,7 @@ describe("what a confirmation books", () => {
 describe("one reservation per submission id", () => {
   test("a repeated submission id returns the stored answer, and takes no stock", async () => {
     const { coach } = await basketReady();
-    const variant = await createVariant(db, { label: "7 ans", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 5 });
     const submissionId = randomUUID();
     const base = {
       coachId: coach.id,
@@ -366,7 +366,7 @@ describe("one reservation per submission id", () => {
   test("a submission that booked nothing stores nothing, and may be tried again", async () => {
     const { coach } = await basketReady();
     const variant = await createVariant(db, {
-      label: "7 ans",
+      sizeValue: "7",
       totalQty: 4,
       availableQty: 2,
     });
@@ -396,7 +396,7 @@ describe("one reservation per submission id", () => {
 
   test("two calls at the same moment book once, and the twin never says all is short", async () => {
     const { coach } = await basketReady();
-    const variant = await createVariant(db, { label: "7 ans", totalQty: 4 });
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 4 });
     const input = inputOf(coach, [{ variantId: variant.id, quantity: 4 }]);
 
     const outcomes = await Promise.all([confirm(input), confirm(input)]);
@@ -414,7 +414,7 @@ describe("one reservation per submission id", () => {
 
   test("a twin waits for the first call before either touches stock", async () => {
     const { coach } = await basketReady();
-    const variant = await createVariant(db, { label: "7 ans", totalQty: 4 });
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 4 });
     const input = inputOf(coach, [{ variantId: variant.id, quantity: 4 }]);
     let twin: ReturnType<typeof confirm> | undefined;
 
@@ -472,7 +472,7 @@ describe("the booking window", () => {
       name: `Équipe ${randomUUID()}`,
       coachIds: [coach.id],
     });
-    const variant = await createVariant(db, { label: "7 ans", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 5 });
     if (row) {
       await openWindow(row);
     }
@@ -498,7 +498,7 @@ describe("the booking window", () => {
       name: `Équipe ${randomUUID()}`,
       coachIds: [coach.id],
     });
-    const variant = await createVariant(db, { label: "7 ans", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 5 });
     const submissionId = randomUUID();
     const input = {
       coachId: coach.id,
@@ -541,7 +541,7 @@ describe("the booking window", () => {
 describe("the locks an admin waits for", () => {
   test("the booking window row stays locked until the transaction ends", async () => {
     const { coach } = await basketReady();
-    const variant = await createVariant(db, { label: "7 ans", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 5 });
     const input = inputOf(coach, [{ variantId: variant.id, quantity: 1 }]);
     const rollback = new Error("rollback");
     let closing: Promise<unknown> | undefined;
@@ -572,8 +572,8 @@ describe("the locks an admin waits for", () => {
 
   test("each line's model row stays locked, so archiving waits", async () => {
     const { coach } = await basketReady();
-    const first = await createVariant(db, { label: "7 ans", totalQty: 5 });
-    const second = await createVariant(db, { label: "XS", totalQty: 5 });
+    const first = await createVariant(db, { sizeValue: "7", totalQty: 5 });
+    const second = await createVariant(db, { sizeValue: "XS", totalQty: 5 });
     const input = inputOf(coach, [
       { variantId: first.id, quantity: 1 },
       { variantId: second.id, quantity: 1 },

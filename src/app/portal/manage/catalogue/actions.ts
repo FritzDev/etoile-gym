@@ -46,11 +46,12 @@ export type CreateVariantResult =
       variantId: string;
     }
   | {
-      status: "label-taken";
+      status: "size-taken";
       archived: boolean;
       variantId: string | null;
       label: string;
     }
+  | { status: "colors-taken" }
   | { status: "model-not-found" }
   | { status: "model-archived" };
 
@@ -60,11 +61,12 @@ export type UpdateVariantResult =
   | { status: "updated" | "not-found" }
   | { status: "not-enough-available"; outQty: number }
   | {
-      status: "label-taken";
+      status: "size-taken";
       archived: boolean;
       variantId: string | null;
       label: string;
-    };
+    }
+  | { status: "colors-taken" };
 
 export type VariantArchiveResult =
   | Refusal

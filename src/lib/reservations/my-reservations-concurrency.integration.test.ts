@@ -51,7 +51,7 @@ const checkOut = (reservationId: string, adminId: string) =>
 describe("two operations on the same reservation at the same moment", () => {
   test("a double cancel restores the stock once", async () => {
     const coach = await createCoach(db);
-    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 3 }],
     });
@@ -71,8 +71,8 @@ describe("two operations on the same reservation at the same moment", () => {
 
   test("two removals of one line restore the stock once", async () => {
     const coach = await createCoach(db);
-    const first = await createVariant(db, { label: "S", totalQty: 5 });
-    const second = await createVariant(db, { label: "M", totalQty: 5 });
+    const first = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const second = await createVariant(db, { sizeValue: "M", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
       lines: [
         { variantId: first.id, quantity: 2 },
@@ -99,7 +99,7 @@ describe("two operations on the same reservation at the same moment", () => {
 
   test("a cancel racing a removal restores every piece exactly once", async () => {
     const coach = await createCoach(db);
-    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
@@ -129,7 +129,7 @@ describe("a removal racing with a checkout", () => {
   test("the checkout lands first: the removal is refused and restores nothing", async () => {
     const coach = await createCoach(db);
     const admin = await createCoach(db);
-    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
@@ -151,7 +151,7 @@ describe("a removal racing with a checkout", () => {
   test("the removal lands first: the checkout matches no RESERVED row", async () => {
     const coach = await createCoach(db);
     const admin = await createCoach(db);
-    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
@@ -175,7 +175,7 @@ describe("a removal racing with a checkout", () => {
     const admin = await createCoach(db);
     for (let round = 0; round < 8; round += 1) {
       const coach = await createCoach(db);
-      const variant = await createVariant(db, { label: "S", totalQty: 5 });
+      const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
       const reservation = await createReservation(db, coach.id, {
         lines: [{ variantId: variant.id, quantity: 2 }],
       });
@@ -220,7 +220,7 @@ describe("a rush of cancellations and removals", () => {
     for (let index = 0; index < 4; index += 1) {
       variants.push(
         await createVariant(db, {
-          label: `Taille ${index}`,
+          sizeValue: String(index + 2),
           totalQty: 20,
         }),
       );

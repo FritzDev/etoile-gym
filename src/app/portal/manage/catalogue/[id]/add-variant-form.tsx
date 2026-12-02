@@ -12,7 +12,11 @@ import {
   catalogueFieldErrors,
   newVariantSchema,
 } from "@/lib/catalogue/catalogue-schemas";
-import { labelTakenMessage, refusalMessage } from "@/lib/catalogue/messages";
+import {
+  colorsTakenMessage,
+  labelTakenMessage,
+  refusalMessage,
+} from "@/lib/catalogue/messages";
 import { createVariant, restoreVariant } from "../actions";
 import { VariantFields } from "../catalogue-fields";
 import { runAction } from "../run-action";
@@ -77,7 +81,7 @@ export function AddVariantForm({
           toast.add({ title: "Taille ajoutée.", type: "success" });
         } else if (result.status === "invalid-fields") {
           fail(result.errors, Object.values(result.errors)[0] ?? "");
-        } else if (result.status === "label-taken") {
+        } else if (result.status === "size-taken") {
           const message = labelTakenMessage(result);
           if (result.archived && result.variantId) {
             setErrors({ form: message });
@@ -86,8 +90,11 @@ export function AddVariantForm({
               label: result.label,
             });
           } else {
-            fail({ label: message }, message);
+            fail({ sizeValue: message }, message);
           }
+        } else if (result.status === "colors-taken") {
+          const message = colorsTakenMessage();
+          fail({ colors: message }, message);
         } else {
           const message = refusalMessage(result.status);
           fail({ form: message }, message);
@@ -109,8 +116,8 @@ export function AddVariantForm({
         setRestoring(false);
         if (result.status === "restored") {
           setArchivedOffer(undefined);
-          // The typed label now names the restored size: a second submit would
-          // only answer that it already exists.
+          // The chosen size now names the restored variant: a second submit
+          // would only answer that it already exists.
           form.current?.reset();
           toast.add({
             title: "Taille restaurée. Elle est de nouveau dans le catalogue.",
@@ -140,13 +147,14 @@ export function AddVariantForm({
       <FormError message={errors.form} />
       <VariantFields
         defaults={{
-          label: "",
+          sizeValue: null,
           sizeType: "AGE",
           sortOrder: nextSortOrder,
           totalQty: 0,
           colors: defaultColors,
         }}
         errors={errors}
+        followListOrder
       />
       {archivedOffer ? (
         <Button

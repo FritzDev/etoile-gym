@@ -75,7 +75,8 @@ async function targets() {
   });
   const archivedVariant = await createVariant(db, {
     costumeModelId: model.id,
-    label: "Archivée",
+    sizeType: "LETTER",
+    sizeValue: "S",
     totalQty: 1,
   });
   await db.variant.update({
@@ -117,8 +118,8 @@ const requests: Record<
   createVariant: ({ modelId }) =>
     actions.createVariant({
       costumeModelId: modelId,
-      label: "Nouvelle taille",
-      sizeType: "CUSTOM",
+      sizeValue: "M",
+      sizeType: "LETTER",
       sortOrder: 9,
       totalQty: 2,
       colors: ["RED"],
@@ -126,7 +127,7 @@ const requests: Record<
   updateVariant: ({ variantId }) =>
     actions.updateVariant({
       variantId,
-      label: "Taille modifiée",
+      sizeValue: "CUSTOM",
       sizeType: "CUSTOM",
       sortOrder: 1,
       totalQty: 2,
@@ -227,7 +228,7 @@ describe("invalid input from an admin", () => {
     expect(
       await actions.createVariant({
         costumeModelId: randomUUID(),
-        label: " ",
+        sizeValue: " ",
         sizeType: "HAT",
         sortOrder: "",
         totalQty: -1,
@@ -235,7 +236,6 @@ describe("invalid input from an admin", () => {
     ).toEqual({
       status: "invalid-fields",
       errors: {
-        label: "Saisissez une taille.",
         sizeType: "Choisissez un type de taille.",
         sortOrder: "Saisissez un ordre.",
         totalQty: "La quantité ne peut pas être négative.",
@@ -269,7 +269,7 @@ describe("admin actions", () => {
     expect(
       await actions.createVariant({
         costumeModelId: "not-a-uuid",
-        label: "S",
+        sizeValue: "S",
         sizeType: "LETTER",
         sortOrder: 0,
         totalQty: 1,
@@ -288,7 +288,7 @@ describe("admin actions", () => {
     expect(
       await actions.createVariant({
         costumeModelId: model.id,
-        label: "M",
+        sizeValue: "M",
         sizeType: "LETTER",
         sortOrder: 0,
         totalQty: 1,
@@ -300,7 +300,7 @@ describe("admin actions", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  test("a new costume and a new size keep the one spelling", async () => {
+  test("a new costume and a new size take the lists' values", async () => {
     await signedIn("ADMIN");
 
     const model = await actions.createModel({
@@ -312,7 +312,7 @@ describe("admin actions", () => {
     }
     const variant = await actions.createVariant({
       costumeModelId: model.costumeModelId,
-      label: " 7\u00A0ans ",
+      sizeValue: "7",
       sizeType: "AGE",
       sortOrder: "0",
       totalQty: "5",
@@ -328,7 +328,7 @@ describe("admin actions", () => {
     ).toMatchObject({ name: "Tutus rouges" });
     expect(
       await db.variant.findUniqueOrThrow({ where: { id: variant.variantId } }),
-    ).toMatchObject({ label: "7 ans", totalQty: 5, availableQty: 5 });
+    ).toMatchObject({ sizeValue: "7", totalQty: 5, availableQty: 5 });
   });
 
   test("a variant keeps its colours, and a colour variant needs one", async () => {
@@ -338,7 +338,7 @@ describe("admin actions", () => {
     expect(
       await actions.createVariant({
         costumeModelId: model.id,
-        label: "7 ans",
+        sizeValue: null,
         sizeType: "COLOR",
         sortOrder: 0,
         totalQty: 1,
@@ -351,7 +351,7 @@ describe("admin actions", () => {
     expect(
       await actions.createVariant({
         costumeModelId: model.id,
-        label: "7 ans",
+        sizeValue: null,
         sizeType: "COLOR",
         sortOrder: 0,
         totalQty: 1,
@@ -371,7 +371,7 @@ describe("admin actions", () => {
     expect(
       await actions.createVariant({
         costumeModelId: model.id,
-        label: "Autre",
+        sizeValue: "CUSTOM",
         sizeType: "CUSTOM",
         sortOrder: 1,
         totalQty: 1,
@@ -386,7 +386,7 @@ describe("admin actions", () => {
     expect(
       await actions.updateVariant({
         variantId: stored.id,
-        label: "7 ans",
+        sizeValue: null,
         sizeType: "COLOR",
         sortOrder: 0,
         totalQty: 1,
@@ -403,7 +403,7 @@ describe("admin actions", () => {
     expect(
       await actions.updateVariant({
         variantId: stored.id,
-        label: "7 ans",
+        sizeValue: null,
         sizeType: "COLOR",
         sortOrder: 0,
         totalQty: 1,
@@ -431,7 +431,7 @@ describe("admin actions", () => {
 
     const result = await actions.updateVariant({
       variantId: variant.id,
-      label: variant.label,
+      sizeValue: variant.sizeValue,
       sizeType: variant.sizeType,
       sortOrder: variant.sortOrder,
       totalQty: 7,
@@ -455,7 +455,7 @@ describe("admin actions", () => {
     expect(
       await actions.updateVariant({
         variantId: variant.id,
-        label: variant.label,
+        sizeValue: variant.sizeValue,
         sizeType: variant.sizeType,
         sortOrder: variant.sortOrder,
         totalQty: 2,
@@ -465,12 +465,13 @@ describe("admin actions", () => {
     ).toEqual({ status: "not-enough-available", outQty: 3 });
   });
 
-  test("an archived label is answered with the variant to restore", async () => {
+  test("an archived size is answered with the variant to restore", async () => {
     await signedIn("ADMIN");
     const model = await createCostumeModel(db);
     const archived = await createVariant(db, {
       costumeModelId: model.id,
-      label: "S",
+      sizeType: "LETTER",
+      sizeValue: "S",
     });
     await db.variant.update({
       where: { id: archived.id },
@@ -480,13 +481,13 @@ describe("admin actions", () => {
     expect(
       await actions.createVariant({
         costumeModelId: model.id,
-        label: "s",
+        sizeValue: "S",
         sizeType: "LETTER",
         sortOrder: 0,
         totalQty: 1,
       }),
     ).toEqual({
-      status: "label-taken",
+      status: "size-taken",
       archived: true,
       variantId: archived.id,
       label: "S",
@@ -539,7 +540,7 @@ describe("admin actions", () => {
     expect(
       await actions.updateVariant({
         variantId: randomUUID(),
-        label: "Inconnue",
+        sizeValue: "CUSTOM",
         sizeType: "CUSTOM",
         sortOrder: 0,
         totalQty: 1,
@@ -550,7 +551,7 @@ describe("admin actions", () => {
     expect(
       await actions.createVariant({
         costumeModelId: randomUUID(),
-        label: "Inconnue",
+        sizeValue: "CUSTOM",
         sizeType: "CUSTOM",
         sortOrder: 0,
         totalQty: 1,

@@ -62,15 +62,19 @@ async function openBookingWindow(accounts: Accounts) {
   });
 }
 
-async function createVariant(accounts: Accounts, name: string, label: string) {
+async function createVariant(
+  accounts: Accounts,
+  name: string,
+  sizeValue: string,
+) {
   const model = await accounts.client.costumeModel.create({
     data: { name, category: "BOTTOM" },
   });
   const variant = await accounts.client.variant.create({
     data: {
       costumeModelId: model.id,
-      label,
-      sizeType: "CUSTOM",
+      sizeValue,
+      sizeType: "AGE",
       sortOrder: 0,
       totalQty: 5,
       availableQty: 5,
@@ -114,11 +118,11 @@ test("an admin keeps teams, attaches one to a coach, and the coach books for it"
   const second = `Benjamins ${token}`;
   const renamed = `Poussines étoiles ${token}`;
   const modelName = `Tutus équipes ${token}`;
-  const label = `Taille ${token}`;
+  const label = "7 ans";
   const coach = await accounts.newUser({ role: "COACH" });
   const admin = await accounts.newUser({ role: "ADMIN" });
   await openBookingWindow(accounts);
-  const { model } = await createVariant(accounts, modelName, label);
+  const { model } = await createVariant(accounts, modelName, "7");
 
   await signIn(page, admin);
   await openTeams(page);
@@ -220,10 +224,10 @@ test("a coach with no team is told to ask an admin and cannot confirm", async ({
 }) => {
   const token = randomUUID().slice(0, 8);
   const modelName = `Robes sans équipe ${token}`;
-  const label = `Unique ${token}`;
+  const label = "7 ans";
   const coach = await accounts.newUser({ role: "COACH" });
   await openBookingWindow(accounts);
-  const { model } = await createVariant(accounts, modelName, label);
+  const { model } = await createVariant(accounts, modelName, "7");
 
   await signIn(page, coach);
   await addToBasket(page, model.id, modelName, label);
@@ -249,11 +253,11 @@ test("a team deactivated while the basket holds it refuses the confirmation", as
   const token = randomUUID().slice(0, 8);
   const teamName = `Poussines parties ${token}`;
   const modelName = `Jupes parties ${token}`;
-  const label = `Taille ${token}`;
+  const label = "7 ans";
   const coach = await accounts.newUser({ role: "COACH" });
   const team = await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
   await openBookingWindow(accounts);
-  const { model, variant } = await createVariant(accounts, modelName, label);
+  const { model, variant } = await createVariant(accounts, modelName, "7");
 
   await signIn(page, coach);
   await addToBasket(page, model.id, modelName, label);

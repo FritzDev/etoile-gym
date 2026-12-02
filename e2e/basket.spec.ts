@@ -39,7 +39,12 @@ async function openBookingWindow(accounts: Accounts) {
 async function createModel(
   accounts: Accounts,
   name: string,
-  variants: { label: string; totalQty: number; availableQty: number }[],
+  variants: {
+    label: string;
+    sizeValue: string;
+    totalQty: number;
+    availableQty: number;
+  }[],
 ) {
   const model = await accounts.client.costumeModel.create({
     data: { name, category: "BOTTOM" },
@@ -50,10 +55,8 @@ async function createModel(
       await accounts.client.variant.create({
         data: {
           costumeModelId: model.id,
-          label: variant.label,
-          // Custom labels: a test model must not add a standard size that
-          // another end-to-end test reads from the shared database.
-          sizeType: "CUSTOM",
+          sizeValue: variant.sizeValue,
+          sizeType: "AGE",
           sortOrder,
           totalQty: variant.totalQty,
           availableQty: variant.availableQty,
@@ -101,14 +104,14 @@ test("a basket with a short line books the rest and keeps what is left", async (
   const token = randomUUID().slice(0, 8);
   const modelName = `Tutus du gala ${token}`;
   const teamName = `Poussines — pirates ${token}`;
-  const shortLabel = `Petite ${token}`;
-  const enoughLabel = `Grande ${token}`;
+  const shortLabel = "5 ans";
+  const enoughLabel = "10 ans";
   const coach = await accounts.newUser({ role: "COACH" });
   const team = await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
   await openBookingWindow(accounts);
   const { model, variants } = await createModel(accounts, modelName, [
-    { label: shortLabel, totalQty: 5, availableQty: 2 },
-    { label: enoughLabel, totalQty: 5, availableQty: 5 },
+    { label: shortLabel, sizeValue: "5", totalQty: 5, availableQty: 2 },
+    { label: enoughLabel, sizeValue: "10", totalQty: 5, availableQty: 5 },
   ]);
   const [short, enough] = variants;
   if (!short || !enough) {
@@ -230,16 +233,16 @@ test("a failed stock read after a confirmation is retried when a line is removed
   const token = randomUUID().slice(0, 8);
   const modelName = `Justaucorps du gala ${token}`;
   const teamName = `Poussines — relecture ${token}`;
-  const bookedLabel = `Réservée ${token}`;
-  const firstShortLabel = `Courte une ${token}`;
-  const secondShortLabel = `Courte deux ${token}`;
+  const bookedLabel = "4 ans";
+  const firstShortLabel = "6 ans";
+  const secondShortLabel = "8 ans";
   const coach = await accounts.newUser({ role: "COACH" });
   const team = await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
   await openBookingWindow(accounts);
   const { model } = await createModel(accounts, modelName, [
-    { label: bookedLabel, totalQty: 5, availableQty: 5 },
-    { label: firstShortLabel, totalQty: 2, availableQty: 2 },
-    { label: secondShortLabel, totalQty: 2, availableQty: 2 },
+    { label: bookedLabel, sizeValue: "4", totalQty: 5, availableQty: 5 },
+    { label: firstShortLabel, sizeValue: "6", totalQty: 2, availableQty: 2 },
+    { label: secondShortLabel, sizeValue: "8", totalQty: 2, availableQty: 2 },
   ]);
 
   await signIn(page, coach);
@@ -294,13 +297,13 @@ test("a lost answer is retried with the same submission, even after an edit", as
 }) => {
   const token = randomUUID().slice(0, 8);
   const modelName = `Robes du gala ${token}`;
-  const label = `Unique ${token}`;
+  const label = "7 ans";
   const teamName = `Robes ${token}`;
   const coach = await accounts.newUser({ role: "COACH" });
   const team = await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
   await openBookingWindow(accounts);
   const { model, variants } = await createModel(accounts, modelName, [
-    { label, totalQty: 5, availableQty: 5 },
+    { label, sizeValue: "7", totalQty: 5, availableQty: 5 },
   ]);
   const variant = variants[0];
   if (!variant) {

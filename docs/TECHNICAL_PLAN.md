@@ -47,17 +47,21 @@ was handed out or what came back.
 
 ### Sizes and colours
 
-Sizes are mixed: ages (« 7 ans »), letters (XS to 2XL), numbers (34, 36), one size (« TU »), made to
-measure, and sometimes a colour is the variant. A variant has a free `label`, a `sizeType` (`AGE`,
-`LETTER`, `NUMBER`, `ONE_SIZE`, `CUSTOM`, `COLOR`) and a `sortOrder`. A combination of size and
-colour is one variant with one label.
+Sizes are a fixed list per size type (`docs/DECISIONS.md` → 035). `AGE` holds whole years from 2
+to 16 (« 7 ans »), `LETTER` XS to 3XL, `NUMBER` the even numbers from 32 to 50, `ONE_SIZE` two values,
+adult and child (« TU adulte », « TU enfant »), and `CUSTOM` one value (« Sur mesure »). A variant
+stores its `sizeValue` (empty for `COLOR`), its `sizeType` and a `sortOrder`; the French label is
+derived by `src/lib/catalogue/sizes.ts`, never stored. A size value is unique per model. The forms
+pick the type, then a value of that type's list; changing the type resets the value. A new variant's
+default order is the value's position in the list, and an admin can still change it.
 
 A variant also has zero, one or several **colours**, from a fixed list of 17 (`docs/DECISIONS.md` →
-033). They are stored in `VariantColor`, not in the label, so a costume whose colour is only in its
-name is still found by the colour filter. A variant of type `COLOR` needs at least one colour; its
-label stays in the variant's own data and unique per model, but the « Taille » filter leaves those
-variants out. With a size and a colour selected, the catalogue counts only the variants that match
-both; sold out is worked out on them alone.
+033). They are stored in `VariantColor`, not in the size value, so a costume whose colour is only in
+its name is still found by the colour filter. A variant of type `COLOR` has no size value and needs
+at least one colour; it is named by its colours, and the « Taille » filter leaves it out. Two
+`COLOR` variants of one model cannot have the same colours: the code compares them, since the
+database compares no rows. With a size and a colour selected, the catalogue counts only the
+variants that match both; sold out is worked out on them alone.
 
 ## Tech stack
 
@@ -120,7 +124,7 @@ Names are indicative; the authentication tables follow Better Auth.
 | `Team` | name (unique ignoring case and accents), deactivation date; many-to-many with coaches |
 | `ActivationToken` | user, token hash, expiry, date used |
 | `CostumeModel` | name, category (`BOTTOM`, `TOP`, `DRESS_JUMPSUIT`), photo key, archive date |
-| `Variant` | model, label (unique per model), `sizeType`, `sortOrder`, colours (fixed list), `totalQty`, `availableQty`, archive date |
+| `Variant` | model, `sizeValue` (fixed list of its type, unique per model, empty for `COLOR`), `sizeType`, `sortOrder`, colours (fixed list), `totalQty`, `availableQty`, archive date |
 | `VariantColor` | variant, colour (from the fixed list); at most once per variant |
 | `BookingWindow` | single row: `opensAt`, `closesAt`, `closedAt` (closed by an admin) |
 | `Reservation` | coach, team (foreign key), team name at booking time (snapshot), status, submission id (unique per coach), confirmation result, status dates, admins who checked out and recorded the return |

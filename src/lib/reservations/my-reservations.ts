@@ -5,6 +5,8 @@
 // and wrap each call in one transaction (stock rule 6).
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { ReservationStatus } from "@/generated/prisma/enums";
+import { sortColors } from "@/lib/catalogue/colors";
+import { variantLabel } from "@/lib/catalogue/sizes";
 import {
   restoreReservationStock,
   restoreStock,
@@ -67,12 +69,12 @@ export async function listMyReservations(
       lines: {
         // The same order as the catalogue (src/lib/catalogue/
         // catalogue-browse.ts): by model, then by the variant's sort
-        // order. The label is only the last tiebreaker, because as text
-        // « 10 ans » sorts before « 8 ans ».
+        // order. The stored size value is only the last tiebreaker, because
+        // as text « 10 » sorts before « 8 ».
         orderBy: [
           { variant: { costumeModel: { name: "asc" } } },
           { variant: { sortOrder: "asc" } },
-          { variant: { label: "asc" } },
+          { variant: { sizeValue: "asc" } },
         ],
         select: {
           id: true,
@@ -81,7 +83,12 @@ export async function listMyReservations(
           returnedQty: true,
           removedAt: true,
           variant: {
-            select: { label: true, costumeModel: { select: { name: true } } },
+            select: {
+              sizeValue: true,
+              sizeType: true,
+              colors: { select: { color: true } },
+              costumeModel: { select: { name: true } },
+            },
           },
         },
       },
@@ -92,7 +99,11 @@ export async function listMyReservations(
     lines: lines.map(({ variant, ...line }) => ({
       ...line,
       costumeModelName: variant.costumeModel.name,
-      label: variant.label,
+      label: variantLabel({
+        sizeType: variant.sizeType,
+        sizeValue: variant.sizeValue,
+        colors: sortColors(variant.colors.map(({ color }) => color)),
+      }),
     })),
   }));
 }

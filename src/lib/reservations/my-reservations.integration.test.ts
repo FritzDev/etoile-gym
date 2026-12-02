@@ -39,7 +39,7 @@ describe("the list of one's own reservations", () => {
   test("shows the coach's reservations only, with status, team, date and every line", async () => {
     const coach = await createCoach(db);
     const other = await createCoach(db);
-    const variant = await createVariant(db, { label: "7 ans", totalQty: 8 });
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 8 });
     const own = await createReservation(db, coach.id, {
       teamName: "Poussines — pirates",
       lines: [{ variantId: variant.id, quantity: 2 }],
@@ -82,7 +82,7 @@ describe("the list of one's own reservations", () => {
 
   test("newest first, and a removed line stays in the history", async () => {
     const coach = await createCoach(db);
-    const variant = await createVariant(db, { label: "S", totalQty: 8 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 8 });
     const older = await createReservation(db, coach.id, {
       teamName: "Plus ancienne",
       lines: [{ variantId: variant.id, quantity: 1 }],
@@ -121,25 +121,25 @@ describe("the list of one's own reservations", () => {
     });
     const ten = await createVariant(db, {
       costumeModelId: zorro.id,
-      label: "10 ans",
+      sizeValue: "10",
       sortOrder: 20,
       totalQty: 5,
     });
     const eight = await createVariant(db, {
       costumeModelId: abracadabra.id,
-      label: "8 ans",
+      sizeValue: "8",
       sortOrder: 10,
       totalQty: 5,
     });
     const six = await createVariant(db, {
       costumeModelId: zorro.id,
-      label: "6 ans",
+      sizeValue: "6",
       sortOrder: 10,
       totalQty: 5,
     });
     const twelve = await createVariant(db, {
       costumeModelId: abracadabra.id,
-      label: "12 ans",
+      sizeValue: "12",
       sortOrder: 30,
       totalQty: 5,
     });
@@ -174,8 +174,8 @@ describe("the list of one's own reservations", () => {
 describe("cancelling a reservation", () => {
   test("puts the open lines' stock back, and cancels even when booking is closed", async () => {
     const coach = await createCoach(db);
-    const first = await createVariant(db, { label: "7 ans", totalQty: 5 });
-    const second = await createVariant(db, { label: "XS", totalQty: 3 });
+    const first = await createVariant(db, { sizeValue: "7", totalQty: 5 });
+    const second = await createVariant(db, { sizeValue: "XS", totalQty: 3 });
     // No booking window at all, and one closed by hand: cancelling is
     // allowed whatever the window says (docs/DECISIONS.md, 010).
     await db.bookingWindow.create({
@@ -215,8 +215,8 @@ describe("cancelling a reservation", () => {
 
   test("does not put back the stock of an already removed line", async () => {
     const coach = await createCoach(db);
-    const first = await createVariant(db, { label: "M", totalQty: 4 });
-    const second = await createVariant(db, { label: "L", totalQty: 4 });
+    const first = await createVariant(db, { sizeValue: "M", totalQty: 4 });
+    const second = await createVariant(db, { sizeValue: "L", totalQty: 4 });
     const reservation = await createReservation(db, coach.id, {
       lines: [
         { variantId: first.id, quantity: 1 },
@@ -247,7 +247,7 @@ describe("cancelling a reservation", () => {
 
   test("a second cancel changes nothing", async () => {
     const coach = await createCoach(db);
-    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 3 }],
     });
@@ -270,7 +270,7 @@ describe("cancelling a reservation", () => {
   test("another coach's reservation, or none, says not found", async () => {
     const coach = await createCoach(db);
     const other = await createCoach(db);
-    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const reservation = await createReservation(db, other.id, {
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
@@ -293,7 +293,7 @@ describe("cancelling a reservation", () => {
   test("a reservation that is no longer RESERVED is refused", async () => {
     const coach = await createCoach(db);
     const admin = await createCoach(db);
-    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const checkedOut = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
@@ -330,7 +330,7 @@ describe("cancelling a reservation", () => {
 describe("removing a line", () => {
   test("puts the line's stock back and keeps it in the history", async () => {
     const coach = await createCoach(db);
-    const variant = await createVariant(db, { label: "7 ans", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
       teamName: "Poussines — pirates",
       lines: [{ variantId: variant.id, quantity: 2 }],
@@ -358,8 +358,8 @@ describe("removing a line", () => {
 
   test("the reservation stays RESERVED while another line is open", async () => {
     const coach = await createCoach(db);
-    const first = await createVariant(db, { label: "7 ans", totalQty: 5 });
-    const second = await createVariant(db, { label: "XS", totalQty: 3 });
+    const first = await createVariant(db, { sizeValue: "7", totalQty: 5 });
+    const second = await createVariant(db, { sizeValue: "XS", totalQty: 3 });
     const reservation = await createReservation(db, coach.id, {
       lines: [
         { variantId: first.id, quantity: 2 },
@@ -386,8 +386,8 @@ describe("removing a line", () => {
 
   test("a second removal of the same line restores the stock once", async () => {
     const coach = await createCoach(db);
-    const first = await createVariant(db, { label: "7 ans", totalQty: 5 });
-    const second = await createVariant(db, { label: "XS", totalQty: 3 });
+    const first = await createVariant(db, { sizeValue: "7", totalQty: 5 });
+    const second = await createVariant(db, { sizeValue: "XS", totalQty: 3 });
     const reservation = await createReservation(db, coach.id, {
       lines: [
         { variantId: first.id, quantity: 2 },
@@ -419,7 +419,7 @@ describe("removing a line", () => {
   test("another coach's reservation, or none, says not found; another reservation's line is not one of this one's", async () => {
     const coach = await createCoach(db);
     const other = await createCoach(db);
-    const variant = await createVariant(db, { label: "S", totalQty: 9 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 9 });
     const own = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 1 }],
     });
@@ -476,8 +476,8 @@ describe("removing a line", () => {
   test("a refused removal changes nothing on the reservation, not even its date", async () => {
     const coach = await createCoach(db);
     const other = await createCoach(db);
-    const first = await createVariant(db, { label: "M", totalQty: 5 });
-    const second = await createVariant(db, { label: "L", totalQty: 5 });
+    const first = await createVariant(db, { sizeValue: "M", totalQty: 5 });
+    const second = await createVariant(db, { sizeValue: "L", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
       lines: [
         { variantId: first.id, quantity: 1 },
@@ -533,7 +533,7 @@ describe("removing a line", () => {
 
   test("is refused once the reservation is no longer RESERVED", async () => {
     const coach = await createCoach(db);
-    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const cancelled = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 2 }],
     });

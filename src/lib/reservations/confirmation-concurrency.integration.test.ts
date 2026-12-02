@@ -71,7 +71,7 @@ describe("the rush for the same scarce variants", () => {
     for (const [sortOrder, ask] of asks.entries()) {
       variants.push(
         await createVariant(db, {
-          label: `Taille ${sortOrder}`,
+          sizeValue: String(sortOrder + 2),
           sortOrder,
           totalQty: ask.totalQty,
         }),
@@ -156,7 +156,7 @@ describe("the rush for the same scarce variants", () => {
       name: `Équipe ${randomUUID()}`,
       coachIds: [coach.id],
     });
-    const variant = await createVariant(db, { label: "7 ans", totalQty: 4 });
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 4 });
     const submissionId = randomUUID();
     const input = {
       coachId: coach.id,

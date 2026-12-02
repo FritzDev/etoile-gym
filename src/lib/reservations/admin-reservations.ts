@@ -6,6 +6,8 @@
 // 6).
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { ReservationStatus } from "@/generated/prisma/enums";
+import { sortColors } from "@/lib/catalogue/colors";
+import { variantLabel } from "@/lib/catalogue/sizes";
 import { reservationStatusSchema } from "@/lib/reservations/admin-reservation-schemas";
 import { restoreReservationStock } from "@/lib/reservations/reservation-stock";
 
@@ -93,8 +95,7 @@ export function hasActiveAdminFilters(filters: AdminReservationFilters) {
 
 // The same line order as the coach's list and the catalogue (docs/DECISIONS.md,
 // 028; docs/lessons-learned.md, L25): by model, then by the variant's sort
-// order. The label is only the last tiebreaker, because as text « 10 ans »
-// sorts before « 8 ans ».
+// order. The stored size value is only the last tiebreaker.
 const lineSelect = {
   id: true,
   variantId: true,
@@ -102,7 +103,12 @@ const lineSelect = {
   returnedQty: true,
   removedAt: true,
   variant: {
-    select: { label: true, costumeModel: { select: { name: true } } },
+    select: {
+      sizeValue: true,
+      sizeType: true,
+      colors: { select: { color: true } },
+      costumeModel: { select: { name: true } },
+    },
   },
 } satisfies Prisma.ReservationLineSelect;
 
@@ -121,7 +127,7 @@ const reservationSelect = {
     orderBy: [
       { variant: { costumeModel: { name: "asc" } } },
       { variant: { sortOrder: "asc" } },
-      { variant: { label: "asc" } },
+      { variant: { sizeValue: "asc" } },
     ],
     select: lineSelect,
   },
@@ -142,7 +148,11 @@ function toAdminReservation(row: StoredReservation): AdminReservation {
     lines: lines.map(({ variant, ...line }) => ({
       ...line,
       costumeModelName: variant.costumeModel.name,
-      label: variant.label,
+      label: variantLabel({
+        sizeType: variant.sizeType,
+        sizeValue: variant.sizeValue,
+        colors: sortColors(variant.colors.map(({ color }) => color)),
+      }),
     })),
   };
 }

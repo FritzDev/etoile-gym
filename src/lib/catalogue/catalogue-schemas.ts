@@ -1,10 +1,11 @@
 // Shared by the catalogue forms in the browser and their Server Actions. The
-// text rules follow docs/DECISIONS.md, 028: one spelling, no invisibles, no
-// blank name or label.
+// text rules follow docs/DECISIONS.md, 028: one spelling and no invisibles for
+// a name. A size is a value of the fixed list of its type (decision 035).
 import { z } from "zod";
-import type { Color } from "@/generated/prisma/enums";
+import type { Color, SizeType } from "@/generated/prisma/enums";
 import { colors, sortColors } from "@/lib/catalogue/colors";
 import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
+import { isSizeValue } from "@/lib/catalogue/sizes";
 
 export const categorySchema = z.enum(["BOTTOM", "TOP", "DRESS_JUMPSUIT"], {
   error: "Choisissez une catégorie.",
@@ -32,11 +33,15 @@ export const costumeModelNameSchema = costumeText(
   "Le nom doit contenir au plus 100 caractères.",
 );
 
-export const variantLabelSchema = costumeText(
-  50,
-  "Saisissez une taille.",
-  "La taille doit contenir au plus 50 caractères.",
-);
+// The chosen value of the fixed list of the variant's type. A COLOR variant
+// sends none, which becomes null: the size filter leaves it out.
+export const variantSizeValueSchema = z
+  .string({ error: "Choisissez une taille." })
+  .nullish()
+  .transform((value) => {
+    const trimmed = value?.trim() ?? "";
+    return trimmed === "" ? null : trimmed;
+  });
 
 // PostgreSQL stores these as int4: a larger number fails the write, so the
 // form refuses it with the name of the field.
@@ -87,7 +92,7 @@ export const costumeModelUpdateSchema = costumeModelSchema.extend({
 });
 
 export const variantDetailsSchema = z.object({
-  label: variantLabelSchema,
+  sizeValue: variantSizeValueSchema,
   sizeType: sizeTypeSchema,
   sortOrder: sortOrderSchema,
   totalQty: quantitySchema,
@@ -102,17 +107,40 @@ const colorListSchema = z
 export const variantTargetSchema = z.object({ variantId: variantIdSchema });
 
 // The database cannot compare a variant with the rows of another table, so the
-// code refuses a colour variant that names no colour. A form that names no type
-// gets its own message from `sizeTypeSchema` instead.
-function colourNeeded(
-  data: { sizeType: string; colors: Color[] },
+// code refuses a colour variant that names no colour. A colour variant has no
+// size value, and every other type needs one from its own list.
+function variantNeeded(
+  data: { sizeType: SizeType; sizeValue: string | null; colors: Color[] },
   context: z.RefinementCtx,
 ) {
-  if (data.sizeType === "COLOR" && data.colors.length === 0) {
+  if (data.sizeType === "COLOR") {
+    if (data.sizeValue !== null) {
+      context.addIssue({
+        code: "custom",
+        path: ["sizeValue"],
+        message: "Une taille de type couleur n’a pas de valeur.",
+      });
+    }
+    if (data.colors.length === 0) {
+      context.addIssue({
+        code: "custom",
+        path: ["colors"],
+        message: "Choisissez au moins une couleur.",
+      });
+    }
+    return;
+  }
+  if (data.sizeValue === null) {
     context.addIssue({
       code: "custom",
-      path: ["colors"],
-      message: "Choisissez au moins une couleur.",
+      path: ["sizeValue"],
+      message: "Choisissez une taille.",
+    });
+  } else if (!isSizeValue(data.sizeType, data.sizeValue)) {
+    context.addIssue({
+      code: "custom",
+      path: ["sizeValue"],
+      message: "Choisissez une taille de la liste de ce type.",
     });
   }
 }
@@ -123,7 +151,7 @@ export const newVariantSchema = variantDetailsSchema
     // The creation form may send no colour at all.
     colors: colorListSchema.optional().transform((values) => values ?? []),
   })
-  .superRefine(colourNeeded);
+  .superRefine(variantNeeded);
 
 export const variantUpdateSchema = variantDetailsSchema
   .extend({
@@ -136,11 +164,11 @@ export const variantUpdateSchema = variantDetailsSchema
     // every stored colour. An empty array is a variant with no colour.
     colors: colorListSchema,
   })
-  .superRefine(colourNeeded);
+  .superRefine(variantNeeded);
 
 export type CatalogueErrors = {
   name?: string;
-  label?: string;
+  sizeValue?: string;
   category?: string;
   sizeType?: string;
   colors?: string;
@@ -151,7 +179,7 @@ export type CatalogueErrors = {
 
 const errorFields = [
   "name",
-  "label",
+  "sizeValue",
   "category",
   "sizeType",
   "colors",

@@ -4,6 +4,7 @@
 // so these tests are what notices a missing one.
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
+import { type SizeTypeWithValue, sizeValues } from "@/lib/catalogue/sizes";
 import { db } from "@/lib/core/db";
 import {
   createCoach,
@@ -27,17 +28,23 @@ const insertModel = (name: string) =>
 const insertVariant = (
   costumeModelId: string,
   {
-    label = "S",
+    sizeValue = "CUSTOM",
+    sizeType = "CUSTOM",
     totalQty = 3,
     availableQty = 3,
-  }: { label?: string; totalQty?: number; availableQty?: number },
+  }: {
+    sizeValue?: string | null;
+    sizeType?: string;
+    totalQty?: number;
+    availableQty?: number;
+  } = {},
 ) =>
   refusalOf(
     () => db.$executeRaw`
-      INSERT INTO "Variant" ("id", "costumeModelId", "label", "sizeType",
+      INSERT INTO "Variant" ("id", "costumeModelId", "sizeValue", "sizeType",
         "sortOrder", "totalQty", "availableQty", "updatedAt")
-      VALUES (${randomUUID()}, ${costumeModelId}, ${label}, 'CUSTOM',
-        0, ${totalQty}, ${availableQty}, now())`,
+      VALUES (${randomUUID()}, ${costumeModelId}, ${sizeValue}::text,
+        ${sizeType}::"SizeType", 0, ${totalQty}, ${availableQty}, now())`,
   );
 
 const insertReservation = async (
@@ -191,101 +198,153 @@ describe("names are never blank", () => {
   });
 });
 
-describe("a variant label has one spelling", () => {
-  const refused = "23514 Variant_label_check";
+describe("a variant size comes from the fixed list of its type", () => {
+  const refused = "23514 Variant_size_check";
+
+  test("every value of every list is accepted", async () => {
+    for (const sizeType of Object.keys(sizeValues) as SizeTypeWithValue[]) {
+      for (const sizeValue of sizeValues[sizeType]) {
+        const model = await createCostumeModel(db);
+
+        expect(
+          await insertVariant(model.id, { sizeType, sizeValue }),
+          `${sizeType} ${sizeValue}`,
+        ).toBe("accepted");
+      }
+    }
+  });
 
   test.each([
-    ["nothing", ""],
-    ["a space", " "],
-    ["a leading space", " S"],
-    ["a trailing space", "S "],
-    ["two spaces", "5  ans"],
-    ["a tab", "5\tans"],
-    ["a trailing line break", "S\n"],
-    ["a no-break space", "5 ans"],
-    ["a figure space", "5 ans"],
-    ["a narrow no-break space", "5 ans"],
-    ["a leading no-break space", " S"],
-    ["an ideographic space", "5　ans"],
-    ["a decomposed accent", "écarlate"],
-  ])("with %s it is refused", async (_, label) => {
+    ["AGE", "7 ans"],
+    ["AGE", "S"],
+    ["AGE", "1"],
+    ["AGE", "17"],
+    ["AGE", "07"],
+    ["LETTER", "XXL"],
+    ["LETTER", "7"],
+    ["NUMBER", "31"],
+    ["NUMBER", "33"],
+    ["NUMBER", "52"],
+    ["NUMBER", "S"],
+    ["ONE_SIZE", "TU"],
+    ["ONE_SIZE", "ADULT "],
+    ["CUSTOM", "SUR_MESURE"],
+    ["CUSTOM", "7"],
+  ] as const)("%s with %j is refused", async (sizeType, sizeValue) => {
     const model = await createCostumeModel(db);
-    const variant = await createVariant(db);
 
-    expect(await insertVariant(model.id, { label })).toBe(refused);
+    expect(await insertVariant(model.id, { sizeType, sizeValue })).toBe(
+      refused,
+    );
+  });
+
+  test("an update cannot leave the list either", async () => {
+    const variant = await createVariant(db, {
+      sizeType: "AGE",
+      sizeValue: "7",
+    });
+
     expect(
       await refusalOf(
         () => db.$executeRaw`
-          UPDATE "Variant" SET "label" = ${label} WHERE "id" = ${variant.id}`,
+          UPDATE "Variant" SET "sizeValue" = ${"7 ans"} WHERE "id" = ${variant.id}`,
+      ),
+    ).toBe(refused);
+    expect(
+      await refusalOf(
+        () => db.$executeRaw`
+          UPDATE "Variant" SET "sizeType" = 'LETTER' WHERE "id" = ${variant.id}`,
       ),
     ).toBe(refused);
   });
 
-  test.each(["5 ans", "TU 4-5 ans", "bleu marine", "écarlate", "2XL"])(
-    "%s is accepted",
-    async (label) => {
-      const model = await createCostumeModel(db);
+  test("a colour variant has no value, and only it may lack one", async () => {
+    const model = await createCostumeModel(db);
 
-      expect(await insertVariant(model.id, { label })).toBe("accepted");
-    },
-  );
+    expect(
+      await insertVariant(model.id, { sizeType: "COLOR", sizeValue: null }),
+    ).toBe("accepted");
+    expect(
+      await insertVariant(model.id, { sizeType: "COLOR", sizeValue: "7" }),
+    ).toBe(refused);
+    expect(
+      await insertVariant(model.id, { sizeType: "AGE", sizeValue: null }),
+    ).toBe(refused);
+  });
 });
 
-describe("one variant label per model, ignoring case", () => {
-  const taken = "23505 Variant_costumeModelId_label_key";
+describe("one variant size per model", () => {
+  const taken = "23505 Variant_costumeModelId_sizeValue_key";
 
-  test.each([
-    ["S", "S"],
-    ["S", "s"],
-    ["bleu marine", "Bleu Marine"],
-    ["écarlate", "ÉCARLATE"],
-  ])("%s and then %s is refused", async (first, second) => {
+  test("the same value twice is refused", async () => {
     const model = await createCostumeModel(db);
 
-    expect(await insertVariant(model.id, { label: first })).toBe("accepted");
-    expect(await insertVariant(model.id, { label: second })).toBe(taken);
+    expect(
+      await insertVariant(model.id, { sizeType: "LETTER", sizeValue: "S" }),
+    ).toBe("accepted");
+    expect(
+      await insertVariant(model.id, { sizeType: "LETTER", sizeValue: "S" }),
+    ).toBe(taken);
   });
 
-  test("accents make two different labels", async () => {
-    const model = await createCostumeModel(db);
-
-    expect(await insertVariant(model.id, { label: "rose" })).toBe("accepted");
-    expect(await insertVariant(model.id, { label: "rosé" })).toBe("accepted");
-  });
-
-  test("another model can use the same label", async () => {
+  test("another model can use the same size", async () => {
     const first = await createCostumeModel(db);
     const second = await createCostumeModel(db);
 
-    expect(await insertVariant(first.id, { label: "S" })).toBe("accepted");
-    expect(await insertVariant(second.id, { label: "S" })).toBe("accepted");
+    expect(
+      await insertVariant(first.id, { sizeType: "LETTER", sizeValue: "S" }),
+    ).toBe("accepted");
+    expect(
+      await insertVariant(second.id, { sizeType: "LETTER", sizeValue: "S" }),
+    ).toBe("accepted");
   });
 
-  test("an archived variant keeps its label", async () => {
-    const variant = await createVariant(db, { label: "S" });
+  test("an archived variant keeps its size", async () => {
+    const variant = await createVariant(db, {
+      sizeType: "LETTER",
+      sizeValue: "S",
+    });
     await db.variant.update({
       where: { id: variant.id },
       data: { archivedAt: new Date() },
     });
 
-    expect(await insertVariant(variant.costumeModelId, { label: "s" })).toBe(
-      taken,
-    );
+    expect(
+      await insertVariant(variant.costumeModelId, {
+        sizeType: "LETTER",
+        sizeValue: "S",
+      }),
+    ).toBe(taken);
   });
 
-  test("a rename cannot take a label already used", async () => {
-    const first = await createVariant(db, { label: "S" });
+  test("a rename cannot take a size already used", async () => {
+    const first = await createVariant(db, {
+      sizeType: "LETTER",
+      sizeValue: "S",
+    });
     const second = await createVariant(db, {
       costumeModelId: first.costumeModelId,
-      label: "M",
+      sizeType: "LETTER",
+      sizeValue: "M",
     });
 
     expect(
       await refusalOf(
         () => db.$executeRaw`
-          UPDATE "Variant" SET "label" = 's' WHERE "id" = ${second.id}`,
+          UPDATE "Variant" SET "sizeValue" = 'S' WHERE "id" = ${second.id}`,
       ),
     ).toBe(taken);
+  });
+
+  test("several colour variants coexist, since they have no value", async () => {
+    const model = await createCostumeModel(db);
+
+    expect(
+      await insertVariant(model.id, { sizeType: "COLOR", sizeValue: null }),
+    ).toBe("accepted");
+    expect(
+      await insertVariant(model.id, { sizeType: "COLOR", sizeValue: null }),
+    ).toBe("accepted");
   });
 });
 
@@ -844,7 +903,7 @@ describe("what the database holds", () => {
         "ReservationLine_returnedQty_check",
         "Team_name_check",
         "User_email_lowercase_check",
-        "Variant_label_check",
+        "Variant_size_check",
         "Variant_stock_check",
       ].sort(),
     );
@@ -874,7 +933,7 @@ describe("what the database holds", () => {
         // something, the read of the losses list filters on.
         'ReservationLine ("reservationId") WHERE (("returnedQty" IS NOT NULL) AND ("returnedQty" < quantity))',
         "ReservationLine unique (id)",
-        'Variant unique ("costumeModelId", lower(label))',
+        'Variant unique ("costumeModelId", "sizeValue") WHERE ("sizeValue" IS NOT NULL)',
         "Variant unique (id)",
         'VariantColor unique ("variantId", color)',
       ].sort(),

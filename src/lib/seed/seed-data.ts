@@ -16,7 +16,14 @@ const seedId = (group: "8001" | "8002" | "8003" | "8004", number: number) =>
 
 // The colours of a variant, from the fixed list. A costume whose colour is only
 // in its name still gets it here, so that the colour filter finds it.
-type Size = [number: number, label: string, totalQty: number, colors: Color[]];
+// A variant's size is a value of the fixed list of its type, or null for a
+// colour variant (docs/DECISIONS.md, 035).
+type Size = [
+  number: number,
+  sizeValue: string | null,
+  totalQty: number,
+  colors: Color[],
+];
 
 function costume(
   number: number,
@@ -29,9 +36,9 @@ function costume(
     id: seedId("8001", number),
     name,
     category,
-    variants: sizes.map(([size, label, totalQty, colors], sortOrder) => ({
+    variants: sizes.map(([size, sizeValue, totalQty, colors], sortOrder) => ({
       id: seedId("8002", number * 100 + size),
-      label,
+      sizeValue,
       sizeType,
       sortOrder,
       totalQty,
@@ -41,35 +48,31 @@ function costume(
 }
 
 export const seedCostumes = [
-  costume(1, "Tutus rouges", "BOTTOM", "ONE_SIZE", [
-    [1, "TU 4-5 ans", 29, ["RED"]],
-  ]),
+  costume(1, "Tutus rouges", "BOTTOM", "ONE_SIZE", [[1, "CHILD", 29, ["RED"]]]),
   costume(2, "Tutus blancs", "BOTTOM", "ONE_SIZE", [
-    [1, "TU 4-5 ans", 22, ["WHITE"]],
+    [1, "CHILD", 22, ["WHITE"]],
   ]),
   costume(3, "Paréos indiens", "BOTTOM", "COLOR", [
-    [1, "orange", 2, ["ORANGE"]],
-    [2, "violet", 6, ["PURPLE"]],
-    [3, "jaune", 3, ["YELLOW"]],
-    [4, "rouge", 2, ["RED"]],
-    [5, "bleu marine", 2, ["NAVY"]],
+    [1, null, 2, ["ORANGE"]],
+    [2, null, 6, ["PURPLE"]],
+    [3, null, 3, ["YELLOW"]],
+    [4, null, 2, ["RED"]],
+    [5, null, 2, ["NAVY"]],
   ]),
   costume(4, "Jupes dorées", "BOTTOM", "AGE", [
-    [1, "6 ans", 12, ["GOLD"]],
-    [2, "7 ans", 13, ["GOLD"]],
+    [1, "6", 12, ["GOLD"]],
+    [2, "7", 13, ["GOLD"]],
   ]),
   costume(5, "Jupes blanches transparentes", "BOTTOM", "LETTER", [
     [1, "S", 8, ["WHITE"]],
     [2, "M", 5, ["WHITE"]],
     [3, "L", 3, ["WHITE"]],
   ]),
-  costume(6, "Pantalons argentés", "BOTTOM", "AGE", [
-    [1, "7 ans", 24, ["SILVER"]],
-  ]),
+  costume(6, "Pantalons argentés", "BOTTOM", "AGE", [[1, "7", 24, ["SILVER"]]]),
   costume(7, "Pantalons kaki", "BOTTOM", "AGE", [
-    [1, "8 ans", 5, ["KHAKI"]],
-    [2, "10 ans", 3, ["KHAKI"]],
-    [3, "12 ans", 5, ["KHAKI"]],
+    [1, "8", 5, ["KHAKI"]],
+    [2, "10", 3, ["KHAKI"]],
+    [3, "12", 5, ["KHAKI"]],
   ]),
   costume(8, "Cache-cœur noir paillettes", "TOP", "LETTER", [
     [1, "S", 2, ["BLACK"]],
@@ -77,13 +80,13 @@ export const seedCostumes = [
     [3, "L", 2, ["BLACK"]],
   ]),
   costume(9, "Chemises léopard", "TOP", "AGE", [
-    [1, "6 ans", 5, ["BROWN"]],
-    [2, "7 ans", 5, ["BROWN"]],
+    [1, "6", 5, ["BROWN"]],
+    [2, "7", 5, ["BROWN"]],
   ]),
   costume(10, "Crop top rose froufrou", "TOP", "AGE", [
-    [1, "5 ans", 4, ["PINK"]],
-    [2, "6 ans", 8, ["PINK"]],
-    [3, "7 ans", 14, ["PINK"]],
+    [1, "5", 4, ["PINK"]],
+    [2, "6", 8, ["PINK"]],
+    [3, "7", 14, ["PINK"]],
   ]),
   costume(11, "Débardeurs rouges", "TOP", "LETTER", [
     [1, "XS", 9, ["RED"]],
@@ -95,13 +98,13 @@ export const seedCostumes = [
     [2, "36", 5, ["GOLD"]],
   ]),
   costume(13, "Robes jaunes", "DRESS_JUMPSUIT", "AGE", [
-    [1, "7 ans", 4, ["YELLOW"]],
-    [2, "8 ans", 4, ["YELLOW"]],
-    [3, "9 ans", 2, ["YELLOW"]],
-    [4, "10 ans", 2, ["YELLOW"]],
+    [1, "7", 4, ["YELLOW"]],
+    [2, "8", 4, ["YELLOW"]],
+    [3, "9", 2, ["YELLOW"]],
+    [4, "10", 2, ["YELLOW"]],
   ]),
   costume(14, "Combinaisons léopard", "DRESS_JUMPSUIT", "AGE", [
-    [1, "7 ans", 13, ["BROWN"]],
+    [1, "7", 13, ["BROWN"]],
   ]),
   costume(15, "Costume velours rouge", "DRESS_JUMPSUIT", "LETTER", [
     [1, "2XL", 1, ["RED"]],

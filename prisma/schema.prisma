@@ -207,9 +207,10 @@ model CostumeModel {
 model Variant {
   id             String    @id @default(uuid(7))
   costumeModelId String
-  // Unique per model, ignoring case, with one spelling: NFC, single spaces,
-  // none at either end. The migration enforces both.
-  label          String
+  // The chosen value of the fixed list of its type, unique per model, or null
+  // for a COLOR variant, which is its colours (docs/DECISIONS.md, 035). The
+  // French label is derived by src/lib/catalogue/sizes.ts, never stored.
+  sizeValue      String?
   sizeType       SizeType
   // Order of the variants of a model.
   sortOrder      Int

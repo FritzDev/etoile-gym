@@ -7,41 +7,53 @@ import { addVariant, updateVariant } from "@/lib/catalogue/catalogue";
 const costumeModelId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5e";
 const variantId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5f";
 
-type Holder = { id: string; label: string; archivedAt: Date | null };
+type Holder = {
+  id: string;
+  sizeValue: string | null;
+  sizeType: "LETTER";
+  archivedAt: Date | null;
+  colors: never[];
+};
 
 function failingClient(error: unknown, holders: Holder[] = []) {
   return {
     $transaction: async () => {
       throw error;
     },
-    $queryRaw: async () => holders,
     variant: {
       findUnique: async () => ({ costumeModelId }),
+      findFirst: async () => holders[0] ?? null,
     },
   } as unknown as PrismaClient;
 }
 
 const variant = {
-  label: "S",
+  sizeValue: "S",
   sizeType: "LETTER" as const,
   sortOrder: 0,
   totalQty: 1,
   colors: [],
 };
 
-const holder = { id: variantId, label: "S", archivedAt: null };
+const holder: Holder = {
+  id: variantId,
+  sizeValue: "S",
+  sizeType: "LETTER",
+  archivedAt: null,
+  colors: [],
+};
 
-describe("a label the unique index refused", () => {
+describe("a size the unique index refused", () => {
   test.each([
     ["finds the variant that took it", [holder], variantId],
-    ["finds none left and answers the typed label", [], null],
+    ["finds none left and answers the typed value", [], null],
   ])("adding a variant %s", async (_name, holders, expectedId) => {
     const client = failingClient({ code: "P2002" }, holders);
 
     expect(
       await addVariant(client, { costumeModelId, ...variant }),
     ).toMatchObject({
-      status: "label-taken",
+      status: "size-taken",
       archived: false,
       variantId: expectedId,
       label: "S",
@@ -50,7 +62,7 @@ describe("a label the unique index refused", () => {
 
   test.each([
     ["finds the variant that took it", [holder], variantId],
-    ["finds none left and answers the typed label", [], null],
+    ["finds none left and answers the typed value", [], null],
   ])("renaming a variant %s", async (_name, holders, expectedId) => {
     const client = failingClient({ code: "P2002" }, holders);
 
@@ -61,7 +73,7 @@ describe("a label the unique index refused", () => {
         previousTotal: 1,
       }),
     ).toMatchObject({
-      status: "label-taken",
+      status: "size-taken",
       archived: false,
       variantId: expectedId,
       label: "S",

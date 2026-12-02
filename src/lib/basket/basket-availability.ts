@@ -2,6 +2,8 @@
 // itself is on the phone, so the ids must come back to the server to be read:
 // nothing here is cached (docs/DECISIONS.md, 021).
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { sortColors } from "@/lib/catalogue/colors";
+import { variantLabel } from "@/lib/catalogue/sizes";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
@@ -26,7 +28,9 @@ export async function readBasketAvailability(
     where: { id: { in: variantIds } },
     select: {
       id: true,
-      label: true,
+      sizeValue: true,
+      sizeType: true,
+      colors: { select: { color: true } },
       availableQty: true,
       archivedAt: true,
       costumeModel: { select: { name: true, archivedAt: true } },
@@ -52,7 +56,11 @@ export async function readBasketAvailability(
         variant.archivedAt === null && variant.costumeModel.archivedAt === null,
       availableQty: variant.availableQty,
       costumeModelName: variant.costumeModel.name,
-      label: variant.label,
+      label: variantLabel({
+        sizeType: variant.sizeType,
+        sizeValue: variant.sizeValue,
+        colors: sortColors(variant.colors.map(({ color }) => color)),
+      }),
     };
   });
 }

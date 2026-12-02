@@ -56,7 +56,7 @@ async function signedIn(role: "ADMIN" | "COACH") {
 // A reservation of the signed-in coach, holding stock as a confirmation
 // leaves it.
 async function ownReservation(coachId: string) {
-  const variant = await createVariant(db, { label: "7 ans", totalQty: 5 });
+  const variant = await createVariant(db, { sizeValue: "7", totalQty: 5 });
   const reservation = await createReservation(db, coachId, {
     teamName: "Poussines — pirates",
     lines: [{ variantId: variant.id, quantity: 2 }],

@@ -60,7 +60,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
 }) => {
   const token = randomUUID().slice(0, 8);
   const modelName = `Tutus du gala ${token}`;
-  const sizeLabel = `Taille ${token}`;
+  const sizeLabel = "7 ans";
   const teamName = `Poussines — pirates ${token}`;
   await openBookingWindow(accounts);
   // Custom labels: a test model must not add a standard size another
@@ -72,8 +72,8 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   const variant = await accounts.client.variant.create({
     data: {
       costumeModelId: model.id,
-      label: sizeLabel,
-      sizeType: "CUSTOM",
+      sizeValue: "7",
+      sizeType: "AGE",
       sortOrder: 0,
       totalQty: 6,
       availableQty: 6,

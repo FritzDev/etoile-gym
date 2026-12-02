@@ -55,6 +55,11 @@ export function labelTakenMessage({
     : "Cette taille existe déjà pour ce costume.";
 }
 
+// A colour variant is named by its colours, so two of them cannot share them.
+export function colorsTakenMessage() {
+  return "Ces couleurs sont déjà celles d’une autre taille de ce costume.";
+}
+
 // The edit form has no restore button: the archived size is restored from its
 // own card, listed under « Tailles archivées ».
 export function editLabelTakenMessage({

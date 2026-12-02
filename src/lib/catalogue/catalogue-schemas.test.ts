@@ -11,7 +11,7 @@ const modelId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5e";
 const variantId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5f";
 
 const variant = {
-  label: "7 ans",
+  sizeValue: "7",
   sizeType: "AGE",
   sortOrder: 1,
   totalQty: 5,
@@ -70,18 +70,18 @@ describe("costumeModelSchema", () => {
 });
 
 describe("variant schemas", () => {
-  test("normalizes the label and turns form strings into whole numbers", () => {
+  test("takes a value of the chosen type and turns form strings into numbers", () => {
     expect(
       newVariantSchema.parse({
         costumeModelId: modelId,
-        label: "  7\u00A0ans\u200B ",
+        sizeValue: "7",
         sizeType: "AGE",
         sortOrder: "2",
         totalQty: "12",
       }),
     ).toEqual({
       costumeModelId: modelId,
-      label: "7 ans",
+      sizeValue: "7",
       sizeType: "AGE",
       sortOrder: 2,
       totalQty: 12,
@@ -111,14 +111,15 @@ describe("variant schemas", () => {
     );
   });
 
-  test("a colour variant needs a colour, another type does not", () => {
-    const colourType = newVariantSchema.safeParse({
+  test("a colour variant needs a colour, and names no size value", () => {
+    const noColour = newVariantSchema.safeParse({
       ...variant,
       costumeModelId: modelId,
       sizeType: "COLOR",
+      sizeValue: null,
     });
 
-    expect(colourType.error?.issues.map((issue) => issue.message)).toContain(
+    expect(noColour.error?.issues.map((issue) => issue.message)).toContain(
       "Choisissez au moins une couleur.",
     );
     expect(
@@ -126,9 +127,21 @@ describe("variant schemas", () => {
         ...variant,
         costumeModelId: modelId,
         sizeType: "COLOR",
+        sizeValue: null,
         colors: ["ORANGE"],
       }).success,
     ).toBe(true);
+    expect(
+      newVariantSchema
+        .safeParse({
+          ...variant,
+          costumeModelId: modelId,
+          sizeType: "COLOR",
+          sizeValue: "7",
+          colors: ["ORANGE"],
+        })
+        .error?.issues.map((issue) => issue.message),
+    ).toContain("Une taille de type couleur n’a pas de valeur.");
     expect(
       newVariantSchema.safeParse({
         ...variant,
@@ -138,20 +151,50 @@ describe("variant schemas", () => {
     ).toBe(true);
   });
 
-  test.each(["", " ", "\u200B", "\u00A0", "\u0000", "\u0085"])(
-    "refuses the blank label %j",
-    (label) => {
-      const result = newVariantSchema.safeParse({
-        ...variant,
-        costumeModelId: modelId,
-        label,
-      });
+  test.each([
+    ["missing", undefined, "Choisissez une taille."],
+    ["empty", "", "Choisissez une taille."],
+    ["a free label", "7 ans", "Choisissez une taille de la liste de ce type."],
+    [
+      "a value of another type",
+      "S",
+      "Choisissez une taille de la liste de ce type.",
+    ],
+    [
+      "a number outside the list",
+      "31",
+      "Choisissez une taille de la liste de ce type.",
+    ],
+  ])("refuses %s as an age", (_name, sizeValue, message) => {
+    const result = newVariantSchema.safeParse({
+      ...variant,
+      costumeModelId: modelId,
+      sizeValue,
+    });
 
-      expect(result.error?.issues.map((issue) => issue.message)).toContain(
-        "Saisissez une taille.",
-      );
-    },
-  );
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(
+      message,
+    );
+  });
+
+  test.each([
+    ["letter", "LETTER", "XL", true],
+    ["number", "NUMBER", "34", true],
+    ["one size adult", "ONE_SIZE", "ADULT", true],
+    ["one size child", "ONE_SIZE", "CHILD", true],
+    ["custom", "CUSTOM", "CUSTOM", true],
+    ["odd number", "NUMBER", "35", false],
+    ["unknown one size", "ONE_SIZE", "TU", false],
+  ])("the %s type accepts %s: %s", (_name, sizeType, sizeValue, accepted) => {
+    const result = newVariantSchema.safeParse({
+      ...variant,
+      costumeModelId: modelId,
+      sizeType,
+      sizeValue,
+    });
+
+    expect(result.success).toBe(accepted);
+  });
 
   test.each([
     ["blank order", { sortOrder: "" }, "Saisissez un ordre."],
@@ -260,7 +303,7 @@ describe("catalogueFieldErrors", () => {
       catalogueFieldErrors({
         issues: [
           { path: ["costumeModelId"], message: "bad id" },
-          { path: [0, "label"], message: "bad label" },
+          { path: [0, "sizeValue"], message: "bad value" },
         ],
       }),
     ).toEqual({});
@@ -271,6 +314,7 @@ describe("catalogueFieldErrors", () => {
       ...variant,
       costumeModelId: modelId,
       sizeType: "COLOR",
+      sizeValue: null,
     });
     if (result.success) {
       throw new Error("the schema accepted the form");
@@ -278,6 +322,21 @@ describe("catalogueFieldErrors", () => {
 
     expect(catalogueFieldErrors(result.error)).toEqual({
       colors: "Choisissez au moins une couleur.",
+    });
+  });
+
+  test("shows a size message on the size field", () => {
+    const result = newVariantSchema.safeParse({
+      ...variant,
+      costumeModelId: modelId,
+      sizeValue: "7 ans",
+    });
+    if (result.success) {
+      throw new Error("the schema accepted the form");
+    }
+
+    expect(catalogueFieldErrors(result.error)).toEqual({
+      sizeValue: "Choisissez une taille de la liste de ce type.",
     });
   });
 });

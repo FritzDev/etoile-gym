@@ -12,11 +12,13 @@ import {
   resolveCatalogueColor,
   resolveCatalogueSize,
 } from "@/lib/catalogue/catalogue-browse";
+import { variantLabel } from "@/lib/catalogue/sizes";
 
 const baseVariant: CatalogueVariant = {
   id: "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5e",
-  label: "7 ans",
+  sizeValue: "7",
   sizeType: "AGE",
+  label: "7 ans",
   sortOrder: 0,
   colors: [],
   totalQty: 3,
@@ -25,7 +27,8 @@ const baseVariant: CatalogueVariant = {
 };
 
 function variant(overrides: Partial<CatalogueVariant>): CatalogueVariant {
-  return { ...baseVariant, ...overrides };
+  const merged = { ...baseVariant, ...overrides };
+  return { ...merged, label: variantLabel(merged) };
 }
 
 function model(overrides: Partial<CatalogueModel>): CatalogueModel {
@@ -73,19 +76,19 @@ describe("parseCatalogueFilters", () => {
     expect(hasActiveFilters(noFilters)).toBe(false);
   });
 
-  test("takes the first value and the one spelling", () => {
+  test("takes the first value and the stored size value", () => {
     expect(
       parseCatalogueFilters({
         q: ["  Tutus\u200B ", "ignored"],
         category: ["TOP", "BOTTOM"],
-        size: " 7\u00A0ans ",
+        size: " 7 ",
         color: ["RED", "BLUE"],
         availability: "available",
       }),
     ).toEqual({
       search: "Tutus",
       category: "TOP",
-      size: "7 ans",
+      size: "7",
       color: "RED",
       availability: "available",
     });
@@ -126,37 +129,59 @@ describe("groupCatalogueSizes", () => {
     model({
       id: "ages",
       variants: [
-        variant({ label: "10 ans", sizeType: "AGE" }),
-        variant({ label: "7 ans", sizeType: "AGE" }),
+        variant({ sizeValue: "10", sizeType: "AGE" }),
+        variant({ sizeValue: "7", sizeType: "AGE" }),
       ],
     }),
     model({
       id: "letters",
       variants: [
-        variant({ label: "XL", sizeType: "LETTER" }),
-        variant({ label: "S", sizeType: "LETTER" }),
-        variant({ label: "M", sizeType: "LETTER" }),
-        variant({ label: "XS", sizeType: "LETTER" }),
+        variant({ sizeValue: "XL", sizeType: "LETTER" }),
+        variant({ sizeValue: "S", sizeType: "LETTER" }),
+        variant({ sizeValue: "M", sizeType: "LETTER" }),
+        variant({ sizeValue: "XS", sizeType: "LETTER" }),
       ],
     }),
     model({
       id: "numbers",
       variants: [
-        variant({ label: "36", sizeType: "NUMBER" }),
-        variant({ label: "34", sizeType: "NUMBER" }),
+        variant({ sizeValue: "36", sizeType: "NUMBER" }),
+        variant({ sizeValue: "34", sizeType: "NUMBER" }),
       ],
     }),
     model({
       id: "colours",
-      variants: [variant({ label: "Orange", sizeType: "COLOR" })],
+      variants: [
+        variant({ sizeValue: null, sizeType: "COLOR", colors: ["ORANGE"] }),
+      ],
     }),
   ];
 
-  test("groups by type and orders each group sensibly", () => {
+  test("groups by type and orders each group by the list's order", () => {
     expect(groupCatalogueSizes(models)).toEqual([
-      { sizeType: "AGE", labels: ["7 ans", "10 ans"] },
-      { sizeType: "LETTER", labels: ["XS", "S", "M", "XL"] },
-      { sizeType: "NUMBER", labels: ["34", "36"] },
+      {
+        sizeType: "AGE",
+        sizes: [
+          { value: "7", label: "7 ans" },
+          { value: "10", label: "10 ans" },
+        ],
+      },
+      {
+        sizeType: "LETTER",
+        sizes: [
+          { value: "XS", label: "XS" },
+          { value: "S", label: "S" },
+          { value: "M", label: "M" },
+          { value: "XL", label: "XL" },
+        ],
+      },
+      {
+        sizeType: "NUMBER",
+        sizes: [
+          { value: "34", label: "34" },
+          { value: "36", label: "36" },
+        ],
+      },
     ]);
   });
 
@@ -166,40 +191,31 @@ describe("groupCatalogueSizes", () => {
         model({
           id: "one",
           variants: [
-            variant({ label: "Orange", sizeType: "COLOR" }),
-            variant({ label: "7 ans", sizeType: "AGE" }),
+            variant({
+              sizeValue: null,
+              sizeType: "COLOR",
+              colors: ["ORANGE"],
+            }),
+            variant({ sizeValue: "7", sizeType: "AGE" }),
           ],
         }),
       ]),
-    ).toEqual([{ sizeType: "AGE", labels: ["7 ans"] }]);
+    ).toEqual([{ sizeType: "AGE", sizes: [{ value: "7", label: "7 ans" }] }]);
   });
 
-  test("shows a label once, under the first type, whatever its case", () => {
+  test("shows a stored value once, however many models use it", () => {
     expect(
       groupCatalogueSizes([
         model({
           id: "one",
-          variants: [
-            variant({ label: "S", sizeType: "LETTER" }),
-            variant({ label: "s", sizeType: "AGE" }),
-          ],
+          variants: [variant({ sizeValue: "7", sizeType: "AGE" })],
         }),
-      ]),
-    ).toEqual([{ sizeType: "AGE", labels: ["s"] }]);
-  });
-
-  test("puts an unknown letter after the known ones", () => {
-    expect(
-      groupCatalogueSizes([
         model({
-          id: "one",
-          variants: [
-            variant({ label: "Taille enfant", sizeType: "LETTER" }),
-            variant({ label: "M", sizeType: "LETTER" }),
-          ],
+          id: "two",
+          variants: [variant({ sizeValue: "7", sizeType: "AGE" })],
         }),
       ]),
-    ).toEqual([{ sizeType: "LETTER", labels: ["M", "Taille enfant"] }]);
+    ).toEqual([{ sizeType: "AGE", sizes: [{ value: "7", label: "7 ans" }] }]);
   });
 
   test("leaves out archived sizes, which the reader never returns", () => {
@@ -209,13 +225,31 @@ describe("groupCatalogueSizes", () => {
 
 describe("resolveCatalogueSize", () => {
   const sizes = [
-    { sizeType: "LETTER" as const, labels: ["S", "M", "XL"] },
-    { sizeType: "AGE" as const, labels: ["7 ans"] },
+    {
+      sizeType: "LETTER" as const,
+      sizes: [
+        { value: "S", label: "S" },
+        { value: "M", label: "M" },
+        { value: "XL", label: "XL" },
+      ],
+    },
+    {
+      sizeType: "AGE" as const,
+      sizes: [{ value: "7", label: "7 ans" }],
+    },
   ];
 
-  test("uses the catalogue's own spelling, and keeps no size as no size", () => {
-    expect(resolveCatalogueSize(sizes, "m")).toBe("M");
-    expect(resolveCatalogueSize(sizes, "7 ANS")).toBe("7 ans");
+  test("uses the catalogue's own value, and keeps no size as no size", () => {
+    expect(resolveCatalogueSize(sizes, "m")).toEqual({
+      sizeType: "LETTER",
+      value: "M",
+      label: "M",
+    });
+    expect(resolveCatalogueSize(sizes, "7")).toEqual({
+      sizeType: "AGE",
+      value: "7",
+      label: "7 ans",
+    });
     expect(resolveCatalogueSize(sizes, null)).toBeNull();
   });
 
@@ -230,13 +264,19 @@ describe("the colour filter's options", () => {
     model({
       id: "one",
       variants: [
-        variant({ colors: ["NAVY", "RED"] }),
-        variant({ label: "M", colors: ["BLUE"] }),
+        variant({
+          sizeValue: null,
+          sizeType: "COLOR",
+          colors: ["NAVY", "RED"],
+        }),
+        variant({ sizeValue: "M", sizeType: "LETTER", colors: ["BLUE"] }),
       ],
     }),
     model({
       id: "two",
-      variants: [variant({ label: "S", colors: ["RED"] })],
+      variants: [
+        variant({ sizeValue: "S", sizeType: "LETTER", colors: ["RED"] }),
+      ],
     }),
     model({ id: "none", variants: [] }),
   ];
@@ -262,13 +302,13 @@ describe("listCatalogueModels", () => {
       category: "BOTTOM",
       variants: [
         variant({
-          label: "7 ans",
+          sizeValue: "7",
           colors: ["RED"],
           availableQty: 2,
           totalQty: 5,
         }),
         variant({
-          label: "TU",
+          sizeValue: "ADULT",
           sizeType: "ONE_SIZE",
           colors: ["WHITE"],
           availableQty: 0,
@@ -282,7 +322,7 @@ describe("listCatalogueModels", () => {
       category: "TOP",
       variants: [
         variant({
-          label: "7 ans",
+          sizeValue: "7",
           colors: ["RED"],
           availableQty: 0,
           totalQty: 2,
@@ -295,7 +335,7 @@ describe("listCatalogueModels", () => {
       category: "DRESS_JUMPSUIT",
       variants: [
         variant({
-          label: "M",
+          sizeValue: "M",
           sizeType: "LETTER",
           colors: ["BLUE"],
           availableQty: 3,
@@ -332,7 +372,7 @@ describe("listCatalogueModels", () => {
   });
 
   test("with a size, lists only its models, with that size's availability", () => {
-    const filters = parseCatalogueFilters({ size: "7 ans" });
+    const filters = parseCatalogueFilters({ size: "7" });
     expect(
       listCatalogueModels(models, filters).map(
         ({ id, availableQty, soldOut }) => ({ id, availableQty, soldOut }),
@@ -343,7 +383,7 @@ describe("listCatalogueModels", () => {
     ]);
   });
 
-  test("a size lists no colour variant that spells it the same way", () => {
+  test("a size lists no colour variant, which has no value", () => {
     const withColour = [
       ...models,
       model({
@@ -351,7 +391,7 @@ describe("listCatalogueModels", () => {
         name: "Tutus colorés",
         variants: [
           variant({
-            label: "7 ans",
+            sizeValue: null,
             sizeType: "COLOR",
             colors: ["RED"],
             availableQty: 4,
@@ -361,13 +401,12 @@ describe("listCatalogueModels", () => {
       }),
     ];
 
-    // The size select does not offer a colour variant, so filtering on that
-    // size must not list its model nor count its stock.
+    // The size select does not offer a colour variant, so filtering on a size
+    // must not list its model nor count its stock.
     expect(
-      listCatalogueModels(
-        withColour,
-        parseCatalogueFilters({ size: "7 ans" }),
-      ).map(({ id, availableQty }) => ({ id, availableQty })),
+      listCatalogueModels(withColour, parseCatalogueFilters({ size: "7" })).map(
+        ({ id, availableQty }) => ({ id, availableQty }),
+      ),
     ).toEqual([
       { id: "ete", availableQty: 2 },
       { id: "hiver", availableQty: 0 },
@@ -375,7 +414,7 @@ describe("listCatalogueModels", () => {
   });
 
   test("a model sold out in the selected size is sold out, even if another size is free", () => {
-    const filters = parseCatalogueFilters({ size: "TU" });
+    const filters = parseCatalogueFilters({ size: "ADULT" });
     expect(
       listCatalogueModels(models, filters).map(
         ({ id, availableQty, soldOut }) => ({ id, availableQty, soldOut }),
@@ -405,7 +444,7 @@ describe("listCatalogueModels", () => {
     expect(
       listCatalogueModels(
         models,
-        parseCatalogueFilters({ size: "7 ans", color: "RED" }),
+        parseCatalogueFilters({ size: "7", color: "RED" }),
       ).map(({ id, availableQty, soldOut }) => ({ id, availableQty, soldOut })),
     ).toEqual([
       { id: "ete", availableQty: 2, soldOut: false },
@@ -414,7 +453,7 @@ describe("listCatalogueModels", () => {
     expect(
       listCatalogueModels(
         models,
-        parseCatalogueFilters({ size: "7 ans", color: "BLUE" }),
+        parseCatalogueFilters({ size: "7", color: "BLUE" }),
       ),
     ).toEqual([]);
     expect(
