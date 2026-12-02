@@ -1,10 +1,19 @@
 import { randomUUID } from "node:crypto";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { beforeEach, describe, expect, test } from "vitest";
+import { PrismaClient } from "@/generated/prisma/client";
+import type { Category } from "@/generated/prisma/enums";
 import {
+  parseCatalogueFilters,
+  readCatalogueFilterOptions,
   readCatalogueModel,
-  readCatalogueModels,
+  readCataloguePage,
+  readCataloguePages,
 } from "@/lib/catalogue/catalogue-browse";
+import { startingColourIds } from "@/lib/catalogue/colors";
 import { db } from "@/lib/core/db";
+import { decodePageCursor } from "@/lib/core/pagination";
+import { testDatabaseUrl } from "../../../tests/integration/test-database-url";
 import {
   createCostumeModel,
   createVariant,
@@ -12,6 +21,12 @@ import {
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
 beforeEach(() => emptyDatabase(db));
+
+const noFilters = parseCatalogueFilters({});
+
+function model(name: string, category: Category = "BOTTOM") {
+  return db.costumeModel.create({ data: { name, category } });
+}
 
 async function archiveModel(id: string) {
   await db.costumeModel.update({
@@ -34,37 +49,37 @@ describe("reading the catalogue as a coach", () => {
       ["Étoile", "BOTTOM"],
       ["Alpha", "TOP"],
     ] as const) {
-      await db.costumeModel.create({ data: { name, category } });
+      await model(name, category);
     }
     const archived = await createCostumeModel(db);
     await archiveModel(archived.id);
 
-    const models = await readCatalogueModels(db);
+    const page = await readCataloguePage(db, noFilters);
 
-    expect(models.map(({ name }) => name)).toEqual([
+    expect(page.items.map(({ name }) => name)).toEqual([
       "Alpha",
       "Étoile",
       "Zèbre",
     ]);
-    expect(models.map(({ id }) => id)).not.toContain(archived.id);
+    expect(page.items.map(({ id }) => id)).not.toContain(archived.id);
   });
 
   test("a model comes with its active sizes in order, and what is out", async () => {
-    const model = await createCostumeModel(db);
+    const found = await createCostumeModel(db);
     await createVariant(db, {
-      costumeModelId: model.id,
+      costumeModelId: found.id,
       sizeValue: "M",
       totalQty: 5,
       availableQty: 2,
       colors: ["BLUE", "RED"],
     });
     const second = await createVariant(db, {
-      costumeModelId: model.id,
+      costumeModelId: found.id,
       sizeValue: "S",
       totalQty: 3,
     });
     const hidden = await createVariant(db, {
-      costumeModelId: model.id,
+      costumeModelId: found.id,
       sizeValue: "XL",
       totalQty: 4,
     });
@@ -74,90 +89,204 @@ describe("reading the catalogue as a coach", () => {
     });
     await archiveVariant(hidden.id);
 
-    const [found] = await readCatalogueModels(db);
+    const detail = await readCatalogueModel(db, found.id);
 
-    expect(found?.variants.map(({ label }) => label)).toEqual(["M", "S"]);
-    expect(found?.variants.find(({ label }) => label === "M")).toMatchObject({
+    expect(detail?.variants.map(({ label }) => label)).toEqual(["M", "S"]);
+    expect(detail?.variants.find(({ label }) => label === "M")).toMatchObject({
       totalQty: 5,
       availableQty: 2,
       outQty: 3,
     });
     expect(
-      found?.variants
+      detail?.variants
         .find(({ label }) => label === "M")
         ?.colors.map(({ name }) => name),
     ).toEqual(["Rouge", "Bleu"]);
   });
 
   test("a variant comes with its colours in the list's order", async () => {
-    const model = await createCostumeModel(db);
+    const found = await createCostumeModel(db);
     await createVariant(db, {
-      costumeModelId: model.id,
+      costumeModelId: found.id,
       sizeValue: "ADULT",
       sizeType: "ONE_SIZE",
       totalQty: 2,
       colors: ["NAVY", "WHITE"],
     });
 
-    const [found] = await readCatalogueModels(db);
+    const detail = await readCatalogueModel(db, found.id);
 
-    expect(found?.variants[0]?.colors.map(({ name }) => name)).toEqual([
+    expect(detail?.variants[0]?.colors.map(({ name }) => name)).toEqual([
       "Blanc",
       "Bleu marine",
     ]);
   });
 
   test("an active model without an active size is still listed", async () => {
-    const model = await createCostumeModel(db);
+    const found = await createCostumeModel(db);
     const variant = await createVariant(db, {
-      costumeModelId: model.id,
+      costumeModelId: found.id,
       sizeValue: "S",
     });
     await archiveVariant(variant.id);
 
-    const models = await readCatalogueModels(db);
+    const page = await readCataloguePage(db, noFilters);
 
-    expect(models).toHaveLength(1);
-    expect(models[0]?.variants).toEqual([]);
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]).toMatchObject({ availableQty: 0, soldOut: false });
   });
 });
 
-describe("the detail of a model", () => {
-  test("has the active sizes with their available and total quantities", async () => {
-    const model = await createCostumeModel(db);
-    await createVariant(db, {
-      costumeModelId: model.id,
-      sizeValue: "7",
-      sizeType: "AGE",
-      totalQty: 5,
-      availableQty: 2,
+describe("a page of the list", () => {
+  test("the first request reads one page of rows, in one query", async () => {
+    for (let index = 1; index <= 5; index += 1) {
+      await model(`Modèle ${String(index).padStart(2, "0")}`);
+    }
+    const queries: string[] = [];
+    const logged = new PrismaClient({
+      adapter: new PrismaPg({ connectionString: testDatabaseUrl() }),
+      log: [{ emit: "event", level: "query" }],
     });
-    const archived = await createVariant(db, {
-      costumeModelId: model.id,
-      sizeValue: "8",
-      sizeType: "AGE",
-      totalQty: 4,
-    });
-    await archiveVariant(archived.id);
+    logged.$on("query", (event) => queries.push(event.query));
 
-    const found = await readCatalogueModel(db, model.id);
+    try {
+      const page = await readCataloguePage(logged, noFilters, null, 2);
 
-    expect(found?.variants).toHaveLength(1);
-    expect(found?.variants[0]).toMatchObject({
-      sizeValue: "7",
-      sizeType: "AGE",
-      totalQty: 5,
-      availableQty: 2,
-      outQty: 3,
-    });
+      expect(page.items).toHaveLength(2);
+      expect(page.nextCursor).not.toBeNull();
+      expect(
+        queries.filter((query) => query.includes('FROM "CostumeModel"')),
+      ).toHaveLength(1);
+    } finally {
+      await logged.$disconnect();
+    }
   });
 
-  test("an archived model, or an unknown one, has no detail page", async () => {
-    const archived = await createCostumeModel(db);
-    await archiveModel(archived.id);
+  test("a next page continues after the last row shown, without a gap", async () => {
+    for (let index = 1; index <= 7; index += 1) {
+      await model(`Modèle ${String(index).padStart(2, "0")}`);
+    }
 
-    expect(await readCatalogueModel(db, archived.id)).toBeNull();
-    expect(await readCatalogueModel(db, randomUUID())).toBeNull();
+    const first = await readCataloguePage(db, noFilters, null, 3);
+    // A row arrives between the two loads, before the cursor: it was not in
+    // the first page, so the next one must not repeat or skip an original row.
+    await model("Aaa arrivé entre-temps");
+    const cursor = decodePageCursor(first.nextCursor, 1);
+    const second = await readCataloguePage(db, noFilters, cursor, 3);
+    const thirdCursor = decodePageCursor(second.nextCursor, 1);
+    const third = await readCataloguePage(db, noFilters, thirdCursor, 3);
+
+    const names = [...first.items, ...second.items, ...third.items].map(
+      ({ name }) => name,
+    );
+
+    expect(first.items.map(({ name }) => name)).toEqual([
+      "Modèle 01",
+      "Modèle 02",
+      "Modèle 03",
+    ]);
+    expect(second.items.map(({ name }) => name)).toEqual([
+      "Modèle 04",
+      "Modèle 05",
+      "Modèle 06",
+    ]);
+    expect(third.items.map(({ name }) => name)).toEqual(["Modèle 07"]);
+    expect(names).not.toContain("Aaa arrivé entre-temps");
+    expect(new Set(names).size).toBe(names.length);
+    expect(third.nextCursor).toBeNull();
+  });
+
+  test("a row arriving after the cursor shows on a later page", async () => {
+    for (let index = 1; index <= 4; index += 1) {
+      await model(`Modèle ${String(index).padStart(2, "0")}`);
+    }
+
+    const first = await readCataloguePage(db, noFilters, null, 2);
+    await model("Zzz arrivé après");
+    const second = await readCataloguePage(
+      db,
+      noFilters,
+      decodePageCursor(first.nextCursor, 1),
+      2,
+    );
+    const third = await readCataloguePage(
+      db,
+      noFilters,
+      decodePageCursor(second.nextCursor, 1),
+      2,
+    );
+
+    expect(second.items.map(({ name }) => name)).toEqual([
+      "Modèle 03",
+      "Modèle 04",
+    ]);
+    expect(third.items.map(({ name }) => name)).toEqual(["Zzz arrivé après"]);
+  });
+
+  test("reads again the pages the address says are loaded, in one query", async () => {
+    for (let index = 1; index <= 5; index += 1) {
+      await model(`Modèle ${index}`);
+    }
+    const queries: string[] = [];
+    const logged = new PrismaClient({
+      adapter: new PrismaPg({ connectionString: testDatabaseUrl() }),
+      log: [{ emit: "event", level: "query" }],
+    });
+    logged.$on("query", (event) => queries.push(event.query));
+
+    try {
+      const pages = await readCataloguePages(logged, noFilters, 3, 2);
+
+      expect(pages.items.map(({ name }) => name)).toEqual([
+        "Modèle 1",
+        "Modèle 2",
+        "Modèle 3",
+        "Modèle 4",
+        "Modèle 5",
+      ]);
+      expect(pages.pages).toBe(3);
+      expect(pages.nextCursor).toBeNull();
+      // A reload or a return to a long list costs one round trip, not one per
+      // page, and every row comes from the same snapshot.
+      expect(
+        queries.filter((query) => query.includes('FROM "CostumeModel"')),
+      ).toHaveLength(1);
+    } finally {
+      await logged.$disconnect();
+    }
+  });
+
+  test("the last loaded page hands the next one a cursor after its last row", async () => {
+    for (let index = 1; index <= 5; index += 1) {
+      await model(`Modèle ${index}`);
+    }
+
+    const pages = await readCataloguePages(db, noFilters, 2, 2);
+    const next = await readCataloguePage(
+      db,
+      noFilters,
+      decodePageCursor(pages.nextCursor, 1),
+      2,
+    );
+
+    expect(pages.items.map(({ name }) => name)).toEqual([
+      "Modèle 1",
+      "Modèle 2",
+      "Modèle 3",
+      "Modèle 4",
+    ]);
+    expect(pages.pages).toBe(2);
+    expect(next.items.map(({ name }) => name)).toEqual(["Modèle 5"]);
+  });
+
+  test("stops early when the address asks for more pages than there are", async () => {
+    await model("Seul");
+
+    const pages = await readCataloguePages(db, noFilters, 5, 2);
+
+    expect(pages.items.map(({ name }) => name)).toEqual(["Seul"]);
+    expect(pages.pages).toBe(1);
+    expect(pages.nextCursor).toBeNull();
   });
 
   test("reads the stock again on each request", async () => {
@@ -168,22 +297,278 @@ describe("the detail of a model", () => {
     });
 
     expect(
-      (await readCatalogueModel(db, variant.costumeModelId))?.variants[0]
-        ?.availableQty,
+      (await readCataloguePage(db, noFilters)).items[0]?.availableQty,
     ).toBe(5);
 
-    // A reservation lands between two loads of the page.
     await db.variant.update({
       where: { id: variant.id },
       data: { availableQty: 2 },
     });
 
     expect(
-      (await readCatalogueModel(db, variant.costumeModelId))?.variants[0]
-        ?.availableQty,
+      (await readCataloguePage(db, noFilters)).items[0]?.availableQty,
     ).toBe(2);
-    expect((await readCatalogueModels(db))[0]?.variants[0]?.availableQty).toBe(
-      2,
+  });
+});
+
+describe("the list's filters", () => {
+  async function catalogue() {
+    const tutus = await model("Tutus d’été", "BOTTOM");
+    await createVariant(db, {
+      costumeModelId: tutus.id,
+      sizeValue: "7",
+      totalQty: 5,
+      availableQty: 3,
+      colors: ["RED"],
+    });
+    await createVariant(db, {
+      costumeModelId: tutus.id,
+      sizeValue: "S",
+      totalQty: 1,
+      availableQty: 0,
+      colors: ["RED"],
+    });
+    const robes = await model("Robes étoilées", "DRESS_JUMPSUIT");
+    await createVariant(db, {
+      costumeModelId: robes.id,
+      sizeValue: "M",
+      totalQty: 4,
+      availableQty: 2,
+      colors: ["BLUE"],
+    });
+    const pareo = await model("Paréo orangé", "BOTTOM");
+    await createVariant(db, {
+      costumeModelId: pareo.id,
+      sizeValue: null,
+      sizeType: "COLOR",
+      totalQty: 4,
+      availableQty: 0,
+      colors: ["ORANGE"],
+    });
+    const vide = await model("Modèle sans taille", "TOP");
+    const hidden = await model("Costume archivé", "TOP");
+    await createVariant(db, {
+      costumeModelId: hidden.id,
+      sizeValue: "7",
+      totalQty: 4,
+      colors: ["GREEN"],
+    });
+    await archiveModel(hidden.id);
+    return { tutus, robes, pareo, vide };
+  }
+
+  test("searches a name ignoring case and accents", async () => {
+    const { tutus } = await catalogue();
+
+    for (const search of ["TUTUS D'ETE", "tutus d’été", "ete"]) {
+      const page = await readCataloguePage(
+        db,
+        parseCatalogueFilters({ q: search }),
+      );
+      expect(page.items.map(({ id }) => id)).toEqual([tutus.id]);
+    }
+    expect(
+      (
+        await readCataloguePage(
+          db,
+          parseCatalogueFilters({ q: "coeur introuvable" }),
+        )
+      ).items,
+    ).toEqual([]);
+  });
+
+  test("the search and the order use the same name key", async () => {
+    // Characters `unaccent` maps beyond stripping diacritics: the typed name
+    // must find itself, as the order's key is the one it is compared with.
+    const straße = await model("Straße");
+    const øst = await model("Øst");
+    const ﬁn = await model("ﬁn");
+
+    for (const [search, found] of [
+      ["Straße", straße.id],
+      ["STRASSE", straße.id],
+      ["Øst", øst.id],
+      ["ost", øst.id],
+      ["ﬁn", ﬁn.id],
+      ["FIN", ﬁn.id],
+    ] as const) {
+      const page = await readCataloguePage(
+        db,
+        parseCatalogueFilters({ q: search }),
+      );
+      expect(page.items.map(({ id }) => id)).toEqual([found]);
+    }
+  });
+
+  test("filters by category", async () => {
+    const { robes } = await catalogue();
+
+    const page = await readCataloguePage(
+      db,
+      parseCatalogueFilters({ category: "DRESS_JUMPSUIT" }),
     );
+
+    expect(page.items.map(({ id }) => id)).toEqual([robes.id]);
+  });
+
+  test("with a size, lists only its models, with that size's availability", async () => {
+    const { tutus } = await catalogue();
+
+    const page = await readCataloguePage(
+      db,
+      parseCatalogueFilters({ size: "7" }),
+    );
+
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]).toMatchObject({
+      id: tutus.id,
+      availableQty: 3,
+      soldOut: false,
+    });
+  });
+
+  test("a size that no variant offers lists nothing", async () => {
+    await catalogue();
+
+    expect(
+      (await readCataloguePage(db, parseCatalogueFilters({ size: "XXL" })))
+        .items,
+    ).toEqual([]);
+  });
+
+  test("a colour lists its models and counts only their variants", async () => {
+    const { pareo, tutus } = await catalogue();
+
+    const red = await readCataloguePage(
+      db,
+      parseCatalogueFilters({ color: startingColourIds.RED }),
+    );
+    const orange = await readCataloguePage(
+      db,
+      parseCatalogueFilters({ color: startingColourIds.ORANGE }),
+    );
+
+    expect(red.items.map(({ id }) => id)).toEqual([tutus.id]);
+    expect(red.items[0]).toMatchObject({ availableQty: 3, soldOut: false });
+    expect(orange.items.map(({ id }) => id)).toEqual([pareo.id]);
+    expect(orange.items[0]).toMatchObject({ availableQty: 0, soldOut: true });
+  });
+
+  test("a size and a colour must match one variant", async () => {
+    await catalogue();
+
+    expect(
+      (
+        await readCataloguePage(
+          db,
+          parseCatalogueFilters({
+            size: "S",
+            color: startingColourIds.BLUE,
+          }),
+        )
+      ).items,
+    ).toEqual([]);
+    expect(
+      (
+        await readCataloguePage(
+          db,
+          parseCatalogueFilters({
+            size: "M",
+            color: startingColourIds.BLUE,
+          }),
+        )
+      ).items,
+    ).toHaveLength(1);
+  });
+
+  test("availability combines with the other filters", async () => {
+    const { tutus, robes } = await catalogue();
+
+    const available = await readCataloguePage(
+      db,
+      parseCatalogueFilters({ availability: "available" }),
+    );
+    const soldOut = await readCataloguePage(
+      db,
+      parseCatalogueFilters({ availability: "sold-out" }),
+    );
+
+    expect(available.items.map(({ id }) => id)).toEqual([robes.id, tutus.id]);
+    expect(soldOut.items.map(({ name }) => name)).toEqual(["Paréo orangé"]);
+  });
+
+  test("a model without an active size is not sold out", async () => {
+    const { vide } = await catalogue();
+
+    expect(
+      (
+        await readCataloguePage(
+          db,
+          parseCatalogueFilters({ availability: "sold-out" }),
+        )
+      ).items.map(({ id }) => id),
+    ).not.toContain(vide.id);
+  });
+});
+
+describe("the filter options", () => {
+  test("offer the catalogue's sizes and active colours, not only a page's", async () => {
+    const first = await model("Tutus");
+    await createVariant(db, {
+      costumeModelId: first.id,
+      sizeValue: "7",
+      colors: ["RED"],
+    });
+    const second = await model("Robes");
+    await createVariant(db, {
+      costumeModelId: second.id,
+      sizeValue: "M",
+      colors: ["NAVY"],
+    });
+    const colourOnly = await model("Paréo");
+    await createVariant(db, {
+      costumeModelId: colourOnly.id,
+      sizeValue: null,
+      sizeType: "COLOR",
+      colors: ["ORANGE"],
+    });
+    const hidden = await model("Archivé");
+    await createVariant(db, {
+      costumeModelId: hidden.id,
+      sizeValue: "XL",
+      colors: ["GREEN"],
+    });
+    await archiveModel(hidden.id);
+    await db.colour.update({
+      where: { id: startingColourIds.NAVY },
+      data: { deactivatedAt: new Date() },
+    });
+
+    const options = await readCatalogueFilterOptions(db);
+
+    expect(options.sizes).toEqual([
+      {
+        sizeType: "AGE",
+        sizes: [{ value: "7", label: "7 ans" }],
+      },
+      {
+        sizeType: "LETTER",
+        sizes: [{ value: "M", label: "M" }],
+      },
+    ]);
+    expect(options.colours.map(({ name }) => name)).toEqual([
+      "Rouge",
+      "Orange",
+    ]);
+  });
+});
+
+describe("the detail of a model", () => {
+  test("an archived model, or an unknown one, has no detail page", async () => {
+    const archived = await createCostumeModel(db);
+    await archiveModel(archived.id);
+
+    expect(await readCatalogueModel(db, archived.id)).toBeNull();
+    expect(await readCatalogueModel(db, randomUUID())).toBeNull();
   });
 });

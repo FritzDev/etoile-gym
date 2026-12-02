@@ -26,8 +26,7 @@ print: Playwright also quotes addresses a test never handed to it.** On T003 a f
 
 **L10 — In a new worktree, check that `.husky/_` and `src/generated/prisma` exist.** On T005 `pnpm install` skipped its scripts and the worktree's hooks pointed at the main checkout: `pnpm run prepare` and `pnpm run postinstall` fixed it.
 
-**L11 — To say where a connection goes, ask the driver that connects: reading the address a
-second way can give another answer.** On T003 `pnpm admin:create` could show one server while changing another: the PostgreSQL driver also reads `host` and `port` from the query string (`src/lib/accounts/admin-cli.ts`).
+**L11 — To say where a connection goes, ask the driver that connects: reading the address a second way can give another answer.** On T003 `pnpm admin:create` could show one server while changing another: the PostgreSQL driver also reads `host` and `port` from the query string (`src/lib/accounts/admin-cli.ts`).
 
 **L12 — Check the column type in the migration before casting a raw SQL parameter.** A Prisma
 `String @id @default(uuid(7))` column is `TEXT` in PostgreSQL, not `uuid`. On T006 `AND "id" <> ${exceptId}::uuid` failed with `operator does not exist: text <> uuid`.
@@ -35,19 +34,16 @@ second way can give another answer.** On T003 `pnpm admin:create` could show one
 **L13 — After a client-side navigation, wait for something only the new screen shows; an element
 that was already visible proves nothing.** On T009 the test changed a filter while Next.js still showed the old form, so the address kept the old search (`e2e/catalogue-browse.spec.ts`).
 
-**L14 — A CI job that runs `next typegen` or `next build` needs the app's dummy environment,
-even with no database to reach.** On #32 `pnpm typecheck` failed with `DATABASE_URL: is missing`: `next typegen` loads `next.config.ts`, which validates the environment (`.github/workflows/ci.yml`).
+**L14 — A CI job that runs `next typegen` or `next build` needs the app's dummy environment, even with no database to reach.** On #32 `pnpm typecheck` failed with `DATABASE_URL: is missing`: `next typegen` loads `next.config.ts`, which validates the environment (`.github/workflows/ci.yml`).
 
 **L15 — After moving modules, search the whole repository for the old paths and run
 `pnpm typecheck` and `pnpm test:coverage`, even on a branch that only edits docs.** On #29 `scripts/check-migrations.ts` still imported the old paths: importers outside `src/` are the ones refactors forget.
 
 **L16 — In this Next.js version a page's default export cannot `await` outside `<Suspense>`, so its access check belongs in the Suspense-wrapped child.** On #17 moving `requireAccess` to the top of `CataloguePage` failed `next build` with "encountered uncached or runtime data during prerendering".
 
-**L17 — When a test checks that the screen it just left no longer holds a secret, poll: Next.js
-cleans that page up a tick after the next one appears.** On #17 (WebKit) the greeting was visible while the hidden form still held the link ~20 ms: poll `browserHolds` (`expectBrowserForgets`).
+**L17 — When a test checks that the screen it just left no longer holds a secret, poll: Next.js cleans that page up a tick after the next one appears.** On #17 (WebKit) the greeting was visible while the hidden form still held the link ~20 ms: poll `browserHolds` (`expectBrowserForgets`).
 
-**L18 — A Prisma query is lazy: it reaches the database only once awaited or handled; a stored
-promise has not started.** On #18 a lock test polled `pg_stat_activity` for a second waiting request while a transaction was held open: none appeared. Attach a `.then()`, or run the write in a function.
+**L18 — A Prisma query is lazy: it reaches the database only once awaited or handled; a stored promise has not started.** On #18 a lock test polled `pg_stat_activity` for a second waiting request while a transaction was held open: none appeared. Attach a `.then()`, or run the write in a function.
 
 **L19 — `$queryRaw` cannot read a column of type `void`; a lock like `pg_advisory_xact_lock` must
 be taken with `$executeRaw`.** On #18 every confirmation failed with "Failed to deserialize column of type 'void'": the reader maps result columns, and the lock returns none.
@@ -61,8 +57,7 @@ name another test asserts.** On #19 a basket test left an active « 8 ans » var
 **L22 — A test that drops "the first POST" to a Server Action's address drops the wrong action:
 name it by its payload.** On #52 the basket screen also posts its stock read there, so the stock read got the 500 and the confirmation succeeded: filter on the team name the confirmation carries (`e2e/basket.spec.ts`).
 
-**L23 — A delayed answer applies to the state held now, not to the snapshot taken before its
-request, and must leave whatever it did not consume.** On #19 the basket wrote back its pre-request copy after a confirmation, losing a size added in another page: re-read storage and keep `current - booked` (`src/lib/basket/basket.ts`).
+**L23 — A delayed answer applies to the state held now, not to the snapshot taken before its request, and must leave whatever it did not consume.** On #19 the basket wrote back its pre-request copy after a confirmation, losing a size added in another page: re-read storage and keep `current - booked` (`src/lib/basket/basket.ts`). On #79 a catalogue page requested before the list was read again appended its rows to the replacement list: tag each load with the render it belongs to and drop an answer whose token changed (`src/app/portal/catalogue/catalogue-list.tsx`).
 
 **L24 — Record an async read as done only when it succeeds, and drop cached values when what they
 describe changed.** On #19 round 2 a failed stock read had already been marked read, so removing a line accepted stale availability: set the revision next to the successful answer, and start from empty when the revision changes (`src/app/portal/basket/basket-screen.tsx`).
@@ -94,6 +89,10 @@ show, and never give that field a default in the update schema.** On #63 saving 
 
 **L33 — A migration that rewrites existing rows is untested by a suite whose database is migrated empty: run its own SQL on crafted rows.** On #63 the team backfill was the only data rewrite in the PR and nothing ran it; a scratch schema built with `LIKE public."Team" INCLUDING ALL` plus the migration's marked SQL proved every case/accent/NBSP/NFD/blank/150-character name gets a team (`src/lib/teams/team-backfill.integration.test.ts`). On #64 round 2 the variant-sizes migration's four deletes had no such replay either: a scratch schema with the same foreign keys now proves they run child-first (`src/lib/catalogue/variant-sizes-migration.integration.test.ts`).
 
-**L34 — Give the e2e job time for Playwright's system dependencies: `playwright install --with-deps` runs apt on every run, even on a browser cache hit.** On #65 the job hit its 20-minute cap while apt was downloading at ~380 kB/s, before a single test ran: the cap now leaves room for the install as well as the tests (`.github/workflows/ci.yml`).
+**L34 — Give the e2e job time for Playwright's system dependencies: `playwright install --with-deps` runs apt on every run, even on a browser cache hit.** On #65 the job hit its 20-minute cap while apt was downloading at ~380 kB/s, before a single test ran: the cap now leaves room for the install as well as the tests (`.github/workflows/ci.yml`). On #79 a 35-minute cap was cut at 9 minutes of tests after apt took 25: a normal install is 30 seconds but a slow mirror can eat most of the cap, so leave 55 minutes.
 
 **L35 — A form's DOM and its React state must agree: `reset()` clears fields without state, and a controlled field is still uncontrolled before hydration.** On #64 the add-variant form reset the DOM only, so after a LETTER size the type select showed AGE while the state still held LETTER, and the next size posted the mismatched pair: remount the fields with a key (or reset their state) and let a repeatable choice such as the size type stay. Its CI then failed only on the iPhone run because a type select changed before hydration was reverted; disable controlled fields until `useHydrated()` (`src/app/portal/manage/catalogue/catalogue-fields.tsx`), and any button that opens a dialog or a row's menu, whose tap is lost before hydration (`src/app/portal/manage/colours/colours-screen.tsx`, `teams-screen.tsx`). On #66 the colour form's reset left its swatch in state, and a row seeded its fields once, so a refresh showed a renamed colour beside its old input: key the fields on the values they were seeded from.
+
+**L36 — A page count that the client adds with `window.history.replaceState` is invisible to the Next.js router, so applying the same filters is a no-op navigation.** On #79 resyncing the list when its server props changed fired never: the router still held the first address and had nothing to navigate to, so 25 loaded cards stayed under a `p=1` address. Ask `router.refresh()` when the filters did not change, and prove it with an end-to-end test.
+
+**L37 — The local test database is shared with the other worktrees, so a schema that has drifted is not this branch's fault: run the suite on a fresh database built from this branch's migrations before changing code.** On #79 integration runs failed with a missing pagination index and later a missing `VariantColor` table while the PR touched neither, and `_prisma_migrations` held a migration from another branch. Create a private `<db>_79_test`, run `prisma migrate deploy` against it and point `TEST_DATABASE_URL` at it.

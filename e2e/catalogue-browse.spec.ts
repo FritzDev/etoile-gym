@@ -106,6 +106,16 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
 
+  // The tests share one database, so the journey keeps to this test's models:
+  // a page holds only twenty rows now.
+  await page.getByLabel("Nom du costume").fill(token);
+  await page.getByRole("button", { name: "Rechercher" }).click();
+  // Wait for the screen the search brings, not the one the test left: only
+  // this test's four active models carry its token.
+  await expect(
+    main(page).getByText("4 costumes", { exact: true }),
+  ).toBeVisible();
+
   const summer = cardFor(page, catalogue.summer.name);
   const winter = cardFor(page, catalogue.winter.name);
   const dress = cardFor(page, catalogue.dress.name);
@@ -143,6 +153,10 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(
     main(page).getByRole("link", { name: "Tout effacer" }),
   ).toHaveCount(0);
+  await expect(page.getByLabel("Nom du costume")).toHaveValue("");
+  // The cleared list holds every test's rows: come back to this test's models,
+  // which a page of twenty might not show.
+  await page.goto(`/portal/catalogue?q=${token}`);
   await expect(summer).toBeVisible();
 
   // A size lists only the models that offer it, with that size's availability.
@@ -208,7 +222,9 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(pareo).toContainText("0 disponible en orange");
 
   // A colour that no active variant has is ignored, not filtered on.
-  await page.goto(`/portal/catalogue?color=${startingColourIds.MULTICOLOUR}`);
+  await page.goto(
+    `/portal/catalogue?q=${token}&color=${startingColourIds.MULTICOLOUR}`,
+  );
   await expect(
     page
       .getByRole("group", { name: "Couleur" })
@@ -229,6 +245,8 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expectNoSidewaysScroll(page);
 
   await main(page).getByRole("link", { name: "Tout effacer" }).first().click();
+  await expect(page.getByLabel("Nom du costume")).toHaveValue("");
+  await page.goto(`/portal/catalogue?q=${token}`);
   await expect(summer).toBeVisible();
 
   // The detail shows each active size with what is available and owned.

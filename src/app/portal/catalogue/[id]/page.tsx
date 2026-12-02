@@ -22,6 +22,7 @@ import {
   variantQuantityLabel,
 } from "@/lib/catalogue/messages";
 import { db } from "@/lib/core/db";
+import { safeCatalogueHref } from "../catalogue-url";
 import { ModelPhoto } from "../model-photo";
 import { AddToBasket } from "./add-to-basket";
 
@@ -30,21 +31,27 @@ export const metadata: Metadata = { title: "Costume" };
 
 export default function ModelPage({
   params,
+  searchParams,
 }: PageProps<"/portal/catalogue/[id]">) {
   return (
     <Suspense fallback={<ModelSkeleton />}>
-      <Model params={params} />
+      <Model params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
 async function Model({
   params,
+  searchParams,
 }: {
   params: PageProps<"/portal/catalogue/[id]">["params"];
+  searchParams: PageProps<"/portal/catalogue/[id]">["searchParams"];
 }) {
   const user = await requireAccess("COACH");
   const id = costumeModelIdSchema.safeParse((await params).id);
+  // The list the card came from, so its « Catalogue » link keeps the filters
+  // and the loaded pages (docs/DECISIONS.md, 044).
+  const from = safeCatalogueHref((await searchParams).from);
   const model = id.success ? await readCatalogueModel(db, id.data) : null;
   if (!model) {
     notFound();
@@ -57,7 +64,7 @@ async function Model({
   return (
     <div className="grid gap-3">
       <div className="flex items-center justify-between gap-2">
-        <BackLink href="/portal/catalogue" label="Catalogue" />
+        <BackLink href={from} label="Catalogue" />
         <Link
           href="/portal/basket"
           className="flex h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"

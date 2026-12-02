@@ -225,6 +225,9 @@ model Variant {
   costumeModel CostumeModel      @relation(fields: [costumeModelId], references: [id], onDelete: Restrict)
   colors       VariantColor[]
   lines        ReservationLine[]
+
+  // Serves the catalogue's join to a model's active variants (docs/DECISIONS.md, 044).
+  @@index([costumeModelId, archivedAt])
 }
 
 // A variant's colours. The primary key is what stops a duplicate, and the rows

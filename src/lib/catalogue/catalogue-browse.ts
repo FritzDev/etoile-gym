@@ -2,17 +2,19 @@
 // archived never reach these functions' results (docs/DECISIONS.md, 028), and
 // available stock is read at request time: nothing here is cached.
 //
-// The filters work on the rows the caller has read, so the same functions can
-// be tested without PostgreSQL. The page still re-reads the database on every
-// request (docs/DECISIONS.md, 021).
-import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+// The list is read one page at a time, in the database, by a stable order and a
+// cursor (docs/DECISIONS.md, 044): a page never brings every row, and a row
+// inserted while a coach scrolls neither repeats nor hides another. The filters
+// and the search are applied by the same read, so an empty page is a real empty
+// result, not a page whose matches are further down.
+import {
+  type Prisma,
+  type PrismaClient,
+  Prisma as PrismaModule,
+} from "@/generated/prisma/client";
 import type { Category, SizeType } from "@/generated/prisma/enums";
 import { categorySchema, colorSchema } from "@/lib/catalogue/catalogue-schemas";
-import {
-  type ColourOption,
-  type ColourRef,
-  sortColours,
-} from "@/lib/catalogue/colors";
+import type { ColourOption, ColourRef } from "@/lib/catalogue/colors";
 import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 import {
   compareVariantOrder,
@@ -22,6 +24,14 @@ import {
   toVariantLabel,
   variantLabelSelect,
 } from "@/lib/catalogue/sizes";
+import {
+  defaultPageSize,
+  encodePageCursor,
+  type PageCursor,
+  type PageSlice,
+  readLimit,
+  takePage,
+} from "@/lib/core/pagination";
 
 export type CatalogueVariant = {
   id: string;
@@ -46,9 +56,14 @@ export type CatalogueModel = {
   variants: CatalogueVariant[];
 };
 
-// A model as the list shows it: the available quantity is that of the matching
-// size and colour, or of every active variant when neither is selected.
-export type CatalogueListing = CatalogueModel & {
+// A model as the list shows it: what the card needs, and nothing else. The
+// variants stay out of the list, which keeps a page small.
+export type CatalogueListItem = {
+  id: string;
+  name: string;
+  category: Category;
+  // The matching variants' availability: those of the chosen size and colour,
+  // or every active variant when neither is selected.
   availableQty: number;
   soldOut: boolean;
 };
@@ -72,6 +87,17 @@ export type CatalogueSizeGroup = {
   sizeType: SizeType;
   // The stored value and the French label, in the list's order.
   sizes: { value: string; label: string }[];
+};
+
+export type CatalogueSize = {
+  sizeType: SizeType;
+  value: string;
+  label: string;
+};
+
+export type CataloguePage = PageSlice<CatalogueListItem> & {
+  // The number of pages this read brought, so an address never claims more.
+  pages: number;
 };
 
 // Ages first: most of the inventory is children's sizes. The rest follows the
@@ -104,13 +130,6 @@ const modelSelect = {
 type StoredModel = Prisma.CostumeModelGetPayload<{
   select: typeof modelSelect;
 }>;
-
-function byName(
-  a: { name: string; id: string },
-  b: { name: string; id: string },
-) {
-  return a.name.localeCompare(b.name, "fr") || a.id.localeCompare(b.id);
-}
 
 function byVariantOrder(a: CatalogueVariant, b: CatalogueVariant) {
   return a.sortOrder - b.sortOrder || compareVariantOrder(a, b);
@@ -157,16 +176,6 @@ function toModel(model: StoredModel): CatalogueModel {
 
 // --- Reading -----------------------------------------------------------------
 
-export async function readCatalogueModels(
-  client: PrismaClient,
-): Promise<CatalogueModel[]> {
-  const models = await client.costumeModel.findMany({
-    where: { archivedAt: null },
-    select: modelSelect,
-  });
-  return models.map(toModel).sort(byName);
-}
-
 // An archived model, like an unknown one, has no page.
 export async function readCatalogueModel(
   client: PrismaClient,
@@ -185,6 +194,209 @@ export async function readCatalogueModel(
     category: model.category,
     variants: model.variants,
   });
+}
+
+type ListingRow = {
+  id: string;
+  name: string;
+  category: Category;
+  // The same expression the order and the cursor use.
+  sortKey: string;
+  availableQty: number;
+  matchedVariants: number;
+};
+
+function availabilityCondition(availability: AvailabilityFilter) {
+  if (availability === "available") {
+    return PrismaModule.sql`COALESCE(SUM(v."availableQty"), 0) > 0`;
+  }
+  if (availability === "sold-out") {
+    return PrismaModule.sql`COUNT(v."id") > 0 AND COALESCE(SUM(v."availableQty"), 0) = 0`;
+  }
+  return null;
+}
+
+function toListItem({
+  id,
+  name,
+  category,
+  availableQty,
+  matchedVariants,
+}: ListingRow): CatalogueListItem {
+  return {
+    id,
+    name,
+    category,
+    availableQty,
+    soldOut: matchedVariants > 0 && availableQty === 0,
+  };
+}
+
+// The rows of a page, read by the database in a single query. `take + 1` rows
+// say whether another page exists; nothing counts the whole catalogue.
+async function readListingRows(
+  client: PrismaClient,
+  filters: CatalogueFilters,
+  cursor: PageCursor | null,
+  take: number,
+): Promise<ListingRow[]> {
+  const variantConditions: PrismaModule.Sql[] = [
+    PrismaModule.sql`v."costumeModelId" = m."id"`,
+    PrismaModule.sql`v."archivedAt" IS NULL`,
+  ];
+  if (filters.size !== null) {
+    variantConditions.push(PrismaModule.sql`v."sizeValue" = ${filters.size}`);
+  }
+  if (filters.color !== null) {
+    variantConditions.push(
+      PrismaModule.sql`EXISTS (
+        SELECT 1 FROM "VariantColor" vc
+        WHERE vc."variantId" = v."id" AND vc."colourId" = ${filters.color}
+      )`,
+    );
+  }
+
+  const conditions: PrismaModule.Sql[] = [
+    PrismaModule.sql`m."archivedAt" IS NULL`,
+  ];
+  if (filters.category !== null) {
+    conditions.push(PrismaModule.sql`m."category"::text = ${filters.category}`);
+  }
+  if (filters.search !== "") {
+    // The search term goes through `catalogue_name_key` too, the function the
+    // order uses: a typed name can never disagree with the key it is compared
+    // against (docs/DECISIONS.md, 044).
+    conditions.push(
+      PrismaModule.sql`strpos(
+        public.catalogue_name_key(m."name"),
+        public.catalogue_name_key(${filters.search})
+      ) > 0`,
+    );
+  }
+  if (cursor !== null) {
+    const key = String(cursor.key[0] ?? "");
+    conditions.push(
+      PrismaModule.sql`(
+        public.catalogue_name_key(m."name") > ${key}
+        OR (
+          public.catalogue_name_key(m."name") = ${key}
+          AND m."id" > ${cursor.id}
+        )
+      )`,
+    );
+  }
+
+  // A chosen size or colour lists only the models that offer it; without one,
+  // a model without an active variant stays listed, as it always did.
+  const having: PrismaModule.Sql[] = [];
+  if (filters.size !== null || filters.color !== null) {
+    having.push(PrismaModule.sql`COUNT(v."id") > 0`);
+  }
+  const availability = availabilityCondition(filters.availability);
+  if (availability !== null) {
+    having.push(availability);
+  }
+  const havingClause =
+    having.length === 0
+      ? PrismaModule.empty
+      : PrismaModule.sql`HAVING ${PrismaModule.join(having, " AND ")}`;
+
+  return client.$queryRaw<ListingRow[]>(PrismaModule.sql`
+    SELECT
+      m."id",
+      m."name",
+      m."category",
+      public.catalogue_name_key(m."name") AS "sortKey",
+      COALESCE(SUM(v."availableQty"), 0)::int AS "availableQty",
+      COUNT(v."id")::int AS "matchedVariants"
+    FROM "CostumeModel" m
+    LEFT JOIN "Variant" v ON ${PrismaModule.join(variantConditions, " AND ")}
+    WHERE ${PrismaModule.join(conditions, " AND ")}
+    GROUP BY m."id"
+    ${havingClause}
+    ORDER BY public.catalogue_name_key(m."name"), m."id"
+    LIMIT ${readLimit(take)}
+  `);
+}
+
+// One page of the list.
+export async function readCataloguePage(
+  client: PrismaClient,
+  filters: CatalogueFilters,
+  cursor: PageCursor | null = null,
+  pageSize: number = defaultPageSize,
+): Promise<PageSlice<CatalogueListItem>> {
+  const rows = await readListingRows(client, filters, cursor, pageSize);
+  const page = takePage(rows, pageSize, (row) => [row.sortKey]);
+  return {
+    items: page.items.map(toListItem),
+    nextCursor: page.nextCursor,
+  };
+}
+
+// The pages the address says are loaded, read again from the top so a reload
+// shows the same list with today's stock (docs/DECISIONS.md, 021). One query
+// brings them all, so a return to a long list costs one round trip, not one per
+// page, and every row comes from the same snapshot.
+export async function readCataloguePages(
+  client: PrismaClient,
+  filters: CatalogueFilters,
+  pageCount: number,
+  pageSize: number = defaultPageSize,
+): Promise<CataloguePage> {
+  const take = pageSize * pageCount;
+  const rows = await readListingRows(client, filters, null, take);
+  const shown = rows.slice(0, take);
+  const items = shown.map(toListItem);
+  const last = shown.at(-1);
+  return {
+    items,
+    nextCursor:
+      rows.length > take && last
+        ? encodePageCursor({ key: [last.sortKey], id: last.id })
+        : null,
+    pages: Math.max(1, Math.ceil(items.length / pageSize)),
+  };
+}
+
+// --- Filter options ----------------------------------------------------------
+
+// The sizes and colours the selects offer, read from the whole catalogue, not
+// from the page on screen: a filter must stay usable for a model it would bring
+// from another page.
+export async function readCatalogueFilterOptions(
+  client: PrismaClient,
+): Promise<{ sizes: CatalogueSizeGroup[]; colours: ColourOption[] }> {
+  const [sizeRows, colourRows] = await Promise.all([
+    client.$queryRaw<{ sizeType: SizeType; sizeValue: string }[]>(
+      PrismaModule.sql`
+        SELECT DISTINCT v."sizeType", v."sizeValue"
+        FROM "Variant" v
+        JOIN "CostumeModel" m ON m."id" = v."costumeModelId"
+        WHERE v."archivedAt" IS NULL
+          AND m."archivedAt" IS NULL
+          AND v."sizeType" <> 'COLOR'
+          AND v."sizeValue" IS NOT NULL
+      `,
+    ),
+    client.colour.findMany({
+      where: {
+        deactivatedAt: null,
+        variants: {
+          some: {
+            variant: { archivedAt: null, costumeModel: { archivedAt: null } },
+          },
+        },
+      },
+      select: { id: true, name: true, hex: true, sortOrder: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }, { id: "asc" }],
+    }),
+  ]);
+
+  return {
+    sizes: groupCatalogueSizes(sizeRows),
+    colours: colourRows,
+  };
 }
 
 // --- Filters -----------------------------------------------------------------
@@ -225,29 +437,6 @@ export function hasActiveFilters(filters: CatalogueFilters) {
   );
 }
 
-// Search ignores case and accents, the way a coach types on a phone: « ete »
-// finds « été ». Ligatures and curly apostrophes count as their plain letters.
-export function normalizeForSearch(value: string) {
-  return (
-    value
-      // Before stripping diacritics: U+00B4 and U+0060 are Diacritic, so the
-      // strip would delete them instead of turning them into an apostrophe.
-      .replace(/[’‘`´]/g, "'")
-      .normalize("NFD")
-      .replace(/\p{Diacritic}/gu, "")
-      .replace(/œ/gi, "oe")
-      .replace(/æ/gi, "ae")
-      .toLocaleLowerCase("fr")
-      .replace(/\s+/gu, " ")
-      .trim()
-  );
-}
-
-export function matchesSearch(name: string, search: string) {
-  const query = normalizeForSearch(search);
-  return query === "" || normalizeForSearch(name).includes(query);
-}
-
 function sameValue(a: string, b: string) {
   return a.toLocaleLowerCase("fr") === b.toLocaleLowerCase("fr");
 }
@@ -258,27 +447,25 @@ function sameValue(a: string, b: string) {
 // order of each fixed list. A colour variant has no value and is left out: the
 // colour filter is where it belongs.
 export function groupCatalogueSizes(
-  models: CatalogueModel[],
+  rows: readonly { sizeType: SizeType; sizeValue: string }[],
 ): CatalogueSizeGroup[] {
   const sizes = new Map<
     string,
     { value: string; label: string; sizeType: SizeType; rank: number }
   >();
 
-  for (const model of models) {
-    for (const variant of model.variants) {
-      if (variant.sizeType === "COLOR" || variant.sizeValue === null) {
-        continue;
-      }
-      const key = `${variant.sizeType}:${variant.sizeValue}`;
-      if (!sizes.has(key)) {
-        sizes.set(key, {
-          value: variant.sizeValue,
-          label: sizeValueLabel(variant.sizeType, variant.sizeValue),
-          sizeType: variant.sizeType,
-          rank: sizeValueRank(variant.sizeType, variant.sizeValue),
-        });
-      }
+  for (const { sizeType, sizeValue } of rows) {
+    if (sizeType === "COLOR" || sizeValue === "") {
+      continue;
+    }
+    const key = `${sizeType}:${sizeValue}`;
+    if (!sizes.has(key)) {
+      sizes.set(key, {
+        value: sizeValue,
+        label: sizeValueLabel(sizeType, sizeValue),
+        sizeType,
+        rank: sizeValueRank(sizeType, sizeValue),
+      });
     }
   }
 
@@ -292,12 +479,6 @@ export function groupCatalogueSizes(
     }))
     .filter((group) => group.sizes.length > 0);
 }
-
-export type CatalogueSize = {
-  sizeType: SizeType;
-  value: string;
-  label: string;
-};
 
 // The size select can only show a value the catalogue has. A shared address may
 // use another case, and a size that no longer exists is ignored instead of
@@ -320,22 +501,6 @@ export function resolveCatalogueSize(
 
 // --- Colours -----------------------------------------------------------------
 
-// The active colours of the active variants, in the list's order. A colour
-// that no active variant has, or that is deactivated, is not offered.
-export function catalogueColors(models: CatalogueModel[]): ColourOption[] {
-  const offered = new Map<string, ColourOption>();
-  for (const model of models) {
-    for (const variant of model.variants) {
-      for (const { active, ...colour } of variant.colors) {
-        if (active) {
-          offered.set(colour.id, colour);
-        }
-      }
-    }
-  }
-  return sortColours([...offered.values()]);
-}
-
 // A shared address may name a colour that no active variant has: ignore it
 // instead of filtering the list while the select shows « Toutes les couleurs ».
 export function resolveCatalogueColor(
@@ -345,66 +510,4 @@ export function resolveCatalogueColor(
   return colorId === null
     ? null
     : (offered.find(({ id }) => id === colorId) ?? null);
-}
-
-// --- Listing -----------------------------------------------------------------
-
-function variantsFor(model: CatalogueModel, filters: CatalogueFilters) {
-  return model.variants.filter((variant) => {
-    // A colour variant has no size value, and the size select does not offer
-    // it (see `groupCatalogueSizes`): a size must not list it, nor count its
-    // stock.
-    if (filters.size !== null) {
-      if (
-        variant.sizeType === "COLOR" ||
-        variant.sizeValue === null ||
-        !sameValue(variant.sizeValue, filters.size)
-      ) {
-        return false;
-      }
-    }
-    return (
-      filters.color === null ||
-      variant.colors.some(({ id }) => id === filters.color)
-    );
-  });
-}
-
-export function listCatalogueModels(
-  models: CatalogueModel[],
-  filters: CatalogueFilters,
-): CatalogueListing[] {
-  return models.flatMap((model) => {
-    const variants = variantsFor(model, filters);
-    // A selected size or colour lists only the models that offer it, sold out
-    // or not; with both, one variant must match both.
-    if (
-      (filters.size !== null || filters.color !== null) &&
-      variants.length === 0
-    ) {
-      return [];
-    }
-    if (filters.category !== null && model.category !== filters.category) {
-      return [];
-    }
-    if (!matchesSearch(model.name, filters.search)) {
-      return [];
-    }
-
-    const availableQty = variants.reduce(
-      (total, variant) => total + variant.availableQty,
-      0,
-    );
-    // A model without an active matching variant has no stock to list, which is
-    // not the same as being sold out: no « Épuisé » mark, no sold-out match.
-    const soldOut = variants.length > 0 && availableQty === 0;
-    if (filters.availability === "available" && availableQty === 0) {
-      return [];
-    }
-    if (filters.availability === "sold-out" && !soldOut) {
-      return [];
-    }
-
-    return [{ ...model, availableQty, soldOut }];
-  });
 }
