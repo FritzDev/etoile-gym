@@ -92,3 +92,5 @@ the updater (`src/app/portal/manage/reservations/[id]/return-form.tsx`).
 show, and never give that field a default in the update schema.** On #63 saving an account detached a coach from a deactivated team the form hid, and an omitted `teamIds` became « remove every team ».
 
 **L32 — Coverage is checked per file, so a new catch or fallback needs a test for each side: all tests green can still fail CI on branches.** On #63 the race tests covered only the « name taken » path of `nameTakenByRace`, and `pnpm test:coverage` refused `src/lib/teams/teams.ts` at 77.5% branches while 1185 tests passed.
+
+**L33 — A migration that rewrites existing rows is untested by a suite whose database is migrated empty: run its own SQL on crafted rows.** On #63 the team backfill was the only data rewrite in the PR and nothing ran it; a scratch schema built with `LIKE public."Team" INCLUDING ALL` plus the migration's marked SQL proved every case/accent/NBSP/NFD/blank/101-character name gets a team (`src/lib/teams/team-backfill.integration.test.ts`).

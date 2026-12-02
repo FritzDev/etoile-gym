@@ -49,6 +49,7 @@ ALTER TABLE "Reservation" ADD COLUMN "teamId" TEXT;
 -- the formatting characters the check refuses, with single spaces, trimmed and
 -- cut to 100 characters. A name left blank becomes one shared « Équipe sans
 -- nom », so the check holds and the backfill never aborts.
+-- --- backfill:start
 WITH "cleaned" AS (
   SELECT "id",
          btrim(left(regexp_replace(normalize(regexp_replace("teamName",
@@ -86,6 +87,7 @@ FROM (
 ) AS "n"
 JOIN "Team" AS "t" ON "team_name_key"("t"."name") = "team_name_key"("n"."name")
 WHERE "n"."id" = "r"."id";
+-- --- backfill:end
 
 ALTER TABLE "Reservation" ALTER COLUMN "teamId" SET NOT NULL;
 
