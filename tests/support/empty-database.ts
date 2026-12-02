@@ -1,7 +1,11 @@
 // Used by integration and end-to-end tests: relative imports, with extensions.
 import type { PrismaClient } from "../../src/generated/prisma/client.ts";
+import { startingColours } from "../../src/lib/catalogue/colors.ts";
 
 // Empties every table. Refuses any database that is not made for tests.
+//
+// The 17 starting colours come back afterwards: the migration creates them,
+// and every screen needs them. A test that needs another list deletes from it.
 export async function emptyDatabase(client: PrismaClient) {
   const [current] = await client.$queryRaw<{ name: string }[]>`
     SELECT current_database()::text AS name`;
@@ -17,4 +21,13 @@ export async function emptyDatabase(client: PrismaClient) {
     // Table names come from the catalogue above, not from a user.
     await client.$executeRawUnsafe(`TRUNCATE TABLE ${list} CASCADE`);
   }
+  await client.colour.createMany({
+    data: startingColours.map(({ id, name, hex, sortOrder }) => ({
+      id,
+      name,
+      hex,
+      sortOrder,
+    })),
+    skipDuplicates: true,
+  });
 }

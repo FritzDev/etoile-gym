@@ -3,6 +3,7 @@ import {
   ChevronRightIcon,
   ClipboardListIcon,
   PackageXIcon,
+  PaletteIcon,
   ShirtIcon,
   UsersIcon,
   UsersRoundIcon,
@@ -57,6 +58,20 @@ async function Manage() {
             <span className="block font-medium">Équipes</span>
             <span className="block text-muted-foreground">
               Les équipes des coaches : création, renommage et désactivation.
+            </span>
+          </span>
+          <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />
+        </Link>
+        <Link
+          href="/portal/manage/colours"
+          className="flex items-center gap-3 rounded-lg border p-3 hover:bg-muted"
+        >
+          <PaletteIcon aria-hidden="true" className="size-5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">Couleurs</span>
+            <span className="block text-muted-foreground">
+              Les couleurs et leurs nuances : création, renommage et
+              désactivation.
             </span>
           </span>
           <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />

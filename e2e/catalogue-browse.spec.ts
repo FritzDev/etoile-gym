@@ -3,7 +3,11 @@
 // is read again on every load.
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import type { Category, Color } from "../src/generated/prisma/enums.ts";
+import type { Category } from "../src/generated/prisma/enums.ts";
+import {
+  type StartingColourKey,
+  startingColourIds,
+} from "../src/lib/catalogue/colors.ts";
 import {
   type Accounts,
   expect,
@@ -31,7 +35,7 @@ async function createCatalogue(accounts: Accounts, token: string) {
     options: {
       sortOrder?: number;
       archived?: boolean;
-      colors?: Color[];
+      colors?: StartingColourKey[];
     } = {},
   ) =>
     client.variant.create({
@@ -44,7 +48,9 @@ async function createCatalogue(accounts: Accounts, token: string) {
         availableQty,
         archivedAt: options.archived ? new Date() : null,
         colors: {
-          create: (options.colors ?? []).map((color) => ({ color })),
+          create: (options.colors ?? []).map((key) => ({
+            colourId: startingColourIds[key],
+          })),
         },
       },
     });
@@ -157,16 +163,27 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(winter).toHaveCount(0);
 
   // The colour filter offers the active variants' colours, in the list's order,
-  // and the size filter no longer lists a colour variant's label.
-  const color = page.getByLabel("Couleur");
-  await expect(color.locator('option[value="RED"]')).toHaveCount(1);
-  await expect(color.locator('option[value="MULTICOLOUR"]')).toHaveCount(0);
+  // with their swatch and their name, and the size filter no longer lists a
+  // colour variant's label.
+  const colourGroup = page.getByRole("group", { name: "Couleur" });
+  await expect(colourGroup.getByRole("radio", { name: "Rouge" })).toHaveCount(
+    1,
+  );
+  await expect(
+    colourGroup
+      .locator("label")
+      .filter({ hasText: "Rouge" })
+      .locator("[data-swatch]"),
+  ).toHaveAttribute("data-swatch", "#e30613");
+  await expect(
+    colourGroup.getByRole("radio", { name: "Multicolore" }),
+  ).toHaveCount(0);
   await expect(size.locator('optgroup[label="Couleur"]')).toHaveCount(0);
   await expect(size.locator('option[value="ORANGE"]')).toHaveCount(0);
 
   // A colour combines with the size: one variant must match both.
   await page.getByLabel("Disponibilité").selectOption("all");
-  await color.selectOption("RED");
+  await colourGroup.getByRole("radio", { name: "Rouge" }).check();
   await expect(summer).toContainText("3 disponibles en 7 ans, rouge");
   await expect(winter).toContainText("0 disponible en 7 ans, rouge");
   await expect(dress).toHaveCount(0);
@@ -182,13 +199,20 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(summer).toContainText("3 disponibles en rouge");
   await expect(dress).toHaveCount(0);
 
-  await color.selectOption("ORANGE");
+  await page
+    .getByRole("group", { name: "Couleur" })
+    .getByRole("radio", { name: "Orange" })
+    .check();
   await expect(pareo).toHaveAttribute("data-sold-out", "true");
   await expect(pareo).toContainText("0 disponible en orange");
 
   // A colour that no active variant has is ignored, not filtered on.
-  await page.goto("/portal/catalogue?color=MULTICOLOUR");
-  await expect(page.getByLabel("Couleur")).toHaveValue("");
+  await page.goto(`/portal/catalogue?color=${startingColourIds.MULTICOLOUR}`);
+  await expect(
+    page
+      .getByRole("group", { name: "Couleur" })
+      .getByRole("radio", { name: "Toutes" }),
+  ).toBeChecked();
   await expect(summer).toBeVisible();
 
   // Back to the filters the rest of the journey uses.

@@ -4,15 +4,15 @@ import { cn } from "cn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ChangeEvent, type FormEvent, useId, useTransition } from "react";
+import { ColourSwatch } from "@/components/colour-swatch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { Color } from "@/generated/prisma/enums";
 import type {
   CatalogueFilters,
   CatalogueSizeGroup,
 } from "@/lib/catalogue/catalogue-browse";
-import { colorLabels } from "@/lib/catalogue/colors";
+import type { ColourOption } from "@/lib/catalogue/colors";
 import {
   categories,
   categoryLabels,
@@ -27,12 +27,12 @@ const selectClass =
 export function CatalogueFilterForm({
   filters,
   sizes,
-  colors,
+  colours,
   active,
 }: {
   filters: CatalogueFilters;
   sizes: CatalogueSizeGroup[];
-  colors: Color[];
+  colours: ColourOption[];
   active: boolean;
 }) {
   const router = useRouter();
@@ -67,8 +67,11 @@ export function CatalogueFilterForm({
     });
   }
 
-  // A select sends its form as soon as it changes: one tap, not two.
-  function applyOnChange(event: ChangeEvent<HTMLSelectElement>) {
+  // A select or a colour sends its form as soon as it changes: one tap, not
+  // two.
+  function applyOnChange(
+    event: ChangeEvent<HTMLInputElement | HTMLSelectElement>,
+  ) {
     event.currentTarget.form?.requestSubmit();
   }
 
@@ -157,24 +160,41 @@ export function CatalogueFilterForm({
         </select>
       </div>
 
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}color`}>Couleur</Label>
-        <select
-          id={`${id}color`}
-          name="color"
-          defaultValue={filters.color ?? ""}
-          onChange={applyOnChange}
-          disabled={isPending}
-          className={selectClass}
-        >
-          <option value="">Toutes les couleurs</option>
-          {colors.map((color) => (
-            <option key={color} value={color}>
-              {colorLabels[color]}
-            </option>
+      <fieldset className="grid gap-2">
+        <legend className="mb-2 text-sm font-medium">Couleur</legend>
+        <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-2 has-checked:border-primary has-checked:bg-secondary">
+            <input
+              type="radio"
+              name="color"
+              value=""
+              defaultChecked={filters.color === null}
+              onChange={applyOnChange}
+              disabled={isPending}
+              className="size-4 shrink-0 accent-primary"
+            />
+            <span className="min-w-0 break-words">Toutes</span>
+          </label>
+          {colours.map((colour) => (
+            <label
+              key={colour.id}
+              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-2 has-checked:border-primary has-checked:bg-secondary"
+            >
+              <input
+                type="radio"
+                name="color"
+                value={colour.id}
+                defaultChecked={filters.color === colour.id}
+                onChange={applyOnChange}
+                disabled={isPending}
+                className="size-4 shrink-0 accent-primary"
+              />
+              <ColourSwatch hex={colour.hex} />
+              <span className="min-w-0 break-words">{colour.name}</span>
+            </label>
           ))}
-        </select>
-      </div>
+        </div>
+      </fieldset>
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={isPending} className="h-11 flex-1">

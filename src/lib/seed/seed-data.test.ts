@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import { colors } from "@/lib/catalogue/colors";
+import { startingColours } from "@/lib/catalogue/colors";
 import { sizeValues, variantLabel } from "@/lib/catalogue/sizes";
 import { seedCoaches, seedCostumes, seedTeams } from "@/lib/seed/seed-data";
 
@@ -78,7 +78,16 @@ describe("the seeded costumes match the mock", () => {
       if (!variant) {
         throw new Error(`no variant ${index} for ${name}`);
       }
-      return variantLabel(variant);
+      return variantLabel({
+        ...variant,
+        colours: variant.colors.map((key) => {
+          const colour = startingColours.find((row) => row.key === key);
+          if (!colour) {
+            throw new Error(`the starting colour ${key} is missing`);
+          }
+          return colour;
+        }),
+      });
     };
 
     // The mock says « TU 4-5 ans », which no fixed list allows: the seed uses
@@ -98,10 +107,11 @@ describe("the seeded costumes match the mock", () => {
     }
   });
 
-  test("every colour is in the fixed list, and a colour variant has one", () => {
+  test("every colour is a starting colour, and a colour variant has one", () => {
+    const keys = startingColours.map(({ key }) => key);
     for (const { sizeType, colors: variantColors } of variants) {
       for (const color of variantColors) {
-        expect(colors).toContain(color);
+        expect(keys).toContain(color);
       }
       if (sizeType === "COLOR") {
         expect(variantColors.length).toBeGreaterThan(0);

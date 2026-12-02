@@ -4,6 +4,7 @@
 // Also loaded by scripts run with Node: relative imports, with their extension.
 import { PrismaPg } from "@prisma/adapter-pg";
 import { type Prisma, PrismaClient } from "../../generated/prisma/client.ts";
+import { startingColourIds } from "../catalogue/colors.ts";
 import { seedCoaches, seedCostumes, seedTeams } from "./seed-data.ts";
 
 // The comment `pnpm db:up` puts on the local database
@@ -127,9 +128,11 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
     data: variantRows,
     skipDuplicates: true,
   });
-  // A colour row points at a seed variant that this database has. On a database
-  // seeded before colours existed, the variant rows are there but their colours
-  // are not: this run inserts only those rows and leaves everything else alone.
+  // A colour row points at a seed variant and a starting colour that this
+  // database has. The migration creates the colours; the seed never does. On a
+  // database seeded before colours existed, the variant rows are there but
+  // their colours are not: this run inserts only those rows and leaves
+  // everything else alone.
   const seedVariantIds = new Set(variantRows.map(({ id }) => id));
   const present = await transaction.variant.findMany({
     where: { id: { in: [...seedVariantIds] } },
@@ -149,7 +152,10 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
     data: seedCostumes.flatMap((model) =>
       model.variants.flatMap((variant) =>
         presentIds.has(variant.id) && !colouredIds.has(variant.id)
-          ? variant.colors.map((color) => ({ variantId: variant.id, color }))
+          ? variant.colors.map((key) => ({
+              variantId: variant.id,
+              colourId: startingColourIds[key],
+            }))
           : [],
       ),
     ),

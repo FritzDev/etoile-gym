@@ -3,11 +3,16 @@
 // Actions check the session, the role and validate the input before calling
 // these functions.
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import type { Category, Color, SizeType } from "@/generated/prisma/enums";
-import { sameColors, sortColors } from "@/lib/catalogue/colors";
+import type { Category, SizeType } from "@/generated/prisma/enums";
+import {
+  type ColourRef,
+  sameColours,
+  sortColours,
+} from "@/lib/catalogue/colors";
 import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 import {
   compareVariantOrder,
+  toColourRefs,
   toVariantLabel,
   variantLabelSelect,
 } from "@/lib/catalogue/sizes";
@@ -26,10 +31,10 @@ export type VariantSummary = {
   // The stored value of the fixed list of its type, null for a colour variant.
   sizeValue: string | null;
   sizeType: SizeType;
-  // The French label derived from the value or the colours.
+  // The French label derived from the value or the colours' current names.
   label: string;
   sortOrder: number;
-  colors: Color[];
+  colors: ColourRef[];
   totalQty: number;
   availableQty: number;
   // What is reserved or checked out: total minus available.
@@ -76,7 +81,7 @@ function toVariant(variant: StoredVariant): VariantSummary {
     availableQty,
     archivedAt,
   } = variant;
-  const variantColors = sortColors(colors.map(({ color }) => color));
+  const variantColors = toColourRefs(colors);
   return {
     id,
     sizeValue,
@@ -84,7 +89,7 @@ function toVariant(variant: StoredVariant): VariantSummary {
     label: toVariantLabel({
       sizeType,
       sizeValue,
-      colors: variantColors,
+      colours: variantColors,
     }),
     sortOrder,
     colors: variantColors,
@@ -192,7 +197,7 @@ type SizeHolder = {
   sizeValue: string | null;
   sizeType: SizeType;
   archivedAt: Date | null;
-  colors: Color[];
+  colors: ColourRef[];
 };
 
 // The unique index is on the exact stored value: no case folding is needed.
@@ -220,7 +225,7 @@ async function variantWithSizeValue(
   if (!row) {
     return null;
   }
-  return { ...row, colors: sortColors(row.colors.map(({ color }) => color)) };
+  return { ...row, colors: toColourRefs(row.colors) };
 }
 
 function sizeTaken(holder: SizeHolder) {
@@ -228,26 +233,26 @@ function sizeTaken(holder: SizeHolder) {
     status: "size-taken" as const,
     archived: holder.archivedAt !== null,
     variantId: holder.id,
-    label: toVariantLabel(holder),
+    label: toVariantLabel({ ...holder, colours: holder.colors }),
   };
 }
 
 type ColourHolder = {
   id: string;
   archivedAt: Date | null;
-  colors: Color[];
+  colors: ColourRef[];
 };
 
 // Two COLOUR variants of one model cannot have the same colours: the database
-// compares no rows, so the code does (decision 033). Archived ones are read
+// compares no rows, so the code does (decision 036). Archived ones are read
 // too, so the admin is offered to restore the hidden twin.
 async function colourVariantWithSameColors(
   client: Client,
   costumeModelId: string,
-  colors: Color[],
+  colourIds: string[],
   exceptId?: string,
 ): Promise<ColourHolder | null> {
-  if (colors.length === 0) {
+  if (colourIds.length === 0) {
     return null;
   }
   const rows = await client.variant.findMany({
@@ -262,21 +267,46 @@ async function colourVariantWithSameColors(
       archivedAt: true,
     },
   });
-  const wanted = sortColors(colors);
+  const wanted = colourIds.map((id) => ({ id }));
   for (const row of rows) {
-    const rowColors = sortColors(row.colors.map(({ color }) => color));
-    if (sameColors(wanted, rowColors)) {
+    const rowColors = sortColours(toColourRefs(row.colors));
+    if (sameColours(wanted, rowColors)) {
       return { id: row.id, archivedAt: row.archivedAt, colors: rowColors };
     }
   }
   return null;
 }
 
+// The ids a variant may carry: every active colour, plus the deactivated ones
+// it already has, so an admin can keep or remove them but not add a new one.
+async function unavailableColourIds(
+  client: Client,
+  colourIds: string[],
+  variantId?: string,
+) {
+  if (colourIds.length === 0) {
+    return [];
+  }
+  const allowed = await client.colour.findMany({
+    where: {
+      OR: [
+        { deactivatedAt: null },
+        ...(variantId === undefined
+          ? []
+          : [{ variants: { some: { variantId } } }]),
+      ],
+    },
+    select: { id: true },
+  });
+  const allowedIds = new Set(allowed.map(({ id }) => id));
+  return colourIds.filter((id) => !allowedIds.has(id));
+}
+
 function colorsTaken(holder: ColourHolder) {
   const label = toVariantLabel({
     sizeType: "COLOR",
     sizeValue: null,
-    colors: holder.colors,
+    colours: holder.colors,
   });
   return {
     status: "colors-taken" as const,
@@ -324,7 +354,7 @@ export async function addVariant(
     sizeType: SizeType;
     sortOrder: number;
     totalQty: number;
-    colors: Color[];
+    colors: string[];
   },
 ) {
   try {
@@ -335,6 +365,9 @@ export async function addVariant(
       }
       if (model.archivedAt !== null) {
         return { status: "model-archived" as const };
+      }
+      if ((await unavailableColourIds(tx, colors)).length > 0) {
+        return { status: "color-unavailable" as const };
       }
       const holder = await variantWithSizeValue(tx, costumeModelId, sizeValue);
       if (holder) {
@@ -358,7 +391,7 @@ export async function addVariant(
           sortOrder,
           totalQty,
           availableQty: totalQty,
-          colors: { create: colors.map((color) => ({ color })) },
+          colors: { create: colors.map((colourId) => ({ colourId })) },
         },
         select: { id: true },
       });
@@ -408,7 +441,7 @@ export async function updateVariant(
     sortOrder: number;
     totalQty: number;
     previousTotal: number;
-    colors: Color[];
+    colors: string[];
   },
 ) {
   // The difference the admin asked for, not the total: a reservation or a
@@ -428,6 +461,11 @@ export async function updateVariant(
       const model = await lockModel(tx, costumeModelId);
       if (!model) {
         return { status: "not-found" as const };
+      }
+      // The variant's own deactivated colours stay allowed, so the form can
+      // keep them checked or untick them, but a new one cannot be added.
+      if ((await unavailableColourIds(tx, colors, variantId)).length > 0) {
+        return { status: "color-unavailable" as const };
       }
       const holder = await variantWithSizeValue(
         tx,
@@ -481,7 +519,7 @@ export async function updateVariant(
           sortOrder,
           colors: {
             deleteMany: {},
-            create: colors.map((color) => ({ color })),
+            create: colors.map((colourId) => ({ colourId })),
           },
         },
       });

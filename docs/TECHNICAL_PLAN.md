@@ -43,6 +43,7 @@ was handed out or what came back.
 | My reservations | Until checkout, a coach can cancel a reservation or remove one line, even after the window has closed |
 | Loan tracking | Each reservation goes through reserved → checked out → returned. At return, the admin records the quantity returned on each line |
 | Catalogue admin | Add, edit and archive models, sizes, quantities and photos |
+| Colours admin | Create colours, rename them, change their swatch and order, deactivate and reactivate them |
 | Coach admin | Add accounts with a name, email and role; edit, deactivate and reactivate them; create activation and reset links to send |
 
 ### Sizes and colours
@@ -55,13 +56,18 @@ derived by `src/lib/catalogue/sizes.ts`, never stored. A size value is unique pe
 pick the type, then a value of that type's list; changing the type resets the value. A new variant's
 default order is the value's position in the list, and an admin can still change it.
 
-A variant also has zero, one or several **colours**, from a fixed list of 17 (`docs/DECISIONS.md` →
-033). They are stored in `VariantColor`, not in the size value, so a costume whose colour is only in
-its name is still found by the colour filter. A variant of type `COLOR` has no size value and needs
-at least one colour; it is named by its colours, and the « Taille » filter leaves it out. Two
-`COLOR` variants of one model cannot have the same colours: the code compares them, since the
-database compares no rows. With a size and a colour selected, the catalogue counts only the
-variants that match both; sold out is worked out on them alone.
+A variant also has zero, one or several **colours**, rows of a list admins keep (`docs/DECISIONS.md`
+→ 036). A colour has a French name, a `#rrggbb` swatch, a sort order and a deactivation date; it is
+never deleted while a variant has it. `VariantColor` points at it, not at a value in the size, so a
+costume whose colour is only in its name is still found by the colour filter. The forms and the
+filter read the active colours from the database, in their sort order; a deactivated colour stays on
+the variants that already have it and can only be removed from them, never newly added. A variant of
+type `COLOR` has no size value and needs at least one colour; it is named by its colours' current
+names, and the « Taille » filter leaves it out. Two `COLOR` variants of one model cannot have the
+same colours: the code compares them, since the database compares no rows. With a size and a colour
+selected, the catalogue counts only the variants that match both; sold out is worked out on them
+alone. The migration starts the list with the 17 colours the fixed list held; the seed only links
+its variants to them.
 
 ## Tech stack
 
@@ -122,10 +128,11 @@ Names are indicative; the authentication tables follow Better Auth.
 | --- | --- |
 | `User` | name, email (unique), role (`ADMIN`, `COACH`), deactivation date, teams (coaches only) |
 | `Team` | name (unique ignoring case and accents), deactivation date; many-to-many with coaches |
+| `Colour` | French name (unique ignoring case and accents, at most 50 characters), `#rrggbb` swatch, sort order, deactivation date; never deleted while a variant has it |
 | `ActivationToken` | user, token hash, expiry, date used |
 | `CostumeModel` | name, category (`BOTTOM`, `TOP`, `DRESS_JUMPSUIT`), photo key, archive date |
-| `Variant` | model, `sizeValue` (fixed list of its type, unique per model, empty for `COLOR`), `sizeType`, `sortOrder`, colours (fixed list), `totalQty`, `availableQty`, archive date |
-| `VariantColor` | variant, colour (from the fixed list); at most once per variant |
+| `Variant` | model, `sizeValue` (fixed list of its type, unique per model, empty for `COLOR`), `sizeType`, `sortOrder`, colours (rows of `Colour`), `totalQty`, `availableQty`, archive date |
+| `VariantColor` | variant, colour (foreign key, deletes restricted); at most once per variant |
 | `BookingWindow` | single row: `opensAt`, `closesAt`, `closedAt` (closed by an admin) |
 | `Reservation` | coach, team (foreign key), team name at booking time (snapshot), status, submission id (unique per coach), confirmation result, status dates, admins who checked out and recorded the return |
 | `ReservationLine` | reservation, variant, quantity, returned quantity, removal date |
@@ -136,7 +143,7 @@ the code.
 
 - Reservation status: `RESERVED` → `CHECKED_OUT` → `RETURNED`, or `RESERVED` → `CANCELLED`.
 - Booking is open when an admin has not closed it and `opensAt` ≤ now < `closesAt`.
-- Models, variants, teams and users with history are archived or deactivated, never deleted.
+- Models, variants, teams, colours and users with history are archived or deactivated, never deleted.
 - Teams are a list kept by admins, with several coaches each; a coach has several teams.
   Admins attach them to a coach on the account form, and the basket offers only the
   coach's own active teams. The coach never types a team name.
@@ -182,7 +189,7 @@ reserved or checked out.
 | Book while the window is open | yes | no (an admin has no team) |
 | See, cancel and edit own reservations before checkout | yes | yes |
 | See all reservations, cancel any before checkout, check out, record returns | no | yes |
-| Manage the catalogue, the booking window, teams and accounts | no | yes |
+| Manage the catalogue, colours, the booking window, teams and accounts | no | yes |
 | Book for one of their own teams | yes | no team, so no |
 
 Nothing is visible without signing in, except the sign-in and activation screens. Every Server

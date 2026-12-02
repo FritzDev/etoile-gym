@@ -1,12 +1,24 @@
 // The parts of the return engine that need no database: what the losses list
 // keeps, and the order it shows.
 import { describe, expect, test } from "vitest";
-import type { Color, SizeType } from "@/generated/prisma/enums";
+import type { SizeType } from "@/generated/prisma/enums";
+import {
+  type StartingColourKey,
+  startingColours,
+} from "@/lib/catalogue/colors";
 import {
   type LossLine,
   lossesOf,
   type StoredLossLine,
 } from "@/lib/reservations/returns";
+
+function storedColour(key: StartingColourKey) {
+  const colour = startingColours.find((row) => row.key === key);
+  if (!colour) {
+    throw new Error(`the starting colour ${key} is missing`);
+  }
+  return { ...colour, deactivatedAt: null };
+}
 
 function row(overrides: {
   quantity: number;
@@ -16,7 +28,7 @@ function row(overrides: {
   // null is a colour variant's value, not a missing one.
   sizeValue?: string | null;
   sizeType?: SizeType;
-  colors?: Color[];
+  colors?: StartingColourKey[];
   sortOrder?: number;
   team?: string;
   admin?: string;
@@ -29,7 +41,9 @@ function row(overrides: {
     variant: {
       sizeValue: overrides.sizeValue === undefined ? "S" : overrides.sizeValue,
       sizeType: overrides.sizeType ?? "LETTER",
-      colors: (overrides.colors ?? []).map((color) => ({ color })),
+      colors: (overrides.colors ?? []).map((key) => ({
+        colour: storedColour(key),
+      })),
       sortOrder: overrides.sortOrder ?? 0,
       costumeModel: { name: overrides.name },
     },

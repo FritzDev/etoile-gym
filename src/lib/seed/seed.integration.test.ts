@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { planFirstAdmin } from "@/lib/accounts/first-admin";
+import { startingColourIds } from "@/lib/catalogue/colors";
 import { db } from "@/lib/core/db";
 import { LOCAL_DATABASE_MARKER, runSeed, seedDatabase } from "@/lib/seed/seed";
 import { seedCoaches, seedCostumes, seedTeams } from "@/lib/seed/seed-data";
@@ -67,7 +68,7 @@ async function snapshot() {
     models: await db.costumeModel.findMany({ orderBy }),
     variants: await db.variant.findMany({ orderBy }),
     variantColors: await db.variantColor.findMany({
-      orderBy: [{ variantId: "asc" }, { color: "asc" }],
+      orderBy: [{ variantId: "asc" }, { colourId: "asc" }],
     }),
   };
 }
@@ -212,7 +213,10 @@ describe("a second run", () => {
       : "PINK";
     await db.variantColor.deleteMany({ where: { variantId: variant?.id } });
     await db.variantColor.create({
-      data: { variantId: variant?.id ?? "", color: replaced },
+      data: {
+        variantId: variant?.id ?? "",
+        colourId: startingColourIds[replaced],
+      },
     });
     const before = await snapshot();
 

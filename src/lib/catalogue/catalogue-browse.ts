@@ -6,15 +6,20 @@
 // be tested without PostgreSQL. The page still re-reads the database on every
 // request (docs/DECISIONS.md, 021).
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import type { Category, Color, SizeType } from "@/generated/prisma/enums";
+import type { Category, SizeType } from "@/generated/prisma/enums";
 import { categorySchema, colorSchema } from "@/lib/catalogue/catalogue-schemas";
-import { colors, sortColors } from "@/lib/catalogue/colors";
+import {
+  type ColourOption,
+  type ColourRef,
+  sortColours,
+} from "@/lib/catalogue/colors";
 import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 import {
   compareVariantOrder,
   sizeValueLabel,
   sizeValueRank,
-  toVariantLabelFromRow,
+  toColourRefs,
+  toVariantLabel,
   variantLabelSelect,
 } from "@/lib/catalogue/sizes";
 
@@ -26,8 +31,8 @@ export type CatalogueVariant = {
   // The French label derived from the value or the colours.
   label: string;
   sortOrder: number;
-  // The fixed list's order, whatever order the rows came back in.
-  colors: Color[];
+  // The list's order, whatever order the rows came back in.
+  colors: ColourRef[];
   totalQty: number;
   availableQty: number;
   // What is reserved or checked out.
@@ -54,7 +59,8 @@ export type CatalogueFilters = {
   search: string;
   category: Category | null;
   size: string | null;
-  color: Color | null;
+  // The stable id of a colour row.
+  color: string | null;
   availability: AvailabilityFilter;
 };
 
@@ -122,12 +128,16 @@ function toModel(model: StoredModel): CatalogueModel {
         totalQty,
         availableQty,
       }) => {
-        const variantColors = sortColors(colors.map(({ color }) => color));
+        const variantColors = toColourRefs(colors);
         return {
           id,
           sizeValue,
           sizeType,
-          label: toVariantLabelFromRow({ sizeType, sizeValue, colors }),
+          label: toVariantLabel({
+            sizeType,
+            sizeValue,
+            colours: variantColors,
+          }),
           sortOrder,
           colors: variantColors,
           totalQty,
@@ -310,27 +320,31 @@ export function resolveCatalogueSize(
 
 // --- Colours -----------------------------------------------------------------
 
-// The colours of the active variants, in the order of the fixed list. A colour
-// that no active variant has is not offered.
-export function catalogueColors(models: CatalogueModel[]): Color[] {
-  const offered = new Set<Color>();
+// The active colours of the active variants, in the list's order. A colour
+// that no active variant has, or that is deactivated, is not offered.
+export function catalogueColors(models: CatalogueModel[]): ColourOption[] {
+  const offered = new Map<string, ColourOption>();
   for (const model of models) {
     for (const variant of model.variants) {
-      for (const color of variant.colors) {
-        offered.add(color);
+      for (const { active, ...colour } of variant.colors) {
+        if (active) {
+          offered.set(colour.id, colour);
+        }
       }
     }
   }
-  return colors.filter((color) => offered.has(color));
+  return sortColours([...offered.values()]);
 }
 
 // A shared address may name a colour that no active variant has: ignore it
 // instead of filtering the list while the select shows « Toutes les couleurs ».
 export function resolveCatalogueColor(
-  offered: readonly Color[],
-  color: Color | null,
-): Color | null {
-  return color !== null && offered.includes(color) ? color : null;
+  offered: readonly ColourOption[],
+  colorId: string | null,
+): ColourOption | null {
+  return colorId === null
+    ? null
+    : (offered.find(({ id }) => id === colorId) ?? null);
 }
 
 // --- Listing -----------------------------------------------------------------
@@ -349,7 +363,10 @@ function variantsFor(model: CatalogueModel, filters: CatalogueFilters) {
         return false;
       }
     }
-    return filters.color === null || variant.colors.includes(filters.color);
+    return (
+      filters.color === null ||
+      variant.colors.some(({ id }) => id === filters.color)
+    );
   });
 }
 

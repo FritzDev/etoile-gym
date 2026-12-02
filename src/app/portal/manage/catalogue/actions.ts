@@ -16,6 +16,7 @@ import {
   variantTargetSchema,
   variantUpdateSchema,
 } from "@/lib/catalogue/catalogue-schemas";
+import { refusalMessage } from "@/lib/catalogue/messages";
 import { attempt } from "@/lib/core/attempt";
 import { db } from "@/lib/core/db";
 
@@ -183,6 +184,12 @@ export async function createVariant(
 
   return attempt("Variant creation failed", async () => {
     const result = await catalogue.addVariant(db, parsed.data);
+    if (result.status === "color-unavailable") {
+      return {
+        status: "invalid-fields" as const,
+        errors: { colors: refusalMessage("color-unavailable") },
+      };
+    }
     if (result.status === "created") {
       refresh();
     }
@@ -207,6 +214,12 @@ export async function updateVariant(
 
   return attempt("Variant update failed", async () => {
     const result = await catalogue.updateVariant(db, parsed.data);
+    if (result.status === "color-unavailable") {
+      return {
+        status: "invalid-fields" as const,
+        errors: { colors: refusalMessage("color-unavailable") },
+      };
+    }
     if (result.status === "updated") {
       refresh();
     }

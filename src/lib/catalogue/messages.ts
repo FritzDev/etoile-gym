@@ -1,6 +1,4 @@
 // The words of the catalogue screens. Terms follow docs/GLOSSARY.md.
-import type { Color } from "@/generated/prisma/enums";
-import { colorLabels } from "@/lib/catalogue/colors";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
 
 // The coaches' catalogue. The selected size and colour, when any, say what the
@@ -8,12 +6,12 @@ import { pieceCount } from "@/lib/catalogue/costume-labels";
 export function availableCountLabel(
   quantity: number,
   size: string | null,
-  color: Color | null = null,
+  colourName: string | null = null,
 ) {
   const count = `${quantity} disponible${quantity > 1 ? "s" : ""}`;
   const matching = [
     ...(size === null ? [] : [size]),
-    ...(color === null ? [] : [colorLabels[color].toLocaleLowerCase("fr")]),
+    ...(colourName === null ? [] : [colourName.toLocaleLowerCase("fr")]),
   ];
   return matching.length === 0 ? count : `${count} en ${matching.join(", ")}`;
 }
@@ -33,11 +31,41 @@ const refusals = {
   "model-not-found": "Ce costume est introuvable.",
   "model-archived":
     "Ce costume est archivé. Restaurez-le pour ajouter une taille.",
+  "color-unavailable": "Cette couleur n’est plus proposée. Rechargez la page.",
 } as const;
 
 export function refusalMessage(status: string) {
   return refusals[status as keyof typeof refusals] ?? refusals.failed;
 }
+
+// The colour admin screen. A colour is deactivated, never deleted.
+export const colourRefusals = {
+  invalid: "La demande n’est pas valable. Rechargez la page.",
+  failed: "L’opération a échoué. Réessayez.",
+  "not-found": "Cette couleur est introuvable.",
+  "already-deactivated": "Cette couleur est déjà désactivée.",
+  "not-deactivated": "Cette couleur n’est pas désactivée.",
+} as const;
+
+export function colourRefusalMessage(status: keyof typeof colourRefusals) {
+  return colourRefusals[status];
+}
+
+export function colourNameTakenMessage(deactivated: boolean) {
+  return deactivated
+    ? "Une couleur désactivée porte déjà ce nom. Réactivez-la pour la réutiliser."
+    : "Une couleur porte déjà ce nom.";
+}
+
+export const colourCreatedMessage = "Couleur créée.";
+
+export const colourUpdatedMessage = "Couleur enregistrée.";
+
+export const colourDeactivatedMessage =
+  "Couleur désactivée. Elle n’est plus proposée, mais les tailles qui l’ont la gardent.";
+
+export const colourReactivatedMessage =
+  "Couleur réactivée. Elle est de nouveau proposée dans les tailles et le filtre.";
 
 export function notEnoughAvailableMessage(outQty: number) {
   return `Impossible : ${pieceCount(outQty)} en réservation. Le stock total ne peut pas descendre sous ${outQty}.`;

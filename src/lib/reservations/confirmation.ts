@@ -3,12 +3,12 @@
 // only. The Server Action checks the session, the role and validates the input
 // before calling this function, and wraps it in one transaction (stock rule 3).
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import type { Color, SizeType } from "@/generated/prisma/enums";
+import type { SizeType } from "@/generated/prisma/enums";
 import {
   type BookingWindowStatus,
   bookingWindowStatus,
 } from "@/lib/booking/booking-window";
-import { toVariantLabel } from "@/lib/catalogue/sizes";
+import { joinColourNames, toVariantLabel } from "@/lib/catalogue/sizes";
 import {
   type BasketLineInput,
   type LineOutcome,
@@ -177,8 +177,10 @@ async function bookLine(
     SELECT "v"."sizeValue" AS "sizeValue", "v"."sizeType" AS "sizeType",
       "m"."archivedAt" AS "modelArchivedAt",
       ARRAY(
-        SELECT "vc"."color"::text FROM "VariantColor" "vc"
+        SELECT "c"."name" FROM "VariantColor" "vc"
+        JOIN "Colour" "c" ON "c"."id" = "vc"."colourId"
         WHERE "vc"."variantId" = "v"."id"
+        ORDER BY "c"."sortOrder", "c"."name"
       ) AS "colors"
     FROM "Variant" "v"
     JOIN "CostumeModel" "m" ON "m"."id" = "v"."costumeModelId"
@@ -187,11 +189,14 @@ async function bookLine(
   if (!row) {
     return { status: "not-found", variantId };
   }
-  const label = toVariantLabel({
-    sizeType: row.sizeType,
-    sizeValue: row.sizeValue,
-    colors: row.colors as Color[],
-  });
+  const label =
+    row.sizeType === "COLOR"
+      ? joinColourNames(row.colors)
+      : toVariantLabel({
+          sizeType: row.sizeType,
+          sizeValue: row.sizeValue,
+          colours: [],
+        });
 
   // Each pass is one decision: the update is authoritative, re-checking stock
   // and archive under its own lock, whatever the read above saw.

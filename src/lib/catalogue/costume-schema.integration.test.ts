@@ -4,6 +4,7 @@
 // so these tests are what notices a missing one.
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
+import { startingColourIds } from "@/lib/catalogue/colors";
 import { type SizeTypeWithValue, sizeValues } from "@/lib/catalogue/sizes";
 import { db } from "@/lib/core/db";
 import {
@@ -348,25 +349,29 @@ describe("one variant size per model", () => {
   });
 });
 
-describe("a variant's colours come from the fixed list", () => {
-  const insertColor = (variantId: string, color: string) =>
+describe("a variant's colours point at the Colour table", () => {
+  const insertColor = (variantId: string, colourId: string) =>
     refusalOf(
       () => db.$executeRaw`
-        INSERT INTO "VariantColor" ("variantId", "color")
-        VALUES (${variantId}, ${color}::"Color")`,
+        INSERT INTO "VariantColor" ("variantId", "colourId")
+        VALUES (${variantId}, ${colourId})`,
     );
 
-  test("a value outside the list is refused", async () => {
+  test("an unknown colour is refused", async () => {
     const variant = await createVariant(db);
 
-    expect(await insertColor(variant.id, "TURQUOISE")).toBe("22P02");
+    expect(await insertColor(variant.id, randomUUID())).toBe(
+      "23503 VariantColor_colourId_fkey",
+    );
   });
 
   test("a colour is stored once per variant", async () => {
     const variant = await createVariant(db);
 
-    expect(await insertColor(variant.id, "RED")).toBe("accepted");
-    expect(await insertColor(variant.id, "RED")).toBe(
+    expect(await insertColor(variant.id, startingColourIds.RED)).toBe(
+      "accepted",
+    );
+    expect(await insertColor(variant.id, startingColourIds.RED)).toBe(
       "23505 VariantColor_pkey",
     );
   });
@@ -374,13 +379,15 @@ describe("a variant's colours come from the fixed list", () => {
   test("the same colour belongs to several variants", async () => {
     const first = await createVariant(db);
     const second = await createVariant(db);
-    await insertColor(first.id, "RED");
+    await insertColor(first.id, startingColourIds.RED);
 
-    expect(await insertColor(second.id, "RED")).toBe("accepted");
+    expect(await insertColor(second.id, startingColourIds.RED)).toBe(
+      "accepted",
+    );
   });
 
   test("a colour needs its variant, and goes with it", async () => {
-    expect(await insertColor(randomUUID(), "RED")).toBe(
+    expect(await insertColor(randomUUID(), startingColourIds.RED)).toBe(
       "23503 VariantColor_variantId_fkey",
     );
 
@@ -388,6 +395,20 @@ describe("a variant's colours come from the fixed list", () => {
     await db.variant.delete({ where: { id: variant.id } });
 
     expect(await db.variantColor.count()).toBe(0);
+  });
+
+  test("a colour that a variant has cannot be deleted", async () => {
+    const variant = await createVariant(db, { colors: ["RED"] });
+
+    expect(
+      await refusalOf(() =>
+        db.colour.delete({ where: { id: startingColourIds.RED } }),
+      ),
+    ).toBe("23001 VariantColor_colourId_fkey");
+    expect(
+      await db.colour.count({ where: { id: startingColourIds.RED } }),
+    ).toBe(1);
+    expect(variant.id).toBeTruthy();
   });
 });
 
@@ -873,7 +894,8 @@ describe("what the database holds", () => {
       "Account_userId_fkey",
       "Session_userId_fkey",
       // A variant's colours describe the variant, not a record of the past:
-      // they go with it instead of keeping it undeletable (decision 033).
+      // they go with it instead of keeping it undeletable (decision 036). The
+      // colour they point at restricts its deletion.
       "VariantColor_variantId_fkey",
       // A coach's teams describe the account, not a record of the past: the
       // links go with it, while reservations and the team itself stay
@@ -894,6 +916,8 @@ describe("what the database holds", () => {
       [
         "BookingWindow_period_check",
         "BookingWindow_single_row_check",
+        "Colour_hex_check",
+        "Colour_name_check",
         "CostumeModel_name_check",
         "Reservation_confirmationResult_check",
         "Reservation_status_dates_check",
@@ -935,7 +959,8 @@ describe("what the database holds", () => {
         "ReservationLine unique (id)",
         'Variant unique ("costumeModelId", "sizeValue") WHERE ("sizeValue" IS NOT NULL)',
         "Variant unique (id)",
-        'VariantColor unique ("variantId", color)',
+        'VariantColor ("colourId")',
+        'VariantColor unique ("variantId", "colourId")',
       ].sort(),
     );
   });

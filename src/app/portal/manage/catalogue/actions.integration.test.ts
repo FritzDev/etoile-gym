@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { refresh } from "next/cache";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as actions from "@/app/portal/manage/catalogue/actions";
+import { startingColourIds } from "@/lib/catalogue/colors";
 import { db } from "@/lib/core/db";
 import {
   cookieOf,
@@ -57,7 +58,7 @@ async function catalogueState() {
     models: await db.costumeModel.findMany({ orderBy: { id: "asc" } }),
     variants: await db.variant.findMany({ orderBy: { id: "asc" } }),
     colors: await db.variantColor.findMany({
-      orderBy: [{ variantId: "asc" }, { color: "asc" }],
+      orderBy: [{ variantId: "asc" }, { colourId: "asc" }],
     }),
   };
 }
@@ -122,7 +123,7 @@ const requests: Record<
       sizeType: "LETTER",
       sortOrder: 9,
       totalQty: 2,
-      colors: ["RED"],
+      colors: [startingColourIds.RED],
     }),
   updateVariant: ({ variantId }) =>
     actions.updateVariant({
@@ -132,7 +133,7 @@ const requests: Record<
       sortOrder: 1,
       totalQty: 2,
       previousTotal: 3,
-      colors: ["RED", "BLUE"],
+      colors: [startingColourIds.RED, startingColourIds.BLUE],
     }),
   archiveVariant: ({ variantId }) => actions.archiveVariant({ variantId }),
   restoreVariant: ({ archivedVariantId }) =>
@@ -355,7 +356,11 @@ describe("admin actions", () => {
         sizeType: "COLOR",
         sortOrder: 0,
         totalQty: 1,
-        colors: ["BLUE", "RED", "BLUE"],
+        colors: [
+          startingColourIds.BLUE,
+          startingColourIds.RED,
+          startingColourIds.BLUE,
+        ],
       }),
     ).toMatchObject({ status: "created" });
 
@@ -363,10 +368,9 @@ describe("admin actions", () => {
       where: { costumeModelId: model.id },
       include: { colors: true },
     });
-    expect(stored.colors.map(({ color }) => color).sort()).toEqual([
-      "BLUE",
-      "RED",
-    ]);
+    expect(stored.colors.map(({ colourId }) => colourId).sort()).toEqual(
+      [startingColourIds.BLUE, startingColourIds.RED].sort(),
+    );
 
     expect(
       await actions.createVariant({
@@ -375,11 +379,13 @@ describe("admin actions", () => {
         sizeType: "CUSTOM",
         sortOrder: 1,
         totalQty: 1,
-        colors: ["TURQUOISE"],
+        colors: [randomUUID()],
       }),
     ).toEqual({
       status: "invalid-fields",
-      errors: { colors: "Choisissez une couleur de la liste." },
+      errors: {
+        colors: "Cette couleur n’est plus proposée. Rechargez la page.",
+      },
     });
 
     // An edit replaces the colours rather than adding to them.
@@ -391,12 +397,12 @@ describe("admin actions", () => {
         sortOrder: 0,
         totalQty: 1,
         previousTotal: 1,
-        colors: ["GREEN"],
+        colors: [startingColourIds.GREEN],
       }),
     ).toEqual({ status: "updated" });
     expect(
       await db.variantColor.findMany({ where: { variantId: stored.id } }),
-    ).toEqual([{ variantId: stored.id, color: "GREEN" }]);
+    ).toEqual([{ variantId: stored.id, colourId: startingColourIds.GREEN }]);
 
     // A request that names no colours is refused, not taken as "none": an
     // update replaces them, so writing [] would delete what is stored.
@@ -415,7 +421,67 @@ describe("admin actions", () => {
     });
     expect(
       await db.variantColor.findMany({ where: { variantId: stored.id } }),
-    ).toEqual([{ variantId: stored.id, color: "GREEN" }]);
+    ).toEqual([{ variantId: stored.id, colourId: startingColourIds.GREEN }]);
+  });
+
+  test("a deactivated colour stays on its variant, can be removed, and cannot be added", async () => {
+    await signedIn("ADMIN");
+    const model = await createCostumeModel(db);
+    const variant = await createVariant(db, {
+      costumeModelId: model.id,
+      sizeType: "LETTER",
+      sizeValue: "S",
+      totalQty: 3,
+      colors: ["RED"],
+    });
+    await db.colour.update({
+      where: { id: startingColourIds.RED },
+      data: { deactivatedAt: new Date() },
+    });
+
+    // A new variant cannot take it.
+    expect(
+      await actions.createVariant({
+        costumeModelId: model.id,
+        sizeValue: "M",
+        sizeType: "LETTER",
+        sortOrder: 1,
+        totalQty: 1,
+        colors: [startingColourIds.RED],
+      }),
+    ).toEqual({
+      status: "invalid-fields",
+      errors: {
+        colors: "Cette couleur n’est plus proposée. Rechargez la page.",
+      },
+    });
+
+    // The variant that has it keeps it, then drops it.
+    expect(
+      await actions.updateVariant({
+        variantId: variant.id,
+        sizeValue: "S",
+        sizeType: "LETTER",
+        sortOrder: 0,
+        totalQty: 3,
+        previousTotal: 3,
+        colors: [startingColourIds.RED],
+      }),
+    ).toEqual({ status: "updated" });
+    expect(
+      await actions.updateVariant({
+        variantId: variant.id,
+        sizeValue: "S",
+        sizeType: "LETTER",
+        sortOrder: 0,
+        totalQty: 3,
+        previousTotal: 3,
+        colors: [],
+      }),
+    ).toEqual({ status: "updated" });
+    expect(
+      await db.variantColor.count({ where: { variantId: variant.id } }),
+    ).toBe(0);
   });
 
   test("a quantity edit keeps a reservation made since the form was opened", async () => {

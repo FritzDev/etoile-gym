@@ -23,14 +23,14 @@ describe("availableCountLabel", () => {
     expect(availableCountLabel(0, null)).toBe("0 disponible");
   });
 
-  test("names the colour on its own, in the French label's words", () => {
-    expect(availableCountLabel(2, null, "NAVY")).toBe(
+  test("names the colour on its own, in the colour's words", () => {
+    expect(availableCountLabel(2, null, "Bleu marine")).toBe(
       "2 disponibles en bleu marine",
     );
   });
 
   test("names the size and the colour when both are selected", () => {
-    expect(availableCountLabel(3, "7 ans", "RED")).toBe(
+    expect(availableCountLabel(3, "7 ans", "Rouge")).toBe(
       "3 disponibles en 7 ans, rouge",
     );
   });

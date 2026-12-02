@@ -78,11 +78,15 @@ describe("reading the catalogue as a coach", () => {
 
     expect(found?.variants.map(({ label }) => label)).toEqual(["M", "S"]);
     expect(found?.variants.find(({ label }) => label === "M")).toMatchObject({
-      colors: ["RED", "BLUE"],
       totalQty: 5,
       availableQty: 2,
       outQty: 3,
     });
+    expect(
+      found?.variants
+        .find(({ label }) => label === "M")
+        ?.colors.map(({ name }) => name),
+    ).toEqual(["Rouge", "Bleu"]);
   });
 
   test("a variant comes with its colours in the list's order", async () => {
@@ -97,7 +101,10 @@ describe("reading the catalogue as a coach", () => {
 
     const [found] = await readCatalogueModels(db);
 
-    expect(found?.variants[0]?.colors).toEqual(["WHITE", "NAVY"]);
+    expect(found?.variants[0]?.colors.map(({ name }) => name)).toEqual([
+      "Blanc",
+      "Bleu marine",
+    ]);
   });
 
   test("an active model without an active size is still listed", async () => {

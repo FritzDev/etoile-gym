@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
+import { ColourSwatch } from "@/components/colour-swatch";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
@@ -13,7 +14,6 @@ import {
   readCatalogueModel,
 } from "@/lib/catalogue/catalogue-browse";
 import { costumeModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
-import { colorLabels } from "@/lib/catalogue/colors";
 import { categoryLabels, sizeTypeLabels } from "@/lib/catalogue/costume-labels";
 import {
   availableCountLabel,
@@ -139,9 +139,18 @@ function VariantRow({
             {sizeTypeLabels[variant.sizeType]}
           </span>
           {variant.colors.length > 0 ? (
-            <span className="block text-sm text-muted-foreground">
-              Couleurs :{" "}
-              {variant.colors.map((color) => colorLabels[color]).join(", ")}
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+              <span>Couleurs : </span>
+              {variant.colors.map((colour, index) => (
+                <span
+                  key={colour.id}
+                  className="inline-flex items-center gap-1"
+                >
+                  <ColourSwatch hex={colour.hex} />
+                  {colour.name}
+                  {index < variant.colors.length - 1 ? ", " : null}
+                </span>
+              ))}
             </span>
           ) : null}
         </span>

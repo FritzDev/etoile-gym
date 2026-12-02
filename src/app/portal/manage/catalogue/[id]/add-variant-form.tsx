@@ -6,12 +6,13 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
-import type { Color, SizeType } from "@/generated/prisma/enums";
+import type { SizeType } from "@/generated/prisma/enums";
 import {
   type CatalogueErrors,
   catalogueFieldErrors,
   newVariantSchema,
 } from "@/lib/catalogue/catalogue-schemas";
+import type { ColourRef } from "@/lib/catalogue/colors";
 import {
   colorsTakenMessage,
   labelTakenMessage,
@@ -27,10 +28,12 @@ export function AddVariantForm({
   costumeModelId,
   nextSortOrder,
   defaultColors,
+  availableColours,
 }: {
   costumeModelId: string;
   nextSortOrder: number;
-  defaultColors: Color[];
+  defaultColors: readonly { id: string }[];
+  availableColours: readonly ColourRef[];
 }) {
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
@@ -168,6 +171,7 @@ export function AddVariantForm({
           colors: defaultColors,
         }}
         errors={errors}
+        colours={availableColours}
         followListOrder
       />
       {archivedOffer ? (

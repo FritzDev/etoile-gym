@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { startingColours } from "@/lib/catalogue/colors";
 import {
   ageValues,
   compareVariantOrder,
@@ -15,6 +16,18 @@ import {
   toVariantLabelFromRow,
   variantLabel,
 } from "@/lib/catalogue/sizes";
+
+const colour = (key: string) => {
+  const found = startingColours.find((row) => row.key === key);
+  if (!found) {
+    throw new Error(`the starting colour ${key} is missing`);
+  }
+  return found;
+};
+const stored = (key: string) => ({
+  ...colour(key),
+  deactivatedAt: null,
+});
 
 describe("the fixed size lists", () => {
   test("each type has its own values, in the list's order", () => {
@@ -76,20 +89,28 @@ describe("the French labels", () => {
     expect(sizeValueLabel("CUSTOM", "CUSTOM")).toBe("Sur mesure");
   });
 
-  test("names a variant by its size or its colours", () => {
-    expect(variantLabel({ sizeType: "AGE", sizeValue: "7", colors: [] })).toBe(
+  test("names a variant by its size or its colours' current names", () => {
+    expect(variantLabel({ sizeType: "AGE", sizeValue: "7", colours: [] })).toBe(
       "7 ans",
     );
     expect(
       variantLabel({
         sizeType: "COLOR",
         sizeValue: null,
-        colors: ["NAVY", "RED"],
+        colours: [colour("NAVY"), colour("RED")],
       }),
     ).toBe("Rouge, Bleu marine");
     expect(
-      variantLabel({ sizeType: "COLOR", sizeValue: null, colors: [] }),
+      variantLabel({ sizeType: "COLOR", sizeValue: null, colours: [] }),
     ).toBe("Couleur");
+    // A renamed colour is what the label shows: nothing is stored.
+    expect(
+      variantLabel({
+        sizeType: "COLOR",
+        sizeValue: null,
+        colours: [{ ...colour("RED"), name: "Rouge cerise" }],
+      }),
+    ).toBe("Rouge cerise");
   });
 
   test("derives it from colours read as rows", () => {
@@ -97,36 +118,18 @@ describe("the French labels", () => {
       toVariantLabelFromRow({
         sizeType: "COLOR",
         sizeValue: null,
-        colors: [{ color: "NAVY" }, { color: "RED" }],
+        colors: [{ colour: stored("NAVY") }, { colour: stored("RED") }],
       }),
     ).toBe("Rouge, Bleu marine");
   });
 
   test("caps the longest label at every colour joined", () => {
     expect(largestVariantLabelLength).toBeGreaterThan(50);
-    expect(largestVariantLabelLength).toBe(
+    expect(largestVariantLabelLength).toBeGreaterThanOrEqual(
       variantLabel({
         sizeType: "COLOR",
         sizeValue: null,
-        colors: [
-          "BLACK",
-          "WHITE",
-          "GREY",
-          "SILVER",
-          "GOLD",
-          "BEIGE",
-          "BROWN",
-          "RED",
-          "PINK",
-          "ORANGE",
-          "YELLOW",
-          "GREEN",
-          "KHAKI",
-          "BLUE",
-          "NAVY",
-          "PURPLE",
-          "MULTICOLOUR",
-        ],
+        colours: startingColours,
       }).length,
     );
   });
