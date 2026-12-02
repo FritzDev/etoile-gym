@@ -13,7 +13,10 @@ import {
   createAccount,
   sendSignIn,
 } from "../../../../tests/support/auth-requests";
-import { createVariant } from "../../../../tests/support/costume-records";
+import {
+  createTeam,
+  createVariant,
+} from "../../../../tests/support/costume-records";
 import { emptyDatabase } from "../../../../tests/support/empty-database";
 
 const incoming = vi.hoisted(() => ({ cookie: "" }));
@@ -46,7 +49,15 @@ async function signedIn(role: "ADMIN" | "COACH") {
   const user = await createAccount({ role });
   const { cookie } = await signInAs(user.email, user.password);
   incoming.cookie = cookie;
-  return user;
+  // A coach books for their own team; an admin has none.
+  const team =
+    role === "COACH"
+      ? await createTeam(db, {
+          name: `Équipe ${randomUUID()}`,
+          coachIds: [user.id],
+        })
+      : null;
+  return { ...user, teamId: team?.id };
 }
 
 async function openWindow() {
@@ -64,9 +75,9 @@ async function openBasket() {
   return createVariant(db, { totalQty: 5 });
 }
 
-function basketInput(variantId: string, quantity = 2) {
+function basketInput(teamId: string, variantId: string, quantity = 2) {
   return {
-    teamName: "Poussines — pirates",
+    teamId,
     submissionId: randomUUID(),
     lines: [{ variantId, quantity }],
   };
@@ -89,7 +100,7 @@ describe("who may confirm a basket", () => {
 
   test("a visitor is refused, and nothing changes", async () => {
     const { id } = await openBasket();
-    const input = basketInput(id);
+    const input = basketInput(randomUUID(), id);
     const before = await stateOf(id);
 
     expect(await actions.confirmBasket(input)).toEqual({
@@ -100,11 +111,11 @@ describe("who may confirm a basket", () => {
   });
 
   test("a deactivated coach is refused, and nothing changes", async () => {
-    const { id: coachId } = await signedIn("COACH");
+    const coach = await signedIn("COACH");
     const { id } = await openBasket();
-    const input = basketInput(id);
+    const input = basketInput(coach.teamId as string, id);
     await db.user.update({
-      where: { id: coachId },
+      where: { id: coach.id },
       data: { deactivatedAt: new Date() },
     });
     const before = await stateOf(id);
@@ -117,10 +128,12 @@ describe("who may confirm a basket", () => {
   });
 
   test("a coach books", async () => {
-    const { id: coachId } = await signedIn("COACH");
+    const coach = await signedIn("COACH");
     const { id } = await openBasket();
 
-    const result = await actions.confirmBasket(basketInput(id));
+    const result = await actions.confirmBasket(
+      basketInput(coach.teamId as string, id),
+    );
 
     expect(result).toEqual({
       status: "booked",
@@ -130,54 +143,104 @@ describe("who may confirm a basket", () => {
     expect(await stateOf(id)).toEqual({ reservations: 1, availableQty: 3 });
     const reservation = await db.reservation.findFirstOrThrow();
     expect(reservation).toMatchObject({
-      coachId,
-      teamName: "Poussines — pirates",
+      coachId: coach.id,
+      teamId: coach.teamId,
+      teamName: expect.any(String),
       status: "RESERVED",
     });
     expect(refresh).toHaveBeenCalledOnce();
   });
 
-  test("an admin books too", async () => {
-    const { id: adminId } = await signedIn("ADMIN");
+  test("an admin has no team, so books nothing", async () => {
+    await signedIn("ADMIN");
     const { id } = await openBasket();
+    const before = await stateOf(id);
 
-    const result = await actions.confirmBasket(basketInput(id));
-
-    expect(result.status).toBe("booked");
-    const reservation = await db.reservation.findFirstOrThrow();
-    expect(reservation.coachId).toBe(adminId);
-    expect(refresh).toHaveBeenCalledOnce();
+    expect(await actions.confirmBasket(basketInput(randomUUID(), id))).toEqual({
+      status: "team-unavailable",
+    });
+    expect(await stateOf(id)).toEqual(before);
+    expect(refresh).not.toHaveBeenCalled();
   });
 });
 
 describe("the reservation belongs to the signed-in account", () => {
   test("a coach id in the input is ignored", async () => {
-    const { id: coachId } = await signedIn("COACH");
+    const coach = await signedIn("COACH");
     const someoneElse = await createAccount({ role: "COACH" });
     const { id } = await openBasket();
 
     const result = await actions.confirmBasket({
-      ...basketInput(id),
+      ...basketInput(coach.teamId as string, id),
       coachId: someoneElse.id,
     });
 
     expect(result.status).toBe("booked");
     const reservation = await db.reservation.findFirstOrThrow();
-    expect(reservation.coachId).toBe(coachId);
+    expect(reservation.coachId).toBe(coach.id);
     expect(reservation.coachId).not.toBe(someoneElse.id);
+  });
+});
+
+describe("the team of the basket", () => {
+  test("an unknown, inactive or foreign team books nothing", async () => {
+    const coach = await signedIn("COACH");
+    await openWindow();
+    const { id } = await createVariant(db, { totalQty: 5 });
+    const someoneElse = await createAccount({ role: "COACH" });
+    const inactive = await createTeam(db, {
+      name: `Inactive ${randomUUID()}`,
+      coachIds: [coach.id],
+    });
+    await db.team.update({
+      where: { id: inactive.id },
+      data: { deactivatedAt: new Date() },
+    });
+    const foreign = await createTeam(db, {
+      name: `Étrangère ${randomUUID()}`,
+      coachIds: [someoneElse.id],
+    });
+    const before = await stateOf(id);
+
+    for (const teamId of [randomUUID(), inactive.id, foreign.id]) {
+      expect(await actions.confirmBasket(basketInput(teamId, id))).toEqual({
+        status: "team-unavailable",
+      });
+    }
+
+    expect(await stateOf(id)).toEqual(before);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  test("a repeated submission still answers after its team is deactivated", async () => {
+    const coach = await signedIn("COACH");
+    const { id } = await openBasket();
+    const input = basketInput(coach.teamId as string, id);
+
+    const first = await actions.confirmBasket(input);
+    await db.team.update({
+      where: { id: coach.teamId },
+      data: { deactivatedAt: new Date() },
+    });
+
+    expect(await actions.confirmBasket(input)).toMatchObject({
+      status: "already-booked",
+      reservationId: first.status === "booked" ? first.reservationId : "",
+    });
+    expect(await stateOf(id)).toEqual({ reservations: 1, availableQty: 3 });
   });
 });
 
 describe("invalid input", () => {
   test("is refused with the field to correct, or without a word about it", async () => {
-    await signedIn("COACH");
+    const coach = await signedIn("COACH");
     const { id } = await openBasket();
-    const input = basketInput(id);
+    const input = basketInput(coach.teamId as string, id);
 
     expect(await actions.confirmBasket("text")).toEqual({ status: "invalid" });
-    expect(await actions.confirmBasket({ ...input, teamName: " " })).toEqual({
+    expect(await actions.confirmBasket({ ...input, teamId: " " })).toEqual({
       status: "invalid-fields",
-      errors: { teamName: "Saisissez l’équipe ou le spectacle." },
+      errors: { teamId: "Choisissez une équipe." },
     });
     expect(
       await actions.confirmBasket({ ...input, submissionId: "again" }),
@@ -214,11 +277,8 @@ describe("invalid input", () => {
 });
 
 describe("the booking window", () => {
-  test.each([
-    ["a coach", () => signedIn("COACH")],
-    ["an admin", () => signedIn("ADMIN")],
-  ])("%s books nothing outside the window", async (_who, become) => {
-    await become();
+  test("a coach books nothing outside the window", async () => {
+    const coach = await signedIn("COACH");
     const now = Date.now();
     await db.bookingWindow.create({
       data: {
@@ -229,7 +289,9 @@ describe("the booking window", () => {
     const { id } = await createVariant(db, { totalQty: 5 });
     const before = await stateOf(id);
 
-    const result = await actions.confirmBasket(basketInput(id));
+    const result = await actions.confirmBasket(
+      basketInput(coach.teamId as string, id),
+    );
 
     expect(result).toEqual({
       status: "window-closed",
@@ -242,11 +304,13 @@ describe("the booking window", () => {
 
 describe("what the answer says", () => {
   test("a short line is not booked, and the coach learns what is left", async () => {
-    await signedIn("COACH");
+    const coach = await signedIn("COACH");
     await openWindow();
     const { id } = await createVariant(db, { totalQty: 5, availableQty: 2 });
 
-    const result = await actions.confirmBasket(basketInput(id, 3));
+    const result = await actions.confirmBasket(
+      basketInput(coach.teamId as string, id, 3),
+    );
 
     expect(result).toEqual({
       status: "nothing-booked",
@@ -265,9 +329,9 @@ describe("what the answer says", () => {
   });
 
   test("a repeated submission id returns the same answer", async () => {
-    await signedIn("COACH");
+    const coach = await signedIn("COACH");
     const { id } = await openBasket();
-    const input = basketInput(id);
+    const input = basketInput(coach.teamId as string, id);
 
     const first = await actions.confirmBasket(input);
     const repeat = await actions.confirmBasket(input);
@@ -288,15 +352,15 @@ describe("what the answer says", () => {
 
 describe("failures", () => {
   test("a database failure is answered without saying what it was", async () => {
-    await signedIn("COACH");
+    const coach = await signedIn("COACH");
     const { id } = await openBasket();
     vi.spyOn(db, "$transaction").mockRejectedValueOnce(
       new Error("connection lost"),
     );
 
-    expect(await actions.confirmBasket(basketInput(id))).toEqual({
-      status: "failed",
-    });
+    expect(
+      await actions.confirmBasket(basketInput(coach.teamId as string, id)),
+    ).toEqual({ status: "failed" });
     expect(await db.reservation.count()).toBe(0);
     expect(refresh).not.toHaveBeenCalled();
   });

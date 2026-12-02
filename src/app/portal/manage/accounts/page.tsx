@@ -62,6 +62,13 @@ async function Accounts() {
                     <StateBadge state={account.state} />
                     <span>{roleLabels[account.role]}</span>
                   </span>
+                  {account.role === "COACH" ? (
+                    <span className="text-muted-foreground">
+                      {account.teams.length === 0
+                        ? "Aucune équipe"
+                        : account.teams.map((team) => team.name).join(", ")}
+                    </span>
+                  ) : null}
                   {account.link ? (
                     <span className="text-muted-foreground">
                       {linkStatus(account)}

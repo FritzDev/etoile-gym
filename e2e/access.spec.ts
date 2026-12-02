@@ -30,6 +30,7 @@ test.describe("a visitor", () => {
     "/portal/manage/catalogue/new",
     "/portal/manage/booking-window",
     "/portal/manage/reservations",
+    "/portal/manage/teams",
   ]) {
     test(`is led from ${path} to sign-in`, async ({ page }) => {
       await page.goto(path);
@@ -58,6 +59,7 @@ test.describe("a visitor", () => {
         ["/portal/manage/catalogue/new", "Créer le costume"],
         ["/portal/manage/booking-window", "Enregistrer la période"],
         ["/portal/manage/reservations", "Coach, équipe ou costume"],
+        ["/portal/manage/teams", "Créer l’équipe"],
       ] as const) {
         const response = await request.get(path, { headers });
         const body = await response.text();
@@ -96,6 +98,7 @@ test("a coach sees their menu only and cannot open the admin area", async ({
     "/portal/manage/catalogue/new",
     "/portal/manage/booking-window",
     "/portal/manage/reservations",
+    "/portal/manage/teams",
   ]) {
     await page.goto(path);
     await expect(
@@ -125,6 +128,7 @@ test("an admin reaches the admin area from the menu", async ({
     "Panier",
     "Réservations",
     "Gestion",
+    "Équipes",
   ]);
 
   await menu.getByRole("link", { name: "Gestion" }).click();

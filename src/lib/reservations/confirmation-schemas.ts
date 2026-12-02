@@ -1,8 +1,7 @@
 // Shared by the basket form in the browser (T012) and the Server Action that
-// confirms a basket. The text rules follow docs/DECISIONS.md, 028: one
-// spelling, no invisible characters, no blank team or show.
+// confirms a basket. The team is one of the coach's own active teams
+// (docs/DECISIONS.md, 034): the coach never types its name.
 import { z } from "zod";
-import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 
 // PostgreSQL stores quantities as int4: a larger number fails the write, so
 // the form refuses it with the name of the field.
@@ -10,17 +9,7 @@ export const largestQuantity = 2_147_483_647;
 // The confirmation refuses more lines than this, so the basket never holds more.
 export const largestBasketLineCount = 100;
 
-export const teamNameSchema = z
-  .string({ error: "Saisissez l’équipe ou le spectacle." })
-  .transform(normalizeCostumeText)
-  .pipe(
-    z
-      .string()
-      .min(1, { error: "Saisissez l’équipe ou le spectacle." })
-      .max(100, {
-        error: "L’équipe ou le spectacle doit contenir au plus 100 caractères.",
-      }),
-  );
+export const teamIdSchema = z.uuid({ error: "Choisissez une équipe." });
 
 // Created by the phone for one basket submission and never shown
 // (docs/GLOSSARY.md): a bad one is a broken request, not a field to correct.
@@ -36,7 +25,7 @@ export const basketLineInputSchema = z.object({
 });
 
 export const confirmBasketSchema = z.object({
-  teamName: teamNameSchema,
+  teamId: teamIdSchema,
   submissionId: submissionIdSchema,
   // One line costs several queries inside the single transaction that holds
   // the booking window row FOR SHARE: without an upper bound a coach (or a
@@ -59,7 +48,7 @@ export type BasketLineInput = z.infer<typeof basketLineInputSchema>;
 export type ConfirmBasketInput = z.infer<typeof confirmBasketSchema>;
 
 export type ConfirmBasketErrors = {
-  teamName?: string;
+  teamId?: string;
   // One message at each line's place, when a line alone is wrong.
   lines?: string[];
   // The basket as a whole: empty, or one size twice.
@@ -75,8 +64,8 @@ export function confirmBasketFieldErrors(error: {
   const errors: ConfirmBasketErrors = {};
   for (const { path, message } of error.issues) {
     const [field, index, part] = path;
-    if (field === "teamName") {
-      errors.teamName ??= message;
+    if (field === "teamId") {
+      errors.teamId ??= message;
     } else if (field === "lines" && typeof index === "number") {
       if (part === "quantity") {
         errors.lines ??= [];

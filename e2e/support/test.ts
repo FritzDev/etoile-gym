@@ -58,7 +58,27 @@ function createAccounts(client: PrismaClient) {
     return user;
   }
 
-  return { newUser, newLink, client };
+  // A team, with the coaches it belongs to. Names are unique per call, so a
+  // test never collides with another run in the shared database.
+  async function newTeam({
+    name,
+    coachIds = [],
+  }: {
+    name: string;
+    coachIds?: string[];
+  }) {
+    return client.team.create({
+      data: {
+        name,
+        coaches:
+          coachIds.length === 0
+            ? undefined
+            : { connect: coachIds.map((id) => ({ id })) },
+      },
+    });
+  }
+
+  return { newUser, newLink, newTeam, client };
 }
 
 export type Accounts = ReturnType<typeof createAccounts>;

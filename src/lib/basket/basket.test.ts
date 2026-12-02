@@ -11,9 +11,10 @@ import {
   largestBasketLineCount,
   parseBasket,
   readBasket,
+  reconcileBasketTeam,
   removeBasketLine,
   setBasketQuantity,
-  setBasketTeamName,
+  setBasketTeamId,
   writeBasket,
 } from "@/lib/basket/basket";
 
@@ -28,9 +29,11 @@ const line = (variantId: string, quantity = 1) => ({
   quantity,
 });
 
+const teamId = "01970000-0000-7000-8000-0000000000bb";
+
 const basket = (lines = [line(first, 3)]): Basket => ({
   lines,
-  teamName: "Poussines — pirates",
+  teamId,
   submissionId: null,
 });
 
@@ -51,7 +54,7 @@ describe("the basket in memory", () => {
   test("starts empty", () => {
     expect(emptyBasket()).toEqual({
       lines: [],
-      teamName: "",
+      teamId: null,
       submissionId: null,
     });
   });
@@ -59,6 +62,12 @@ describe("the basket in memory", () => {
   test("reads only a valid stored basket", () => {
     expect(parseBasket(null)).toEqual(emptyBasket());
     expect(parseBasket({ lines: [] })).toEqual(emptyBasket());
+    // A basket stored before teams were a list has no usable team: the coach
+    // picks one, and its lines are kept.
+    expect(parseBasket({ ...basket(), teamId: undefined })).toEqual({
+      ...basket(),
+      teamId: null,
+    });
     expect(parseBasket({ ...basket(), lines: [line("not-a-uuid")] })).toEqual(
       basket([]),
     );
@@ -138,11 +147,31 @@ describe("the basket in memory", () => {
   });
 
   test("keeps the team and the submission id", () => {
-    expect(setBasketTeamName(basket(), "Poussines").teamName).toBe("Poussines");
+    expect(setBasketTeamId(basket(), first).teamId).toBe(first);
+    expect(setBasketTeamId(basket(), null).teamId).toBeNull();
     expect(basketWithSubmissionId(basket(), submission).submissionId).toBe(
       submission,
     );
     expect(basketWithSubmissionId(basket(), null).submissionId).toBeNull();
+  });
+
+  test("preselects a single team, and clears one that is no longer offered", () => {
+    expect(reconcileBasketTeam(emptyBasket(), [first, second])).toEqual({
+      basket: emptyBasket(),
+      cleared: false,
+    });
+    expect(reconcileBasketTeam(emptyBasket(), [first])).toEqual({
+      basket: { ...emptyBasket(), teamId: first },
+      cleared: false,
+    });
+    expect(reconcileBasketTeam(basket(), [teamId, second])).toEqual({
+      basket: basket(),
+      cleared: false,
+    });
+    expect(reconcileBasketTeam(basket(), [second])).toEqual({
+      basket: { ...basket(), teamId: null },
+      cleared: true,
+    });
   });
 });
 

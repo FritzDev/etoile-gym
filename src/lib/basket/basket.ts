@@ -23,12 +23,14 @@ export const basketLineSchema = basketLineInputSchema.extend({
   label: z.string().min(1).max(50),
 });
 
-const teamNameSchema = z.string().max(100);
+const teamIdSchema = z.uuid().nullable();
 const submissionIdSchema = z.uuid().nullable();
 
 export const basketSchema = z.object({
   lines: z.array(basketLineSchema).max(largestBasketLineCount),
-  teamName: teamNameSchema,
+  // The chosen team of the coach. The name is never typed or stored here: the
+  // server checks the id and copies the name at booking (decision 034).
+  teamId: teamIdSchema,
   // Kept until the confirmation receives an answer (stock rule 5). A reload
   // after a lost connection must retry with the same one.
   submissionId: submissionIdSchema,
@@ -44,7 +46,7 @@ export const basketAvailabilityInputSchema = z.object({
 });
 
 export function emptyBasket(): Basket {
-  return { lines: [], teamName: "", submissionId: null };
+  return { lines: [], teamId: null, submissionId: null };
 }
 
 // What the browser stored is data from outside: an invalid field falls back to
@@ -69,11 +71,11 @@ export function parseBasket(value: unknown): Basket {
       }
     }
   }
-  const teamName = teamNameSchema.safeParse(stored.teamName);
+  const teamId = teamIdSchema.safeParse(stored.teamId);
   const submissionId = submissionIdSchema.safeParse(stored.submissionId);
   return {
     lines: mergeDuplicateLines(lines),
-    teamName: teamName.success ? teamName.data : "",
+    teamId: teamId.success ? teamId.data : null,
     submissionId: submissionId.success ? submissionId.data : null,
   };
 }
@@ -151,8 +153,27 @@ export function removeBasketLine(basket: Basket, variantId: string): Basket {
   };
 }
 
-export function setBasketTeamName(basket: Basket, teamName: string): Basket {
-  return { ...basket, teamName };
+export function setBasketTeamId(basket: Basket, teamId: string | null): Basket {
+  return { ...basket, teamId };
+}
+
+// What the coach may still book for: a team removed from the coach, or
+// deactivated, leaves the basket without a team and the screen asks for
+// another one (docs/DECISIONS.md, 034). With a single team it is preselected.
+export function reconcileBasketTeam(
+  basket: Basket,
+  availableTeamIds: string[],
+): { basket: Basket; cleared: boolean } {
+  if (basket.teamId !== null && !availableTeamIds.includes(basket.teamId)) {
+    return { basket: { ...basket, teamId: null }, cleared: true };
+  }
+  if (basket.teamId === null && availableTeamIds.length === 1) {
+    return {
+      basket: { ...basket, teamId: availableTeamIds[0] ?? null },
+      cleared: false,
+    };
+  }
+  return { basket, cleared: false };
 }
 
 // The phone creates one submission id per confirmation and keeps it until an

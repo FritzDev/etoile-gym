@@ -18,6 +18,7 @@ import {
   createAccount,
   sendSignIn,
 } from "../../../tests/support/auth-requests";
+import { createTeam } from "../../../tests/support/costume-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
 beforeEach(() => emptyDatabase(db));
@@ -212,6 +213,153 @@ describe("addAccount", () => {
     ]);
     expect(await db.user.count()).toBe(2);
     expect(await db.activationToken.count()).toBe(1);
+  });
+});
+
+describe("a coach's teams", () => {
+  test("are saved with the account, and shown by the list and the detail", async () => {
+    const admin = await member("ADMIN");
+    const team = await createTeam(db, { name: "Poussines" });
+    const other = await createTeam(db, { name: "Benjamins" });
+
+    const result = await addAccount(db, {
+      actorId: admin.id,
+      name: "Noa Exemple",
+      email: "noa@example.com",
+      role: "COACH",
+      teamIds: [team.id, other.id],
+      appUrl,
+    });
+    if (result.status !== "created") {
+      throw new Error(result.status);
+    }
+
+    const detail = await findAccount(db, result.userId);
+    expect(detail?.teams).toEqual([
+      { id: other.id, name: "Benjamins", deactivated: false },
+      { id: team.id, name: "Poussines", deactivated: false },
+    ]);
+    const listed = (await listAccounts(db)).find(
+      ({ id }) => id === result.userId,
+    );
+    expect(listed?.teams.map(({ name }) => name)).toEqual([
+      "Benjamins",
+      "Poussines",
+    ]);
+  });
+
+  test("are validated against existing active teams", async () => {
+    const admin = await member("ADMIN");
+    const inactive = await createTeam(db, { name: "Minimes" });
+    await db.team.update({
+      where: { id: inactive.id },
+      data: { deactivatedAt: new Date() },
+    });
+
+    for (const teamIds of [[randomUUID()], [inactive.id]]) {
+      expect(
+        await addAccount(db, {
+          actorId: admin.id,
+          name: "Noa Exemple",
+          email: "noa@example.com",
+          role: "COACH",
+          teamIds,
+          appUrl,
+        }),
+      ).toEqual({ status: "invalid-teams" });
+    }
+    expect(await db.user.count()).toBe(1);
+  });
+
+  test("an admin has none, and promoting a coach removes theirs", async () => {
+    const admin = await member("ADMIN");
+    const coach = await member();
+    const team = await createTeam(db, {
+      name: "Poussines",
+      coachIds: [coach.id],
+    });
+
+    expect(
+      await addAccount(db, {
+        actorId: admin.id,
+        name: "Noa Exemple",
+        email: "noa@example.com",
+        role: "ADMIN",
+        teamIds: [team.id],
+        appUrl,
+      }),
+    ).toEqual({ status: "invalid-teams" });
+
+    const user = await db.user.findUniqueOrThrow({ where: { id: coach.id } });
+    const result = await editAccount(db, {
+      actorId: admin.id,
+      userId: coach.id,
+      version: user.updatedAt.toISOString(),
+      name: user.name,
+      email: user.email,
+      role: "ADMIN",
+      teamIds: [],
+    });
+    expect(result.status).toBe("updated");
+    expect(
+      await db.user.findUniqueOrThrow({
+        where: { id: coach.id },
+        select: { teams: { select: { id: true } } },
+      }),
+    ).toEqual({ teams: [] });
+  });
+
+  test("a stale form saves no team, and a removed team leaves the others", async () => {
+    const admin = await member("ADMIN");
+    const coach = await member();
+    const kept = await createTeam(db, {
+      name: "Poussines",
+      coachIds: [coach.id],
+    });
+    const other = await createTeam(db, { name: "Benjamins" });
+    const user = await db.user.findUniqueOrThrow({ where: { id: coach.id } });
+
+    // Another admin changes the account after this form was loaded.
+    await db.user.update({
+      where: { id: coach.id },
+      data: { name: "Nom Changé Ailleurs" },
+    });
+    expect(
+      await editAccount(db, {
+        actorId: admin.id,
+        userId: coach.id,
+        version: user.updatedAt.toISOString(),
+        name: "Camille Exemple",
+        email: coach.email,
+        role: "COACH",
+        teamIds: [other.id],
+      }),
+    ).toEqual({ status: "stale" });
+    expect(
+      await db.user.findUniqueOrThrow({
+        where: { id: coach.id },
+        select: { teams: { select: { id: true } } },
+      }),
+    ).toEqual({ teams: [{ id: kept.id }] });
+
+    const fresh = await db.user.findUniqueOrThrow({ where: { id: coach.id } });
+    expect(
+      await editAccount(db, {
+        actorId: admin.id,
+        userId: coach.id,
+        version: fresh.updatedAt.toISOString(),
+        name: "Camille Exemple",
+        email: coach.email,
+        role: "COACH",
+        teamIds: [other.id],
+      }),
+    ).toMatchObject({ status: "updated" });
+    expect(
+      await db.user.findUniqueOrThrow({
+        where: { id: coach.id },
+        select: { teams: { select: { id: true } } },
+      }),
+    ).toEqual({ teams: [{ id: other.id }] });
   });
 });
 

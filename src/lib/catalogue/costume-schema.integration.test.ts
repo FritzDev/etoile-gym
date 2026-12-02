@@ -9,6 +9,7 @@ import {
   createCoach,
   createCostumeModel,
   createReservation,
+  createTeam,
   createVariant,
 } from "../../../tests/support/costume-records";
 import { refusalOf } from "../../../tests/support/database-refusal";
@@ -39,21 +40,27 @@ const insertVariant = (
         0, ${totalQty}, ${availableQty}, now())`,
   );
 
-const insertReservation = (
+const insertReservation = async (
   coachId: string,
   {
     teamName = "Équipe d'exemple",
     submissionId = randomUUID() as string,
     confirmationResult = "{}" as string | null,
   } = {},
-) =>
-  refusalOf(
+) => {
+  // A valid team, whatever the reservation's stored name: the name check is
+  // what this helper tries to break.
+  const team = await createTeam(db, {
+    name: `Équipe test ${randomUUID()}`,
+  });
+  return refusalOf(
     () => db.$executeRaw`
-      INSERT INTO "Reservation" ("id", "coachId", "teamName", "submissionId",
-        "confirmationResult", "updatedAt")
-      VALUES (${randomUUID()}, ${coachId}, ${teamName}, ${submissionId}::uuid,
-        ${confirmationResult}::jsonb, now())`,
+      INSERT INTO "Reservation" ("id", "coachId", "teamId", "teamName",
+        "submissionId", "confirmationResult", "updatedAt")
+      VALUES (${randomUUID()}, ${coachId}, ${team.id}, ${teamName},
+        ${submissionId}::uuid, ${confirmationResult}::jsonb, now())`,
   );
+};
 
 const insertLine = (
   reservationId: string,
@@ -487,6 +494,10 @@ describe("each status has its own dates and admins", () => {
 
   test("of every combination, exactly one per status is accepted", async () => {
     const coach = await createCoach(db);
+    const team = await createTeam(db, {
+      name: `Équipe test ${randomUUID()}`,
+      coachIds: [coach.id],
+    });
     const accepted: string[] = [];
     const refusals = new Set<string>();
 
@@ -496,11 +507,11 @@ describe("each status has its own dates and admins", () => {
         const [outAt, outBy, backAt, backBy, cancelledAt] = filled;
         const outcome = await refusalOf(
           () => db.$executeRaw`
-            INSERT INTO "Reservation" ("id", "coachId", "teamName",
+            INSERT INTO "Reservation" ("id", "coachId", "teamId", "teamName",
               "submissionId", "confirmationResult", "updatedAt", "status",
               "checkedOutAt", "checkedOutById",
               "returnedAt", "returnedById", "cancelledAt")
-            VALUES (${randomUUID()}, ${coach.id}, 'Équipe',
+            VALUES (${randomUUID()}, ${coach.id}, ${team.id}, 'Équipe',
               ${randomUUID()}::uuid, '{}', now(),
               ${status}::"ReservationStatus",
               CASE WHEN ${outAt}::boolean THEN now() END,
@@ -805,6 +816,11 @@ describe("what the database holds", () => {
       // A variant's colours describe the variant, not a record of the past:
       // they go with it instead of keeping it undeletable (decision 033).
       "VariantColor_variantId_fkey",
+      // A coach's teams describe the account, not a record of the past: the
+      // links go with it, while reservations and the team itself stay
+      // (decision 034). PostgreSQL sorts these identifiers after the others.
+      "_CoachTeams_A_fkey",
+      "_CoachTeams_B_fkey",
     ]);
   });
 
@@ -826,6 +842,7 @@ describe("what the database holds", () => {
         "ReservationLine_quantity_check",
         "ReservationLine_removed_not_returned_check",
         "ReservationLine_returnedQty_check",
+        "Team_name_check",
         "User_email_lowercase_check",
         "Variant_label_check",
         "Variant_stock_check",
@@ -850,6 +867,7 @@ describe("what the database holds", () => {
         'Reservation unique ("coachId", "submissionId")',
         "Reservation unique (id)",
         'Reservation (status, "createdAt")',
+        'Reservation ("teamId")',
         'ReservationLine unique ("reservationId", "variantId")',
         'ReservationLine ("variantId")',
         // Written by hand in the losses migration: only the lines that lost

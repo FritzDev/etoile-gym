@@ -25,13 +25,20 @@ const createdUnseenMessage =
 
 type Errors = AccountErrors & { form?: string };
 
-export function NewAccountForm() {
+export function NewAccountForm({
+  teams,
+}: {
+  teams: { id: string; name: string }[];
+}) {
   const hydrated = useHydrated();
   const router = useRouter();
   const { link, awaitLink, forget } = useNewLink();
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [created, setCreated] = useState<{ userId: string; name: string }>();
+  // The fields follow the role chosen in them: remounting them after a reset
+  // puts the team field back when the next account is a coach.
+  const [fieldsKey, setFieldsKey] = useState(0);
 
   useLeaveScreen(() => setErrors({}));
 
@@ -45,9 +52,11 @@ export function NewAccountForm() {
     event.preventDefault();
     // Kept now: React clears currentTarget once this handler waits.
     const form = event.currentTarget;
-    const parsed = accountSchema.safeParse(
-      Object.fromEntries(new FormData(form)),
-    );
+    const formData = new FormData(form);
+    const parsed = accountSchema.safeParse({
+      ...Object.fromEntries(formData),
+      teamIds: formData.getAll("teamIds"),
+    });
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message ?? "";
       fail(accountFieldErrors(parsed.error), message);
@@ -71,6 +80,9 @@ export function NewAccountForm() {
 
     if (result.status === "invalid-fields") {
       fail(result.errors, Object.values(result.errors)[0] ?? "");
+    } else if (result.status === "invalid-teams") {
+      const message = refusalMessage(result.status);
+      fail({ teamIds: message }, message);
     } else if (result.status === "email-taken") {
       const message = emailTakenMessage(result.deactivated);
       fail({ email: message }, message);
@@ -78,6 +90,7 @@ export function NewAccountForm() {
       setPending(false);
       // Ready for the next account.
       form.reset();
+      setFieldsKey((key) => key + 1);
       const shown = showLink(result.link);
       if (shown) {
         setCreated({ userId: result.userId, name: parsed.data.name });
@@ -111,7 +124,10 @@ export function NewAccountForm() {
     <form method="post" noValidate onSubmit={submit} className="grid gap-4">
       <FormError message={errors.form} />
       <AccountFields
+        key={fieldsKey}
         defaults={{ name: "", email: "", role: "COACH" }}
+        teams={teams}
+        defaultTeamIds={[]}
         errors={errors}
       />
       <Button

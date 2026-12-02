@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
 import { bookingWindowStatus } from "@/lib/booking/booking-window";
 import { db } from "@/lib/core/db";
+import { listActiveTeamsForCoach } from "@/lib/teams/teams";
 import { BasketScreen } from "./basket-screen";
 
 export const metadata: Metadata = { title: "Panier" };
@@ -21,26 +22,17 @@ async function Basket() {
   // The page's own access check (docs/DECISIONS.md, 024). It comes before the
   // reads below, which are the account's own.
   const user = await requireAccess("COACH");
-  const [windowStatus, recentReservations] = await Promise.all([
+  const [windowStatus, teams] = await Promise.all([
     bookingWindowStatus(db),
-    db.reservation.findMany({
-      where: { coachId: user.id },
-      select: { teamName: true },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-    }),
+    listActiveTeamsForCoach(db, user.id),
   ]);
-
-  // The coach's earlier entries, newest first, without duplicates.
-  const suggestedTeamNames = [
-    ...new Set(recentReservations.map((reservation) => reservation.teamName)),
-  ].slice(0, 10);
 
   return (
     <BasketScreen
       userId={user.id}
+      role={user.role}
       windowStatus={windowStatus}
-      suggestedTeamNames={suggestedTeamNames}
+      teams={teams}
     />
   );
 }

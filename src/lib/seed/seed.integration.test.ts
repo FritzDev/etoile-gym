@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { planFirstAdmin } from "@/lib/accounts/first-admin";
 import { db } from "@/lib/core/db";
 import { LOCAL_DATABASE_MARKER, runSeed, seedDatabase } from "@/lib/seed/seed";
-import { seedCoaches, seedCostumes } from "@/lib/seed/seed-data";
+import { seedCoaches, seedCostumes, seedTeams } from "@/lib/seed/seed-data";
 import { testDatabaseUrl } from "../../../tests/integration/test-database-url";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
@@ -24,17 +24,31 @@ beforeEach(async () => {
 
 afterAll(() => markDatabase(null));
 
-const nothing = { coaches: 0, models: 0, variants: 0, variantColors: 0 };
+const nothing = {
+  coaches: 0,
+  teams: 0,
+  teamLinks: 0,
+  models: 0,
+  variants: 0,
+  variantColors: 0,
+};
 const everything = {
   coaches: 3,
+  teams: 3,
+  teamLinks: 4,
   models: 15,
   variants: 35,
   variantColors: 35,
 };
 
 async function counts() {
+  // Prisma does not expose the implicit many-to-many table as a model.
+  const [teamLinks] = await db.$queryRaw<{ count: number }[]>`
+    SELECT count(*)::int AS count FROM "_CoachTeams"`;
   return {
     coaches: await db.user.count(),
+    teams: await db.team.count(),
+    teamLinks: teamLinks?.count ?? 0,
     models: await db.costumeModel.count(),
     variants: await db.variant.count(),
     variantColors: await db.variantColor.count(),
@@ -46,6 +60,10 @@ async function snapshot() {
   const orderBy = { id: "asc" } as const;
   return {
     users: await db.user.findMany({ orderBy }),
+    teams: await db.team.findMany({
+      orderBy,
+      include: { coaches: { select: { id: true }, orderBy } },
+    }),
     models: await db.costumeModel.findMany({ orderBy }),
     variants: await db.variant.findMany({ orderBy }),
     variantColors: await db.variantColor.findMany({
@@ -96,6 +114,9 @@ describe("a first run", () => {
     expect(await db.session.count()).toBe(0);
     expect(await db.reservation.count()).toBe(0);
     expect(await db.bookingWindow.count()).toBe(0);
+    expect(await db.team.findMany({ orderBy: { id: "asc" } })).toMatchObject(
+      seedTeams.map(({ id, name }) => ({ id, name, deactivatedAt: null })),
+    );
   });
 
   test("leaves `admin:create` able to create the first admin", async () => {
@@ -143,6 +164,16 @@ describe("a second run", () => {
         name: "Autre Exemple",
         role: "ADMIN",
         deactivatedAt: new Date(),
+      },
+    });
+    // A renamed team, with one of its coaches removed, stays as the admin made
+    // it: the seed only adds the links of a team it creates.
+    const [team] = seedTeams;
+    await db.team.update({
+      where: { id: team?.id },
+      data: {
+        name: "Équipe renommée",
+        coaches: { set: [] },
       },
     });
     const before = await snapshot();
@@ -213,8 +244,13 @@ describe("a second run", () => {
     });
 
     expect(await seedDatabase(db)).toEqual(seeded(nothing));
-    // The copy has another id, so the seed cannot give it its colours back.
-    expect(await counts()).toEqual({ ...everything, variantColors: 34 });
+    // The copy has another id, so the seed cannot give it its colours back, nor
+    // put its team links back.
+    expect(await counts()).toEqual({
+      ...everything,
+      variantColors: 34,
+      teamLinks: 2,
+    });
   });
 });
 
@@ -285,7 +321,7 @@ describe("the whole command", () => {
 
     expect(done).toBe(true);
     expect(lines).toEqual([
-      "Added 3 coaches, 15 costume models, 35 variants and 35 colours. Rows already there were left as they are.",
+      "Added 3 coaches, 3 teams with 4 team links, 15 costume models, 35 variants and 35 colours. Rows already there were left as they are.",
     ]);
     expect(await counts()).toEqual(everything);
   });

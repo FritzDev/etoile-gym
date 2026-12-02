@@ -28,9 +28,11 @@ async function bookFor(
   teamName: string,
   lines: { variantId: string; quantity: number }[],
 ) {
+  const team = await accounts.newTeam({ name: teamName, coachIds: [coachId] });
   const reservation = await accounts.client.reservation.create({
     data: {
       coachId,
+      teamId: team.id,
       teamName,
       submissionId: randomUUID(),
       confirmationResult: { lines: [] },

@@ -38,9 +38,28 @@ model User {
   accounts         Account[]
   activationTokens ActivationToken[]
 
+  teams Team[] @relation("CoachTeams")
+
   reservations           Reservation[] @relation("ReservationCoach")
   checkedOutReservations Reservation[] @relation("ReservationCheckedOutBy")
   returnedReservations   Reservation[] @relation("ReservationReturnedBy")
+}
+
+// A team (« Équipe ») a coach books for. Teams are kept by admins and attached
+// to coaches; they are deactivated, never deleted, because reservations point
+// to them (docs/DECISIONS.md, 034). The database enforces the one spelling of
+// a name and its uniqueness ignoring case and accents.
+model Team {
+  id            String    @id @default(uuid(7))
+  name          String
+  deactivatedAt DateTime? @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+
+  coaches      User[]      @relation("CoachTeams")
+  reservations Reservation[]
+
+  @@index([deactivatedAt])
 }
 
 model Session {
@@ -235,8 +254,11 @@ model BookingWindow {
 // they expect.
 model Reservation {
   id                 String            @id @default(uuid(7))
-  // The account that booked: a coach, or an admin who books.
+  // The account that booked: a coach. An admin has no team and cannot confirm.
   coachId            String
+  // The team chosen at booking. Its name is copied into teamName below, so a
+  // later rename does not rewrite history (docs/DECISIONS.md, 034).
+  teamId             String
   teamName           String
   status             ReservationStatus @default(RESERVED)
   // Created by the phone for one basket submission (stock rule 5).
@@ -253,12 +275,14 @@ model Reservation {
   updatedAt          DateTime          @updatedAt @db.Timestamptz(3)
 
   coach        User              @relation("ReservationCoach", fields: [coachId], references: [id], onDelete: Restrict)
+  team         Team              @relation(fields: [teamId], references: [id], onDelete: Restrict)
   checkedOutBy User?             @relation("ReservationCheckedOutBy", fields: [checkedOutById], references: [id], onDelete: Restrict)
   returnedBy   User?             @relation("ReservationReturnedBy", fields: [returnedById], references: [id], onDelete: Restrict)
   lines        ReservationLine[]
 
   @@unique([coachId, submissionId])
   @@index([status, createdAt])
+  @@index([teamId])
 }
 
 model ReservationLine {

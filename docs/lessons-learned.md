@@ -92,8 +92,8 @@ test crashed the return form with "Cannot read properties of null (reading 'valu
 had worked until the test's interaction order changed: capture the value into a variable before
 the updater (`src/app/portal/manage/reservations/[id]/return-form.tsx`).
 
-**L29 — In the test browser a toast never times out (its timer stays paused while the window is not
-focused), so a stack over a form's last button never leaves on its own: close the toasts before
-clicking there — by slot, because the role engine cannot see the portal's buttons.** On #22 rounds 2
-and 3 the phone and WebKit runs timed out clicking the return button under the stack; a
-`getByRole("Fermer")` loop closed nothing: address `[data-slot='toast-close']` first (`e2e/returns.spec.ts`).
+**L29 — In the test browser a toast never times out, so close the stack before clicking a form's last button — by slot, because the role engine cannot see the portal's buttons.** On #22 the phone and WebKit runs timed out under the stack; a `getByRole("Fermer")` loop closed nothing: address `[data-slot='toast-close']` (`e2e/returns.spec.ts`).
+
+**L30 — Read a multi-value form field from the `FormData` object, never from the form element.** On
+#63 `event.currentTarget.getAll("teamIds")` threw in the browser and the save sent nothing: it is
+`new FormData(form).getAll(...)`. A client exception leaves no server log; a missing toast is the sign.

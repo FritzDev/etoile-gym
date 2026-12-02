@@ -9,8 +9,10 @@ import {
 const variantId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5f";
 const otherVariantId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d60";
 
+const teamId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5e";
+
 const basket = {
-  teamName: "Poussines — numéro pirates",
+  teamId,
   submissionId: "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d61",
   lines: [
     { variantId, quantity: 2 },
@@ -23,36 +25,19 @@ describe("confirmBasketSchema", () => {
     expect(confirmBasketSchema.parse(basket)).toEqual(basket);
   });
 
-  test("normalizes the team or show", () => {
-    expect(
-      confirmBasketSchema.parse({
+  test.each([undefined, "", "Poussines", 7])(
+    "refuses a team that is not a uuid: %j",
+    (value) => {
+      const result = confirmBasketSchema.safeParse({
         ...basket,
-        teamName: " Poussines\u00A0\u200B — pirates ",
-      }).teamName,
-    ).toBe("Poussines — pirates");
-  });
-
-  test.each(["", " ", "\u200B", "\u00A0", "\t\n", "\u0000", "\u0085"])(
-    "refuses the blank team or show %j",
-    (teamName) => {
-      const result = confirmBasketSchema.safeParse({ ...basket, teamName });
+        teamId: value,
+      });
 
       expect(result.error?.issues.map((issue) => issue.message)).toContain(
-        "Saisissez l’équipe ou le spectacle.",
+        "Choisissez une équipe.",
       );
     },
   );
-
-  test("refuses a team or show that is too long", () => {
-    const result = confirmBasketSchema.safeParse({
-      ...basket,
-      teamName: "a".repeat(101),
-    });
-
-    expect(result.error?.issues.map((issue) => issue.message)).toContain(
-      "L’équipe ou le spectacle doit contenir au plus 100 caractères.",
-    );
-  });
 
   test("refuses a submission id that is not a uuid", () => {
     expect(
@@ -132,7 +117,7 @@ describe("confirmBasketSchema", () => {
 describe("confirmBasketFieldErrors", () => {
   test("keeps the first message of each field of the form", () => {
     const result = confirmBasketSchema.safeParse({
-      teamName: "",
+      teamId: "not-a-team",
       submissionId: basket.submissionId,
       lines: [{ variantId, quantity: 0 }],
     });
@@ -141,7 +126,7 @@ describe("confirmBasketFieldErrors", () => {
     }
 
     expect(confirmBasketFieldErrors(result.error)).toEqual({
-      teamName: "Saisissez l’équipe ou le spectacle.",
+      teamId: "Choisissez une équipe.",
       lines: ["La quantité doit être supérieure à 0."],
     });
   });
