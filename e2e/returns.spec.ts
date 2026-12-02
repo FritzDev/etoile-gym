@@ -206,6 +206,9 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
     "data-status",
     "RETURNED",
   );
+  await expect(
+    main(page).locator("[data-tone]").filter({ visible: true }).first(),
+  ).toHaveAttribute("data-tone", "success");
   // One paragraph tells both events, starting with the checkout.
   await expect(page.getByText(/^Sortie le/)).toBeVisible();
   await expect(
@@ -233,6 +236,9 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   await expect(loss).toContainText(`« ${teamName} »`);
   await expect(loss).toContainText(`coach ${coachName}`);
   await expect(loss).toContainText(`par ${admin.name}`);
+  await expect(loss.locator('[data-tone="danger"]')).toHaveText(
+    "Manquant ou abîmé",
+  );
   await expectNoSidewaysScroll(page);
 
   // The coach sees the same history on their own reservations.

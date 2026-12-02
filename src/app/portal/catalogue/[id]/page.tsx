@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { ColourSwatch } from "@/components/colour-swatch";
 import { Hint } from "@/components/hint";
+import { StatusBadge } from "@/components/status-badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
@@ -155,9 +156,9 @@ function VariantRow({
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
           {soldOut ? (
-            <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+            <StatusBadge tone="danger" className="px-2 text-xs">
               Épuisé
-            </span>
+            </StatusBadge>
           ) : null}
           <span
             className={cn(

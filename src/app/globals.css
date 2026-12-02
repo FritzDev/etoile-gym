@@ -39,6 +39,21 @@
   --color-background: var(--background);
   --color-brand: var(--brand);
   --color-warning: var(--warning);
+  --color-status-success: var(--status-success);
+  --color-status-success-foreground: var(--status-success-foreground);
+  --color-status-success-border: var(--status-success-border);
+  --color-status-danger: var(--status-danger);
+  --color-status-danger-foreground: var(--status-danger-foreground);
+  --color-status-danger-border: var(--status-danger-border);
+  --color-status-warning: var(--status-warning);
+  --color-status-warning-foreground: var(--status-warning-foreground);
+  --color-status-warning-border: var(--status-warning-border);
+  --color-status-information: var(--status-information);
+  --color-status-information-foreground: var(--status-information-foreground);
+  --color-status-information-border: var(--status-information-border);
+  --color-status-neutral: var(--status-neutral);
+  --color-status-neutral-foreground: var(--status-neutral-foreground);
+  --color-status-neutral-border: var(--status-neutral-border);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -52,8 +67,38 @@
  * The club's colours, taken from its logo (docs/DECISIONS.md, 022).
  * --brand is for accents only: at 3.2:1 on white it is too light for small text.
  */
+
+/*
+ * Status tones (docs/DECISIONS.md, 041). A status label always keeps its text
+ * and gains a pastel tone, so a status is never told apart by colour alone.
+ * Each tone pairs a background, a text colour and a border, and the text keeps
+ * at least 4.5:1 against its background (docs/DECISIONS.md, 022).
+ *
+ *   success      RETURNED; an active account; a return recorded
+ *   danger       sold out; missing or damaged
+ *   warning      CHECKED_OUT; an account waiting for activation
+ *   information  RESERVED
+ *   neutral      CANCELLED; a deactivated account
+ *
+ * src/lib/core/status-tones.ts maps every status value to one of these tones.
+ */
 :root {
   --brand: #0497dd;
+  --status-success: #e6f4e8;
+  --status-success-foreground: #1c5a2b;
+  --status-success-border: #8fc79b;
+  --status-danger: #fdecea;
+  --status-danger-foreground: #8a1f1f;
+  --status-danger-border: #e79b93;
+  --status-warning: #fff3d1;
+  --status-warning-foreground: #6a4a00;
+  --status-warning-border: #e0bf68;
+  --status-information: #e3f3fb;
+  --status-information-foreground: #0b4c66;
+  --status-information-border: #8fc9e3;
+  --status-neutral: #edf1f4;
+  --status-neutral-foreground: #3f4c58;
+  --status-neutral-border: #b7c3cd;
   --background: #ffffff;
   --foreground: #032038;
   --card: #ffffff;

@@ -3,6 +3,7 @@ import { ChevronRightIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { StatusBadge } from "@/components/status-badge";
 import {
   Card,
   CardContent,
@@ -153,9 +154,9 @@ function ModelCard({
           </span>
           <span className="flex flex-wrap items-center gap-2">
             {model.soldOut ? (
-              <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+              <StatusBadge tone="danger" className="px-2 text-xs">
                 Épuisé
-              </span>
+              </StatusBadge>
             ) : null}
             <span
               className={cn(
