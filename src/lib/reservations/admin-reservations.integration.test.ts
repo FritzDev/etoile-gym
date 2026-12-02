@@ -62,7 +62,8 @@ describe("the admin list", () => {
       teamName: "Minimes — étoiles",
       lines: [{ variantId: variant.id, quantity: 3 }],
     });
-    // A deactivated team stays on the account, not beside the person.
+    // A deactivated team is read with the coach, marked as such: only the
+    // person summary hides it (docs/DECISIONS.md, 037).
     await db.team.create({
       data: {
         name: "Anciennes — archives",
@@ -83,6 +84,7 @@ describe("the admin list", () => {
     expect(groups[0]).toMatchObject({
       coachRole: "COACH",
       coachTeams: [
+        { name: "Anciennes — archives", deactivated: true },
         { name: "Benjamins — acros", deactivated: false },
         { name: "Poussines — pirates", deactivated: false },
       ],

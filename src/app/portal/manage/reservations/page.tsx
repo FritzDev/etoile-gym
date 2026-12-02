@@ -100,7 +100,7 @@ async function ManageReservations({
 function CoachGroup({ group }: { group: AdminCoachGroup }) {
   return (
     <Section
-      title={
+      heading={
         <PersonSummary
           headingLevel={2}
           name={group.coachName}

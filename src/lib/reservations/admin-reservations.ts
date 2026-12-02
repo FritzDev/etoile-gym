@@ -135,11 +135,11 @@ const reservationSelect = {
       id: true,
       name: true,
       role: true,
-      // Only the active teams are shown beside a person: a deactivated team
-      // stays on the account form, not here.
+      // All the coach's teams are read, deactivated ones too: the row says which
+      // are active, and activeTeams decides what is shown beside a person. A
+      // deactivated team stays on the account form, not here.
       teams: {
-        where: { deactivatedAt: null },
-        select: { id: true, name: true },
+        select: { id: true, name: true, deactivatedAt: true },
       },
     },
   },
@@ -182,7 +182,11 @@ function toAdminReservation(row: StoredReservation): AdminReservation {
     coachName: coach.name,
     coachRole: coach.role,
     coachTeams: byTeamName(
-      coach.teams.map(({ id, name }) => ({ id, name, deactivated: false })),
+      coach.teams.map(({ id, name, deactivatedAt }) => ({
+        id,
+        name,
+        deactivated: deactivatedAt !== null,
+      })),
     ),
     checkedOutByName: checkedOutBy?.name ?? null,
     returnedByName: returnedBy?.name ?? null,
