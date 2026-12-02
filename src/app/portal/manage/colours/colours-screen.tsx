@@ -275,6 +275,7 @@ function AddColour({ nextSortOrder }: { nextSortOrder: number }) {
       <Button
         type="button"
         className="h-11 w-full"
+        disabled={!hydrated}
         onClick={() => setOpen(true)}
       >
         <PlusIcon aria-hidden="true" />
@@ -285,7 +286,8 @@ function AddColour({ nextSortOrder }: { nextSortOrder: number }) {
         onOpenChange={(next) => {
           if (next) {
             setOpen(true);
-          } else {
+            setErrors({});
+          } else if (!pending) {
             close();
           }
         }}
@@ -351,10 +353,11 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
   });
 
   function edit(next: boolean) {
-    setEditing(next);
-    if (!next) {
-      setErrors({});
+    if (!next && pending) {
+      return;
     }
+    setEditing(next);
+    setErrors({});
   }
 
   function fail(found: Errors, message: string) {
@@ -457,6 +460,7 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger
+          disabled={!hydrated}
           render={
             <Button
               type="button"

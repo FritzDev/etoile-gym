@@ -194,6 +194,7 @@ function AddTeam() {
       <Button
         type="button"
         className="h-11 w-full"
+        disabled={!hydrated}
         onClick={() => setOpen(true)}
       >
         <PlusIcon aria-hidden="true" />
@@ -204,7 +205,8 @@ function AddTeam() {
         onOpenChange={(next) => {
           if (next) {
             setOpen(true);
-          } else {
+            setErrors({});
+          } else if (!pending) {
             close();
           }
         }}
@@ -278,10 +280,11 @@ function TeamRow({ team }: { team: TeamSummary }) {
   });
 
   function edit(next: boolean) {
-    setEditing(next);
-    if (!next) {
-      setErrors({});
+    if (!next && pending) {
+      return;
     }
+    setEditing(next);
+    setErrors({});
   }
 
   function fail(found: Errors, message: string) {
@@ -384,6 +387,7 @@ function TeamRow({ team }: { team: TeamSummary }) {
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger
+          disabled={!hydrated}
           render={
             <Button
               type="button"
