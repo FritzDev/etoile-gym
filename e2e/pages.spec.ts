@@ -1,3 +1,4 @@
+import { ICON_COLOUR } from "../src/app/icon-colour.ts";
 import { expect, expectNoSidewaysScroll, test } from "./support/test.ts";
 
 test("the sign-in page is in French and fits the screen", async ({ page }) => {
@@ -61,7 +62,7 @@ test.describe("the club's identity", () => {
 
     const response = await request.get(href ?? "");
     expect(response.status()).toBe(200);
-    expect(await response.text()).toContain("#0d99ca");
+    expect(await response.text()).toContain(ICON_COLOUR);
   });
 });
 

@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <title>Etoile Gym</title>
-  <!-- The star's blue, taken from the star in src/assets/club-logo.svg (docs/DECISIONS.md, 043). -->
-  <path fill="#0d99ca" d="M16 0.5 L19.76 10.82 L30.74 11.21 L22.09 17.98 L25.11 28.54 L16 22.4 L6.89 28.54 L9.91 17.98 L1.26 11.21 L12.24 10.82 Z"/>
+  <!-- The star's blue, taken from the star in src/assets/club-logo.svg (docs/DECISIONS.md, 043).
+       Centred in the 32x32 box: 1.98 units above, below and to each side. -->
+  <path fill="#0d99ca" d="M16 1.98 L19.76 12.3 L30.74 12.69 L22.09 19.46 L25.11 30.02 L16 23.88 L6.89 30.02 L9.91 19.46 L1.26 12.69 L12.24 12.3 Z"/>
 </svg>
