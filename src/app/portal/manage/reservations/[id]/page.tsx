@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { PersonSummary } from "@/components/person-summary";
 import { ReservationStatusBadge } from "@/components/reservation-status-badge";
 import { Section } from "@/components/section";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -74,9 +75,11 @@ async function Handout({
             </h1>
             <ReservationStatusBadge status={reservation.status} />
           </div>
-          <p className="text-muted-foreground">
-            Coach : {reservation.coachName}
-          </p>
+          <PersonSummary
+            name={reservation.coachName}
+            personRole={reservation.coachRole}
+            teams={reservation.coachTeams}
+          />
           <p className="text-sm text-muted-foreground">
             Réservée le {formatDateTime(reservation.createdAt)}
           </p>

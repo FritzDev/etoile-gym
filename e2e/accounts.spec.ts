@@ -667,6 +667,61 @@ test("deactivating signs the coach out, and reactivating needs a new link", asyn
   await coachPhone.context().close();
 });
 
+test.describe("a person's teams", () => {
+  test("shows a coach's role and active teams, which wrap on a phone", async ({
+    page,
+    accounts,
+  }) => {
+    const token = randomUUID().slice(0, 8);
+    const coach = await accounts.newUser();
+    const coachName = `Noa Exemple ${token}`;
+    await accounts.client.user.update({
+      where: { id: coach.id },
+      data: { name: coachName },
+    });
+    const active: { name: string }[] = [];
+    for (const letter of ["A", "B", "C", "D", "E"]) {
+      active.push(
+        await accounts.newTeam({
+          name: `Équipe ${letter} des poussines ${token}`,
+          coachIds: [coach.id],
+        }),
+      );
+    }
+    const deactivated = await accounts.newTeam({
+      name: `Équipe arrêtée ${token}`,
+      coachIds: [coach.id],
+    });
+    await accounts.client.team.update({
+      where: { id: deactivated.id },
+      data: { deactivatedAt: new Date() },
+    });
+
+    await signedInAdmin(page, accounts);
+    await page.goto(accountsPath);
+    const listed = row(page, coach.email);
+    await expect(listed.getByText(coachName, { exact: true })).toBeVisible();
+    await expect(listed.getByText("Coach", { exact: true })).toBeVisible();
+    for (const team of active) {
+      await expect(listed.getByText(team.name, { exact: true })).toBeVisible();
+    }
+    await expect(listed.getByText(deactivated.name)).toHaveCount(0);
+    await expectNoSidewaysScroll(page);
+
+    await listed.getByRole("link").click();
+    await expect(heading(page, coachName)).toBeVisible();
+    const person = main(page)
+      .locator("[data-person]")
+      .filter({ hasText: coachName, visible: true });
+    await expect(person.getByText("Coach", { exact: true })).toBeVisible();
+    for (const team of active) {
+      await expect(person.getByText(team.name, { exact: true })).toBeVisible();
+    }
+    await expect(person.getByText(deactivated.name)).toHaveCount(0);
+    await expectNoSidewaysScroll(page);
+  });
+});
+
 test.describe("editing an account", () => {
   const saved = "Compte enregistré.";
   const accessEnded =

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { PersonSummary } from "@/components/person-summary";
 import { ReservationStatusBadge } from "@/components/reservation-status-badge";
 import { Section } from "@/components/section";
 import {
@@ -98,7 +99,16 @@ async function ManageReservations({
 
 function CoachGroup({ group }: { group: AdminCoachGroup }) {
   return (
-    <Section title={group.coachName}>
+    <Section
+      heading={
+        <PersonSummary
+          headingLevel={2}
+          name={group.coachName}
+          personRole={group.coachRole}
+          teams={group.coachTeams}
+        />
+      }
+    >
       <ul className="grid gap-2">
         {group.reservations.map((reservation) => (
           <li key={reservation.id}>
