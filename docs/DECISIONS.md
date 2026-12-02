@@ -358,3 +358,9 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
 - **Why**: a coach's teams explain who they are, and the reservation screens showed only a name. One component keeps the order, the wrapping and the deactivated rule the same everywhere, and one read keeps an admin list from a query per coach.
 - **Consequences**: a new screen that lists a person with their role uses the component. A new field of the person summary is added to those queries, not to a second read. Unit tests keep the display and the deactivated exclusion; integration tests keep the query read; end-to-end tests keep the phone layout and the screens that use it.
 
+## 043 — The club's logo and star on the public screens
+
+- **Decision**: `src/app/(auth)/layout.tsx` shows `src/assets/club-logo.svg` beside the written name at the top of the sign-in and activation screens, at 56 px so it fits a phone. The image is decorative (`alt=""`), because the name is written next to it (026). The tab icon is `src/app/icon.svg`, a star filled with the blue of the logo's own star, `#0d99ca`, read from the logo file. No `favicon.ico` and no apple icon are added; a PNG `apple-icon` stays optional.
+- **Why**: the screens a visitor meets first should look like the club. A favicon is a standalone file that the browser loads without the page's CSS, so it cannot read a theme token: its one colour is written in the SVG. `#0d99ca` matches no token, since 022's `--brand` is `#0497dd`.
+- **Consequences**: `src/app/icon.test.ts` keeps the icon's single colour among the fills of the logo file, so a new colour needs a new decision rather than a copied token. The logo stays the ~265 KB SVG of 026, served once from the static assets and cached; the auth screens do not inline or re-encode it. The logo is 56 px wide from 360 px up, and its `width` and `height` keep its space before it loads.
+

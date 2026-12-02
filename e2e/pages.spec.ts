@@ -21,6 +21,50 @@ test("the activation page fits the screen", async ({ page }) => {
   await expectNoSidewaysScroll(page);
 });
 
+test.describe("the club's identity", () => {
+  for (const path of ["/sign-in", "/activate"]) {
+    test(`${path} shows the logo and the name from 360 to 1280 px`, async ({
+      page,
+    }) => {
+      for (const width of [360, 1280]) {
+        await page.setViewportSize({ width, height: 740 });
+        await page.goto(path);
+
+        const logo = page.locator("main img");
+        await expect(logo).toHaveCount(1);
+        // Decorative: the name is written next to it, and is read once.
+        await expect(logo).toHaveAttribute("alt", "");
+        // Intrinsic size, so the logo's space exists before it loads.
+        await expect(logo).toHaveAttribute("width", "56");
+        await expect(logo).toHaveAttribute("height", "56");
+        await expect
+          .poll(() =>
+            logo.evaluate((image: HTMLImageElement) => image.naturalWidth),
+          )
+          .toBeGreaterThan(0);
+        await expect(
+          page.getByText("Etoile Gym", { exact: true }),
+        ).toBeVisible();
+        await expect(page.getByText("Espace comité")).toBeVisible();
+        await expectNoSidewaysScroll(page);
+      }
+    });
+  }
+
+  test("the tab shows the club's blue star", async ({ page, request }) => {
+    await page.goto("/sign-in");
+
+    const icon = page.locator("link[rel='icon']").first();
+    await expect(icon).toHaveAttribute("type", "image/svg+xml");
+    const href = await icon.getAttribute("href");
+    expect(href).toBeTruthy();
+
+    const response = await request.get(href ?? "");
+    expect(response.status()).toBe(200);
+    expect(await response.text()).toContain("#0d99ca");
+  });
+});
+
 test("an unknown address answers 404 in French", async ({ page }) => {
   const response = await page.goto("/page-inconnue");
 
