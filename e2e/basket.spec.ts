@@ -104,6 +104,7 @@ test("a basket with a short line books the rest and keeps what is left", async (
   const shortLabel = `Petite ${token}`;
   const enoughLabel = `Grande ${token}`;
   const coach = await accounts.newUser({ role: "COACH" });
+  const team = await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
   await openBookingWindow(accounts);
   const { model, variants } = await createModel(accounts, modelName, [
     { label: shortLabel, totalQty: 5, availableQty: 2 },
@@ -142,7 +143,7 @@ test("a basket with a short line books the rest and keeps what is left", async (
       .getByText("2 disponibles"),
   ).toBeVisible();
 
-  await page.getByLabel("Équipe ou spectacle").fill(teamName);
+  await page.getByLabel("Équipe", { exact: true }).selectOption(team.id);
   await page.getByRole("button", { name: "Confirmer le panier" }).click();
 
   const result = main(page).locator('[data-result="booked"]');
@@ -200,10 +201,8 @@ test("a basket with a short line books the rest and keeps what is left", async (
   await expect(
     page.getByRole("button", { name: "Confirmer le panier" }),
   ).toBeDisabled();
-  // The team of the first confirmation is proposed for the next basket.
-  await expect(
-    main(page).locator(`datalist option[value="${teamName}"]`),
-  ).toHaveCount(1);
+  // The chosen team stays selected for the next basket.
+  await expect(page.getByLabel("Équipe", { exact: true })).toHaveValue(team.id);
 
   // Another coach on the same phone gets their own, empty basket.
   const other = await accounts.newUser({ role: "COACH" });
@@ -235,6 +234,7 @@ test("a failed stock read after a confirmation is retried when a line is removed
   const firstShortLabel = `Courte une ${token}`;
   const secondShortLabel = `Courte deux ${token}`;
   const coach = await accounts.newUser({ role: "COACH" });
+  const team = await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
   await openBookingWindow(accounts);
   const { model } = await createModel(accounts, modelName, [
     { label: bookedLabel, totalQty: 5, availableQty: 5 },
@@ -268,7 +268,7 @@ test("a failed stock read after a confirmation is retried when a line is removed
     await route.continue();
   });
 
-  await page.getByLabel("Équipe ou spectacle").fill(teamName);
+  await page.getByLabel("Équipe", { exact: true }).selectOption(team.id);
   await page.getByRole("button", { name: "Confirmer le panier" }).click();
 
   // One line was booked; the two short lines stay and need a fresh read.
@@ -297,6 +297,7 @@ test("a lost answer is retried with the same submission, even after an edit", as
   const label = `Unique ${token}`;
   const teamName = `Robes ${token}`;
   const coach = await accounts.newUser({ role: "COACH" });
+  const team = await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
   await openBookingWindow(accounts);
   const { model, variants } = await createModel(accounts, modelName, [
     { label, totalQty: 5, availableQty: 5 },
@@ -312,13 +313,14 @@ test("a lost answer is retried with the same submission, even after an edit", as
 
   // The server receives the request, but its answer never reaches the phone.
   // Reading the stock is a POST to this same address: only the confirmation
-  // carries the team name, so only its answer is lost.
+  // carries the team id, so only its answer is lost (docs/lessons-learned.md,
+  // L22).
   let dropped = false;
   await page.route("**/portal/basket", async (route) => {
     const request = route.request();
     const isConfirmation = (
       request.postDataBuffer()?.toString("utf8") ?? ""
-    ).includes(teamName);
+    ).includes(team.id);
     if (request.method() === "POST" && isConfirmation && !dropped) {
       dropped = true;
       // Let the server run the action, then answer the browser with a
@@ -334,7 +336,7 @@ test("a lost answer is retried with the same submission, even after an edit", as
     await route.continue();
   });
 
-  await page.getByLabel("Équipe ou spectacle").fill(teamName);
+  await page.getByLabel("Équipe", { exact: true }).selectOption(team.id);
   await page.getByRole("button", { name: "Confirmer le panier" }).click();
   const lost =
     "Pas de réponse du serveur. Réessayez : la même demande ne peut pas être réservée deux fois.";

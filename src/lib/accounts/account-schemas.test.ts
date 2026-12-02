@@ -9,6 +9,7 @@ const valid = {
   name: "Camille Exemple",
   email: "coach@example.com",
   role: "COACH",
+  teamIds: [],
 };
 const userId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5e";
 
@@ -52,6 +53,48 @@ describe("accountSchema", () => {
     expect(
       accountSchema.parse({ ...valid, deactivatedAt: null, id: userId }),
     ).toEqual(valid);
+  });
+});
+
+describe("the teams of an account", () => {
+  const teamId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5e";
+
+  test("defaults to none, and keeps a list of team ids", () => {
+    expect(accountSchema.parse(valid).teamIds).toEqual([]);
+    expect(
+      accountSchema.parse({ ...valid, teamIds: [teamId] }).teamIds,
+    ).toEqual([teamId]);
+  });
+
+  test("an update without teamIds leaves the teams alone, not empty", () => {
+    const parsed = accountUpdateSchema.parse({
+      name: valid.name,
+      email: valid.email,
+      role: "COACH",
+      userId,
+      version: "2026-12-01T10:00:00.000Z",
+    });
+
+    expect(parsed.teamIds).toBeUndefined();
+  });
+
+  test("refuses a duplicate team and something that is not a team id", () => {
+    expect(
+      accountSchema
+        .safeParse({ ...valid, teamIds: [teamId, teamId] })
+        .error?.issues.map((issue) => issue.message),
+    ).toContain("Chaque équipe ne peut être choisie qu’une fois.");
+    expect(
+      accountSchema.safeParse({ ...valid, teamIds: ["Poussines"] }).success,
+    ).toBe(false);
+  });
+
+  test("refuses a team on an admin", () => {
+    expect(
+      accountSchema
+        .safeParse({ ...valid, role: "ADMIN", teamIds: [teamId] })
+        .error?.issues.map((issue) => issue.message),
+    ).toContain("Un gestionnaire n’a pas d’équipe.");
   });
 });
 

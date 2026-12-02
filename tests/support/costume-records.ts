@@ -13,6 +13,30 @@ export function createCoach(client: PrismaClient) {
   });
 }
 
+// The team a reservation points to. The same invented name gives the same
+// team, so two reservations of one team share it, as the app does.
+export async function createTeam(
+  client: PrismaClient,
+  {
+    name = "Équipe d'exemple",
+    coachIds = [],
+  }: { name?: string; coachIds?: string[] } = {},
+) {
+  const existing = await client.team.findFirst({ where: { name } });
+  if (existing) {
+    return existing;
+  }
+  return client.team.create({
+    data: {
+      name,
+      coaches:
+        coachIds.length === 0
+          ? undefined
+          : { connect: coachIds.map((id) => ({ id })) },
+    },
+  });
+}
+
 export function createCostumeModel(client: PrismaClient) {
   return client.costumeModel.create({
     data: { name: "Short d'exemple", category: "BOTTOM" },
@@ -66,9 +90,14 @@ export async function createReservation(
     lines?: { variantId: string; quantity: number }[];
   } = {},
 ) {
+  const team = await createTeam(client, {
+    name: teamName,
+    coachIds: [coachId],
+  });
   const reservation = await client.reservation.create({
     data: {
       coachId,
+      teamId: team.id,
       teamName,
       submissionId: randomUUID(),
       confirmationResult: {},

@@ -4,7 +4,7 @@
 // Also loaded by scripts run with Node: relative imports, with their extension.
 import { PrismaPg } from "@prisma/adapter-pg";
 import { type Prisma, PrismaClient } from "../../generated/prisma/client.ts";
-import { seedCoaches, seedCostumes } from "./seed-data.ts";
+import { seedCoaches, seedCostumes, seedTeams } from "./seed-data.ts";
 
 // The comment `pnpm db:up` puts on the local database
 // (scripts/mark-local-database.sh).
@@ -86,6 +86,28 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
     data: seedCoaches,
     skipDuplicates: true,
   });
+  // A team an admin renamed stays as it is, and so do its coaches: only a team
+  // this run creates gets its seeded coaches.
+  const existingTeams = await transaction.team.findMany({
+    where: { id: { in: seedTeams.map(({ id }) => id) } },
+    select: { id: true },
+  });
+  const existingTeamIds = new Set(existingTeams.map(({ id }) => id));
+  const teams = await transaction.team.createMany({
+    data: seedTeams.map(({ id, name }) => ({ id, name })),
+    skipDuplicates: true,
+  });
+  let teamLinks = 0;
+  for (const team of seedTeams) {
+    if (existingTeamIds.has(team.id)) {
+      continue;
+    }
+    await transaction.team.update({
+      where: { id: team.id },
+      data: { coaches: { connect: team.coachIds.map((id) => ({ id })) } },
+    });
+    teamLinks += team.coachIds.length;
+  }
   const models = await transaction.costumeModel.createMany({
     data: seedCostumes.map(({ id, name, category }) => ({
       id,
@@ -135,6 +157,8 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
   });
   return {
     coaches: coaches.count,
+    teams: teams.count,
+    teamLinks,
     models: models.count,
     variants: variants.count,
     variantColors: variantColors.count,
@@ -190,9 +214,10 @@ export async function runSeed({
     if (result.status === "refused") {
       return refuse(result.reason);
     }
-    const { coaches, models, variants, variantColors } = result.added;
+    const { coaches, teams, teamLinks, models, variants, variantColors } =
+      result.added;
     print(
-      `Added ${coaches} coaches, ${models} costume models, ${variants} variants and ${variantColors} colours. Rows already there were left as they are.`,
+      `Added ${coaches} coaches, ${teams} teams with ${teamLinks} team links, ${models} costume models, ${variants} variants and ${variantColors} colours. Rows already there were left as they are.`,
     );
     return true;
   } finally {

@@ -9,6 +9,7 @@ import { db } from "@/lib/core/db";
 import {
   createCoach,
   createCostumeModel,
+  createTeam,
   createVariant,
 } from "../../../tests/support/costume-records";
 import { refusalOf } from "../../../tests/support/database-refusal";
@@ -173,23 +174,29 @@ describe("one reservation per submission id", () => {
   const submit = (
     client: Prisma.TransactionClient,
     coachId: string,
+    teamId: string,
     submissionId: string,
   ) =>
     client.reservation.create({
       data: {
         coachId,
-        submissionId,
+        teamId,
         teamName: "Équipe d'exemple",
+        submissionId,
         confirmationResult: {},
       },
     });
 
   test("many identical submissions make one", async () => {
     const coach = await createCoach(db);
+    const team = await createTeam(db, {
+      name: `Équipe ${randomUUID()}`,
+      coachIds: [coach.id],
+    });
     const submissionId = randomUUID();
 
     const outcomes = await atOnce(10, () =>
-      refusalOf(() => submit(db, coach.id, submissionId)),
+      refusalOf(() => submit(db, coach.id, team.id, submissionId)),
     );
 
     expect(tally(outcomes)).toEqual({ accepted: 1, [taken]: 9 });
@@ -198,11 +205,15 @@ describe("one reservation per submission id", () => {
 
   test("a waiting twin is refused once the first commits", async () => {
     const coach = await createCoach(db);
+    const team = await createTeam(db, {
+      name: `Équipe ${randomUUID()}`,
+      coachIds: [coach.id],
+    });
     const submissionId = randomUUID();
 
     const second = await overlapping(
-      (transaction) => submit(transaction, coach.id, submissionId),
-      () => refusalOf(() => submit(db, coach.id, submissionId)),
+      (transaction) => submit(transaction, coach.id, team.id, submissionId),
+      () => refusalOf(() => submit(db, coach.id, team.id, submissionId)),
     );
 
     expect(second).toBe(taken);

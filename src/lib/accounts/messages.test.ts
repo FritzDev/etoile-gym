@@ -14,6 +14,7 @@ const account: AccountSummary = {
   email: "coach@example.com",
   role: "COACH",
   state: "waiting",
+  teams: [],
   link: null,
   version: "2026-11-29T10:00:00.000Z",
 };

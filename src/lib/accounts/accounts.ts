@@ -21,12 +21,20 @@ const activeAdmin = {
 
 export type AccountState = "waiting" | "active" | "deactivated";
 
+export type AccountTeam = {
+  id: string;
+  name: string;
+  deactivated: boolean;
+};
+
 export type AccountSummary = {
   id: string;
   name: string;
   email: string;
   role: Role;
   state: AccountState;
+  // The teams a coach books for. An admin has none.
+  teams: AccountTeam[];
   // The unused link, if any. A deactivated account has none that works.
   link: { expiresAt: Date; expired: boolean } | null;
   // Sent back by the edit form: see accountUpdateSchema.
@@ -42,6 +50,9 @@ const summaryFields = {
   deactivatedAt: true,
   updatedAt: true,
   accounts: { where: withPassword, select: { id: true } },
+  teams: {
+    select: { id: true, name: true, deactivatedAt: true },
+  },
   activationTokens: {
     where: { usedAt: null },
     select: { expiresAt: true },
@@ -71,6 +82,14 @@ function toSummary(
     email,
     role,
     state,
+    // Sorted here: the database may not put accented names in French order.
+    teams: [...user.teams]
+      .sort((a, b) => a.name.localeCompare(b.name, "fr"))
+      .map(({ id, name, deactivatedAt }) => ({
+        id,
+        name,
+        deactivated: deactivatedAt !== null,
+      })),
     link,
     version: updatedAt.toISOString(),
   };
@@ -136,8 +155,28 @@ async function lockAccount(tx: Prisma.TransactionClient, userId: string) {
       deactivatedAt: true,
       updatedAt: true,
       accounts: { where: withPassword, select: { id: true } },
+      teams: { select: { id: true, deactivatedAt: true } },
     },
   });
+}
+
+// The teams must exist and be active. Coaches may have none; an admin has no
+// team at all. Duplicates are refused by the shared Zod schema before this.
+async function teamsAreUsable(
+  tx: Prisma.TransactionClient,
+  teamIds: string[],
+  role: Role,
+) {
+  if (role !== "COACH") {
+    return teamIds.length === 0;
+  }
+  if (teamIds.length === 0) {
+    return true;
+  }
+  const found = await tx.team.count({
+    where: { id: { in: teamIds }, deactivatedAt: null },
+  });
+  return found === teamIds.length;
 }
 
 async function isLastActiveAdmin(tx: Prisma.TransactionClient, userId: string) {
@@ -181,7 +220,13 @@ async function cancelAllLinks(tx: Prisma.TransactionClient) {
   await tx.activationToken.deleteMany({ where: { usedAt: null } });
 }
 
-type Details = { name: string; email: string; role: Role };
+type Details = {
+  name: string;
+  email: string;
+  role: Role;
+  // The coach's teams. Callers that do not manage teams leave it out.
+  teamIds?: string[];
+};
 
 // Creates the account with its first activation link. The returned URL is the
 // only copy of the token: never log it.
@@ -192,6 +237,7 @@ export function addAccount(
     name,
     email,
     role,
+    teamIds = [],
     appUrl,
   }: Details & { actorId: string; appUrl: string },
 ) {
@@ -207,7 +253,16 @@ export function addAccount(
         deactivated: existing.deactivatedAt !== null,
       };
     }
-    const { id } = await tx.user.create({ data: { name, email, role } });
+    if (!(await teamsAreUsable(tx, teamIds, role))) {
+      return { status: "invalid-teams" as const };
+    }
+    const teams =
+      role === "COACH" && teamIds.length > 0
+        ? { connect: teamIds.map((id) => ({ id })) }
+        : undefined;
+    const { id } = await tx.user.create({
+      data: { name, email, role, teams },
+    });
     const link = await issueActivationLink(tx, { userId: id, appUrl });
     return { status: "created" as const, userId: id, ...link };
   });
@@ -222,6 +277,7 @@ export function editAccount(
     name,
     email,
     role,
+    teamIds,
   }: Details & { actorId: string; userId: string; version: string },
 ) {
   return changeAccounts(client, actorId, async (tx) => {
@@ -249,10 +305,41 @@ export function editAccount(
     if (role !== "ADMIN" && (await isLastActiveAdmin(tx, userId))) {
       return { status: "last-admin" as const };
     }
+    if (teamIds !== undefined && !(await teamsAreUsable(tx, teamIds, role))) {
+      return { status: "invalid-teams" as const };
+    }
 
+    // An admin has no team. A coach's active teams are replaced by the form's
+    // choice, but the form only shows active teams: a deactivated one the coach
+    // already has stays attached, or any unrelated edit would detach the coach
+    // and reactivating the team later would not bring them back. A caller that
+    // does not manage teams leaves them as they are.
+    const nextTeamIds =
+      role === "ADMIN"
+        ? []
+        : teamIds === undefined
+          ? undefined
+          : [
+              ...new Set([
+                ...teamIds,
+                ...account.teams
+                  .filter((team) => team.deactivatedAt !== null)
+                  .map((team) => team.id),
+              ]),
+            ];
     await tx.user.update({
       where: { id: userId },
-      data: { name, email, role },
+      data: {
+        name,
+        email,
+        role,
+        // The version the next edit form gets must move when only the teams
+        // changed, so a second stale form is refused too.
+        updatedAt: new Date(),
+        ...(nextTeamIds === undefined
+          ? {}
+          : { teams: { set: nextTeamIds.map((id) => ({ id })) } }),
+      },
     });
     // A link made for a coach must not open an admin account, and an open
     // session must not gain rights or outlive the address it signed in with.

@@ -22,10 +22,12 @@ is the single mapping between the two. Read it before naming anything; never int
 | available quantity | `Variant.availableQty` | Disponible | What can be booked now |
 | sold out | — (worked out) | Épuisé | No available quantity in the listed size or colour, or in any active variant. A model with no active variant is not sold out |
 | basket | — (kept on the phone) | Panier | Lines chosen but not confirmed. Holds no stock |
-| reservation | `Reservation` | Réservation (résa) | What a coach has confirmed, for one team or show |
+| team | `Team` | Équipe | A group a coach books for. Kept by admins, attached to coaches, deactivated rather than deleted |
+| coach of a team | `_CoachTeams` | — | The many-to-many between a team and its coaches |
+| reservation | `Reservation` | Réservation (résa) | What a coach has confirmed, for one team |
 | reservation line | `ReservationLine` | Ligne | One variant and a quantity |
 | short line | — | Stock insuffisant | A line that could not be booked at confirmation |
-| team or show | `Reservation.teamName` | Équipe / spectacle | Free text, for example « Poussines — numéro pirates » |
+| team at booking time | `Reservation.teamName`, `Reservation.teamId` | Équipe | The chosen team, and a copy of its name so a later rename does not rewrite history |
 | booking window | `BookingWindow` | Période de réservation | When new reservations are accepted |
 | close booking by hand | `BookingWindow.closedAt` | Fermer les réservations | An admin stops new reservations, whatever the dates say |
 | coach of a reservation | `Reservation.coachId` | Coach | The account that booked, also when it is an admin's |
@@ -79,8 +81,8 @@ the list, which the colour filter and a variant's colours follow.
 
 | Code (English) | Table / type | UI (French) | Meaning |
 | --- | --- | --- | --- |
-| coach | `COACH` | Coach | Books costumes for a team |
-| admin | `ADMIN` | Gestionnaire | Manages costumes, loans and accounts; can also book |
+| coach | `COACH` | Coach | Books costumes for their teams |
+| admin | `ADMIN` | Gestionnaire | Manages costumes, loans, teams and accounts. Has no team, so does not book |
 | activation link | `ActivationToken` | Lien d'activation | Single-use link to set a password, for activation or reset |
 | reset link | `ActivationToken` | Lien de réinitialisation | What the screens call such a link for an account that already has a password |
 | sign in / sign out | `Session` | Se connecter / Se déconnecter | Open or end a session. The screen is « Connexion » |
@@ -114,3 +116,4 @@ the list, which the colour filter and a variant's colours follow.
 | accounts (`/portal/manage/accounts`) | Comptes |
 | new account (`/portal/manage/accounts/new`) | Ajouter un compte |
 | account (`/portal/manage/accounts/[id]`) | Compte |
+| teams (admin, `/portal/manage/teams`) | Équipes |

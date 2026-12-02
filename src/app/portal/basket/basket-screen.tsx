@@ -11,23 +11,28 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
 import { useLeaveScreen } from "@/components/use-leave-screen";
+import type { Role } from "@/generated/prisma/enums";
 import {
   applyConfirmationToStoredBasket,
   type Basket,
   type BasketLine,
   basketWithSubmissionId,
   readBasket,
+  reconcileBasketTeam,
   removeBasketLine,
   setBasketQuantity,
-  setBasketTeamName,
+  setBasketTeamId,
   writeBasket,
 } from "@/lib/basket/basket";
 import type { BasketAvailabilityLine } from "@/lib/basket/basket-availability";
 import {
+  basketAdminNoTeamMessage,
   basketAvailabilityFailedMessage,
   basketEmptyMessage,
   basketHoldsNoStockMessage,
   basketLostAnswerMessage,
+  basketNoTeamMessage,
+  basketTeamChangedMessage,
 } from "@/lib/basket/messages";
 import type { BookingWindowStatus } from "@/lib/booking/booking-window";
 import { bookingWindowStatusMessage } from "@/lib/booking/messages";
@@ -77,22 +82,28 @@ function phoneStorage(): Storage | null {
 // and the confirmation waits for the server (docs/DECISIONS.md, 008).
 export function BasketScreen({
   userId,
+  role,
   windowStatus,
-  suggestedTeamNames,
+  teams,
 }: {
   userId: string;
+  role: Role;
   windowStatus: BookingWindowStatus;
-  suggestedTeamNames: string[];
+  // The coach's own active teams, the only teams the basket may offer.
+  teams: { id: string; name: string }[];
 }) {
   const pathname = usePathname();
   const previousPathname = useRef(pathname);
   const id = useId();
   const [basket, setBasket] = useState<Basket>({
     lines: [],
-    teamName: "",
+    teamId: null,
     submissionId: null,
   });
   const [loaded, setLoaded] = useState(false);
+  // Set when the stored team can no longer be used: the lines stay, the coach
+  // picks another team before confirming.
+  const [teamNotice, setTeamNotice] = useState<string>();
   const [availability, setAvailability] = useState<Availability>({
     status: "loading",
     byId: {},
@@ -117,8 +128,16 @@ export function BasketScreen({
     setResult(null);
   });
 
-  // Read this account's basket once the browser can store it. The server's
-  // HTML cannot know it: the basket is not in the database.
+  // The teams as one stable key: the server may send a new array for the same
+  // teams, and re-reading the basket each time would be pointless.
+  const availableTeamIds = teams.map((team) => team.id);
+  const teamIdsKey = availableTeamIds.join(",");
+
+  // Read this account's basket once, when the browser can store it. The
+  // server's HTML cannot know it: the basket is not in the database.
+  // The teams are reconciled by the effect below, never by re-reading storage:
+  // a change made just before, not yet written, must not be replaced by the
+  // stored copy.
   useEffect(() => {
     const storage = phoneStorage();
     if (storage) {
@@ -126,6 +145,32 @@ export function BasketScreen({
     }
     setLoaded(true);
   }, [userId]);
+
+  // The latest basket, so the team reconciliation below never works from a
+  // snapshot taken before an edit.
+  const currentBasket = useRef(basket);
+  useEffect(() => {
+    currentBasket.current = basket;
+  }, [basket]);
+
+  // An admin changed this coach's teams after the page was loaded: only the
+  // chosen team is reconciled, the lines stay as they are in memory.
+  useEffect(() => {
+    if (!loaded) {
+      return;
+    }
+    const ids = teamIdsKey === "" ? [] : teamIdsKey.split(",");
+    const { basket: next, cleared } = reconcileBasketTeam(
+      currentBasket.current,
+      ids,
+    );
+    if (next !== currentBasket.current) {
+      setBasket(next);
+    }
+    if (cleared) {
+      setTeamNotice(basketTeamChangedMessage);
+    }
+  }, [loaded, teamIdsKey]);
 
   // Next.js keeps the catalogue page hidden. Coming back here must show what
   // was added since the basket was last read.
@@ -240,9 +285,12 @@ export function BasketScreen({
     };
   }, [loaded, availabilityKey, stockRevision]);
 
-  function changeTeamName(teamName: string) {
-    setBasket((current) => setBasketTeamName(current, teamName));
-    setErrors((current) => ({ ...current, teamName: undefined }));
+  function changeTeam(teamId: string) {
+    setBasket((current) =>
+      setBasketTeamId(current, teamId === "" ? null : teamId),
+    );
+    setTeamNotice(undefined);
+    setErrors((current) => ({ ...current, teamId: undefined }));
   }
 
   function changeQuantity(variantId: string, quantity: number) {
@@ -272,14 +320,14 @@ export function BasketScreen({
     }));
     const submissionId = basket.submissionId ?? crypto.randomUUID();
     const parsed = confirmBasketSchema.safeParse({
-      teamName: basket.teamName,
+      teamId: basket.teamId,
       submissionId,
       lines,
     });
     if (!parsed.success) {
       const found = confirmBasketFieldErrors(parsed.error);
       const message =
-        found.teamName ??
+        found.teamId ??
         found.basket ??
         found.lines?.[0] ??
         "Vérifiez le panier.";
@@ -327,11 +375,23 @@ export function BasketScreen({
     }
     if (answer.status === "invalid-fields") {
       const message =
-        answer.errors.teamName ??
+        answer.errors.teamId ??
         answer.errors.basket ??
         answer.errors.lines?.[0] ??
         "Vérifiez le panier.";
       fail(answer.errors, message);
+      return;
+    }
+    if (answer.status === "team-unavailable") {
+      // Nothing was booked: the team left the coach's list or was deactivated.
+      // The lines stay, and picking another team is all that is needed.
+      const cleared = setBasketTeamId(next, null);
+      setBasket(cleared);
+      if (storage) {
+        writeBasket(storage, userId, cleared);
+      }
+      setTeamNotice(basketTeamChangedMessage);
+      fail({ teamId: basketTeamChangedMessage }, basketTeamChangedMessage);
       return;
     }
     if (answer.status === "window-closed") {
@@ -394,6 +454,7 @@ export function BasketScreen({
     loaded &&
     !pending &&
     basket.lines.length > 0 &&
+    basket.teamId !== null &&
     bookingWindow.state === "open";
 
   return (
@@ -422,6 +483,18 @@ export function BasketScreen({
           </p>
         </CardContent>
       </Card>
+
+      {loaded && teams.length === 0 ? (
+        <Card>
+          <CardContent>
+            <p role="status" className="text-destructive">
+              {role === "ADMIN"
+                ? basketAdminNoTeamMessage
+                : basketNoTeamMessage}
+            </p>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {result ? <ConfirmationResult result={result} /> : null}
 
@@ -469,33 +542,38 @@ export function BasketScreen({
               className="grid gap-4"
             >
               <div className="grid gap-2">
-                <Label htmlFor={`${id}team`}>Équipe ou spectacle</Label>
-                <Input
+                <Label htmlFor={`${id}team`}>Équipe</Label>
+                <select
                   id={`${id}team`}
-                  name="teamName"
-                  value={basket.teamName}
-                  onChange={(event) =>
-                    changeTeamName(event.currentTarget.value)
-                  }
-                  list={`${id}teams`}
-                  autoComplete="off"
-                  maxLength={100}
+                  name="teamId"
+                  value={basket.teamId ?? ""}
+                  onChange={(event) => changeTeam(event.currentTarget.value)}
                   disabled={pending}
-                  className="h-11"
-                  aria-invalid={errors.teamName ? true : undefined}
+                  required
+                  className="h-11 w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+                  aria-invalid={errors.teamId ? true : undefined}
                   aria-describedby={
-                    errors.teamName ? `${id}team-error` : undefined
+                    errors.teamId ? `${id}team-error` : undefined
                   }
-                />
-                <datalist id={`${id}teams`}>
-                  {suggestedTeamNames.map((teamName) => (
-                    <option key={teamName} value={teamName} />
+                >
+                  <option value="" disabled>
+                    Choisissez une équipe
+                  </option>
+                  {teams.map((team) => (
+                    <option key={team.id} value={team.id}>
+                      {team.name}
+                    </option>
                   ))}
-                </datalist>
+                </select>
                 <p className="text-sm text-muted-foreground">
-                  Obligatoire. Vos équipes déjà réservées sont proposées.
+                  Obligatoire. Vous ne pouvez réserver que pour vos équipes.
                 </p>
-                <FieldError id={`${id}team-error`} message={errors.teamName} />
+                <FieldError id={`${id}team-error`} message={errors.teamId} />
+                {teamNotice && !errors.teamId ? (
+                  <p role="status" className="text-sm text-destructive">
+                    {teamNotice}
+                  </p>
+                ) : null}
               </div>
 
               <FormError message={errors.form ?? errors.basket} />

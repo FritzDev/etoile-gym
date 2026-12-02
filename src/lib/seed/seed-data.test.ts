@@ -3,7 +3,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { colors } from "@/lib/catalogue/colors";
-import { seedCoaches, seedCostumes } from "@/lib/seed/seed-data";
+import { seedCoaches, seedCostumes, seedTeams } from "@/lib/seed/seed-data";
 
 // The mock is read as text, and only its list of costumes is evaluated, on its
 // own: nothing is imported from docs/.
@@ -111,9 +111,12 @@ describe("the seeded costumes match the mock", () => {
 
 describe("the seeded ids and coaches", () => {
   test("every id is a UUID, and none is used twice", () => {
-    const ids = [...seedCostumes, ...variants, ...seedCoaches].map(
-      ({ id }) => id,
-    );
+    const ids = [
+      ...seedCostumes,
+      ...variants,
+      ...seedCoaches,
+      ...seedTeams,
+    ].map(({ id }) => id);
 
     for (const id of ids) {
       expect(z.uuid().safeParse(id).success).toBe(true);
@@ -128,6 +131,24 @@ describe("the seeded ids and coaches", () => {
       "5eed0000-0000-7000-8002-000000001501",
     );
     expect(seedCoaches[0]?.id).toBe("5eed0000-0000-7000-8003-000000000001");
+    expect(seedTeams[0]?.id).toBe("5eed0000-0000-7000-8004-000000000001");
+  });
+
+  test("three teams: one coach has several, and one team is shared", () => {
+    expect(seedTeams.map(({ name }) => name)).toEqual([
+      "Poussines",
+      "Benjamins",
+      "Minimes",
+    ]);
+    const perCoach = new Map<string, number>();
+    for (const coachId of seedTeams.flatMap((team) => team.coachIds)) {
+      perCoach.set(coachId, (perCoach.get(coachId) ?? 0) + 1);
+    }
+    expect([...perCoach.values()]).toContain(2);
+    expect(seedTeams.some((team) => team.coachIds.length > 1)).toBe(true);
+    for (const coachId of seedTeams.flatMap((team) => team.coachIds)) {
+      expect(seedCoaches.map(({ id }) => id)).toContain(coachId);
+    }
   });
 
   test("three coaches, with invented addresses and no other role", () => {

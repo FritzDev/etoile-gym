@@ -14,6 +14,7 @@ import { db } from "@/lib/core/db";
 import {
   createCoach,
   createCostumeModel,
+  createTeam,
   createVariant,
 } from "../../../tests/support/costume-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
@@ -45,11 +46,16 @@ function changeTotal(id: string, previousTotal: number, totalQty: number) {
 // A booking as the reservation engine will write it: one transaction, a
 // conditional decrement, and the line that explains the stock taken.
 async function book(coachId: string, variantId: string, quantity: number) {
+  const team = await createTeam(db, {
+    name: `Équipe ${randomUUID()}`,
+    coachIds: [coachId],
+  });
   return db.$transaction(async (tx) => {
     const reservation = await tx.reservation.create({
       data: {
         coachId,
-        teamName: "Équipe d'exemple",
+        teamId: team.id,
+        teamName: team.name,
         submissionId: randomUUID(),
         confirmationResult: {},
       },

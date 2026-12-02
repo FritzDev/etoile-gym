@@ -29,7 +29,7 @@ was handed out or what came back.
 ### Users
 
 - About 30 **coaches**, mostly on phones, not technical.
-- 1 or 2 **admins** (costume managers). Admins can also book.
+- 1 or 2 **admins** (costume managers). An admin has no team, so does not book (decision 034).
 - Use is seasonal: heavy for a few weeks around the gala, almost idle the rest of the year.
 
 ### Features
@@ -37,7 +37,7 @@ was handed out or what came back.
 | Feature | Behaviour |
 | --- | --- |
 | Catalogue | Models with photos; filter by category, size, colour and availability; search by name |
-| Basket | A coach collects sizes and quantities from several models for one team or show. Nothing is held until confirmation |
+| Basket | A coach collects sizes and quantities from several models for one of their teams. Nothing is held until confirmation |
 | Confirmation | Lines with enough stock are booked. A short line is not booked at all (no partial quantity) and stays in the basket with what is left |
 | Booking window | An admin sets when booking opens and closes, and can close it at any time. The app stays online all year; only new bookings are time-boxed |
 | My reservations | Until checkout, a coach can cancel a reservation or remove one line, even after the window has closed |
@@ -116,13 +116,14 @@ Names are indicative; the authentication tables follow Better Auth.
 
 | Entity | Main fields |
 | --- | --- |
-| `User` | name, email (unique), role (`ADMIN`, `COACH`), deactivation date |
+| `User` | name, email (unique), role (`ADMIN`, `COACH`), deactivation date, teams (coaches only) |
+| `Team` | name (unique ignoring case and accents), deactivation date; many-to-many with coaches |
 | `ActivationToken` | user, token hash, expiry, date used |
 | `CostumeModel` | name, category (`BOTTOM`, `TOP`, `DRESS_JUMPSUIT`), photo key, archive date |
 | `Variant` | model, label (unique per model), `sizeType`, `sortOrder`, colours (fixed list), `totalQty`, `availableQty`, archive date |
 | `VariantColor` | variant, colour (from the fixed list); at most once per variant |
 | `BookingWindow` | single row: `opensAt`, `closesAt`, `closedAt` (closed by an admin) |
-| `Reservation` | coach, team or show (free text), status, submission id (unique per coach), confirmation result, status dates, admins who checked out and recorded the return |
+| `Reservation` | coach, team (foreign key), team name at booking time (snapshot), status, submission id (unique per coach), confirmation result, status dates, admins who checked out and recorded the return |
 | `ReservationLine` | reservation, variant, quantity, returned quantity, removal date |
 
 The database enforces the stock, quantity, status, booking window and uniqueness rules, and no
@@ -131,8 +132,12 @@ the code.
 
 - Reservation status: `RESERVED` → `CHECKED_OUT` → `RETURNED`, or `RESERVED` → `CANCELLED`.
 - Booking is open when an admin has not closed it and `opensAt` ≤ now < `closesAt`.
-- Models, variants and users with history are archived or deactivated, never deleted.
-- The team or show is free text; the coach's earlier entries are suggested.
+- Models, variants, teams and users with history are archived or deactivated, never deleted.
+- Teams are a list kept by admins, with several coaches each; a coach has several teams.
+  Admins attach them to a coach on the account form, and the basket offers only the
+  coach's own active teams. The coach never types a team name.
+- A reservation stores the team and a copy of its name, so renaming or deactivating a
+  team does not rewrite past reservations.
 - There is no season entity: reservations are dated, and one booking window is enough.
 
 ## Stock rules
@@ -170,10 +175,11 @@ reserved or checked out.
 | Action | Coach | Admin |
 | --- | --- | --- |
 | Browse the catalogue | yes | yes |
-| Book while the window is open | yes | yes |
+| Book while the window is open | yes | no (an admin has no team) |
 | See, cancel and edit own reservations before checkout | yes | yes |
 | See all reservations, cancel any before checkout, check out, record returns | no | yes |
-| Manage the catalogue, the booking window and accounts | no | yes |
+| Manage the catalogue, the booking window, teams and accounts | no | yes |
+| Book for one of their own teams | yes | no team, so no |
 
 Nothing is visible without signing in, except the sign-in and activation screens. Every Server
 Action, route handler and page checks the session, that the account is active, and the role, on the

@@ -12,6 +12,7 @@ import {
 } from "@/lib/reservations/confirmation";
 import {
   createCoach,
+  createTeam,
   createVariant,
 } from "../../../tests/support/costume-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
@@ -52,6 +53,11 @@ describe("the rush for the same scarce variants", () => {
     });
     const coaches = await db.user.findMany({ select: { id: true } });
     expect(coaches).toHaveLength(35);
+    // One team shared by every coach of the rush.
+    const team = await createTeam(db, {
+      name: `Équipe ${randomUUID()}`,
+      coachIds: coaches.map(({ id }) => id),
+    });
     // Three scarce variants, reached by every confirmation in the same order,
     // by variant id (stock rule 4), whatever their baskets say. Each stock is a
     // multiple of the quantity asked for it, so none is left partly stranded:
@@ -83,7 +89,7 @@ describe("the rush for the same scarce variants", () => {
     const outcomes = await atOnce(coaches.length, (index) =>
       confirm({
         coachId: coaches[index].id,
-        teamName: "Équipe d'exemple",
+        teamId: team.id,
         submissionId: randomUUID(),
         lines: linesOf(index % 2 === 1),
       }),
@@ -97,7 +103,7 @@ describe("the rush for the same scarce variants", () => {
       variants.map(({ id }) => [id, 0]),
     );
     for (const [index, outcome] of outcomes.entries()) {
-      if (outcome.status === "window-closed") {
+      if (!("lines" in outcome)) {
         throw new Error(`coach ${index} was told: ${outcome.status}`);
       }
       for (const line of outcome.lines) {
@@ -146,11 +152,15 @@ describe("the rush for the same scarce variants", () => {
   test("30 retries of one submission, all at the same moment, book once", async () => {
     await openWindow();
     const coach = await createCoach(db);
+    const team = await createTeam(db, {
+      name: `Équipe ${randomUUID()}`,
+      coachIds: [coach.id],
+    });
     const variant = await createVariant(db, { label: "7 ans", totalQty: 4 });
     const submissionId = randomUUID();
     const input = {
       coachId: coach.id,
-      teamName: "Équipe d'exemple",
+      teamId: team.id,
       submissionId,
       lines: [{ variantId: variant.id, quantity: 4 }],
     };
@@ -168,8 +178,8 @@ describe("the rush for the same scarce variants", () => {
       throw new Error("no retry booked");
     }
     for (const outcome of outcomes) {
-      if (outcome.status === "window-closed") {
-        throw new Error("a retry was refused by the window");
+      if (!("lines" in outcome)) {
+        throw new Error(`a retry was refused: ${outcome.status}`);
       }
       expect(outcome.lines).toEqual(booked.lines);
     }

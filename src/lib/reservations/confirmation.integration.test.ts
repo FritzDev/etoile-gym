@@ -12,6 +12,7 @@ import {
 import {
   createCoach,
   createCostumeModel,
+  createTeam,
   createVariant,
 } from "../../../tests/support/costume-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
@@ -68,18 +69,19 @@ async function untilRequestsWait(count: number) {
     .toBe(count);
 }
 
-async function basketReady() {
+async function basketReady(teamName = "Équipe d'exemple") {
   await openWindow();
   const coach = await createCoach(db);
-  return { coach };
+  const team = await createTeam(db, { name: teamName, coachIds: [coach.id] });
+  return { coach: { ...coach, teamId: team.id }, team };
 }
 
 const inputOf = (
-  coachId: string,
+  coach: { id: string; teamId: string },
   lines: { variantId: string; quantity: number }[],
 ) => ({
-  coachId,
-  teamName: "Équipe d'exemple",
+  coachId: coach.id,
+  teamId: coach.teamId,
   submissionId: randomUUID(),
   lines,
 });
@@ -102,7 +104,7 @@ describe("what a confirmation books", () => {
       { variantId: low.id, quantity: 2 },
     ];
 
-    const outcome = await confirm(inputOf(coach.id, lines));
+    const outcome = await confirm(inputOf(coach, lines));
 
     expect(outcome).toEqual({
       status: "booked",
@@ -140,23 +142,25 @@ describe("what a confirmation books", () => {
     expect(await availableOf(second.id)).toBe(2);
   });
 
-  test("normalizes the team or show, whatever the caller passed", async () => {
-    const { coach } = await basketReady();
+  test("stores the team's name at booking time, and keeps it when the team is renamed", async () => {
+    const { coach, team } = await basketReady("Poussines — pirates");
     const variant = await createVariant(db, { label: "7 ans", totalQty: 5 });
 
-    const outcome = await confirm({
-      coachId: coach.id,
-      teamName: " Poussines\u00A0\u200B — pirates ",
-      submissionId: randomUUID(),
-      lines: [{ variantId: variant.id, quantity: 1 }],
-    });
+    const outcome = await confirm(
+      inputOf(coach, [{ variantId: variant.id, quantity: 1 }]),
+    );
     if (outcome.status !== "booked") {
       throw new Error("the confirmation did not book");
     }
+    await db.team.update({
+      where: { id: team.id },
+      data: { name: "Poussines — étoiles" },
+    });
 
     const reservation = await db.reservation.findUniqueOrThrow({
       where: { id: outcome.reservationId },
     });
+    expect(reservation.teamId).toBe(team.id);
     expect(reservation.teamName).toBe("Poussines — pirates");
   });
 
@@ -170,7 +174,7 @@ describe("what a confirmation books", () => {
     const enough = await createVariant(db, { label: "XS", totalQty: 5 });
 
     const outcome = await confirm(
-      inputOf(coach.id, [
+      inputOf(coach, [
         { variantId: short.id, quantity: 3 },
         { variantId: enough.id, quantity: 1 },
       ]),
@@ -229,7 +233,7 @@ describe("what a confirmation books", () => {
     });
 
     const outcome = await confirm(
-      inputOf(coach.id, [
+      inputOf(coach, [
         { variantId: archived.id, quantity: 1 },
         { variantId: ofArchivedModel.id, quantity: 1 },
       ]),
@@ -253,7 +257,7 @@ describe("what a confirmation books", () => {
     const enough = await createVariant(db, { label: "XS", totalQty: 5 });
 
     const outcome = await confirm(
-      inputOf(coach.id, [
+      inputOf(coach, [
         { variantId: gone, quantity: 1 },
         { variantId: enough.id, quantity: 1 },
       ]),
@@ -298,7 +302,7 @@ describe("what a confirmation books", () => {
     });
 
     const outcome = await confirm(
-      inputOf(coach.id, [
+      inputOf(coach, [
         { variantId: emptyStock.id, quantity: 1 },
         { variantId: ofArchivedModel.id, quantity: 2 },
       ]),
@@ -330,7 +334,7 @@ describe("one reservation per submission id", () => {
     const submissionId = randomUUID();
     const base = {
       coachId: coach.id,
-      teamName: "Équipe d'exemple",
+      teamId: coach.teamId,
       submissionId,
     };
 
@@ -369,7 +373,7 @@ describe("one reservation per submission id", () => {
     const submissionId = randomUUID();
     const base = {
       coachId: coach.id,
-      teamName: "Équipe d'exemple",
+      teamId: coach.teamId,
       submissionId,
     };
 
@@ -393,7 +397,7 @@ describe("one reservation per submission id", () => {
   test("two calls at the same moment book once, and the twin never says all is short", async () => {
     const { coach } = await basketReady();
     const variant = await createVariant(db, { label: "7 ans", totalQty: 4 });
-    const input = inputOf(coach.id, [{ variantId: variant.id, quantity: 4 }]);
+    const input = inputOf(coach, [{ variantId: variant.id, quantity: 4 }]);
 
     const outcomes = await Promise.all([confirm(input), confirm(input)]);
 
@@ -411,7 +415,7 @@ describe("one reservation per submission id", () => {
   test("a twin waits for the first call before either touches stock", async () => {
     const { coach } = await basketReady();
     const variant = await createVariant(db, { label: "7 ans", totalQty: 4 });
-    const input = inputOf(coach.id, [{ variantId: variant.id, quantity: 4 }]);
+    const input = inputOf(coach, [{ variantId: variant.id, quantity: 4 }]);
     let twin: ReturnType<typeof confirm> | undefined;
 
     // The first confirmation holds everything and has not committed: the twin
@@ -464,13 +468,19 @@ describe("the booking window", () => {
     ["an admin has closed booking", { closedAt: new Date() }, "closed"],
   ])("%s: nothing is booked", async (_name, row, state) => {
     const coach = await createCoach(db);
+    const team = await createTeam(db, {
+      name: `Équipe ${randomUUID()}`,
+      coachIds: [coach.id],
+    });
     const variant = await createVariant(db, { label: "7 ans", totalQty: 5 });
     if (row) {
       await openWindow(row);
     }
 
     const outcome = await confirm(
-      inputOf(coach.id, [{ variantId: variant.id, quantity: 1 }]),
+      inputOf({ ...coach, teamId: team.id }, [
+        { variantId: variant.id, quantity: 1 },
+      ]),
     );
 
     expect(outcome.status).toBe("window-closed");
@@ -484,11 +494,15 @@ describe("the booking window", () => {
 
   test("a confirmation that began inside the window but waited past the closing date does not book", async () => {
     const coach = await createCoach(db);
+    const team = await createTeam(db, {
+      name: `Équipe ${randomUUID()}`,
+      coachIds: [coach.id],
+    });
     const variant = await createVariant(db, { label: "7 ans", totalQty: 5 });
     const submissionId = randomUUID();
     const input = {
       coachId: coach.id,
-      teamName: "Équipe d'exemple",
+      teamId: team.id,
       submissionId,
       lines: [{ variantId: variant.id, quantity: 1 }],
     };
@@ -528,7 +542,7 @@ describe("the locks an admin waits for", () => {
   test("the booking window row stays locked until the transaction ends", async () => {
     const { coach } = await basketReady();
     const variant = await createVariant(db, { label: "7 ans", totalQty: 5 });
-    const input = inputOf(coach.id, [{ variantId: variant.id, quantity: 1 }]);
+    const input = inputOf(coach, [{ variantId: variant.id, quantity: 1 }]);
     const rollback = new Error("rollback");
     let closing: Promise<unknown> | undefined;
 
@@ -560,7 +574,7 @@ describe("the locks an admin waits for", () => {
     const { coach } = await basketReady();
     const first = await createVariant(db, { label: "7 ans", totalQty: 5 });
     const second = await createVariant(db, { label: "XS", totalQty: 5 });
-    const input = inputOf(coach.id, [
+    const input = inputOf(coach, [
       { variantId: first.id, quantity: 1 },
       { variantId: second.id, quantity: 1 },
     ]);

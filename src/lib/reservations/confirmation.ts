@@ -7,7 +7,6 @@ import {
   type BookingWindowStatus,
   bookingWindowStatus,
 } from "@/lib/booking/booking-window";
-import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 import {
   type BasketLineInput,
   type LineOutcome,
@@ -25,7 +24,10 @@ export type ConfirmBasketOutcome =
   | { status: "nothing-booked"; lines: LineOutcome[] }
   // New reservations are time-boxed: outside the window nothing is booked,
   // for admins too. The window is the one the screens show the state of.
-  | { status: "window-closed"; window: BookingWindowStatus };
+  | { status: "window-closed"; window: BookingWindowStatus }
+  // The team is unknown, deactivated, or not one of the coach's teams:
+  // nothing is booked and no stock changes (docs/DECISIONS.md, 034).
+  | { status: "team-unavailable" };
 
 // Byte order, the same for every confirmation: localeCompare would follow the
 // server's locale instead (stock rule 4 needs one order, not a nice one).
@@ -36,13 +38,13 @@ export async function confirmBasket(
   client: Client,
   {
     coachId,
-    teamName,
+    teamId,
     submissionId,
     lines,
   }: {
     // The signed-in account that books: no caller takes it from the input.
     coachId: string;
-    teamName: string;
+    teamId: string;
     submissionId: string;
     lines: BasketLineInput[];
   },
@@ -77,6 +79,21 @@ export async function confirmBasket(
     };
   }
 
+  // The team must be the coach's own and still active. Its row is locked FOR
+  // SHARE, so a deactivation waits for a booking in flight: the reservation
+  // takes the name it checked. An unknown, deactivated or foreign team books
+  // nothing and touches no stock (docs/DECISIONS.md, 034).
+  const [team] = await client.$queryRaw<{ name: string }[]>`
+    SELECT "t"."name" AS "name"
+    FROM "Team" "t"
+    JOIN "_CoachTeams" "ct" ON "ct"."A" = "t"."id"
+    WHERE "t"."id" = ${teamId} AND "ct"."B" = ${coachId}
+      AND "t"."deactivatedAt" IS NULL
+    FOR SHARE OF "t"`;
+  if (!team) {
+    return { status: "team-unavailable" };
+  }
+
   // The window row is read under lock and stays locked until the transaction
   // ends, so an admin closing booking waits for confirmations in flight.
   const window = await bookingWindowStatus(client, { lock: true });
@@ -109,7 +126,10 @@ export async function confirmBasket(
   const reservation = await client.reservation.create({
     data: {
       coachId,
-      teamName: normalizeCostumeText(teamName),
+      teamId,
+      // The name at booking time: renaming the team later does not rewrite
+      // this reservation's history.
+      teamName: team.name,
       submissionId,
       // What this confirmation answered, returned again for the same
       // submission id (stock rule 5). The whole answer is stored — short,

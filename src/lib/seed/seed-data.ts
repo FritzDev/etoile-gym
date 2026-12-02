@@ -1,6 +1,7 @@
 // What `pnpm db:seed` inserts: the 15 costumes of the UX mock
-// (docs/design/costumes/) and three invented coaches. seed-data.test.ts compares
-// the costumes with the mock. Nothing here is imported from docs/.
+// (docs/design/costumes/), three invented coaches and the teams they book for.
+// seed-data.test.ts compares the costumes with the mock. Nothing here is
+// imported from docs/.
 // Also loaded by scripts run with Node: relative imports, with their extension.
 import type {
   Category,
@@ -10,7 +11,7 @@ import type {
 
 // The ids are fixed: they are how a second run recognises a row. They come from
 // the numbers below, so add new numbers and never renumber or reuse one.
-const seedId = (group: "8001" | "8002" | "8003", number: number) =>
+const seedId = (group: "8001" | "8002" | "8003" | "8004", number: number) =>
   `5eed0000-0000-7000-${group}-${String(number).padStart(12, "0")}`;
 
 // The colours of a variant, from the fixed list. A costume whose colour is only
@@ -118,3 +119,24 @@ export const seedCoaches = [
   ...coach,
   role: "COACH" as const,
 }));
+
+// The teams the example coaches book for: one team shared by two coaches, and
+// one coach with several teams (docs/DECISIONS.md, 034). Names follow the club's
+// age groups; none is a real member.
+export const seedTeams = [
+  {
+    id: seedId("8004", 1),
+    name: "Poussines",
+    coachIds: [seedId("8003", 1), seedId("8003", 2)],
+  },
+  {
+    id: seedId("8004", 2),
+    name: "Benjamins",
+    coachIds: [seedId("8003", 1)],
+  },
+  {
+    id: seedId("8004", 3),
+    name: "Minimes",
+    coachIds: [seedId("8003", 3)],
+  },
+];

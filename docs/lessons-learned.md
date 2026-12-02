@@ -1,11 +1,9 @@
 # Lessons learned
 
-Mistakes already made here and the rule each one gave. Read before starting: the rule in bold,
-then what happened and where. No secrets: the repository is public. Shorten the oldest entries
-before the file passes 100 lines.
+Mistakes already made here and the rule each one gave. Read the rule in bold, then what happened
+and where. No secrets: the repository is public. Keep this file under 100 lines.
 
-**L1 — Before pushing, check the author and committer of every new commit: both must be a GitHub
-`users.noreply.github.com` address.** On T001 Git had no identity and built an email from the computer's names: check `git log --format='%ae %ce' origin/main..HEAD`.
+**L1 — Before pushing, check the author and committer of every new commit: both must be a GitHub `users.noreply.github.com` address.** On T001 Git had no identity and built one from the computer's names: check `git log --format='%ae %ce' origin/main..HEAD`.
 
 **L2 — A check must fail when it cannot run: test that case, not only the finding.** On T001 gitleaks 8.30.1 exited 0 with no leaks when it could not read Git: `scripts/scan-secrets.sh` also fails when its log holds an error.
 
@@ -16,8 +14,7 @@ before the file passes 100 lines.
 **L5 — Check what a security library relaxes in test mode, and force the protection on.** On T002 Better Auth skipped its origin check under `NODE_ENV=test` and any `TEST` variable, so cross-site sign-ins got 200; `src/lib/auth/auth.ts` sets `disableOriginCheck: false`.
 
 **L6 — In end-to-end tests, look only at what is on screen, and run the whole suite: Next.js
-keeps earlier pages in the document, hidden.** On T003 text lookups matched the hidden account
-list, alone passing and failing in the full run: use `getByRole` (`e2e/accounts.spec.ts`).
+keeps earlier pages in the document, hidden.** On T003 lookups matched the hidden list: use `getByRole` (`e2e/accounts.spec.ts`).
 
 **L7 — Leave room below the last button of a screen for a toast, and let the page scroll
 there.** On T003 the « Compte créé. » toast covered « Terminé » on a 360 px screen, on a page that could not scroll further (`src/app/portal/layout.tsx`).
@@ -28,8 +25,7 @@ in.** On T003 deactivating an admin cancelled only their own links; a reset link
 **L9 — To keep a secret out of test output, make tests fail on purpose and search what they
 print: Playwright also quotes addresses a test never handed to it.** On T003 a failing address assertion could print an activation token a page kept in its address: `expectAddress()` (`e2e/support/links.ts`) hides what follows `?` or `#`.
 
-**L10 — In a new worktree, check that `.husky/_` and `src/generated/prisma` exist: a passing hook
-check can come from another checkout's hooks.** On T005 `pnpm install` skipped its scripts, and the worktree's `core.hooksPath` pointed at the main checkout's hooks; `pnpm run prepare` and `pnpm run postinstall` fixed it.
+**L10 — In a new worktree, check that `.husky/_` and `src/generated/prisma` exist.** On T005 `pnpm install` skipped its scripts and the worktree's hooks pointed at the main checkout: `pnpm run prepare` and `pnpm run postinstall` fixed it.
 
 **L11 — To say where a connection goes, ask the driver that connects: reading the address a
 second way can give another answer.** On T003 `pnpm admin:create` could show one server while changing another: the PostgreSQL driver also reads `host` and `port` from the query string (`src/lib/accounts/admin-cli.ts`).
@@ -46,9 +42,7 @@ even with no database to reach.** On #32 `pnpm typecheck` failed with `DATABASE_
 **L15 — After moving modules, search the whole repository for the old paths and run
 `pnpm typecheck` and `pnpm test:coverage`, even on a branch that only edits docs.** On #29 `scripts/check-migrations.ts` still imported the old paths: importers outside `src/` are the ones refactors forget.
 
-**L16 — In this Next.js version a page's default export cannot `await` outside `<Suspense>`, so
-its access check belongs in the Suspense-wrapped child.** On #17 moving `requireAccess` to the top of `CataloguePage` failed `next build` with "encountered uncached or runtime data during
-prerendering".
+**L16 — In this Next.js version a page's default export cannot `await` outside `<Suspense>`, so its access check belongs in the Suspense-wrapped child.** On #17 moving `requireAccess` to the top of `CataloguePage` failed `next build` with "encountered uncached or runtime data during prerendering".
 
 **L17 — When a test checks that the screen it just left no longer holds a secret, poll: Next.js
 cleans that page up a tick after the next one appears.** On #17 (WebKit) the greeting was visible while the hidden form still held the link ~20 ms: poll `browserHolds` (`expectBrowserForgets`).
@@ -80,11 +74,7 @@ label: as text « 10 ans » sorts before « 8 ans ».** On #20 the reservations 
 **L26 — Type a refusal-message map over the actions' refusal statuses, derived from their result
 types, so a status without a message fails to compile instead of falling back silently.** On #20 `refusalMessage(status: string)` showed the generic failure for any unknown key (`src/lib/reservations/messages.ts`); `src/lib/booking/messages.ts` and `src/lib/catalogue/messages.ts` still take `string` — retype them the same way when next touched.
 
-**L27 — An end-to-end assertion on a screen that lists the whole table must filter by the test's
-token: the run's three browser projects share one database, and each project's rows stay for the
-next.** On #22 the losses list passed with `toHaveCount(1)` on desktop, then failed with 2 and 3 on
-phone and WebKit (`e2e/returns.spec.ts`). L21's token says which row is yours; count or read only
-inside `filter({ hasText: token })`.
+**L27 — An end-to-end assertion on a screen that lists the whole table must filter by the test's token: the run's three browser projects share one database, and each project's rows stay for the next.** On #22 the losses list passed on desktop, then failed with 2 and 3 on phone and WebKit (`e2e/returns.spec.ts`): count or read only inside `filter({ hasText: token })`.
 
 **L28 — Read `event.currentTarget` in the handler, never inside a `setState` updater: the updater
 runs during the next render, after React has cleared it.** On #22 round 1 the new "cleared field"
@@ -92,8 +82,17 @@ test crashed the return form with "Cannot read properties of null (reading 'valu
 had worked until the test's interaction order changed: capture the value into a variable before
 the updater (`src/app/portal/manage/reservations/[id]/return-form.tsx`).
 
-**L29 — In the test browser a toast never times out (its timer stays paused while the window is not
-focused), so a stack over a form's last button never leaves on its own: close the toasts before
-clicking there — by slot, because the role engine cannot see the portal's buttons.** On #22 rounds 2
-and 3 the phone and WebKit runs timed out clicking the return button under the stack; a
-`getByRole("Fermer")` loop closed nothing: address `[data-slot='toast-close']` first (`e2e/returns.spec.ts`).
+**L29 — In the test browser a toast never times out, so close the stack before clicking a form's last button — by slot, because the role engine cannot see the portal's buttons.** On #22 the phone and WebKit runs timed out under the stack; a `getByRole("Fermer")` loop closed nothing: address `[data-slot='toast-close']` (`e2e/returns.spec.ts`).
+
+**L30 — Read a multi-value form field from the `FormData` object, never from the form element.** On
+#63 `event.currentTarget.getAll("teamIds")` threw in the browser and the save sent nothing: it is
+`new FormData(form).getAll(...)`. A client exception leaves no server log; a missing toast is the sign.
+
+**L31 — A form that shows a subset of a set must not replace the whole set: keep what it cannot
+show, and never give that field a default in the update schema.** On #63 saving an account detached a coach from a deactivated team the form hid, and an omitted `teamIds` became « remove every team ».
+
+**L32 — Coverage is checked per file, so a new catch or fallback needs a test for each side: all tests green can still fail CI on branches.** On #63 the race tests covered only the « name taken » path of `nameTakenByRace`, and `pnpm test:coverage` refused `src/lib/teams/teams.ts` at 77.5% branches while 1185 tests passed.
+
+**L33 — A migration that rewrites existing rows is untested by a suite whose database is migrated empty: run its own SQL on crafted rows.** On #63 the team backfill was the only data rewrite in the PR and nothing ran it; a scratch schema built with `LIKE public."Team" INCLUDING ALL` plus the migration's marked SQL proved every case/accent/NBSP/NFD/blank/150-character name gets a team (`src/lib/teams/team-backfill.integration.test.ts`).
+
+**L34 — Give the e2e job time for Playwright's system dependencies: `playwright install --with-deps` runs apt on every run, even on a browser cache hit.** On #65 the job hit its 20-minute cap while apt was downloading at ~380 kB/s, before a single test ran: the cap now leaves room for the install as well as the tests (`.github/workflows/ci.yml`).

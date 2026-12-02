@@ -61,7 +61,7 @@ export async function confirmBasket(
     const outcome = await db.$transaction((tx) =>
       runConfirmation(tx, {
         coachId: access.user.id,
-        teamName: parsed.data.teamName,
+        teamId: parsed.data.teamId,
         submissionId: parsed.data.submissionId,
         lines: parsed.data.lines,
       }),
