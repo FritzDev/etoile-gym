@@ -1,5 +1,19 @@
 // The words of the catalogue screens. Terms follow docs/GLOSSARY.md.
+import type {
+  CreateModelResult,
+  CreateVariantResult,
+  ModelArchiveResult,
+  Refusal,
+  UpdateModelResult,
+  UpdateVariantResult,
+  VariantArchiveResult,
+} from "@/app/portal/manage/catalogue/actions";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
+
+// The statuses a result can answer with, success ones included.
+type ResultStatus<T> = T extends { status: infer Status extends string }
+  ? Status
+  : never;
 
 // The coaches' catalogue. The selected size and colour, when any, say what the
 // count is about: with both, only the variants that match both are counted.
@@ -21,8 +35,32 @@ export function variantQuantityLabel(available: number, total: number) {
   return `${available} disponible${available > 1 ? "s" : ""} sur ${total}`;
 }
 
-// The admin screens.
-const refusals = {
+// Every status the catalogue actions answer when they did not do their work:
+// the results minus their success statuses and the ones their form words
+// itself (invalid-fields, size-taken, not-enough-available), plus the colour
+// refusal the actions word as a field error before returning. A refusal added
+// to one of the results fails to compile until the Record below has its
+// message (docs/lessons-learned.md, L26).
+export type RefusalStatus =
+  | Refusal["status"]
+  | "color-unavailable"
+  | Exclude<ResultStatus<CreateModelResult>, "created" | "invalid-fields">
+  | Exclude<ResultStatus<UpdateModelResult>, "updated" | "invalid-fields">
+  | Exclude<ResultStatus<ModelArchiveResult>, "archived" | "restored">
+  | Exclude<
+      ResultStatus<CreateVariantResult>,
+      "created" | "invalid-fields" | "size-taken"
+    >
+  | Exclude<
+      ResultStatus<UpdateVariantResult>,
+      "updated" | "invalid-fields" | "size-taken" | "not-enough-available"
+    >
+  | Exclude<ResultStatus<VariantArchiveResult>, "archived" | "restored">;
+
+// The refusals of the catalogue actions. The two access ones are normally
+// handled by leaveWithoutAccess, which leaves the page: they are worded here
+// so the Record stays complete anyway.
+const refusals: Record<RefusalStatus, string> = {
   invalid: "La demande n’est pas valable. Rechargez la page.",
   failed: "L’opération a échoué. Réessayez.",
   "not-found": "Cet élément est introuvable.",
@@ -32,10 +70,12 @@ const refusals = {
   "model-archived":
     "Ce costume est archivé. Restaurez-le pour ajouter une taille.",
   "color-unavailable": "Cette couleur n’est plus proposée. Rechargez la page.",
-} as const;
+  "signed-out": "Votre session a pris fin. Reconnectez-vous.",
+  forbidden: "Vous n’avez plus accès à cette page.",
+};
 
-export function refusalMessage(status: string) {
-  return refusals[status as keyof typeof refusals] ?? refusals.failed;
+export function refusalMessage(status: RefusalStatus) {
+  return refusals[status];
 }
 
 // The colour admin screen. A colour is deactivated, never deleted.

@@ -99,7 +99,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
         }),
       (result) => {
         setChangingArchive(false);
-        if (result.status === (variant.archived ? "restored" : "archived")) {
+        if (result.status === "restored" || result.status === "archived") {
           toast.add({
             title: variant.archived ? "Taille restaurée." : "Taille archivée.",
             type: "success",

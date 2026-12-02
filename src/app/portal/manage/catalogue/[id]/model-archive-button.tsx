@@ -36,7 +36,7 @@ export function ModelArchiveButton({
       () => (archived ? restoreModel : archiveModel)({ costumeModelId }),
       (result) => {
         setPending(false);
-        if (result.status === (archived ? "restored" : "archived")) {
+        if (result.status === "restored" || result.status === "archived") {
           toast.add({
             title: archived ? "Costume restauré." : "Costume archivé.",
             type: "success",
