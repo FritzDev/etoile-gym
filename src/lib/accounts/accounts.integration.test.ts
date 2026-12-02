@@ -361,6 +361,71 @@ describe("a coach's teams", () => {
       }),
     ).toEqual({ teams: [{ id: other.id }] });
   });
+
+  test("a deactivated team stays attached when another field changes", async () => {
+    const admin = await member("ADMIN");
+    const coach = await member();
+    const active = await createTeam(db, {
+      name: "Poussines",
+      coachIds: [coach.id],
+    });
+    const inactive = await createTeam(db, {
+      name: "Minimes",
+      coachIds: [coach.id],
+    });
+    await db.team.update({
+      where: { id: inactive.id },
+      data: { deactivatedAt: new Date() },
+    });
+    const user = await db.user.findUniqueOrThrow({ where: { id: coach.id } });
+
+    // The form only shows active teams, so it posts that one alone.
+    expect(
+      await editAccount(db, {
+        actorId: admin.id,
+        userId: coach.id,
+        version: user.updatedAt.toISOString(),
+        name: "Camille Renommée",
+        email: coach.email,
+        role: "COACH",
+        teamIds: [active.id],
+      }),
+    ).toMatchObject({ status: "updated" });
+    const { teams } = await db.user.findUniqueOrThrow({
+      where: { id: coach.id },
+      select: { teams: { select: { id: true } } },
+    });
+    expect(teams.map(({ id }) => id).sort()).toEqual(
+      [active.id, inactive.id].sort(),
+    );
+  });
+
+  test("an edit that does not manage teams leaves them as they are", async () => {
+    const admin = await member("ADMIN");
+    const coach = await member();
+    const team = await createTeam(db, {
+      name: "Poussines",
+      coachIds: [coach.id],
+    });
+    const user = await db.user.findUniqueOrThrow({ where: { id: coach.id } });
+
+    expect(
+      await editAccount(db, {
+        actorId: admin.id,
+        userId: coach.id,
+        version: user.updatedAt.toISOString(),
+        name: "Camille Renommée",
+        email: coach.email,
+        role: "COACH",
+      }),
+    ).toMatchObject({ status: "updated" });
+    expect(
+      await db.user.findUniqueOrThrow({
+        where: { id: coach.id },
+        select: { teams: { select: { id: true } } },
+      }),
+    ).toEqual({ teams: [{ id: team.id }] });
+  });
 });
 
 describe("the three states", () => {

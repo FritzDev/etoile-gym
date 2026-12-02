@@ -155,6 +155,7 @@ async function lockAccount(tx: Prisma.TransactionClient, userId: string) {
       deactivatedAt: true,
       updatedAt: true,
       accounts: { where: withPassword, select: { id: true } },
+      teams: { select: { id: true, deactivatedAt: true } },
     },
   });
 }
@@ -308,9 +309,24 @@ export function editAccount(
       return { status: "invalid-teams" as const };
     }
 
-    // An admin has no team. A coach's teams are replaced by the form's choice;
-    // a caller that does not manage teams leaves them as they are.
-    const nextTeamIds = role === "ADMIN" ? [] : teamIds;
+    // An admin has no team. A coach's active teams are replaced by the form's
+    // choice, but the form only shows active teams: a deactivated one the coach
+    // already has stays attached, or any unrelated edit would detach the coach
+    // and reactivating the team later would not bring them back. A caller that
+    // does not manage teams leaves them as they are.
+    const nextTeamIds =
+      role === "ADMIN"
+        ? []
+        : teamIds === undefined
+          ? undefined
+          : [
+              ...new Set([
+                ...teamIds,
+                ...account.teams
+                  .filter((team) => team.deactivatedAt !== null)
+                  .map((team) => team.id),
+              ]),
+            ];
     await tx.user.update({
       where: { id: userId },
       data: {

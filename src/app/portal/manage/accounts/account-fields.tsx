@@ -16,12 +16,16 @@ export function AccountFields({
   defaults,
   teams,
   defaultTeamIds,
+  inactiveTeams = [],
   errors,
 }: {
   defaults: { name: string; email: string; role: Role };
   // The active teams, the only ones that can be chosen.
   teams: { id: string; name: string }[];
   defaultTeamIds: string[];
+  // The coach's deactivated teams: kept on save, shown but not choosable and
+  // never posted, since only an active team may be chosen.
+  inactiveTeams?: { id: string; name: string }[];
   errors: AccountErrors;
 }) {
   // Next.js keeps earlier forms in the document: no two may share an id.
@@ -101,7 +105,7 @@ export function AccountFields({
           aria-describedby={errors.teamIds ? teamsErrorId : undefined}
         >
           <legend className="mb-2 text-sm font-medium">Équipes</legend>
-          {teams.length === 0 ? (
+          {teams.length === 0 && inactiveTeams.length === 0 ? (
             <p className="text-muted-foreground">
               Aucune équipe active. Un gestionnaire peut en créer depuis la
               gestion des équipes.
@@ -121,6 +125,23 @@ export function AccountFields({
                     className="size-4 shrink-0 accent-primary"
                   />
                   <span className="break-words">{team.name}</span>
+                </label>
+              ))}
+              {inactiveTeams.map((team) => (
+                <label
+                  key={team.id}
+                  className="flex min-h-11 items-center gap-3 rounded-lg border p-3 opacity-60"
+                >
+                  {/* Checked and disabled: the link is kept, and not posted. */}
+                  <input
+                    type="checkbox"
+                    defaultChecked
+                    disabled
+                    className="size-4 shrink-0 accent-primary"
+                  />
+                  <span className="break-words">
+                    {team.name} <span className="text-sm">(désactivée)</span>
+                  </span>
                 </label>
               ))}
             </div>

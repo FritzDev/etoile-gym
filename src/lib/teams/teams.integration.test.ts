@@ -119,6 +119,53 @@ describe("what an admin does with teams", () => {
     });
   });
 
+  test("a name taken between the check and the write is refused, not a failure", async () => {
+    const name = `Équipe ${randomUUID()}`;
+    // Another admin's transaction holds the name, uncommitted: the read made
+    // by createTeam cannot see it, so only the unique index can decide. This
+    // is the race the advisory lock and the P2002 fallback are there for.
+    let inserted = () => {};
+    const hasInserted = new Promise<void>((resolve) => {
+      inserted = resolve;
+    });
+    const holding = db.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        INSERT INTO "Team" ("id", "name", "updatedAt")
+        VALUES (${randomUUID()}, ${name}, now())`;
+      inserted();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    await hasInserted;
+
+    const result = await addTeam(db, { name });
+    await holding;
+
+    expect(result).toMatchObject({ status: "name-taken" });
+    expect(await db.team.count({ where: { name } })).toBe(1);
+  });
+
+  test("counts only the coaches who can book", async () => {
+    const coach = await createCoach(db);
+    const deactivated = await createCoach(db);
+    const promoted = await createCoach(db);
+    const team = await createTeam(db, {
+      name: "Poussines",
+      coachIds: [coach.id, deactivated.id, promoted.id],
+    });
+    await db.user.update({
+      where: { id: deactivated.id },
+      data: { deactivatedAt: new Date() },
+    });
+    await db.user.update({
+      where: { id: promoted.id },
+      data: { role: "ADMIN" },
+    });
+
+    expect(await listTeams(db)).toEqual([
+      { id: team.id, name: "Poussines", deactivated: false, coachCount: 1 },
+    ]);
+  });
+
   test("renames a team, and refuses a name another team uses", async () => {
     const first = await createTeam(db, { name: "Poussines" });
     const second = await createTeam(db, { name: "Benjamins" });

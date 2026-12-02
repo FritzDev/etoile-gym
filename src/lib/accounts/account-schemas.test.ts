@@ -66,6 +66,18 @@ describe("the teams of an account", () => {
     ).toEqual([teamId]);
   });
 
+  test("an update without teamIds leaves the teams alone, not empty", () => {
+    const parsed = accountUpdateSchema.parse({
+      name: valid.name,
+      email: valid.email,
+      role: "COACH",
+      userId,
+      version: "2026-12-01T10:00:00.000Z",
+    });
+
+    expect(parsed.teamIds).toBeUndefined();
+  });
+
   test("refuses a duplicate team and something that is not a team id", () => {
     expect(
       accountSchema

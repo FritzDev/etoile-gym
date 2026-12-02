@@ -21,14 +21,13 @@ const accountBase = z.object({
   name: nameSchema,
   email: emailSchema,
   role: roleSchema,
-  teamIds: teamIdsSchema.default([]),
 });
 
-function withTeamRule<T extends z.ZodType<{ role: string; teamIds: string[] }>>(
-  schema: T,
-) {
+function withTeamRule<
+  T extends z.ZodType<{ role: string; teamIds?: string[] }>,
+>(schema: T) {
   return schema.superRefine((value, context) => {
-    if (value.role === "ADMIN" && value.teamIds.length > 0) {
+    if (value.role === "ADMIN" && (value.teamIds?.length ?? 0) > 0) {
       context.addIssue({
         code: "custom",
         path: ["teamIds"],
@@ -38,7 +37,9 @@ function withTeamRule<T extends z.ZodType<{ role: string; teamIds: string[] }>>(
   });
 }
 
-export const accountSchema = withTeamRule(accountBase);
+export const accountSchema = withTeamRule(
+  accountBase.extend({ teamIds: teamIdsSchema.default([]) }),
+);
 
 export const accountIdSchema = z.uuid();
 
@@ -50,6 +51,9 @@ export const accountUpdateSchema = withTeamRule(
     // When the account was last changed, as the edit form was loaded: a form
     // opened earlier must not overwrite a newer change.
     version: z.iso.datetime(),
+    // No default: an update that leaves teamIds out keeps the coach's teams as
+    // they are, and a stale client cannot wipe them by omitting the field.
+    teamIds: teamIdsSchema.optional(),
   }),
 );
 

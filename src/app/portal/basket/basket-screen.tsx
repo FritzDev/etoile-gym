@@ -133,21 +133,44 @@ export function BasketScreen({
   const availableTeamIds = teams.map((team) => team.id);
   const teamIdsKey = availableTeamIds.join(",");
 
-  // Read this account's basket once the browser can store it. The server's
-  // HTML cannot know it: the basket is not in the database.
+  // Read this account's basket once, when the browser can store it. The
+  // server's HTML cannot know it: the basket is not in the database.
+  // The teams are reconciled by the effect below, never by re-reading storage:
+  // a change made just before, not yet written, must not be replaced by the
+  // stored copy.
   useEffect(() => {
     const storage = phoneStorage();
     if (storage) {
-      const stored = readBasket(storage, userId);
-      const ids = teamIdsKey === "" ? [] : teamIdsKey.split(",");
-      const { basket: next, cleared } = reconcileBasketTeam(stored, ids);
-      setBasket(next);
-      if (cleared) {
-        setTeamNotice(basketTeamChangedMessage);
-      }
+      setBasket(readBasket(storage, userId));
     }
     setLoaded(true);
-  }, [userId, teamIdsKey]);
+  }, [userId]);
+
+  // The latest basket, so the team reconciliation below never works from a
+  // snapshot taken before an edit.
+  const currentBasket = useRef(basket);
+  useEffect(() => {
+    currentBasket.current = basket;
+  }, [basket]);
+
+  // An admin changed this coach's teams after the page was loaded: only the
+  // chosen team is reconciled, the lines stay as they are in memory.
+  useEffect(() => {
+    if (!loaded) {
+      return;
+    }
+    const ids = teamIdsKey === "" ? [] : teamIdsKey.split(",");
+    const { basket: next, cleared } = reconcileBasketTeam(
+      currentBasket.current,
+      ids,
+    );
+    if (next !== currentBasket.current) {
+      setBasket(next);
+    }
+    if (cleared) {
+      setTeamNotice(basketTeamChangedMessage);
+    }
+  }, [loaded, teamIdsKey]);
 
   // Next.js keeps the catalogue page hidden. Coming back here must show what
   // was added since the basket was last read.

@@ -1,8 +1,7 @@
 # Lessons learned
 
-Mistakes already made here and the rule each one gave. Read before starting: the rule in bold,
-then what happened and where. No secrets: the repository is public. Shorten the oldest entries
-before the file passes 100 lines.
+Mistakes already made here and the rule each one gave. Read the rule in bold, then what happened
+and where. No secrets: the repository is public. Keep this file under 100 lines.
 
 **L1 — Before pushing, check the author and committer of every new commit: both must be a GitHub
 `users.noreply.github.com` address.** On T001 Git had no identity and built an email from the computer's names: check `git log --format='%ae %ce' origin/main..HEAD`.
@@ -16,8 +15,7 @@ before the file passes 100 lines.
 **L5 — Check what a security library relaxes in test mode, and force the protection on.** On T002 Better Auth skipped its origin check under `NODE_ENV=test` and any `TEST` variable, so cross-site sign-ins got 200; `src/lib/auth/auth.ts` sets `disableOriginCheck: false`.
 
 **L6 — In end-to-end tests, look only at what is on screen, and run the whole suite: Next.js
-keeps earlier pages in the document, hidden.** On T003 text lookups matched the hidden account
-list, alone passing and failing in the full run: use `getByRole` (`e2e/accounts.spec.ts`).
+keeps earlier pages in the document, hidden.** On T003 lookups matched the hidden list: use `getByRole` (`e2e/accounts.spec.ts`).
 
 **L7 — Leave room below the last button of a screen for a toast, and let the page scroll
 there.** On T003 the « Compte créé. » toast covered « Terminé » on a 360 px screen, on a page that could not scroll further (`src/app/portal/layout.tsx`).
@@ -28,8 +26,7 @@ in.** On T003 deactivating an admin cancelled only their own links; a reset link
 **L9 — To keep a secret out of test output, make tests fail on purpose and search what they
 print: Playwright also quotes addresses a test never handed to it.** On T003 a failing address assertion could print an activation token a page kept in its address: `expectAddress()` (`e2e/support/links.ts`) hides what follows `?` or `#`.
 
-**L10 — In a new worktree, check that `.husky/_` and `src/generated/prisma` exist: a passing hook
-check can come from another checkout's hooks.** On T005 `pnpm install` skipped its scripts, and the worktree's `core.hooksPath` pointed at the main checkout's hooks; `pnpm run prepare` and `pnpm run postinstall` fixed it.
+**L10 — In a new worktree, check that `.husky/_` and `src/generated/prisma` exist.** On T005 `pnpm install` skipped its scripts and the worktree's hooks pointed at the main checkout: `pnpm run prepare` and `pnpm run postinstall` fixed it.
 
 **L11 — To say where a connection goes, ask the driver that connects: reading the address a
 second way can give another answer.** On T003 `pnpm admin:create` could show one server while changing another: the PostgreSQL driver also reads `host` and `port` from the query string (`src/lib/accounts/admin-cli.ts`).
@@ -97,3 +94,6 @@ the updater (`src/app/portal/manage/reservations/[id]/return-form.tsx`).
 **L30 — Read a multi-value form field from the `FormData` object, never from the form element.** On
 #63 `event.currentTarget.getAll("teamIds")` threw in the browser and the save sent nothing: it is
 `new FormData(form).getAll(...)`. A client exception leaves no server log; a missing toast is the sign.
+
+**L31 — A form that shows a subset of a set must not replace the whole set: keep what it cannot
+show, and never give that field a default in the update schema.** On #63 saving an account detached a coach from a deactivated team the form hid, and an omitted `teamIds` became « remove every team ».

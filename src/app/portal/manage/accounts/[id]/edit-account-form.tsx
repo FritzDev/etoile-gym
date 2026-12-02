@@ -169,6 +169,9 @@ export function EditAccountForm({
           defaults={account}
           teams={teams}
           defaultTeamIds={account.teams.map(({ id }) => id)}
+          inactiveTeams={account.teams
+            .filter((team) => team.deactivated)
+            .map(({ id, name }) => ({ id, name }))}
           errors={errors}
         />
         <p className="text-muted-foreground">

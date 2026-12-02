@@ -25,7 +25,13 @@ export async function listTeams(client: Client): Promise<TeamSummary[]> {
       id: true,
       name: true,
       deactivatedAt: true,
-      _count: { select: { coaches: true } },
+      // Only those who can book for it: a deactivated account or a user who is
+      // now an admin is still linked, but the screen must not count them.
+      _count: {
+        select: {
+          coaches: { where: { deactivatedAt: null, role: "COACH" } },
+        },
+      },
     },
   });
   return byFrenchName(
@@ -72,6 +78,39 @@ async function findByName(client: Client, name: string) {
   return team ?? null;
 }
 
+// Two admins naming a team at the same moment must not both pass the read
+// below: the lock is taken on the name as the database compares it, so the
+// second waits and then sees the first one's team. $executeRaw, because the
+// lock returns no column.
+async function lockName(tx: Prisma.TransactionClient, name: string) {
+  await tx.$executeRaw`
+    SELECT pg_advisory_xact_lock(
+      hashtext('etoile-gym:team-name'),
+      hashtext("team_name_key"(${name})))`;
+}
+
+function hasCode(error: unknown, code: string) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === code
+  );
+}
+
+// A unique violation still means the name is taken: the index decided a race
+// the lock could not prevent (another path wrote the name, say).
+async function nameTakenByRace(client: Client, name: string) {
+  const raced = await findByName(client, name);
+  return raced
+    ? {
+        status: "name-taken" as const,
+        deactivated: raced.deactivatedAt !== null,
+        teamId: raced.id,
+      }
+    : null;
+}
+
 export type CreateTeamResult =
   | { status: "created"; teamId: string }
   | { status: "name-taken"; deactivated: boolean; teamId: string };
@@ -80,18 +119,33 @@ export async function createTeam(
   client: PrismaClient,
   { name }: { name: string },
 ): Promise<CreateTeamResult> {
-  return client.$transaction(async (tx) => {
-    const existing = await findByName(tx, name);
-    if (existing) {
-      return {
-        status: "name-taken" as const,
-        deactivated: existing.deactivatedAt !== null,
-        teamId: existing.id,
-      };
+  try {
+    return await client.$transaction(async (tx) => {
+      await lockName(tx, name);
+      const existing = await findByName(tx, name);
+      if (existing) {
+        return {
+          status: "name-taken" as const,
+          deactivated: existing.deactivatedAt !== null,
+          teamId: existing.id,
+        };
+      }
+      const team = await tx.team.create({
+        data: { name },
+        select: { id: true },
+      });
+      return { status: "created" as const, teamId: team.id };
+    });
+  } catch (error) {
+    if (!hasCode(error, "P2002")) {
+      throw error;
     }
-    const team = await tx.team.create({ data: { name }, select: { id: true } });
-    return { status: "created" as const, teamId: team.id };
-  });
+    const taken = await nameTakenByRace(client, name);
+    if (!taken) {
+      throw error;
+    }
+    return taken;
+  }
 }
 
 export type RenameTeamResult =
@@ -103,30 +157,42 @@ export async function renameTeam(
   client: PrismaClient,
   { teamId, name }: { teamId: string; name: string },
 ): Promise<RenameTeamResult> {
-  return client.$transaction(async (tx) => {
-    const team = await tx.team.findUnique({
-      where: { id: teamId },
-      select: { id: true },
+  try {
+    return await client.$transaction(async (tx) => {
+      const team = await tx.team.findUnique({
+        where: { id: teamId },
+        select: { id: true },
+      });
+      if (!team) {
+        return { status: "not-found" as const };
+      }
+      await lockName(tx, name);
+      const existing = await findByName(tx, name);
+      if (existing && existing.id !== teamId) {
+        return {
+          status: "name-taken" as const,
+          deactivated: existing.deactivatedAt !== null,
+          teamId: existing.id,
+        };
+      }
+      const changed = await tx.team.updateMany({
+        where: { id: teamId },
+        data: { name },
+      });
+      return changed.count === 1
+        ? { status: "renamed" as const }
+        : { status: "not-found" as const };
     });
-    if (!team) {
-      return { status: "not-found" as const };
+  } catch (error) {
+    if (!hasCode(error, "P2002")) {
+      throw error;
     }
-    const existing = await findByName(tx, name);
-    if (existing && existing.id !== teamId) {
-      return {
-        status: "name-taken" as const,
-        deactivated: existing.deactivatedAt !== null,
-        teamId: existing.id,
-      };
+    const taken = await nameTakenByRace(client, name);
+    if (!taken || taken.teamId === teamId) {
+      throw error;
     }
-    const changed = await tx.team.updateMany({
-      where: { id: teamId },
-      data: { name },
-    });
-    return changed.count === 1
-      ? { status: "renamed" as const }
-      : { status: "not-found" as const };
-  });
+    return taken;
+  }
 }
 
 export type TeamStateResult =

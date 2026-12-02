@@ -44,21 +44,48 @@ CREATE INDEX "_CoachTeams_B_index" ON "_CoachTeams"("B");
 -- AlterTable
 ALTER TABLE "Reservation" ADD COLUMN "teamId" TEXT;
 
--- The teams of the reservations already stored, one per spelling-insensitive
--- name. A name longer than 100 characters is cut, as the product now forbids.
+-- The teams of the reservations already stored, one per name as the database
+-- compares it. The name is cleaned the way the product now stores it: without
+-- the formatting characters the check refuses, with single spaces, trimmed and
+-- cut to 100 characters. A name left blank becomes one shared « Équipe sans
+-- nom », so the check holds and the backfill never aborts.
+WITH "cleaned" AS (
+  SELECT "id",
+         btrim(left(regexp_replace(normalize(regexp_replace("teamName",
+           '[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]', '', 'g'), NFC),
+           '[[:space:]\u00A0\u2007\u202F]+', ' ', 'g'), 100), ' ') AS "name"
+  FROM "Reservation"
+), "named" AS (
+  SELECT "id",
+         CASE WHEN "name" = '' THEN 'Équipe sans nom' ELSE "name" END AS "name"
+  FROM "cleaned"
+)
 INSERT INTO "Team" ("id", "name", "createdAt", "updatedAt")
-SELECT gen_random_uuid()::text,
-       left(btrim(regexp_replace(normalize(min("teamName"), NFC),
-         '[[:space:]\u00A0\u2007\u202F]+', ' ', 'g'), ' '), 100),
-       now(), now()
-FROM "Reservation"
-GROUP BY "team_name_key"("teamName");
+SELECT gen_random_uuid()::text, "name", now(), now()
+FROM (
+  SELECT DISTINCT ON ("team_name_key"("name")) "name"
+  FROM "named"
+  ORDER BY "team_name_key"("name")
+) AS "groups";
 
+-- Joined on the normalized key, not on the exact spelling: a reservation whose
+-- name differs by case or accents from the team's chosen spelling still gets
+-- its team, so the NOT NULL below cannot abort.
 UPDATE "Reservation" AS "r"
 SET "teamId" = "t"."id"
-FROM "Team" AS "t"
-WHERE "t"."name" = left(btrim(regexp_replace(normalize("r"."teamName", NFC),
-        '[[:space:]\u00A0\u2007\u202F]+', ' ', 'g'), ' '), 100);
+FROM (
+  SELECT "id",
+         CASE WHEN "name" = '' THEN 'Équipe sans nom' ELSE "name" END AS "name"
+  FROM (
+    SELECT "id",
+           btrim(left(regexp_replace(normalize(regexp_replace("teamName",
+             '[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]', '', 'g'), NFC),
+             '[[:space:]\u00A0\u2007\u202F]+', ' ', 'g'), 100), ' ') AS "name"
+    FROM "Reservation"
+  ) AS "cleaned"
+) AS "n"
+JOIN "Team" AS "t" ON "team_name_key"("t"."name") = "team_name_key"("n"."name")
+WHERE "n"."id" = "r"."id";
 
 ALTER TABLE "Reservation" ALTER COLUMN "teamId" SET NOT NULL;
 
