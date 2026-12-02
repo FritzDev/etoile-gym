@@ -113,3 +113,30 @@ test("an incomplete sign-in form also gets a toast", async ({ page }) => {
     toast(page, "Saisissez une adresse e-mail valide."),
   ).toBeVisible();
 });
+
+// A transient message is exposed as a status or alert, not opened as a dialog:
+// a failure is an alert, everything else a polite status. This proves the role
+// assistive technology reads, not what a screen reader says: that check was
+// not made (see the pull request).
+test("toasts expose a status or alert role, never a dialog", async ({
+  page,
+  accounts,
+}) => {
+  const toastRoot = (text: string) =>
+    page.locator("[data-slot='toast']").filter({ hasText: text });
+
+  await page.goto("/sign-in");
+  await page.getByRole("button", { name: "Se connecter" }).click();
+  await expect(
+    toastRoot("Saisissez une adresse e-mail valide."),
+  ).toHaveAttribute("role", "alert");
+
+  await signIn(page, await accounts.newUser());
+  await expect(toastRoot("Connexion réussie.")).toHaveAttribute(
+    "role",
+    "status",
+  );
+  await expect(page.locator("[data-slot='toast'][role='dialog']")).toHaveCount(
+    0,
+  );
+});
