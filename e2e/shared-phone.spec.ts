@@ -114,9 +114,11 @@ test("an incomplete sign-in form also gets a toast", async ({ page }) => {
   ).toBeVisible();
 });
 
-// A transient message is announced, not opened as a dialog: a failure is an
-// alert, everything else a polite status.
-test("toasts are announced as alerts or statuses, never as dialogs", async ({
+// A transient message is exposed as a status or alert, not opened as a dialog:
+// a failure is an alert, everything else a polite status. This proves the role
+// assistive technology reads, not what a screen reader says: that check was
+// not made (see the pull request).
+test("toasts expose a status or alert role, never a dialog", async ({
   page,
   accounts,
 }) => {
