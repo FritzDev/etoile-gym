@@ -10,11 +10,13 @@ is the single mapping between the two. Read it before naming anything; never int
 | --- | --- | --- | --- |
 | costume model | `CostumeModel` | Costume, modèle | One kind of costume, with a name, a category and a photo, for example red tutus |
 | category | `CostumeModel.category`, `Category` | Catégorie | `BOTTOM` (Bas), `TOP` (Hauts), `DRESS_JUMPSUIT` (Robes & combis) |
-| variant | `Variant` | Taille | What stock is counted on: usually a size, sometimes a colour. A model has 1..n variants |
+| variant | `Variant` | Taille | What stock is counted on: a size value, or a colour. A model has 1..n variants |
 | a variant's costume model | `Variant.costumeModel`, `costumeModelId` | Costume | Not `model`, which Prisma uses for something else |
-| variant label | `Variant.label` | Taille | The size or colour shown, for example « 7 ans » |
+| variant label | — (derived by `variantLabel()`) | Taille | The French label shown for a variant, for example « 7 ans », « TU enfant » or « Rouge, Bleu marine ». Never stored |
 | colour | `VariantColor.color`, `Color` | Couleur | A colour of a variant, from the fixed list below. Zero, one or several |
 | size type | `Variant.sizeType`, `SizeType` | Type de taille | `AGE` (Âge), `LETTER` (Lettre), `NUMBER` (Numéro), `ONE_SIZE` (Taille unique, TU), `CUSTOM` (Sur mesure), `COLOR` (Couleur) |
+| size value | `Variant.sizeValue` | Taille | The chosen value of the fixed list of its type, in English (`7`, `XL`, `34`, `ADULT`, `CHILD`, `CUSTOM`). Empty for `COLOR`: the variant is its colours. Unique per model |
+| one size adult/child | `Variant.sizeValue` (`ADULT`, `CHILD`) | TU adulte, TU enfant | The only two one-size values; no other one-size spelling |
 | sort order | `Variant.sortOrder` | Ordre | Order of the variants of a model |
 | photo | `CostumeModel.photoKey` | Photo | The key says where the stored photo is |
 | archive | `archivedAt` | Archiver, Archivé | Hidden and not bookable; the history is kept |

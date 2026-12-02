@@ -10,11 +10,21 @@ import type { Category, Color, SizeType } from "@/generated/prisma/enums";
 import { categorySchema, colorSchema } from "@/lib/catalogue/catalogue-schemas";
 import { colors, sortColors } from "@/lib/catalogue/colors";
 import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
+import {
+  compareVariantOrder,
+  sizeValueLabel,
+  sizeValueRank,
+  toVariantLabelFromRow,
+  variantLabelSelect,
+} from "@/lib/catalogue/sizes";
 
 export type CatalogueVariant = {
   id: string;
-  label: string;
+  // The stored value of the fixed list, null for a colour variant.
+  sizeValue: string | null;
   sizeType: SizeType;
+  // The French label derived from the value or the colours.
+  label: string;
   sortOrder: number;
   // The fixed list's order, whatever order the rows came back in.
   colors: Color[];
@@ -54,7 +64,8 @@ export type CatalogueFiltersInput = {
 
 export type CatalogueSizeGroup = {
   sizeType: SizeType;
-  labels: string[];
+  // The stored value and the French label, in the list's order.
+  sizes: { value: string; label: string }[];
 };
 
 // Ages first: most of the inventory is children's sizes. The rest follows the
@@ -68,15 +79,6 @@ export const sizeTypeOrder: readonly SizeType[] = [
   "COLOR",
 ];
 
-const collator = new Intl.Collator("fr", {
-  numeric: true,
-  sensitivity: "base",
-});
-
-// Letters do not sort the way a dictionary would: XS comes before S, and XXL
-// after XL.
-const letterOrder = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "2XL", "3XL"];
-
 const modelSelect = {
   id: true,
   name: true,
@@ -85,10 +87,8 @@ const modelSelect = {
     where: { archivedAt: null },
     select: {
       id: true,
-      label: true,
-      sizeType: true,
+      ...variantLabelSelect,
       sortOrder: true,
-      colors: { select: { color: true } },
       totalQty: true,
       availableQty: true,
     },
@@ -107,26 +107,34 @@ function byName(
 }
 
 function byVariantOrder(a: CatalogueVariant, b: CatalogueVariant) {
-  return (
-    a.sortOrder - b.sortOrder ||
-    collator.compare(a.label, b.label) ||
-    a.id.localeCompare(b.id)
-  );
+  return a.sortOrder - b.sortOrder || compareVariantOrder(a, b);
 }
 
 function toModel(model: StoredModel): CatalogueModel {
   const variants = model.variants
     .map(
-      ({ id, label, sizeType, sortOrder, colors, totalQty, availableQty }) => ({
+      ({
         id,
-        label,
+        sizeValue,
         sizeType,
         sortOrder,
-        colors: sortColors(colors.map(({ color }) => color)),
+        colors,
         totalQty,
         availableQty,
-        outQty: totalQty - availableQty,
-      }),
+      }) => {
+        const variantColors = sortColors(colors.map(({ color }) => color));
+        return {
+          id,
+          sizeValue,
+          sizeType,
+          label: toVariantLabelFromRow({ sizeType, sizeValue, colors }),
+          sortOrder,
+          colors: variantColors,
+          totalQty,
+          availableQty,
+          outQty: totalQty - availableQty,
+        };
+      },
     )
     .sort(byVariantOrder);
   return {
@@ -183,7 +191,7 @@ export function parseCatalogueFilters(
   const category = categorySchema.safeParse(firstValue(input.category));
   const color = colorSchema.safeParse(firstValue(input.color));
   const availability = firstValue(input.availability);
-  const size = normalizeCostumeText(firstValue(input.size) ?? "").slice(0, 50);
+  const size = normalizeCostumeText(firstValue(input.size) ?? "").slice(0, 10);
 
   return {
     search: normalizeCostumeText(firstValue(input.q) ?? "").slice(0, 100),
@@ -230,49 +238,35 @@ export function matchesSearch(name: string, search: string) {
   return query === "" || normalizeForSearch(name).includes(query);
 }
 
-function sameLabel(a: string, b: string) {
+function sameValue(a: string, b: string) {
   return a.toLocaleLowerCase("fr") === b.toLocaleLowerCase("fr");
 }
 
 // --- Sizes -------------------------------------------------------------------
 
-function compareSizeLabels(sizeType: SizeType, a: string, b: string) {
-  if (sizeType === "LETTER") {
-    const rankA = letterOrder.indexOf(a.toUpperCase());
-    const rankB = letterOrder.indexOf(b.toUpperCase());
-    if (rankA !== rankB) {
-      if (rankA === -1) return 1;
-      if (rankB === -1) return -1;
-      return rankA - rankB;
-    }
-  }
-  return collator.compare(a, b) || a.localeCompare(b, "fr");
-}
-
-// One entry per size across the catalogue, grouped by type. A label that two
-// models use with different types appears once, under the first type.
+// One entry per stored size value across the catalogue, grouped by type, in the
+// order of each fixed list. A colour variant has no value and is left out: the
+// colour filter is where it belongs.
 export function groupCatalogueSizes(
   models: CatalogueModel[],
 ): CatalogueSizeGroup[] {
   const sizes = new Map<
     string,
-    { label: string; sizeType: SizeType; rank: number }
+    { value: string; label: string; sizeType: SizeType; rank: number }
   >();
 
   for (const model of models) {
     for (const variant of model.variants) {
-      // A colour is a size of its own: the colour filter is where it belongs.
-      if (variant.sizeType === "COLOR") {
+      if (variant.sizeType === "COLOR" || variant.sizeValue === null) {
         continue;
       }
-      const key = variant.label.toLocaleLowerCase("fr");
-      const rank = sizeTypeOrder.indexOf(variant.sizeType);
-      const known = sizes.get(key);
-      if (!known || rank < known.rank) {
+      const key = `${variant.sizeType}:${variant.sizeValue}`;
+      if (!sizes.has(key)) {
         sizes.set(key, {
-          label: variant.label,
+          value: variant.sizeValue,
+          label: sizeValueLabel(variant.sizeType, variant.sizeValue),
           sizeType: variant.sizeType,
-          rank,
+          rank: sizeValueRank(variant.sizeType, variant.sizeValue),
         });
       }
     }
@@ -281,28 +275,34 @@ export function groupCatalogueSizes(
   return sizeTypeOrder
     .map((sizeType) => ({
       sizeType,
-      labels: [...sizes.values()]
+      sizes: [...sizes.values()]
         .filter((size) => size.sizeType === sizeType)
-        .map((size) => size.label)
-        .sort((a, b) => compareSizeLabels(sizeType, a, b)),
+        .sort((a, b) => a.rank - b.rank || a.value.localeCompare(b.value, "fr"))
+        .map(({ value, label }) => ({ value, label })),
     }))
-    .filter((group) => group.labels.length > 0);
+    .filter((group) => group.sizes.length > 0);
 }
 
-// The size select can only show a label the catalogue spells the same way. A
-// shared address may use another case, and a size that no longer exists is
-// ignored instead of filtering the list while the select shows « Toutes ».
+export type CatalogueSize = {
+  sizeType: SizeType;
+  value: string;
+  label: string;
+};
+
+// The size select can only show a value the catalogue has. A shared address may
+// use another case, and a size that no longer exists is ignored instead of
+// filtering the list while the select shows « Toutes les tailles ».
 export function resolveCatalogueSize(
   sizes: CatalogueSizeGroup[],
   size: string | null,
-): string | null {
+): CatalogueSize | null {
   if (size === null) {
     return null;
   }
   for (const group of sizes) {
-    const match = group.labels.find((label) => sameLabel(label, size));
+    const match = group.sizes.find(({ value }) => sameValue(value, size));
     if (match) {
-      return match;
+      return { sizeType: group.sizeType, ...match };
     }
   }
   return null;
@@ -337,13 +337,14 @@ export function resolveCatalogueColor(
 
 function variantsFor(model: CatalogueModel, filters: CatalogueFilters) {
   return model.variants.filter((variant) => {
-    // A colour is a size of its own, and the size select does not offer it
-    // (see `groupCatalogueSizes`): a size that another model spells the same
-    // way must not list this model, nor count its colour variant's stock.
+    // A colour variant has no size value, and the size select does not offer
+    // it (see `groupCatalogueSizes`): a size must not list it, nor count its
+    // stock.
     if (filters.size !== null) {
       if (
         variant.sizeType === "COLOR" ||
-        !sameLabel(variant.label, filters.size)
+        variant.sizeValue === null ||
+        !sameValue(variant.sizeValue, filters.size)
       ) {
         return false;
       }

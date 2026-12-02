@@ -1,12 +1,13 @@
-// The one spelling of a costume name or a variant label (docs/DECISIONS.md,
-// 028). Invisible formatting characters are dropped, every kind of space
-// becomes a single space, the ends are trimmed, and the text is composed.
-// The database enforces the same spelling, so both sides of a write must agree.
+// The one spelling of a costume name (docs/DECISIONS.md, 028). A variant's size
+// is a fixed value, so no label is normalized any more (decision 035).
+// Invisible formatting characters are dropped, every kind of space becomes a
+// single space, the ends are trimmed, and the text is composed. The database
+// enforces the same spelling, so both sides of a write must agree.
 export function normalizeCostumeText(value: string) {
   return (
     value
       // Zero-width spaces, joiners, soft hyphens, the byte-order mark and the
-      // other format characters render as nothing and could make two labels look
+      // other format characters render as nothing and could make two names look
       // the same.
       .replace(/\p{Cf}/gu, "")
       // Tabs, line breaks, no-break spaces, figure spaces and the other Unicode

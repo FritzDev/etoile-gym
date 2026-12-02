@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
   type Accounts,
+  closeToasts,
   expect,
   expectNoSidewaysScroll,
   signIn,
@@ -15,22 +16,6 @@ import {
 } from "./support/test.ts";
 
 const main = (page: Page) => page.getByRole("main");
-
-// The toast stack covers the bottom of a phone screen, where a form's last
-// button sits, and in the test browser a toast never leaves on its own (its
-// timer stays paused while the window is not focused): close the toasts, as
-// the admin would, before clicking a button the stack can cover
-// (docs/lessons-learned.md, L29). The role engine cannot see the portal's
-// buttons, so address them by their slot.
-async function closeToasts(page: Page) {
-  const toasts = page.locator("[data-slot='toast']");
-  for (let count = await toasts.count(); count > 0; ) {
-    await toasts.first().locator("[data-slot='toast-close']").click();
-    // One toast may also leave on its own while this runs: any drop will do.
-    await expect.poll(() => toasts.count()).toBeLessThan(count);
-    count = await toasts.count();
-  }
-}
 
 async function openBookingWindow(accounts: Accounts) {
   const now = Date.now();
@@ -60,7 +45,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
 }) => {
   const token = randomUUID().slice(0, 8);
   const modelName = `Tutus du gala ${token}`;
-  const sizeLabel = `Taille ${token}`;
+  const sizeLabel = "7 ans";
   const teamName = `Poussines — pirates ${token}`;
   await openBookingWindow(accounts);
   // Custom labels: a test model must not add a standard size another
@@ -72,8 +57,8 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   const variant = await accounts.client.variant.create({
     data: {
       costumeModelId: model.id,
-      label: sizeLabel,
-      sizeType: "CUSTOM",
+      sizeValue: "7",
+      sizeType: "AGE",
       sortOrder: 0,
       totalQty: 6,
       availableQty: 6,

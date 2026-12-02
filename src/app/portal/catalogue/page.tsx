@@ -69,11 +69,12 @@ async function Catalogue({
   const models = await readCatalogueModels(db);
   const sizes = groupCatalogueSizes(models);
   const colors = catalogueColors(models);
-  // Show the catalogue's own spelling in the selects, and ignore a size or a
+  // Show the catalogue's own values in the selects, and ignore a size or a
   // colour that no active variant offers: the list and the selects must agree.
+  const resolvedSize = resolveCatalogueSize(sizes, parsed.size);
   const filters = {
     ...parsed,
-    size: resolveCatalogueSize(sizes, parsed.size),
+    size: resolvedSize?.value ?? null,
     color: resolveCatalogueColor(colors, parsed.color),
   };
   const listing = listCatalogueModels(models, filters);
@@ -109,7 +110,7 @@ async function Catalogue({
               <ModelCard
                 key={model.id}
                 model={model}
-                size={filters.size}
+                size={resolvedSize?.label ?? null}
                 color={filters.color}
               />
             ))}

@@ -1,5 +1,4 @@
 # Lessons learned
-
 Mistakes already made here and the rule each one gave. Read the rule in bold, then what happened
 and where. No secrets: the repository is public. Keep this file under 100 lines.
 
@@ -14,7 +13,7 @@ and where. No secrets: the repository is public. Keep this file under 100 lines.
 **L5 — Check what a security library relaxes in test mode, and force the protection on.** On T002 Better Auth skipped its origin check under `NODE_ENV=test` and any `TEST` variable, so cross-site sign-ins got 200; `src/lib/auth/auth.ts` sets `disableOriginCheck: false`.
 
 **L6 — In end-to-end tests, look only at what is on screen, and run the whole suite: Next.js
-keeps earlier pages in the document, hidden.** On T003 lookups matched the hidden list: use `getByRole` (`e2e/accounts.spec.ts`).
+keeps earlier pages in the document, hidden.** On T003 lookups matched the hidden list: use `getByRole` (`e2e/accounts.spec.ts`). A one-letter size also sits inside the words of a card or a hidden select: filter a card by its exact title, not `hasText` (`e2e/catalogue.spec.ts`).
 
 **L7 — Leave room below the last button of a screen for a toast, and let the page scroll
 there.** On T003 the « Compte créé. » toast covered « Terminé » on a 360 px screen, on a page that could not scroll further (`src/app/portal/layout.tsx`).
@@ -82,7 +81,7 @@ test crashed the return form with "Cannot read properties of null (reading 'valu
 had worked until the test's interaction order changed: capture the value into a variable before
 the updater (`src/app/portal/manage/reservations/[id]/return-form.tsx`).
 
-**L29 — In the test browser a toast never times out, so close the stack before clicking a form's last button — by slot, because the role engine cannot see the portal's buttons.** On #22 the phone and WebKit runs timed out under the stack; a `getByRole("Fermer")` loop closed nothing: address `[data-slot='toast-close']` (`e2e/returns.spec.ts`).
+**L29 — In the test browser a toast never times out, so close the stack before clicking a form's last button — by slot, because the role engine cannot see the portal's buttons.** On #22 the phone and WebKit runs timed out under the stack; a `getByRole("Fermer")` loop closed nothing: address `[data-slot='toast-close']` (`e2e/returns.spec.ts`). On #64 CI a pointer click on that button waited forever while the stacking toasts moved and covered it: dispatch the button's own click (`dispatchEvent("click")`), give it a short timeout so a toast that leaves on its own cannot hold the test, and let the stack's count decide.
 
 **L30 — Read a multi-value form field from the `FormData` object, never from the form element.** On
 #63 `event.currentTarget.getAll("teamIds")` threw in the browser and the save sent nothing: it is
@@ -91,8 +90,10 @@ the updater (`src/app/portal/manage/reservations/[id]/return-form.tsx`).
 **L31 — A form that shows a subset of a set must not replace the whole set: keep what it cannot
 show, and never give that field a default in the update schema.** On #63 saving an account detached a coach from a deactivated team the form hid, and an omitted `teamIds` became « remove every team ».
 
-**L32 — Coverage is checked per file, so a new catch or fallback needs a test for each side: all tests green can still fail CI on branches.** On #63 the race tests covered only the « name taken » path of `nameTakenByRace`, and `pnpm test:coverage` refused `src/lib/teams/teams.ts` at 77.5% branches while 1185 tests passed.
+**L32 — Coverage is checked per file, so a new catch or fallback needs a test for each side: all tests green can still fail CI on branches.** On #63 the race tests covered only the « name taken » path of `nameTakenByRace`, and `pnpm test:coverage` refused `src/lib/teams/teams.ts` at 77.5% branches while 1185 tests passed. A comparator shared by several screens needs a test in each screen's own file too: on #64 round 2 only my-reservations covered the new tiebreaker.
 
-**L33 — A migration that rewrites existing rows is untested by a suite whose database is migrated empty: run its own SQL on crafted rows.** On #63 the team backfill was the only data rewrite in the PR and nothing ran it; a scratch schema built with `LIKE public."Team" INCLUDING ALL` plus the migration's marked SQL proved every case/accent/NBSP/NFD/blank/150-character name gets a team (`src/lib/teams/team-backfill.integration.test.ts`).
+**L33 — A migration that rewrites existing rows is untested by a suite whose database is migrated empty: run its own SQL on crafted rows.** On #63 the team backfill was the only data rewrite in the PR and nothing ran it; a scratch schema built with `LIKE public."Team" INCLUDING ALL` plus the migration's marked SQL proved every case/accent/NBSP/NFD/blank/150-character name gets a team (`src/lib/teams/team-backfill.integration.test.ts`). On #64 round 2 the variant-sizes migration's four deletes had no such replay either: a scratch schema with the same foreign keys now proves they run child-first (`src/lib/catalogue/variant-sizes-migration.integration.test.ts`).
 
 **L34 — Give the e2e job time for Playwright's system dependencies: `playwright install --with-deps` runs apt on every run, even on a browser cache hit.** On #65 the job hit its 20-minute cap while apt was downloading at ~380 kB/s, before a single test ran: the cap now leaves room for the install as well as the tests (`.github/workflows/ci.yml`).
+
+**L35 — A form's DOM and its React state must agree: `reset()` clears fields without state, and a controlled field is still uncontrolled before hydration.** On #64 the add-variant form reset the DOM only, so after a LETTER size the type select showed AGE while the state still held LETTER, and the next size posted the mismatched pair: remount the fields with a key (or reset their state) and let a repeatable choice such as the size type stay. Its CI then failed only on the iPhone run because a type select changed before hydration was reverted; disable controlled fields until `useHydrated()` (`src/app/portal/manage/catalogue/catalogue-fields.tsx`).

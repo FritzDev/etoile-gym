@@ -72,7 +72,7 @@ async function openWindow() {
 
 async function openBasket() {
   await openWindow();
-  return createVariant(db, { totalQty: 5 });
+  return createVariant(db, { sizeValue: "S", totalQty: 5 });
 }
 
 function basketInput(teamId: string, variantId: string, quantity = 2) {
@@ -306,7 +306,11 @@ describe("what the answer says", () => {
   test("a short line is not booked, and the coach learns what is left", async () => {
     const coach = await signedIn("COACH");
     await openWindow();
-    const { id } = await createVariant(db, { totalQty: 5, availableQty: 2 });
+    const { id } = await createVariant(db, {
+      sizeValue: "S",
+      totalQty: 5,
+      availableQty: 2,
+    });
 
     const result = await actions.confirmBasket(
       basketInput(coach.teamId as string, id, 3),
@@ -413,19 +417,19 @@ describe("reading the stock of the basket's lines", () => {
     });
     const available = await createVariant(db, {
       costumeModelId: model.id,
-      label: "7 ans",
+      sizeValue: "7",
       totalQty: 5,
       availableQty: 3,
     });
     const soldOut = await createVariant(db, {
       costumeModelId: model.id,
-      label: "8 ans",
+      sizeValue: "8",
       totalQty: 2,
       availableQty: 0,
     });
     const archivedVariant = await createVariant(db, {
       costumeModelId: model.id,
-      label: "9 ans",
+      sizeValue: "9",
       totalQty: 2,
       availableQty: 2,
     });
@@ -442,7 +446,7 @@ describe("reading the stock of the basket's lines", () => {
     });
     const inArchivedModel = await createVariant(db, {
       costumeModelId: archivedModel.id,
-      label: "M",
+      sizeValue: "M",
       totalQty: 4,
       availableQty: 4,
     });

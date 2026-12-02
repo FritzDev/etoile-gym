@@ -1,6 +1,7 @@
 // The parts of the return engine that need no database: what the losses list
 // keeps, and the order it shows.
 import { describe, expect, test } from "vitest";
+import type { Color, SizeType } from "@/generated/prisma/enums";
 import {
   type LossLine,
   lossesOf,
@@ -12,18 +13,23 @@ function row(overrides: {
   returnedQty: number | null;
   returnedAt: Date;
   name: string;
-  label: string;
+  // null is a colour variant's value, not a missing one.
+  sizeValue?: string | null;
+  sizeType?: SizeType;
+  colors?: Color[];
   sortOrder?: number;
   team?: string;
   admin?: string;
 }): StoredLossLine {
   return {
-    id: `${overrides.name}:${overrides.label}`,
+    id: `${overrides.name}:${overrides.sizeValue ?? "S"}`,
     reservationId: `reservation-${overrides.team ?? "team"}`,
     quantity: overrides.quantity,
     returnedQty: overrides.returnedQty,
     variant: {
-      label: overrides.label,
+      sizeValue: overrides.sizeValue === undefined ? "S" : overrides.sizeValue,
+      sizeType: overrides.sizeType ?? "LETTER",
+      colors: (overrides.colors ?? []).map((color) => ({ color })),
       sortOrder: overrides.sortOrder ?? 0,
       costumeModel: { name: overrides.name },
     },
@@ -44,14 +50,14 @@ describe("lossesOf", () => {
         returnedQty: 2,
         returnedAt: new Date(),
         name: "Tutus rouges",
-        label: "7 ans",
+        sizeValue: "7",
+        sizeType: "AGE",
       }),
       row({
         quantity: 2,
         returnedQty: 2,
         returnedAt: new Date(),
         name: "Jupes bleues",
-        label: "S",
       }),
     ]);
 
@@ -75,7 +81,8 @@ describe("lossesOf", () => {
         returnedQty: 1,
         returnedAt: older,
         name: "Zorro",
-        label: "10 ans",
+        sizeValue: "10",
+        sizeType: "AGE",
         sortOrder: 1,
       }),
       row({
@@ -83,7 +90,8 @@ describe("lossesOf", () => {
         returnedQty: 0,
         returnedAt: older,
         name: "Zorro",
-        label: "8 ans",
+        sizeValue: "8",
+        sizeType: "AGE",
         sortOrder: 0,
       }),
       row({
@@ -91,7 +99,6 @@ describe("lossesOf", () => {
         returnedQty: 0,
         returnedAt: newer,
         name: "Abracadabra",
-        label: "S",
       }),
     ]);
 
@@ -104,6 +111,59 @@ describe("lossesOf", () => {
     ]);
   });
 
+  test("orders two one-size lines of one sort order by their list", () => {
+    const at = new Date("2026-06-01T10:00:00.000Z");
+    const losses = lossesOf([
+      row({
+        quantity: 1,
+        returnedQty: 0,
+        returnedAt: at,
+        name: "Zorro",
+        sizeType: "ONE_SIZE",
+        sizeValue: "CHILD",
+      }),
+      row({
+        quantity: 1,
+        returnedQty: 0,
+        returnedAt: at,
+        name: "Zorro",
+        sizeType: "ONE_SIZE",
+        sizeValue: "ADULT",
+      }),
+    ]);
+
+    expect(losses.map(({ label }) => label)).toEqual([
+      "TU adulte",
+      "TU enfant",
+    ]);
+  });
+
+  test("orders two colour lines of one sort order by their label", () => {
+    const at = new Date("2026-06-01T10:00:00.000Z");
+    const losses = lossesOf([
+      row({
+        quantity: 1,
+        returnedQty: 0,
+        returnedAt: at,
+        name: "Zorro",
+        sizeType: "COLOR",
+        sizeValue: null,
+        colors: ["PINK"],
+      }),
+      row({
+        quantity: 1,
+        returnedQty: 0,
+        returnedAt: at,
+        name: "Zorro",
+        sizeType: "COLOR",
+        sizeValue: null,
+        colors: ["BLUE"],
+      }),
+    ]);
+
+    expect(losses.map(({ label }) => label)).toEqual(["Bleu", "Rose"]);
+  });
+
   test("names the coach, the team and the admin of the return", () => {
     const [loss] = lossesOf([
       row({
@@ -111,7 +171,8 @@ describe("lossesOf", () => {
         returnedQty: 1,
         returnedAt: new Date("2026-06-01T10:00:00.000Z"),
         name: "Tutus rouges",
-        label: "7 ans",
+        sizeValue: "7",
+        sizeType: "AGE",
         team: "Minimes — étoiles",
         admin: "Bruno Petit",
       }),
@@ -135,7 +196,8 @@ describe("lossesOf", () => {
           returnedQty: 0,
           returnedAt: new Date("2026-06-01T10:00:00.000Z"),
           name: "Tutus rouges",
-          label: "7 ans",
+          sizeValue: "7",
+          sizeType: "AGE",
         }),
         reservation: {
           teamName: "Poussines — pirates",
@@ -151,7 +213,6 @@ describe("lossesOf", () => {
           returnedQty: null,
           returnedAt: new Date("2026-06-01T10:00:00.000Z"),
           name: "Jupes bleues",
-          label: "S",
         }),
       },
     ];

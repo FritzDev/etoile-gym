@@ -43,31 +43,59 @@ export function createCostumeModel(client: PrismaClient) {
   });
 }
 
+const defaultSizeValues = {
+  AGE: "7",
+  LETTER: "S",
+  NUMBER: "34",
+  ONE_SIZE: "ADULT",
+  CUSTOM: "CUSTOM",
+  COLOR: null,
+} as const;
+
+// The callers that only name a size get the type its value belongs to.
+function inferSizeType(sizeValue: string | null | undefined): SizeType {
+  if (sizeValue === null) {
+    return "COLOR";
+  }
+  if (sizeValue === undefined || sizeValue === "CUSTOM") {
+    return "CUSTOM";
+  }
+  if (sizeValue === "ADULT" || sizeValue === "CHILD") {
+    return "ONE_SIZE";
+  }
+  if (/^\d+$/.test(sizeValue)) {
+    const number = Number(sizeValue);
+    return number >= 32 && number <= 50 && number % 2 === 0 ? "NUMBER" : "AGE";
+  }
+  return "LETTER";
+}
+
 export async function createVariant(
   client: PrismaClient,
   {
     costumeModelId,
-    label = "S",
-    sizeType = "CUSTOM",
+    sizeType,
+    sizeValue,
     sortOrder = 0,
     totalQty = 3,
     availableQty = totalQty,
     colors = [],
   }: {
     costumeModelId?: string;
-    label?: string;
     sizeType?: SizeType;
+    sizeValue?: string | null;
     sortOrder?: number;
     totalQty?: number;
     availableQty?: number;
     colors?: Color[];
   } = {},
 ) {
+  const type = sizeType ?? inferSizeType(sizeValue);
   return client.variant.create({
     data: {
       costumeModelId: costumeModelId ?? (await createCostumeModel(client)).id,
-      label,
-      sizeType,
+      sizeValue: sizeValue === undefined ? defaultSizeValues[type] : sizeValue,
+      sizeType: type,
       sortOrder,
       totalQty,
       availableQty,

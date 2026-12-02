@@ -30,7 +30,7 @@ async function variantFields(id: string) {
   const variant = await stored(id);
   return {
     variantId: id,
-    label: variant.label,
+    sizeValue: variant.sizeValue,
     sizeType: variant.sizeType,
     sortOrder: variant.sortOrder,
     colors: variant.colors.map(({ color }) => color),
@@ -169,29 +169,30 @@ describe("reading the catalogue", () => {
     const model = await createCostumeModel(db);
     await createVariant(db, {
       costumeModelId: model.id,
-      label: "M",
+      sizeValue: "M",
+      sortOrder: 1,
       totalQty: 5,
       availableQty: 3,
     });
     await createVariant(db, {
       costumeModelId: model.id,
-      label: "S",
+      sizeValue: "S",
+      sortOrder: 2,
       totalQty: 4,
     });
-    const later = await createVariant(db, {
+    await createVariant(db, {
       costumeModelId: model.id,
-      label: "L",
+      sizeValue: "L",
+      sortOrder: 0,
       totalQty: 2,
-    });
-    await db.variant.update({
-      where: { id: later.id },
-      data: { sortOrder: 1 },
     });
 
     const found = await findModel(db, model.id);
 
-    expect(found?.variants.map(({ label }) => label)).toEqual(["M", "S", "L"]);
-    expect(found?.variants.find(({ label }) => label === "M")).toMatchObject({
+    expect(found?.variants.map(({ label }) => label)).toEqual(["L", "M", "S"]);
+    expect(
+      found?.variants.find(({ sizeValue }) => sizeValue === "M"),
+    ).toMatchObject({
       totalQty: 5,
       availableQty: 3,
       outQty: 2,
@@ -239,7 +240,7 @@ describe("models", () => {
     const model = await createCostumeModel(db);
     const variant = await createVariant(db, {
       costumeModelId: model.id,
-      label: "S",
+      sizeValue: "S",
     });
 
     expect(
@@ -280,13 +281,13 @@ describe("models", () => {
   });
 });
 
-describe("variants and their labels", () => {
+describe("variants and their sizes", () => {
   test("keep their colours in the list's order, and an edit replaces them", async () => {
     const model = await createCostumeModel(db);
 
     const created = await addVariant(db, {
       costumeModelId: model.id,
-      label: "7 ans",
+      sizeValue: "7",
       sizeType: "AGE",
       sortOrder: 0,
       totalQty: 3,
@@ -304,7 +305,7 @@ describe("variants and their labels", () => {
 
     await updateVariant(db, {
       variantId: created.variantId,
-      label: "7 ans",
+      sizeValue: "7",
       sizeType: "AGE",
       sortOrder: 0,
       totalQty: 3,
@@ -318,12 +319,12 @@ describe("variants and their labels", () => {
     expect(await db.variantColor.count()).toBe(1);
   });
 
-  test("are created with the one spelling and both quantities equal", async () => {
+  test("are created with a value of the list and both quantities equal", async () => {
     const model = await createCostumeModel(db);
 
     const result = await addVariant(db, {
       costumeModelId: model.id,
-      label: " 7\u00A0ans\u200B ",
+      sizeValue: "7",
       sizeType: "AGE",
       sortOrder: 2,
       totalQty: 6,
@@ -334,36 +335,20 @@ describe("variants and their labels", () => {
       throw new Error(result.status);
     }
     expect(await stored(result.variantId)).toMatchObject({
-      label: "7 ans",
+      sizeValue: "7",
       sizeType: "AGE",
       sortOrder: 2,
       totalQty: 6,
       availableQty: 6,
     });
+    expect((await findModel(db, model.id))?.variants[0]?.label).toBe("7 ans");
   });
 
-  test("a control character between spaces keeps one space", async () => {
-    const model = await createCostumeModel(db);
-
-    const result = await addVariant(db, {
-      costumeModelId: model.id,
-      label: "A \u0001 B",
-      sizeType: "LETTER",
-      sortOrder: 0,
-      totalQty: 1,
-      colors: [],
-    });
-    if (result.status !== "created") {
-      throw new Error(result.status);
-    }
-    expect((await stored(result.variantId)).label).toBe("A B");
-  });
-
-  test("the same label, in another case, is refused", async () => {
+  test("two colour variants of one model cannot have the same colours", async () => {
     const model = await createCostumeModel(db);
     const first = await addVariant(db, {
       costumeModelId: model.id,
-      label: "Bleu Marine",
+      sizeValue: null,
       sizeType: "COLOR",
       sortOrder: 0,
       totalQty: 2,
@@ -372,29 +357,98 @@ describe("variants and their labels", () => {
 
     const second = await addVariant(db, {
       costumeModelId: model.id,
-      label: "bleu\u00A0marine",
+      sizeValue: null,
       sizeType: "COLOR",
       sortOrder: 1,
       totalQty: 2,
       colors: ["NAVY"],
     });
 
-    expect(second).toMatchObject({
-      status: "label-taken",
+    if (first.status !== "created") {
+      throw new Error(first.status);
+    }
+    expect(second).toEqual({
+      status: "colors-taken",
       archived: false,
-      variantId: first.status === "created" ? first.variantId : "",
-      label: "Bleu Marine",
+      variantId: first.variantId,
+      label: "Bleu marine",
     });
     expect(
       await db.variant.count({ where: { costumeModelId: model.id } }),
     ).toBe(1);
   });
 
-  test("an archived label is refused with the variant to restore", async () => {
+  test("the order of colours does not make another colour variant", async () => {
     const model = await createCostumeModel(db);
     const created = await addVariant(db, {
       costumeModelId: model.id,
-      label: "S",
+      sizeValue: null,
+      sizeType: "COLOR",
+      sortOrder: 0,
+      totalQty: 2,
+      colors: ["NAVY", "RED"],
+    });
+    if (created.status !== "created") {
+      throw new Error(created.status);
+    }
+
+    expect(
+      await addVariant(db, {
+        costumeModelId: model.id,
+        sizeValue: null,
+        sizeType: "COLOR",
+        sortOrder: 1,
+        totalQty: 2,
+        colors: ["RED", "NAVY"],
+      }),
+    ).toEqual({
+      status: "colors-taken",
+      archived: false,
+      variantId: created.variantId,
+      label: "Rouge, Bleu marine",
+    });
+  });
+
+  test("an archived colour twin is refused with the variant to restore", async () => {
+    const model = await createCostumeModel(db);
+    const created = await addVariant(db, {
+      costumeModelId: model.id,
+      sizeValue: null,
+      sizeType: "COLOR",
+      sortOrder: 0,
+      totalQty: 2,
+      colors: ["NAVY"],
+    });
+    if (created.status !== "created") {
+      throw new Error(created.status);
+    }
+    await setVariantArchived(db, {
+      variantId: created.variantId,
+      archived: true,
+    });
+
+    expect(
+      await addVariant(db, {
+        costumeModelId: model.id,
+        sizeValue: null,
+        sizeType: "COLOR",
+        sortOrder: 1,
+        totalQty: 1,
+        colors: ["NAVY"],
+      }),
+    ).toEqual({
+      status: "colors-taken",
+      archived: true,
+      variantId: created.variantId,
+      label: "Bleu marine",
+    });
+  });
+
+  test("an archived size is refused with the variant to restore", async () => {
+    const model = await createCostumeModel(db);
+    const created = await addVariant(db, {
+      costumeModelId: model.id,
+      sizeValue: "S",
       sizeType: "LETTER",
       sortOrder: 0,
       totalQty: 3,
@@ -411,14 +465,14 @@ describe("variants and their labels", () => {
     expect(
       await addVariant(db, {
         costumeModelId: model.id,
-        label: "s",
+        sizeValue: "S",
         sizeType: "LETTER",
         sortOrder: 1,
         totalQty: 1,
         colors: [],
       }),
     ).toEqual({
-      status: "label-taken",
+      status: "size-taken",
       archived: true,
       variantId: created.variantId,
       label: "S",
@@ -433,13 +487,13 @@ describe("variants and their labels", () => {
     expect(
       await addVariant(db, {
         costumeModelId: model.id,
-        label: "s",
+        sizeValue: "S",
         sizeType: "LETTER",
         sortOrder: 1,
         totalQty: 1,
         colors: [],
       }),
-    ).toMatchObject({ status: "label-taken", archived: false });
+    ).toMatchObject({ status: "size-taken", archived: false });
   });
 
   test("an archived model refuses a new size", async () => {
@@ -452,7 +506,7 @@ describe("variants and their labels", () => {
     expect(
       await addVariant(db, {
         costumeModelId: model.id,
-        label: "M",
+        sizeValue: "M",
         sizeType: "LETTER",
         sortOrder: 0,
         totalQty: 2,
@@ -470,7 +524,7 @@ describe("variants and their labels", () => {
     expect(
       await addVariant(db, {
         costumeModelId: model.id,
-        label: "M",
+        sizeValue: "M",
         sizeType: "LETTER",
         sortOrder: 0,
         totalQty: 2,
@@ -479,14 +533,14 @@ describe("variants and their labels", () => {
     ).toMatchObject({ status: "created" });
   });
 
-  test("two additions of one label at once make one variant", async () => {
+  test("two additions of one size at once make one variant", async () => {
     const model = await createCostumeModel(db);
 
     const results = await Promise.all(
       Array.from({ length: 8 }, (_, index) =>
         addVariant(db, {
           costumeModelId: model.id,
-          label: index % 2 === 0 ? "XS" : "xs",
+          sizeValue: "XS",
           sizeType: "LETTER",
           sortOrder: index,
           totalQty: 1,
@@ -499,18 +553,18 @@ describe("variants and their labels", () => {
       1,
     );
     expect(
-      results.filter(({ status }) => status === "label-taken"),
+      results.filter(({ status }) => status === "size-taken"),
     ).toHaveLength(7);
     expect(
       await db.variant.count({ where: { costumeModelId: model.id } }),
     ).toBe(1);
   });
 
-  test("a rename cannot take a label, and its stock is left alone", async () => {
+  test("a rename cannot take a size, and its stock is left alone", async () => {
     const model = await createCostumeModel(db);
     const first = await addVariant(db, {
       costumeModelId: model.id,
-      label: "S",
+      sizeValue: "S",
       sizeType: "LETTER",
       sortOrder: 0,
       totalQty: 3,
@@ -518,7 +572,7 @@ describe("variants and their labels", () => {
     });
     const second = await addVariant(db, {
       costumeModelId: model.id,
-      label: "M",
+      sizeValue: "M",
       sizeType: "LETTER",
       sortOrder: 1,
       totalQty: 4,
@@ -530,7 +584,7 @@ describe("variants and their labels", () => {
 
     const result = await updateVariant(db, {
       variantId: second.variantId,
-      label: "s",
+      sizeValue: "S",
       sizeType: "LETTER",
       sortOrder: 1,
       totalQty: 9,
@@ -538,16 +592,16 @@ describe("variants and their labels", () => {
       previousTotal: 4,
     });
 
-    expect(result).toMatchObject({ status: "label-taken", archived: false });
+    expect(result).toMatchObject({ status: "size-taken", archived: false });
     expect(await stored(second.variantId)).toMatchObject({
-      label: "M",
+      sizeValue: "M",
       totalQty: 4,
       availableQty: 4,
     });
   });
 
   test("a variant is archived and restored, never deleted", async () => {
-    const variant = await createVariant(db, { label: "S" });
+    const variant = await createVariant(db, { sizeValue: "S" });
 
     expect(
       await setVariantArchived(db, { variantId: variant.id, archived: true }),
@@ -641,7 +695,7 @@ describe("an admin quantity edit", () => {
     expect(
       await updateVariant(db, {
         variantId: randomUUID(),
-        label: "Inconnue",
+        sizeValue: "CUSTOM",
         sizeType: "CUSTOM",
         sortOrder: 0,
         totalQty: 4,

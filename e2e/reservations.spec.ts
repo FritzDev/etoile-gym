@@ -81,8 +81,8 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
   const modelName = `Jupes du gala ${token}`;
   const teamOne = `Poussines une ${token}`;
   const teamTwo = `Poussines deux ${token}`;
-  const shortLabel = `Courte ${token}`;
-  const longLabel = `Longue ${token}`;
+  const shortLabel = "5 ans";
+  const longLabel = "10 ans";
   const coach = await accounts.newUser({ role: "COACH" });
   await closeBooking(accounts);
   const model = await accounts.client.costumeModel.create({
@@ -91,8 +91,8 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
   const short = await accounts.client.variant.create({
     data: {
       costumeModelId: model.id,
-      label: shortLabel,
-      sizeType: "CUSTOM",
+      sizeValue: "5",
+      sizeType: "AGE",
       sortOrder: 0,
       totalQty: 6,
       availableQty: 6,
@@ -101,8 +101,8 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
   const long = await accounts.client.variant.create({
     data: {
       costumeModelId: model.id,
-      label: longLabel,
-      sizeType: "CUSTOM",
+      sizeValue: "10",
+      sizeType: "AGE",
       sortOrder: 1,
       totalQty: 6,
       availableQty: 6,
@@ -227,8 +227,8 @@ test("a coach sees only their own reservations", async ({ page, accounts }) => {
   const variant = await accounts.client.variant.create({
     data: {
       costumeModelId: model.id,
-      label: `Unique ${token}`,
-      sizeType: "CUSTOM",
+      sizeValue: "7",
+      sizeType: "AGE",
       sortOrder: 0,
       totalQty: 4,
       availableQty: 4,

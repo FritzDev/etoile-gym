@@ -15,6 +15,7 @@ import {
 import { colorLabels } from "@/lib/catalogue/colors";
 import { sizeTypeLabels } from "@/lib/catalogue/costume-labels";
 import {
+  editColorsTakenMessage,
   editLabelTakenMessage,
   notEnoughAvailableMessage,
   refusalMessage,
@@ -78,9 +79,12 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
         } else if (result.status === "not-enough-available") {
           const message = notEnoughAvailableMessage(result.outQty);
           fail({ form: message }, message);
-        } else if (result.status === "label-taken") {
+        } else if (result.status === "size-taken") {
           const message = editLabelTakenMessage(result);
           fail({ form: message }, message);
+        } else if (result.status === "colors-taken") {
+          const message = editColorsTakenMessage(result);
+          fail({ colors: message }, message);
         } else {
           const message = refusalMessage(result.status);
           fail({ form: message }, message);
@@ -162,7 +166,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
           <FormError message={errors.form} />
           <VariantFields
             defaults={{
-              label: variant.label,
+              sizeValue: variant.sizeValue,
               sizeType: variant.sizeType,
               sortOrder: variant.sortOrder,
               totalQty: variant.totalQty,

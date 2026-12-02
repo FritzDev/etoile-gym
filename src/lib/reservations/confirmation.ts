@@ -3,10 +3,12 @@
 // only. The Server Action checks the session, the role and validates the input
 // before calling this function, and wraps it in one transaction (stock rule 3).
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import type { Color, SizeType } from "@/generated/prisma/enums";
 import {
   type BookingWindowStatus,
   bookingWindowStatus,
 } from "@/lib/booking/booking-window";
+import { toVariantLabel } from "@/lib/catalogue/sizes";
 import {
   type BasketLineInput,
   type LineOutcome,
@@ -165,9 +167,19 @@ async function bookLine(
   { variantId, quantity }: BasketLineInput,
 ): Promise<LineOutcome> {
   const [row] = await client.$queryRaw<
-    { label: string; modelArchivedAt: Date | null }[]
+    {
+      sizeValue: string | null;
+      sizeType: SizeType;
+      colors: string[];
+      modelArchivedAt: Date | null;
+    }[]
   >`
-    SELECT "v"."label" AS "label", "m"."archivedAt" AS "modelArchivedAt"
+    SELECT "v"."sizeValue" AS "sizeValue", "v"."sizeType" AS "sizeType",
+      "m"."archivedAt" AS "modelArchivedAt",
+      ARRAY(
+        SELECT "vc"."color"::text FROM "VariantColor" "vc"
+        WHERE "vc"."variantId" = "v"."id"
+      ) AS "colors"
     FROM "Variant" "v"
     JOIN "CostumeModel" "m" ON "m"."id" = "v"."costumeModelId"
     WHERE "v"."id" = ${variantId}
@@ -175,6 +187,11 @@ async function bookLine(
   if (!row) {
     return { status: "not-found", variantId };
   }
+  const label = toVariantLabel({
+    sizeType: row.sizeType,
+    sizeValue: row.sizeValue,
+    colors: row.colors as Color[],
+  });
 
   // Each pass is one decision: the update is authoritative, re-checking stock
   // and archive under its own lock, whatever the read above saw.
@@ -189,7 +206,7 @@ async function bookLine(
       data: { availableQty: { decrement: quantity } },
     });
     if (update.count === 1) {
-      return { status: "booked", variantId, label: row.label, quantity };
+      return { status: "booked", variantId, label, quantity };
     }
 
     // Not booked: say why, with what is left to try.
@@ -201,7 +218,7 @@ async function bookLine(
       return { status: "not-found", variantId };
     }
     if (left.archivedAt !== null || row.modelArchivedAt !== null) {
-      return { status: "archived", variantId, label: row.label };
+      return { status: "archived", variantId, label };
     }
     if (left.availableQty >= quantity && attempt < 2) {
       // This re-read is a new statement, so under READ COMMITTED it can see
@@ -214,7 +231,7 @@ async function bookLine(
     return {
       status: "short",
       variantId,
-      label: row.label,
+      label,
       requested: quantity,
       // Never more than just below the request: if the attempts are spent the
       // re-read can still show stock that appeared meanwhile, and a short

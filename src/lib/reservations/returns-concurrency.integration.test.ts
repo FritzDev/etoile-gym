@@ -48,7 +48,7 @@ describe("two returns of the same reservation at the same moment", () => {
   test("change the stock once, and only one is recorded", async () => {
     const coach = await createUser("Aline Martin");
     const admin = await createUser("Admin Exemple", "ADMIN");
-    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const reservation = await checkedOut(
       coach.id,
       admin.id,
@@ -112,7 +112,7 @@ describe("a rush of returns on reservations that share variants", () => {
     for (let index = 0; index < 4; index += 1) {
       variants.push(
         await createVariant(db, {
-          label: `Taille ${index}`,
+          sizeValue: String(index + 2),
           totalQty: 20,
         }),
       );

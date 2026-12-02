@@ -3,6 +3,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { colors } from "@/lib/catalogue/colors";
+import { sizeValues, variantLabel } from "@/lib/catalogue/sizes";
 import { seedCoaches, seedCostumes, seedTeams } from "@/lib/seed/seed-data";
 
 // The mock is read as text, and only its list of costumes is evaluated, on its
@@ -34,30 +35,21 @@ function mockCostumes(): MockCostume[] {
 
 const categories = { B: "BOTTOM", H: "TOP", R: "DRESS_JUMPSUIT" } as const;
 
-// The mock has no size types: this is the type chosen for each of its labels.
-const labelsByType = {
-  AGE: ["5 ans", "6 ans", "7 ans", "8 ans", "9 ans", "10 ans", "12 ans"],
-  LETTER: ["XS", "S", "M", "L", "2XL"],
-  NUMBER: ["34", "36"],
-  ONE_SIZE: ["TU 4-5 ans"],
-  COLOR: ["orange", "violet", "jaune", "rouge", "bleu marine"],
-};
-
 const variants = seedCostumes.flatMap((costume) => costume.variants);
 
 describe("the seeded costumes match the mock", () => {
-  test("names, categories, labels, their order and quantities", () => {
+  test("names, categories, the order of sizes and quantities", () => {
     const expected = mockCostumes().map(([name, category, , , sizes]) => ({
       name,
       category: categories[category],
-      sizes: Object.entries(sizes),
+      quantities: Object.values(sizes),
     }));
 
     expect(
       seedCostumes.map(({ name, category, variants }) => ({
         name,
         category,
-        sizes: variants.map(({ label, totalQty }) => [label, totalQty]),
+        quantities: variants.map(({ totalQty }) => totalQty),
       })),
     ).toEqual(expected);
   });
@@ -68,21 +60,34 @@ describe("the seeded costumes match the mock", () => {
     expect(variants.reduce((sum, { totalQty }) => sum + totalQty, 0)).toBe(246);
   });
 
-  test("each label has the size type chosen for it", () => {
-    const typeOf = Object.fromEntries(
-      Object.entries(labelsByType).flatMap(([type, labels]) =>
-        labels.map((label) => [label, type]),
-      ),
-    );
-    const mockLabels = mockCostumes().flatMap(([, , , , sizes]) =>
-      Object.keys(sizes),
-    );
-
-    // Every label of the mock has a type here, and no other label does.
-    expect(Object.keys(typeOf).sort()).toEqual([...new Set(mockLabels)].sort());
-    for (const { label, sizeType } of variants) {
-      expect([label, sizeType]).toEqual([label, typeOf[label]]);
+  test("each stored size is a value of its type's list", () => {
+    for (const { sizeType, sizeValue } of variants) {
+      if (sizeType === "COLOR") {
+        expect(sizeValue).toBeNull();
+      } else {
+        expect(sizeValues[sizeType]).toContain(sizeValue);
+      }
     }
+  });
+
+  test("the labels follow the lists, so the invalid mock label is replaced", () => {
+    const labelOf = (name: string, index: number) => {
+      const variant = seedCostumes
+        .find((costume) => costume.name === name)
+        ?.variants.at(index);
+      if (!variant) {
+        throw new Error(`no variant ${index} for ${name}`);
+      }
+      return variantLabel(variant);
+    };
+
+    // The mock says « TU 4-5 ans », which no fixed list allows: the seed uses
+    // the child one-size value instead.
+    expect(labelOf("Tutus rouges", 0)).toBe("TU enfant");
+    expect(labelOf("Jupes dorées", 1)).toBe("7 ans");
+    expect(labelOf("T-shirt or", 0)).toBe("34");
+    expect(labelOf("Costume velours rouge", 0)).toBe("2XL");
+    expect(labelOf("Paréos indiens", 0)).toBe("Orange");
   });
 
   test("the variants of a model are numbered from 0, in order", () => {

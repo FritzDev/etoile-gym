@@ -6,6 +6,11 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { ReservationStatus } from "@/generated/prisma/enums";
 import {
+  compareVariantOrder,
+  toVariantLabelFromRow,
+  variantLabelSelect,
+} from "@/lib/catalogue/sizes";
+import {
   restoreReservationStock,
   restoreStock,
 } from "@/lib/reservations/reservation-stock";
@@ -66,13 +71,12 @@ export async function listMyReservations(
       returnedAt: true,
       lines: {
         // The same order as the catalogue (src/lib/catalogue/
-        // catalogue-browse.ts): by model, then by the variant's sort
-        // order. The label is only the last tiebreaker, because as text
-        // « 10 ans » sorts before « 8 ans ».
+        // catalogue-browse.ts): by model, then by the variant's sort order.
+        // The database cannot rank a derived label, so the map below finishes
+        // the order; the stored value's text order is never used.
         orderBy: [
           { variant: { costumeModel: { name: "asc" } } },
           { variant: { sortOrder: "asc" } },
-          { variant: { label: "asc" } },
         ],
         select: {
           id: true,
@@ -81,20 +85,42 @@ export async function listMyReservations(
           returnedQty: true,
           removedAt: true,
           variant: {
-            select: { label: true, costumeModel: { select: { name: true } } },
+            select: {
+              ...variantLabelSelect,
+              sortOrder: true,
+              costumeModel: { select: { name: true } },
+            },
           },
         },
       },
     },
   });
-  return reservations.map(({ lines, ...reservation }) => ({
-    ...reservation,
-    lines: lines.map(({ variant, ...line }) => ({
-      ...line,
-      costumeModelName: variant.costumeModel.name,
-      label: variant.label,
-    })),
-  }));
+  return reservations.map(({ lines, ...reservation }) => {
+    const labelled = lines.map((line) => ({
+      line,
+      label: toVariantLabelFromRow(line.variant),
+    }));
+    labelled.sort(
+      (a, b) =>
+        a.line.variant.costumeModel.name.localeCompare(
+          b.line.variant.costumeModel.name,
+          "fr",
+        ) ||
+        a.line.variant.sortOrder - b.line.variant.sortOrder ||
+        compareVariantOrder(
+          { ...a.line.variant, label: a.label },
+          { ...b.line.variant, label: b.label },
+        ),
+    );
+    return {
+      ...reservation,
+      lines: labelled.map(({ line: { variant, ...line }, label }) => ({
+        ...line,
+        costumeModelName: variant.costumeModel.name,
+        label,
+      })),
+    };
+  });
 }
 
 export type CancelMyReservationResult = StatusRefusal | { status: "cancelled" };

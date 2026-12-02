@@ -46,9 +46,15 @@ export type CreateVariantResult =
       variantId: string;
     }
   | {
-      status: "label-taken";
+      status: "size-taken";
       archived: boolean;
       variantId: string | null;
+      label: string;
+    }
+  | {
+      status: "colors-taken";
+      archived: boolean;
+      variantId: string;
       label: string;
     }
   | { status: "model-not-found" }
@@ -60,9 +66,15 @@ export type UpdateVariantResult =
   | { status: "updated" | "not-found" }
   | { status: "not-enough-available"; outQty: number }
   | {
-      status: "label-taken";
+      status: "size-taken";
       archived: boolean;
       variantId: string | null;
+      label: string;
+    }
+  | {
+      status: "colors-taken";
+      archived: boolean;
+      variantId: string;
       label: string;
     };
 

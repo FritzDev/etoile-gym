@@ -2,10 +2,15 @@
 // 028; "Stock rules" in docs/TECHNICAL_PLAN.md). Server only. The Server
 // Actions check the session, the role and validate the input before calling
 // these functions.
-import { Prisma, type PrismaClient } from "@/generated/prisma/client";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { Category, Color, SizeType } from "@/generated/prisma/enums";
-import { sortColors } from "@/lib/catalogue/colors";
+import { sameColors, sortColors } from "@/lib/catalogue/colors";
 import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
+import {
+  compareVariantOrder,
+  toVariantLabel,
+  variantLabelSelect,
+} from "@/lib/catalogue/sizes";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
@@ -18,8 +23,11 @@ export type ModelSummary = {
 
 export type VariantSummary = {
   id: string;
-  label: string;
+  // The stored value of the fixed list of its type, null for a colour variant.
+  sizeValue: string | null;
   sizeType: SizeType;
+  // The French label derived from the value or the colours.
+  label: string;
   sortOrder: number;
   colors: Color[];
   totalQty: number;
@@ -40,10 +48,8 @@ const modelFields = {
 
 const variantFields = {
   id: true,
-  label: true,
-  sizeType: true,
+  ...variantLabelSelect,
   sortOrder: true,
-  colors: { select: { color: true } },
   totalQty: true,
   availableQty: true,
   archivedAt: true,
@@ -62,7 +68,7 @@ function toModel(model: StoredModel): ModelSummary {
 function toVariant(variant: StoredVariant): VariantSummary {
   const {
     id,
-    label,
+    sizeValue,
     sizeType,
     sortOrder,
     colors,
@@ -70,12 +76,18 @@ function toVariant(variant: StoredVariant): VariantSummary {
     availableQty,
     archivedAt,
   } = variant;
+  const variantColors = sortColors(colors.map(({ color }) => color));
   return {
     id,
-    label,
+    sizeValue,
     sizeType,
+    label: toVariantLabel({
+      sizeType,
+      sizeValue,
+      colors: variantColors,
+    }),
     sortOrder,
-    colors: sortColors(colors.map(({ color }) => color)),
+    colors: variantColors,
     totalQty,
     availableQty,
     outQty: totalQty - availableQty,
@@ -110,10 +122,7 @@ export async function findModel(
   }
   const variants = model.variants
     .map(toVariant)
-    .sort(
-      (a, b) =>
-        a.sortOrder - b.sortOrder || a.label.localeCompare(b.label, "fr"),
-    );
+    .sort((a, b) => a.sortOrder - b.sortOrder || compareVariantOrder(a, b));
   return { ...toModel(model), variants };
 }
 
@@ -178,31 +187,102 @@ export async function setModelArchived(
 
 // --- Variants ----------------------------------------------------------------
 
-type LabelHolder = { id: string; label: string; archivedAt: Date | null };
+type SizeHolder = {
+  id: string;
+  sizeValue: string | null;
+  sizeType: SizeType;
+  archivedAt: Date | null;
+  colors: Color[];
+};
 
-// The unique index uses lower(label): the comparison must too.
-async function variantWithLabel(
+// The unique index is on the exact stored value: no case folding is needed.
+async function variantWithSizeValue(
   client: Client,
   costumeModelId: string,
-  label: string,
+  sizeValue: string | null,
   exceptId?: string,
-) {
-  const except = exceptId ? Prisma.sql`AND "id" <> ${exceptId}` : Prisma.empty;
-  const rows = await client.$queryRaw<LabelHolder[]>`
-    SELECT "id", "label", "archivedAt" FROM "Variant"
-    WHERE "costumeModelId" = ${costumeModelId}
-      AND lower("label") = lower(${label})
-      ${except}
-    LIMIT 1`;
-  return rows[0] ?? null;
+): Promise<SizeHolder | null> {
+  if (sizeValue === null) {
+    return null;
+  }
+  const row = await client.variant.findFirst({
+    where: {
+      costumeModelId,
+      sizeValue,
+      ...(exceptId ? { id: { not: exceptId } } : {}),
+    },
+    select: {
+      id: true,
+      ...variantLabelSelect,
+      archivedAt: true,
+    },
+  });
+  if (!row) {
+    return null;
+  }
+  return { ...row, colors: sortColors(row.colors.map(({ color }) => color)) };
 }
 
-function labelTaken(holder: LabelHolder) {
+function sizeTaken(holder: SizeHolder) {
   return {
-    status: "label-taken" as const,
+    status: "size-taken" as const,
     archived: holder.archivedAt !== null,
     variantId: holder.id,
-    label: holder.label,
+    label: toVariantLabel(holder),
+  };
+}
+
+type ColourHolder = {
+  id: string;
+  archivedAt: Date | null;
+  colors: Color[];
+};
+
+// Two COLOUR variants of one model cannot have the same colours: the database
+// compares no rows, so the code does (decision 033). Archived ones are read
+// too, so the admin is offered to restore the hidden twin.
+async function colourVariantWithSameColors(
+  client: Client,
+  costumeModelId: string,
+  colors: Color[],
+  exceptId?: string,
+): Promise<ColourHolder | null> {
+  if (colors.length === 0) {
+    return null;
+  }
+  const rows = await client.variant.findMany({
+    where: {
+      costumeModelId,
+      sizeType: "COLOR",
+      ...(exceptId ? { id: { not: exceptId } } : {}),
+    },
+    select: {
+      id: true,
+      ...variantLabelSelect,
+      archivedAt: true,
+    },
+  });
+  const wanted = sortColors(colors);
+  for (const row of rows) {
+    const rowColors = sortColors(row.colors.map(({ color }) => color));
+    if (sameColors(wanted, rowColors)) {
+      return { id: row.id, archivedAt: row.archivedAt, colors: rowColors };
+    }
+  }
+  return null;
+}
+
+function colorsTaken(holder: ColourHolder) {
+  const label = toVariantLabel({
+    sizeType: "COLOR",
+    sizeValue: null,
+    colors: holder.colors,
+  });
+  return {
+    status: "colors-taken" as const,
+    archived: holder.archivedAt !== null,
+    variantId: holder.id,
+    label,
   };
 }
 
@@ -215,47 +295,65 @@ function hasCode(error: unknown, code: string) {
   );
 }
 
+// The model row is locked for the whole write, so two variants of one model
+// cannot both take a size or a set of colours: the second waits, then sees the
+// first. Archiving a model waits too, and an archive that came first is seen.
+async function lockModel(
+  client: Client,
+  costumeModelId: string,
+): Promise<{ archivedAt: Date | null } | null> {
+  const [model] = await client.$queryRaw<{ archivedAt: Date | null }[]>`
+    SELECT "archivedAt" FROM "CostumeModel"
+    WHERE "id" = ${costumeModelId}
+    FOR UPDATE`;
+  return model ?? null;
+}
+
 export async function addVariant(
   client: PrismaClient,
   {
     costumeModelId,
-    label,
+    sizeValue,
     sizeType,
     sortOrder,
     totalQty,
     colors,
   }: {
     costumeModelId: string;
-    label: string;
+    sizeValue: string | null;
     sizeType: SizeType;
     sortOrder: number;
     totalQty: number;
     colors: Color[];
   },
 ) {
-  const normalized = normalizeCostumeText(label);
   try {
     return await client.$transaction(async (tx) => {
-      // Share the model row with archiving: once this transaction holds it, an
-      // archive waits, and an archive that came first is seen here.
-      const [model] = await tx.$queryRaw<{ archivedAt: Date | null }[]>`
-        SELECT "archivedAt" FROM "CostumeModel"
-        WHERE "id" = ${costumeModelId}
-        FOR SHARE`;
+      const model = await lockModel(tx, costumeModelId);
       if (!model) {
         return { status: "model-not-found" as const };
       }
       if (model.archivedAt !== null) {
         return { status: "model-archived" as const };
       }
-      const holder = await variantWithLabel(tx, costumeModelId, normalized);
+      const holder = await variantWithSizeValue(tx, costumeModelId, sizeValue);
       if (holder) {
-        return labelTaken(holder);
+        return sizeTaken(holder);
+      }
+      if (sizeType === "COLOR") {
+        const colourHolder = await colourVariantWithSameColors(
+          tx,
+          costumeModelId,
+          colors,
+        );
+        if (colourHolder) {
+          return colorsTaken(colourHolder);
+        }
       }
       const variant = await tx.variant.create({
         data: {
           costumeModelId,
-          label: normalized,
+          sizeValue,
           sizeType,
           sortOrder,
           totalQty,
@@ -267,16 +365,22 @@ export async function addVariant(
       return { status: "created" as const, variantId: variant.id };
     });
   } catch (error) {
-    // Two admins added the same label at once: the index decided.
-    if (hasCode(error, "P2002")) {
-      const raced = await variantWithLabel(client, costumeModelId, normalized);
+    // Two admins added the same size at once: the index decided. A COLOUR
+    // variant has no size index, so a unique violation there is not ours to
+    // explain: it is rethrown instead of blaming a size that does not exist.
+    if (hasCode(error, "P2002") && sizeValue !== null) {
+      const raced = await variantWithSizeValue(
+        client,
+        costumeModelId,
+        sizeValue,
+      );
       return raced
-        ? labelTaken(raced)
+        ? sizeTaken(raced)
         : {
-            status: "label-taken" as const,
+            status: "size-taken" as const,
             archived: false,
             variantId: null,
-            label: normalized,
+            label: sizeValue,
           };
     }
     if (hasCode(error, "P2003")) {
@@ -286,12 +390,12 @@ export async function addVariant(
   }
 }
 
-// One transaction: the label and order change with the stock, or neither does.
+// One transaction: the size and order change with the stock, or neither does.
 export async function updateVariant(
   client: PrismaClient,
   {
     variantId,
-    label,
+    sizeValue,
     sizeType,
     sortOrder,
     totalQty,
@@ -299,7 +403,7 @@ export async function updateVariant(
     colors,
   }: {
     variantId: string;
-    label: string;
+    sizeValue: string | null;
     sizeType: SizeType;
     sortOrder: number;
     totalQty: number;
@@ -307,7 +411,6 @@ export async function updateVariant(
     colors: Color[];
   },
 ) {
-  const normalized = normalizeCostumeText(label);
   // The difference the admin asked for, not the total: a reservation or a
   // return that landed since the form was opened keeps its effect.
   const difference = totalQty - previousTotal;
@@ -322,14 +425,29 @@ export async function updateVariant(
 
   try {
     return await client.$transaction(async (tx) => {
-      const holder = await variantWithLabel(
+      const model = await lockModel(tx, costumeModelId);
+      if (!model) {
+        return { status: "not-found" as const };
+      }
+      const holder = await variantWithSizeValue(
         tx,
         costumeModelId,
-        normalized,
+        sizeValue,
         variantId,
       );
       if (holder) {
-        return labelTaken(holder);
+        return sizeTaken(holder);
+      }
+      if (sizeType === "COLOR") {
+        const colourHolder = await colourVariantWithSameColors(
+          tx,
+          costumeModelId,
+          colors,
+          variantId,
+        );
+        if (colourHolder) {
+          return colorsTaken(colourHolder);
+        }
       }
 
       // Stock rules 2 and 9: one relative update, with its condition in the
@@ -358,7 +476,7 @@ export async function updateVariant(
       await tx.variant.update({
         where: { id: variantId },
         data: {
-          label: normalized,
+          sizeValue,
           sizeType,
           sortOrder,
           colors: {
@@ -370,22 +488,23 @@ export async function updateVariant(
       return { status: "updated" as const };
     });
   } catch (error) {
-    // The unique index refused the new label after another admin took it. The
-    // transaction is rolled back: the stock change went with it.
-    if (hasCode(error, "P2002")) {
-      const holder = await variantWithLabel(
+    // The unique index refused the new size after another admin took it. The
+    // transaction is rolled back: the stock change went with it. A COLOUR
+    // variant has no size index, so its unique violation is rethrown.
+    if (hasCode(error, "P2002") && sizeValue !== null) {
+      const holder = await variantWithSizeValue(
         client,
         costumeModelId,
-        normalized,
+        sizeValue,
         variantId,
       );
       return holder
-        ? labelTaken(holder)
+        ? sizeTaken(holder)
         : {
-            status: "label-taken" as const,
+            status: "size-taken" as const,
             archived: false,
             variantId: null,
-            label: normalized,
+            label: sizeValue,
           };
     }
     throw error;

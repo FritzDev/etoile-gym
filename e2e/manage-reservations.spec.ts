@@ -71,9 +71,8 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   const modelTwo = `Jupes du gala ${token}`;
   const teamOne = `Poussines pirates ${token}`;
   const teamTwo = `Benjamins acros ${token}`;
-  const small = `Petite ${token}`;
-  const large = `Grande ${token}`;
-  const unique = `Unique ${token}`;
+  const small = "5 ans";
+  const large = "10 ans";
   const coachOne = await accounts.newUser({ role: "COACH" });
   const coachTwo = await accounts.newUser({ role: "COACH" });
   const coachOneName = `Aline Martin ${token}`;
@@ -97,8 +96,8 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   const smallVariant = await accounts.client.variant.create({
     data: {
       costumeModelId: modelA.id,
-      label: small,
-      sizeType: "CUSTOM",
+      sizeValue: "5",
+      sizeType: "AGE",
       sortOrder: 0,
       totalQty: 6,
       availableQty: 6,
@@ -107,8 +106,8 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   const largeVariant = await accounts.client.variant.create({
     data: {
       costumeModelId: modelA.id,
-      label: large,
-      sizeType: "CUSTOM",
+      sizeValue: "10",
+      sizeType: "AGE",
       sortOrder: 1,
       totalQty: 6,
       availableQty: 6,
@@ -117,8 +116,8 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   const uniqueVariant = await accounts.client.variant.create({
     data: {
       costumeModelId: modelB.id,
-      label: unique,
-      sizeType: "CUSTOM",
+      sizeValue: "7",
+      sizeType: "AGE",
       sortOrder: 0,
       totalQty: 6,
       availableQty: 6,

@@ -1,5 +1,5 @@
 // The rules that matter when two phones act at the same moment: stock, the
-// submission id, the booking window and the variant label. Each is tried with
+// submission id, the booking window and the variant size. Each is tried with
 // many requests at once, and with one request that PostgreSQL shows waiting
 // for another that has not committed yet.
 import { randomUUID } from "node:crypto";
@@ -247,21 +247,40 @@ describe("one booking window", () => {
   });
 });
 
-describe("one variant label per model", () => {
-  test("the same label in four spellings makes one variant", async () => {
+describe("one variant size per model", () => {
+  test("the same stored value makes one variant", async () => {
     const model = await createCostumeModel(db);
-    const labels = ["XS", "xs", "Xs", "xS"];
 
-    const outcomes = await atOnce(labels.length, (index) =>
+    const outcomes = await atOnce(4, () =>
       refusalOf(() =>
-        createVariant(db, { costumeModelId: model.id, label: labels[index] }),
+        createVariant(db, {
+          costumeModelId: model.id,
+          sizeType: "LETTER",
+          sizeValue: "XS",
+        }),
       ),
     );
 
     expect(tally(outcomes)).toEqual({
       accepted: 1,
-      "23505 Variant_costumeModelId_label_key": 3,
+      "23505 Variant_costumeModelId_sizeValue_key": 3,
     });
     expect(await db.variant.count()).toBe(1);
+  });
+
+  test("two colour variants may coexist, since they have no size value", async () => {
+    const model = await createCostumeModel(db);
+
+    const outcomes = await atOnce(2, (index) =>
+      refusalOf(() =>
+        createVariant(db, {
+          costumeModelId: model.id,
+          sizeType: "COLOR",
+          colors: [index === 0 ? "RED" : "BLUE"],
+        }),
+      ),
+    );
+
+    expect(tally(outcomes)).toEqual({ accepted: 2 });
   });
 });

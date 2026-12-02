@@ -1,7 +1,10 @@
-import { useId } from "react";
+"use client";
+
+import { useId, useState } from "react";
 import { FieldError } from "@/components/form-message";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useHydrated } from "@/components/use-hydrated";
 import type { Category, Color, SizeType } from "@/generated/prisma/enums";
 import type { CatalogueErrors } from "@/lib/catalogue/catalogue-schemas";
 import { colorLabels, colors } from "@/lib/catalogue/colors";
@@ -11,6 +14,11 @@ import {
   sizeTypeLabels,
   sizeTypes,
 } from "@/lib/catalogue/costume-labels";
+import {
+  sizeValueLabel,
+  sizeValueRank,
+  sizeValuesFor,
+} from "@/lib/catalogue/sizes";
 
 // The fields of the forms that create and edit a costume model.
 export function ModelFields({
@@ -67,14 +75,17 @@ export function ModelFields({
   );
 }
 
-// The fields of the forms that create and edit a variant.
+// The fields of the forms that create and edit a variant. The size is a choice
+// from the fixed list of the chosen type (docs/DECISIONS.md, 035): nobody types
+// one. Changing the type resets the value.
 export function VariantFields({
   defaults,
   errors,
   previousTotal,
+  followListOrder = false,
 }: {
   defaults: {
-    label: string;
+    sizeValue: string | null;
     sizeType: SizeType;
     sortOrder: number;
     totalQty: number;
@@ -83,13 +94,38 @@ export function VariantFields({
   errors: CatalogueErrors;
   // The total the form showed: the edit sends the difference back.
   previousTotal?: number;
+  // A new variant starts at the position of its value in the list. An admin
+  // can still change it.
+  followListOrder?: boolean;
 }) {
+  // The selects and the order are React-controlled: a change made before React
+  // handles events is reverted when it takes over, so they stay disabled until
+  // then, as the submit button does.
+  const hydrated = useHydrated();
   const id = useId();
-  const labelId = `${id}label`;
   const sizeTypeId = `${id}size-type`;
+  const sizeValueId = `${id}size-value`;
   const colorsId = `${id}colors`;
   const sortOrderId = `${id}sort-order`;
   const totalId = `${id}total`;
+  const [sizeType, setSizeType] = useState<SizeType>(defaults.sizeType);
+  const [sizeValue, setSizeValue] = useState(defaults.sizeValue ?? "");
+  const [sortOrder, setSortOrder] = useState(String(defaults.sortOrder));
+  // A value picked from the list only proposes an order: an order the admin
+  // typed first is kept.
+  const [sortOrderTouched, setSortOrderTouched] = useState(false);
+
+  function changeSizeType(value: SizeType) {
+    setSizeType(value);
+    setSizeValue("");
+  }
+
+  function changeSizeValue(value: string) {
+    setSizeValue(value);
+    if (followListOrder && !sortOrderTouched) {
+      setSortOrder(String(sizeValueRank(sizeType, value)));
+    }
+  }
 
   return (
     <>
@@ -97,25 +133,15 @@ export function VariantFields({
         <input type="hidden" name="previousTotal" value={previousTotal} />
       )}
       <div className="grid gap-2">
-        <Label htmlFor={labelId}>Taille</Label>
-        <Input
-          id={labelId}
-          name="label"
-          defaultValue={defaults.label}
-          autoComplete="off"
-          autoCapitalize="none"
-          className="h-11"
-          aria-invalid={errors.label ? true : undefined}
-          aria-describedby={errors.label ? `${labelId}-error` : undefined}
-        />
-        <FieldError id={`${labelId}-error`} message={errors.label} />
-      </div>
-      <div className="grid gap-2">
         <Label htmlFor={sizeTypeId}>Type de taille</Label>
         <select
           id={sizeTypeId}
           name="sizeType"
-          defaultValue={defaults.sizeType}
+          value={sizeType}
+          disabled={!hydrated}
+          onChange={(event) =>
+            changeSizeType(event.currentTarget.value as SizeType)
+          }
           className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
           aria-invalid={errors.sizeType ? true : undefined}
           aria-describedby={errors.sizeType ? `${sizeTypeId}-error` : undefined}
@@ -128,6 +154,35 @@ export function VariantFields({
         </select>
         <FieldError id={`${sizeTypeId}-error`} message={errors.sizeType} />
       </div>
+      {sizeType === "COLOR" ? (
+        <p className="text-sm text-muted-foreground">
+          Une taille de type couleur est nommée par ses couleurs.
+        </p>
+      ) : (
+        <div className="grid gap-2">
+          <Label htmlFor={sizeValueId}>Taille</Label>
+          <select
+            id={sizeValueId}
+            name="sizeValue"
+            value={sizeValue}
+            disabled={!hydrated}
+            onChange={(event) => changeSizeValue(event.currentTarget.value)}
+            className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
+            aria-invalid={errors.sizeValue ? true : undefined}
+            aria-describedby={
+              errors.sizeValue ? `${sizeValueId}-error` : undefined
+            }
+          >
+            <option value="">Choisissez une taille</option>
+            {sizeValuesFor(sizeType).map((value) => (
+              <option key={value} value={value}>
+                {sizeValueLabel(sizeType, value)}
+              </option>
+            ))}
+          </select>
+          <FieldError id={`${sizeValueId}-error`} message={errors.sizeValue} />
+        </div>
+      )}
       <fieldset
         className="grid gap-2"
         aria-describedby={errors.colors ? `${colorsId}-error` : undefined}
@@ -162,7 +217,12 @@ export function VariantFields({
             inputMode="numeric"
             min={0}
             step={1}
-            defaultValue={defaults.sortOrder}
+            value={sortOrder}
+            disabled={!hydrated}
+            onChange={(event) => {
+              setSortOrderTouched(true);
+              setSortOrder(event.currentTarget.value);
+            }}
             className="h-11"
             aria-invalid={errors.sortOrder ? true : undefined}
             aria-describedby={

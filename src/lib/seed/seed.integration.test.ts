@@ -148,7 +148,7 @@ describe("a second run", () => {
     await db.variant.update({
       where: { id: second?.variants[0]?.id },
       data: {
-        label: "renamed",
+        sizeValue: "ADULT",
         totalQty: 1,
         availableQty: 0,
         archivedAt: new Date(),
@@ -222,7 +222,7 @@ describe("a second run", () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  test("adds no twin of a label or an email already there", async () => {
+  test("adds no twin of a size or an email already there", async () => {
     await seedDatabase(db);
     const [costume] = seedCostumes;
     const [coach] = seedCoaches;
@@ -231,8 +231,8 @@ describe("a second run", () => {
     await db.variant.create({
       data: {
         costumeModelId: costume?.id ?? "",
-        label: variant?.label.toLowerCase() ?? "",
-        sizeType: "CUSTOM",
+        sizeValue: "CHILD",
+        sizeType: "ONE_SIZE",
         sortOrder: 0,
         totalQty: 1,
         availableQty: 1,

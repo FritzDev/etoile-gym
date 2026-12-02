@@ -24,7 +24,7 @@ async function createCatalogue(accounts: Accounts, token: string) {
     });
   const variant = (
     costumeModelId: string,
-    label: string,
+    sizeValue: string | null,
     sizeType: "AGE" | "LETTER" | "ONE_SIZE" | "COLOR",
     totalQty: number,
     availableQty: number,
@@ -37,7 +37,7 @@ async function createCatalogue(accounts: Accounts, token: string) {
     client.variant.create({
       data: {
         costumeModelId,
-        label,
+        sizeValue,
         sizeType,
         sortOrder: options.sortOrder ?? 0,
         totalQty,
@@ -50,31 +50,31 @@ async function createCatalogue(accounts: Accounts, token: string) {
     });
 
   const summer = await model("Tutus d’été", "BOTTOM");
-  const summerSeven = await variant(summer.id, "7 ans", "AGE", 5, 3, {
+  const summerSeven = await variant(summer.id, "7", "AGE", 5, 3, {
     sortOrder: 0,
     colors: ["RED"],
   });
-  await variant(summer.id, "TU", "ONE_SIZE", 1, 1, {
+  await variant(summer.id, "ADULT", "ONE_SIZE", 1, 1, {
     sortOrder: 1,
     colors: ["WHITE"],
   });
-  await variant(summer.id, "8 ans", "AGE", 4, 4, {
+  await variant(summer.id, "8", "AGE", 4, 4, {
     sortOrder: 2,
     archived: true,
     colors: ["RED"],
   });
 
   const winter = await model("Tutus d’hiver", "TOP");
-  await variant(winter.id, "7 ans", "AGE", 2, 0, { colors: ["RED"] });
+  await variant(winter.id, "7", "AGE", 2, 0, { colors: ["RED"] });
 
   const dress = await model("Robes étoilées", "DRESS_JUMPSUIT");
   await variant(dress.id, "M", "LETTER", 4, 2, { colors: ["BLUE"] });
 
   const pareo = await model("Paréo orangé", "BOTTOM");
-  await variant(pareo.id, "Orange", "COLOR", 4, 0, { colors: ["ORANGE"] });
+  await variant(pareo.id, null, "COLOR", 4, 0, { colors: ["ORANGE"] });
 
   const archived = await model("Costume archivé", "TOP");
-  await variant(archived.id, "7 ans", "AGE", 5, 5, { colors: ["RED"] });
+  await variant(archived.id, "7", "AGE", 5, 5, { colors: ["RED"] });
   await client.costumeModel.update({
     where: { id: archived.id },
     data: { archivedAt: new Date() },
@@ -141,7 +141,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   // A size lists only the models that offer it, with that size's availability.
   const size = page.getByLabel("Taille");
   await expect(
-    size.locator('optgroup[label="Âge"] option[value="7 ans"]'),
+    size.locator('optgroup[label="Âge"] option[value="7"]'),
   ).toHaveCount(1);
   await size.selectOption({ label: "7 ans" });
   await expect(summer).toContainText("3 disponibles en 7 ans");
@@ -162,7 +162,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(color.locator('option[value="RED"]')).toHaveCount(1);
   await expect(color.locator('option[value="MULTICOLOUR"]')).toHaveCount(0);
   await expect(size.locator('optgroup[label="Couleur"]')).toHaveCount(0);
-  await expect(size.locator('option[value="Orange"]')).toHaveCount(0);
+  await expect(size.locator('option[value="ORANGE"]')).toHaveCount(0);
 
   // A colour combines with the size: one variant must match both.
   await page.getByLabel("Disponibilité").selectOption("all");
@@ -214,7 +214,9 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(main(page).getByText("3 disponibles sur 5")).toBeVisible();
   await expect(main(page).getByText("1 disponible sur 1")).toBeVisible();
   await expect(main(page).getByText("Couleurs : Rouge")).toBeVisible();
-  await expect(main(page).getByText("8 ans")).toHaveCount(0);
+  await expect(
+    main(page).getByText("8 ans").filter({ visible: true }),
+  ).toHaveCount(0);
   await expectNoSidewaysScroll(page);
 
   // A reservation lands: the next load reads the new stock, not a cache.

@@ -16,8 +16,16 @@ const heading = (page: Page, name: string | RegExp) =>
   page.getByRole("heading", { level: 1, name });
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
+// The title alone: a one-letter size such as « S » also appears in the words
+// of the card.
 const variantCard = (page: Page, label: string) =>
-  main(page).getByRole("listitem").filter({ hasText: label });
+  main(page)
+    .getByRole("listitem")
+    .filter({
+      has: page.locator("p.font-medium", {
+        hasText: new RegExp(`^${label}$`),
+      }),
+    });
 const field = (page: Page, name: string) =>
   page.getByLabel(name, { exact: true }).filter({ visible: true });
 const quantity = (card: Locator, kind: "total" | "available" | "out") =>
@@ -76,13 +84,13 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
     main(page).getByText("Robes & combis").filter({ visible: true }).first(),
   ).toBeVisible();
 
-  // A blank label is refused too.
+  // A size is chosen from the list, never typed: none is refused.
   await button(page, "Ajouter la taille").click();
-  await expect(shown(page, "Saisissez une taille.")).toBeVisible();
+  await expect(shown(page, "Choisissez une taille.")).toBeVisible();
 
-  // The label takes one spelling, and the variant starts with all of it available.
-  await field(page, "Taille").fill(" 7\u00A0ans\u200B ");
+  // The variant starts with all of its size available.
   await field(page, "Type de taille").selectOption("AGE");
+  await field(page, "Taille").selectOption("7");
   await field(page, "Ordre").fill("0");
   await field(page, "Stock total").fill("5");
   await page.getByRole("checkbox", { name: "Rouge", exact: true }).check();
@@ -108,9 +116,10 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
     page.getByRole("checkbox", { name: "Bleu marine", exact: true }),
   ).toBeChecked();
 
-  // A colour variant needs a colour; the server and the form both say so.
-  await field(page, "Taille").fill("Orange");
+  // A colour variant has no size value, and needs a colour: the server and
+  // the form both say so.
   await field(page, "Type de taille").selectOption("COLOR");
+  await expect(field(page, "Taille")).toHaveCount(0);
   await field(page, "Ordre").fill("1");
   await field(page, "Stock total").fill("1");
   await page.getByRole("checkbox", { name: "Rouge", exact: true }).uncheck();
@@ -149,7 +158,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   // A reservation lands while the form is open: saving keeps it.
   await card.getByRole("button", { name: "Modifier la taille" }).click();
   const variant = await accounts.client.variant.findFirstOrThrow({
-    where: { costumeModelId: modelId, label: "7 ans" },
+    where: { costumeModelId: modelId, sizeValue: "7" },
   });
   await accounts.client.variant.update({
     where: { id: variant.id },
@@ -187,13 +196,14 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await expect(shown(page, "Taille restaurée.")).toBeVisible();
   await expect(variantCard(page, "7 ans")).toBeVisible();
 
-  // Its label cannot make a second size while it is archived. The message
+  // Its size cannot make a second variant while it is archived. The message
   // offers to restore it instead.
   await variantCard(page, "7 ans")
     .getByRole("button", { name: "Archiver la taille" })
     .click();
   await expect(shown(page, "Taille archivée.")).toBeVisible();
-  await field(page, "Taille").fill(" 7 ANS ");
+  await field(page, "Type de taille").selectOption("AGE");
+  await field(page, "Taille").selectOption("7");
   await field(page, "Ordre").fill("1");
   await field(page, "Stock total").fill("1");
   await button(page, "Ajouter la taille").click();
@@ -208,8 +218,9 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
     shown(page, "Taille restaurée. Elle est de nouveau dans le catalogue."),
   ).toBeVisible();
 
-  // Restored, the same label is refused as a duplicate.
-  await field(page, "Taille").fill(" 7 ANS ");
+  // Restored, the same size is refused as a duplicate.
+  await field(page, "Type de taille").selectOption("AGE");
+  await field(page, "Taille").selectOption("7");
   await field(page, "Ordre").fill("1");
   await field(page, "Stock total").fill("1");
   await button(page, "Ajouter la taille").click();
@@ -257,12 +268,14 @@ test("an open quantity form keeps the total it showed when it opened", async ({
   await expect(heading(page, "Costume du formulaire ouvert")).toBeVisible();
   const modelId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
 
-  for (const [label, order] of [
-    ["Petite", "0"],
-    ["Moyenne", "1"],
+  // The type is kept after a create: two sizes of one list are added without
+  // choosing it again, and the cleared value is the only thing left to pick.
+  await field(page, "Type de taille").selectOption("LETTER");
+  for (const [sizeValue, order] of [
+    ["S", "0"],
+    ["M", "1"],
   ]) {
-    await field(page, "Taille").fill(label);
-    await field(page, "Type de taille").selectOption("LETTER");
+    await field(page, "Taille").selectOption(sizeValue);
     await field(page, "Ordre").fill(order);
     await field(page, "Stock total").fill("5");
     await button(page, "Ajouter la taille").click();
@@ -270,19 +283,19 @@ test("an open quantity form keeps the total it showed when it opened", async ({
   }
 
   // The form opens on a total of 5, and the admin asks for one more.
-  const edited = variantCard(page, "Petite");
+  const edited = variantCard(page, "S");
   await edited.getByRole("button", { name: "Modifier la taille" }).click();
   await edited.getByLabel("Stock total").fill("6");
 
   // Meanwhile the total becomes 7, and a save on another card refreshes the page.
   const variant = await accounts.client.variant.findFirstOrThrow({
-    where: { costumeModelId: modelId, label: "Petite" },
+    where: { costumeModelId: modelId, sizeValue: "S" },
   });
   await accounts.client.variant.update({
     where: { id: variant.id },
     data: { totalQty: 7, availableQty: 7 },
   });
-  await variantCard(page, "Moyenne")
+  await variantCard(page, "M")
     .getByRole("button", { name: "Archiver la taille" })
     .click();
   await expect(shown(page, "Taille archivée.")).toBeVisible();
@@ -290,7 +303,7 @@ test("an open quantity form keeps the total it showed when it opened", async ({
   // The difference the admin asked for still counts: 7 + 1, not 6.
   await edited.getByRole("button", { name: "Enregistrer" }).click();
   await expect(shown(page, "Taille enregistrée.")).toBeVisible();
-  await expect(quantity(variantCard(page, "Petite"), "total")).toHaveText("8");
+  await expect(quantity(variantCard(page, "S"), "total")).toHaveText("8");
 });
 
 test("a coach cannot open the catalogue", async ({ page, accounts }) => {

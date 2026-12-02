@@ -49,7 +49,7 @@ describe("the admin list", () => {
   test("groups by coach, then shows each team, with every line", async () => {
     const aline = await createUser("Aline Martin");
     const bruno = await createUser("Bruno Petit");
-    const variant = await createVariant(db, { label: "7 ans", totalQty: 9 });
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 9 });
     await createReservation(db, aline.id, {
       teamName: "Poussines — pirates",
       lines: [{ variantId: variant.id, quantity: 2 }],
@@ -92,10 +92,52 @@ describe("the admin list", () => {
     ]);
   });
 
+  test("orders tied lines by list rank, then label, as the other screens do", async () => {
+    const coach = await createUser("Aline Martin");
+    const model = await db.costumeModel.create({
+      data: { name: "Zorro d'exemple", category: "BOTTOM" },
+    });
+    const variant = (data: NonNullable<Parameters<typeof createVariant>[1]>) =>
+      createVariant(db, { costumeModelId: model.id, sortOrder: 0, ...data });
+    const rose = await variant({
+      sizeType: "COLOR",
+      sizeValue: null,
+      colors: ["PINK"],
+    });
+    const bleu = await variant({
+      sizeType: "COLOR",
+      sizeValue: null,
+      colors: ["BLUE"],
+    });
+    const child = await variant({
+      sizeType: "ONE_SIZE",
+      sizeValue: "CHILD",
+    });
+    const adult = await variant({
+      sizeType: "ONE_SIZE",
+      sizeValue: "ADULT",
+    });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [rose, bleu, child, adult].map(({ id: variantId }) => ({
+        variantId,
+        quantity: 1,
+      })),
+    });
+
+    const listed = await readAdminReservation(db, reservation.id);
+
+    expect(listed?.lines.map(({ label }) => label)).toEqual([
+      "Bleu",
+      "Rose",
+      "TU adulte",
+      "TU enfant",
+    ]);
+  });
+
   test("filters by status", async () => {
     const coach = await createUser("Aline Martin");
     const admin = await createUser("Admin Exemple", "ADMIN");
-    const variant = await createVariant(db, { label: "S", totalQty: 9 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 9 });
     const reserved = await createReservation(db, coach.id, {
       teamName: "Poussines — pirates",
       lines: [{ variantId: variant.id, quantity: 1 }],
@@ -124,7 +166,7 @@ describe("the admin list", () => {
     });
     const variant = await createVariant(db, {
       costumeModelId: model.id,
-      label: "8 ans",
+      sizeValue: "8",
       totalQty: 9,
     });
     const alines = await createReservation(db, aline.id, {
@@ -143,7 +185,7 @@ describe("the admin list", () => {
     });
     const removedVariant = await createVariant(db, {
       costumeModelId: removedModel.id,
-      label: "6 ans",
+      sizeValue: "6",
       totalQty: 2,
     });
     const camilles = await createReservation(db, camille.id, {
@@ -169,7 +211,7 @@ describe("the admin list", () => {
 
   test("reads one reservation for the handout, and no page for an unknown id", async () => {
     const coach = await createUser("Aline Martin");
-    const variant = await createVariant(db, { label: "7 ans", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
       teamName: "Poussines — pirates",
       lines: [{ variantId: variant.id, quantity: 2 }],
@@ -195,7 +237,7 @@ describe("checking out", () => {
   test("records the date and the admin, and keeps the stock held", async () => {
     const coach = await createUser("Aline Martin");
     const admin = await createUser("Admin Exemple", "ADMIN");
-    const variant = await createVariant(db, { label: "7 ans", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
@@ -219,7 +261,7 @@ describe("checking out", () => {
     const coach = await createUser("Aline Martin");
     const first = await createUser("Premier Admin", "ADMIN");
     const second = await createUser("Second Admin", "ADMIN");
-    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 3 }],
     });
@@ -250,7 +292,7 @@ describe("checking out", () => {
   test("refuses a reservation that is no longer RESERVED", async () => {
     const coach = await createUser("Aline Martin");
     const admin = await createUser("Admin Exemple", "ADMIN");
-    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
@@ -268,8 +310,8 @@ describe("checking out", () => {
 describe("cancelling", () => {
   test("puts the open lines' stock back and keeps the lines in the history", async () => {
     const coach = await createUser("Aline Martin");
-    const first = await createVariant(db, { label: "7 ans", totalQty: 5 });
-    const second = await createVariant(db, { label: "XS", totalQty: 3 });
+    const first = await createVariant(db, { sizeValue: "7", totalQty: 5 });
+    const second = await createVariant(db, { sizeValue: "XS", totalQty: 3 });
     const reservation = await createReservation(db, coach.id, {
       lines: [
         { variantId: first.id, quantity: 2 },
@@ -294,8 +336,8 @@ describe("cancelling", () => {
 
   test("does not put back the stock of an already removed line", async () => {
     const coach = await createUser("Aline Martin");
-    const first = await createVariant(db, { label: "M", totalQty: 4 });
-    const second = await createVariant(db, { label: "L", totalQty: 4 });
+    const first = await createVariant(db, { sizeValue: "M", totalQty: 4 });
+    const second = await createVariant(db, { sizeValue: "L", totalQty: 4 });
     const reservation = await createReservation(db, coach.id, {
       lines: [
         { variantId: first.id, quantity: 1 },
@@ -324,7 +366,7 @@ describe("cancelling", () => {
 
   test("a second cancel changes nothing", async () => {
     const coach = await createUser("Aline Martin");
-    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 3 }],
     });
@@ -340,7 +382,7 @@ describe("cancelling", () => {
   test("cancels a checked-out reservation only by refusing it", async () => {
     const coach = await createUser("Aline Martin");
     const admin = await createUser("Admin Exemple", "ADMIN");
-    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
@@ -364,7 +406,7 @@ describe("cancelling", () => {
 
   test("works even once booking is closed", async () => {
     const coach = await createUser("Aline Martin");
-    const variant = await createVariant(db, { label: "S", totalQty: 5 });
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     await db.bookingWindow.create({
       data: {
         opensAt: new Date(Date.now() - 7_200_000),

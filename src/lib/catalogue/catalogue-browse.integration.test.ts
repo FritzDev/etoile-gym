@@ -53,19 +53,19 @@ describe("reading the catalogue as a coach", () => {
     const model = await createCostumeModel(db);
     await createVariant(db, {
       costumeModelId: model.id,
-      label: "M",
+      sizeValue: "M",
       totalQty: 5,
       availableQty: 2,
       colors: ["BLUE", "RED"],
     });
     const second = await createVariant(db, {
       costumeModelId: model.id,
-      label: "S",
+      sizeValue: "S",
       totalQty: 3,
     });
     const hidden = await createVariant(db, {
       costumeModelId: model.id,
-      label: "XL",
+      sizeValue: "XL",
       totalQty: 4,
     });
     await db.variant.update({
@@ -89,7 +89,7 @@ describe("reading the catalogue as a coach", () => {
     const model = await createCostumeModel(db);
     await createVariant(db, {
       costumeModelId: model.id,
-      label: "TU",
+      sizeValue: "ADULT",
       sizeType: "ONE_SIZE",
       totalQty: 2,
       colors: ["NAVY", "WHITE"],
@@ -104,7 +104,7 @@ describe("reading the catalogue as a coach", () => {
     const model = await createCostumeModel(db);
     const variant = await createVariant(db, {
       costumeModelId: model.id,
-      label: "S",
+      sizeValue: "S",
     });
     await archiveVariant(variant.id);
 
@@ -120,14 +120,14 @@ describe("the detail of a model", () => {
     const model = await createCostumeModel(db);
     await createVariant(db, {
       costumeModelId: model.id,
-      label: "7 ans",
+      sizeValue: "7",
       sizeType: "AGE",
       totalQty: 5,
       availableQty: 2,
     });
     const archived = await createVariant(db, {
       costumeModelId: model.id,
-      label: "8 ans",
+      sizeValue: "8",
       sizeType: "AGE",
       totalQty: 4,
     });
@@ -137,7 +137,7 @@ describe("the detail of a model", () => {
 
     expect(found?.variants).toHaveLength(1);
     expect(found?.variants[0]).toMatchObject({
-      label: "7 ans",
+      sizeValue: "7",
       sizeType: "AGE",
       totalQty: 5,
       availableQty: 2,
@@ -155,7 +155,7 @@ describe("the detail of a model", () => {
 
   test("reads the stock again on each request", async () => {
     const variant = await createVariant(db, {
-      label: "M",
+      sizeValue: "M",
       totalQty: 5,
       availableQty: 5,
     });
