@@ -120,6 +120,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   // Sold out is visible; archived models are hidden.
   await expect(winter).toHaveAttribute("data-sold-out", "true");
   await expect(winter).toContainText("Épuisé");
+  await expect(winter.locator('[data-tone="danger"]')).toHaveText("Épuisé");
   await expect(main(page).getByText(catalogue.archived.name)).toHaveCount(0);
 
   // A category narrows the list without touching the other filters.

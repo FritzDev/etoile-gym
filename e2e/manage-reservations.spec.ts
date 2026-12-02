@@ -20,6 +20,9 @@ const heading = (page: Page) =>
 const rows = (page: Page) => main(page).locator("[data-reservation]");
 const rowOf = (page: Page, teamName: string) =>
   rows(page).filter({ hasText: teamName });
+// The badge's words and its pastel tone must agree with the status.
+const statusTone = (page: Page) =>
+  main(page).locator("[data-tone]").filter({ visible: true }).first();
 
 // A reservation holding stock, as a confirmation leaves it.
 async function bookFor(
@@ -173,6 +176,7 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expect(page.getByText(`Coach : ${coachOneName}`)).toBeVisible();
   await expect(page.getByText(`${modelOne} — taille ${small}`)).toBeVisible();
   await expect(page.getByText(`${modelOne} — taille ${large}`)).toBeVisible();
+  await expect(statusTone(page)).toHaveAttribute("data-tone", "information");
   await expectNoSidewaysScroll(page);
 
   // Checking out asks first; leaving the question changes nothing.
@@ -196,6 +200,7 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
     "data-status",
     "CHECKED_OUT",
   );
+  await expect(statusTone(page)).toHaveAttribute("data-tone", "warning");
   await expect(page.getByText(/^Sortie le/)).toBeVisible();
   await expect(page.getByText(`par ${admin.name}`)).toBeVisible();
   // What was to hand out is now out: the section says so, and no total invites
@@ -247,6 +252,7 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
     "data-status",
     "CANCELLED",
   );
+  await expect(statusTone(page)).toHaveAttribute("data-tone", "neutral");
   const cancelled = await accounts.client.reservation.findUniqueOrThrow({
     where: { id: second.id },
   });

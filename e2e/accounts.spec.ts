@@ -45,6 +45,12 @@ const onScreen = (
   text: string | RegExp,
   options?: { exact: boolean },
 ) => main(page).getByText(text, options).filter({ visible: true });
+// The status label is more than its words: its tone must match too.
+const toned = (page: Page, text: string) =>
+  main(page)
+    .locator("[data-tone]")
+    .filter({ hasText: text })
+    .filter({ visible: true });
 
 // Shared by all the tests of a run, so names and emails are never reused.
 function invented() {
@@ -138,6 +144,10 @@ test("an admin adds an account, shares its link, and the person activates it", a
 
   await expect(heading(page, person.name)).toBeVisible();
   await expect(onScreen(page, "En attente d’activation")).toBeVisible();
+  await expect(toned(page, "En attente d’activation")).toHaveAttribute(
+    "data-tone",
+    "warning",
+  );
   await expect(
     onScreen(page, /^Lien d’activation en attente, valable jusqu’au /),
   ).toBeVisible();
@@ -573,6 +583,7 @@ test("a reset link changes nothing until used, then signs the coach out", async 
     onScreen(page, /^Lien de réinitialisation en attente/),
   ).toBeVisible();
   await expect(onScreen(page, "Actif", { exact: true })).toBeVisible();
+  await expect(toned(page, "Actif")).toHaveAttribute("data-tone", "success");
   await coachPhone.reload();
   await expect(heading(coachPhone, `Bonjour ${coach.name}`)).toBeVisible();
 
@@ -613,6 +624,10 @@ test("deactivating signs the coach out, and reactivating needs a new link", asyn
 
   await expect(toast(page, "Compte désactivé.")).toBeVisible();
   await expect(onScreen(page, "Désactivé", { exact: true })).toBeVisible();
+  await expect(toned(page, "Désactivé")).toHaveAttribute(
+    "data-tone",
+    "neutral",
+  );
   await expect(
     main(page).getByRole("heading", { name: "Lien pour le mot de passe" }),
   ).toHaveCount(0);

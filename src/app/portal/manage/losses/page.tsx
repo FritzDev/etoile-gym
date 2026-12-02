@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { StatusBadge } from "@/components/status-badge";
 import {
   Card,
   CardContent,
@@ -64,8 +65,13 @@ async function Losses() {
           data-loss={loss.lineId}
           className="grid gap-1 rounded-lg border p-3"
         >
-          <span className="font-medium break-words">
-            {loss.costumeModelName} — taille {loss.label}
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-medium break-words">
+              {loss.costumeModelName} — taille {loss.label}
+            </span>
+            <StatusBadge tone="danger" className="px-2 text-xs">
+              Manquant ou abîmé
+            </StatusBadge>
           </span>
           <span className="text-sm text-muted-foreground">
             {pieceCount(loss.missingQty)} · « {loss.teamName} » · coach{" "}

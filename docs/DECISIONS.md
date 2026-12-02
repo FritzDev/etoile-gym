@@ -343,3 +343,11 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
 - **Why**: a box next to every field makes a form heavy on a phone and gives help the same weight as a warning; an empty state or a count is a result, not an explanation.
 - **Consequences**: the basket team help is a `<p>` whose id is in the select's `aria-describedby`, with the error id added when there is one. Decision 037's “every explanatory notice” covers notices, not these texts.
 
+## 041 — Status labels use five pastel tones
+
+- **Decision**: every status label takes one of five pastel tones, and its text always names the status, so colour is never the only sign:
+  - `success`, `danger`, `warning`, `information` and `neutral`. Each has a background, a text colour and a border token in `src/app/globals.css`; `src/lib/core/status-tones.ts` maps every status value to its tone and its token classes. The mapping is written next to the tokens.
+  - Reservation statuses: `RESERVED` information, `CHECKED_OUT` warning, `RETURNED` success, `CANCELLED` neutral. Account states: active success, waiting for activation warning, deactivated neutral. A sold out or missing/damaged label uses danger.
+  - The text of each tone keeps at least 4.5:1 against its background (022). `src/lib/core/status-tones.test.ts` checks every tone, the full mapping of both status sets, and that no tone carries a hard-coded colour.
+- **Why**: every status was a shade of blue, so a coach had to read each label to find the one that moved. Distinct pastel hues are spotted at a glance while staying in the club's soft white-and-blue look, and each label still says its status in words.
+- **Consequences**: a new reservation status or account state needs an entry in its map, or TypeScript and the unit tests fail. Add no sixth tone without a decision: reuse one of the five. The tones are pastel on purpose; do not darken them into alert colours. 022 still governs the rest of the palette: use these tokens, never a colour written in a component. The « Archivé » and « Tailles archivées » notes of a costume, and the deactivated teams and colours, stay plain muted text: their lists already group them under their own heading and nothing waits on them, so they are annotations, not status labels.

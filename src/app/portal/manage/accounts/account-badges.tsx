@@ -1,22 +1,12 @@
-import { cn } from "cn";
+import { StatusBadge } from "@/components/status-badge";
 import type { AccountState } from "@/lib/accounts/accounts";
 import { stateLabels } from "@/lib/accounts/messages";
-
-const stateStyles: Record<AccountState, string> = {
-  active: "bg-secondary text-secondary-foreground",
-  waiting: "border border-brand text-foreground",
-  deactivated: "border bg-muted text-muted-foreground",
-};
+import { accountStateTones } from "@/lib/core/status-tones";
 
 export function StateBadge({ state }: { state: AccountState }) {
   return (
-    <span
-      className={cn(
-        "inline-block rounded-full px-2.5 py-0.5 text-sm font-medium",
-        stateStyles[state],
-      )}
-    >
+    <StatusBadge tone={accountStateTones[state]}>
       {stateLabels[state]}
-    </span>
+    </StatusBadge>
   );
 }

@@ -45,6 +45,12 @@ starts the list with the 17 colours of the fixed list 033 held, in the same orde
 Argenté, Doré, Beige, Marron, Rouge, Rose, Orange, Jaune, Vert, Kaki, Bleu, Bleu marine, Violet,
 Multicolore.
 
+### Statuses
+
+A **status tone** (—, never shown) is the pastel hue behind a status label: `success`, `danger`,
+`warning`, `information` or `neutral`. The label's text always names the status, so its tone only
+helps tell statuses apart (`docs/DECISIONS.md` → 041).
+
 ## Reservation life cycle
 
 `ReservationStatus` is the type of the four statuses.
