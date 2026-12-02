@@ -29,8 +29,10 @@ function backfillSql() {
 }
 
 // The names already stored the developers' databases may hold: another case,
-// another accent, a decomposed accent, a name that is only a space, a name the
-// product now cuts, a no-break space and a zero-width character.
+// another accent, a decomposed accent, a name that is only a space or only a
+// formatting character, names the product now cuts (one of them sharing its
+// first 100 characters with another), a no-break space and a zero-width
+// character inside a word.
 const names = [
   "Poussines",
   "POUSSINES",
@@ -40,6 +42,8 @@ const names = [
   "a".repeat(150),
   "Po\u00A0ussines",
   "Po\u200Bussines",
+  "\u200B",
+  `${"a".repeat(140)}${"b".repeat(10)}`,
 ];
 
 test("gives every stored reservation a team the check accepts", async () => {
@@ -84,7 +88,11 @@ test("gives every stored reservation a team the check accepts", async () => {
     for (const id of ["r1", "r2", "r3", "r7"]) {
       expect(teamOf.get(id)).toBe(teamOf.get("r0"));
     }
-    // A blank name, the 150-character name and the no-break space differ.
+    // A name made only of a formatting character is blank, like the space.
+    expect(teamOf.get("r8")).toBe(teamOf.get("r4"));
+    // Two long names cut at 100 characters become the same team.
+    expect(teamOf.get("r9")).toBe(teamOf.get("r5"));
+    // A blank name, the long name and the no-break space differ.
     expect(new Set(teamOf.values()).size).toBe(4);
 
     const teams = await client.query<{ name: string }>(
