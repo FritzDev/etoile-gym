@@ -68,22 +68,22 @@
  * --brand is for accents only: at 3.2:1 on white it is too light for small text.
  */
 
-/*
- * Status tones (docs/DECISIONS.md, 041). A status label always keeps its text
- * and gains a pastel tone, so a status is never told apart by colour alone.
- * Each tone pairs a background, a text colour and a border, and the text keeps
- * at least 4.5:1 against its background (docs/DECISIONS.md, 022).
- *
- *   success      RETURNED; an active account; a return recorded
- *   danger       sold out; missing or damaged
- *   warning      CHECKED_OUT; an account waiting for activation
- *   information  RESERVED
- *   neutral      CANCELLED; a deactivated account
- *
- * src/lib/core/status-tones.ts maps every status value to one of these tones.
- */
 :root {
   --brand: #0497dd;
+  /*
+   * Status tones (docs/DECISIONS.md, 041). A status label always keeps its text
+   * and gains a pastel tone, so a status is never told apart by colour alone.
+   * Each tone pairs a background, a text colour and a border, and the text keeps
+   * at least 4.5:1 against its background (docs/DECISIONS.md, 022).
+   *
+   *   success      RETURNED; an active account; a return recorded
+   *   danger       sold out; missing or damaged
+   *   warning      CHECKED_OUT; an account waiting for activation
+   *   information  RESERVED
+   *   neutral      CANCELLED; a deactivated account
+   *
+   * src/lib/core/status-tones.ts maps every status value to one of these tones.
+   */
   --status-success: #e6f4e8;
   --status-success-foreground: #1c5a2b;
   --status-success-border: #8fc79b;
