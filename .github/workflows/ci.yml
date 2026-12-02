@@ -114,9 +114,10 @@ jobs:
     name: Build and end-to-end tests
     runs-on: ubuntu-24.04
     # The cap covers the tests and Playwright's system dependencies, which apt
-    # installs on every run even when the browser cache hits. On a slow mirror
-    # that install alone can pass 20 minutes: keep room for both.
-    timeout-minutes: 35
+    # installs on every run even when the browser cache hits. A normal install
+    # takes about 30 seconds, but on a slow mirror it has taken 25 minutes; the
+    # suite then takes about 13. Keep room for both.
+    timeout-minutes: 55
     services:
       postgres:
         image: postgres:18
