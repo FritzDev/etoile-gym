@@ -1,8 +1,15 @@
 "use client";
 
+import {
+  BanIcon,
+  MoreHorizontalIcon,
+  PencilIcon,
+  PlusIcon,
+  RotateCcwIcon,
+} from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { ColourSwatch } from "@/components/colour-swatch";
-import { ConfirmStep } from "@/components/confirm-step";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldError, FormError } from "@/components/form-message";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
@@ -12,6 +19,19 @@ import {
   CardDescription,
   CardHeader,
 } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
@@ -53,7 +73,7 @@ export function ColoursScreen({ colours }: { colours: ColourSummary[] }) {
 
   return (
     <div className="grid gap-3">
-      <NewColourCard nextSortOrder={nextSortOrder} />
+      <AddColour nextSortOrder={nextSortOrder} />
 
       <Card>
         <CardHeader>
@@ -103,7 +123,15 @@ export function ColoursScreen({ colours }: { colours: ColourSummary[] }) {
   );
 }
 
-// The three fields of a colour, shared by the creation form and each row.
+function variantCountLabel(count: number) {
+  if (count === 0) {
+    return "Aucune taille ne porte cette couleur.";
+  }
+  return `${count} taille${count > 1 ? "s" : ""} porte${count > 1 ? "nt" : ""} cette couleur.`;
+}
+
+// The three fields of a colour, shared by the creation form and each edit
+// dialog.
 function ColourFields({
   id,
   defaults,
@@ -179,16 +207,22 @@ function ColourFields({
   );
 }
 
-function NewColourCard({ nextSortOrder }: { nextSortOrder: number }) {
+function AddColour({ nextSortOrder }: { nextSortOrder: number }) {
   const hydrated = useHydrated();
   const id = useId();
+  const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
-  // Remounting the fields clears them, including the swatch held in state:
-  // reset() alone leaves that state on the colour just created.
-  const [formKey, setFormKey] = useState(0);
 
-  useLeaveScreen(() => setErrors({}));
+  useLeaveScreen(() => {
+    setOpen(false);
+    setErrors({});
+  });
+
+  function close() {
+    setOpen(false);
+    setErrors({});
+  }
 
   function fail(found: Errors, message: string) {
     setPending(false);
@@ -202,7 +236,7 @@ function NewColourCard({ nextSortOrder }: { nextSortOrder: number }) {
     }
     if (result.status === "created") {
       setPending(false);
-      setFormKey((key) => key + 1);
+      close();
       toast.add({ title: colourCreatedMessage, type: "success" });
     } else if (result.status === "invalid-fields") {
       fail(result.errors, Object.values(result.errors)[0] ?? "");
@@ -217,9 +251,8 @@ function NewColourCard({ nextSortOrder }: { nextSortOrder: number }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const current = event.currentTarget;
     const parsed = colourSchema.safeParse(
-      Object.fromEntries(new FormData(current)),
+      Object.fromEntries(new FormData(event.currentTarget)),
     );
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message ?? "";
@@ -238,35 +271,68 @@ function NewColourCard({ nextSortOrder }: { nextSortOrder: number }) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <h2 className="font-heading text-base font-semibold text-primary">
-          Nouvelle couleur
-        </h2>
-        <CardDescription>
-          Le nom est unique, sans tenir compte des majuscules ni des accents.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form method="post" noValidate onSubmit={submit} className="grid gap-3">
-          <FormError message={errors.form} />
-          <ColourFields
-            key={formKey}
-            id={`${id}new-`}
-            defaults={{ name: "", hex: "#000000", sortOrder: nextSortOrder }}
-            errors={errors}
-            disabled={!hydrated}
-          />
-          <Button
-            type="submit"
-            className="h-11 w-full"
-            disabled={!hydrated || pending}
+    <>
+      <Button
+        type="button"
+        className="h-11 w-full"
+        onClick={() => setOpen(true)}
+      >
+        <PlusIcon aria-hidden="true" />
+        Ajouter une couleur
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (next) {
+            setOpen(true);
+          } else {
+            close();
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Nouvelle couleur</DialogTitle>
+            <DialogDescription>
+              Le nom est unique, sans tenir compte des majuscules ni des
+              accents.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            method="post"
+            noValidate
+            onSubmit={submit}
+            className="grid gap-3"
           >
-            {pending ? "Création…" : "Créer la couleur"}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+            <FormError message={errors.form} />
+            <ColourFields
+              id={`${id}new-`}
+              defaults={{ name: "", hex: "#000000", sortOrder: nextSortOrder }}
+              errors={errors}
+              disabled={!hydrated}
+            />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button
+                type="submit"
+                className="h-11"
+                disabled={!hydrated || pending}
+              >
+                {pending ? "Création…" : "Créer la couleur"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11"
+                disabled={pending}
+                onClick={close}
+              >
+                Annuler
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -275,12 +341,21 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
   const id = useId();
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
-  const [deactivating, setDeactivating] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   useLeaveScreen(() => {
     setErrors({});
-    setDeactivating(false);
+    setEditing(false);
+    setConfirming(false);
   });
+
+  function edit(next: boolean) {
+    setEditing(next);
+    if (!next) {
+      setErrors({});
+    }
+  }
 
   function fail(found: Errors, message: string) {
     setPending(false);
@@ -311,6 +386,7 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
       }
       setPending(false);
       if (result.status === "updated") {
+        setEditing(false);
         toast.add({ title: colourUpdatedMessage, type: "success" });
       } else if (result.status === "invalid-fields") {
         fail(result.errors, Object.values(result.errors)[0] ?? "");
@@ -333,7 +409,7 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
   async function changeState(reactivate: boolean) {
     setPending(true);
     setErrors({});
-    setDeactivating(false);
+    setConfirming(false);
     try {
       const result = reactivate
         ? await reactivateColour({ colourId: colour.id })
@@ -366,68 +442,115 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
   }
 
   return (
-    <li data-colour={colour.id} className="grid gap-3 rounded-lg border p-3">
-      <p className="flex items-center gap-2 font-medium break-words">
-        <ColourSwatch hex={colour.hex} />
-        {colour.name}
-      </p>
-      <form method="post" noValidate onSubmit={save} className="grid gap-3">
-        <FormError message={errors.form} />
-        <ColourFields
-          // The fields are seeded once: a refresh that brings another admin's
-          // change must replace them, or saving one field writes the old
-          // values of the others back over it.
-          key={JSON.stringify([colour.name, colour.hex, colour.sortOrder])}
-          id={`${id}${colour.id}-`}
-          defaults={{
-            name: colour.name,
-            hex: colour.hex,
-            sortOrder: colour.sortOrder,
-          }}
-          errors={errors}
-          disabled={!hydrated}
-        />
-        <p className="text-sm text-muted-foreground">
-          {colour.variantCount === 0
-            ? "Aucune taille ne porte cette couleur."
-            : `${colour.variantCount} taille${colour.variantCount > 1 ? "s" : ""} porte${
-                colour.variantCount > 1 ? "nt" : ""
-              } cette couleur.`}
+    <li
+      data-colour={colour.id}
+      className="flex items-center gap-2 rounded-lg border p-3"
+    >
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-2 font-medium break-words">
+          <ColourSwatch hex={colour.hex} />
+          {colour.name}
         </p>
-        {deactivating ? (
-          <ConfirmStep
-            message={`Désactiver la couleur « ${colour.name} » ? Elle ne sera plus proposée ; les tailles qui l’ont la gardent.`}
-            pending={pending}
-            onConfirm={() => changeState(false)}
-            onCancel={() => setDeactivating(false)}
-          />
-        ) : (
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Button
-              type="submit"
-              className="h-11"
-              disabled={!hydrated || pending}
-            >
-              {pending ? "Enregistrement…" : "Enregistrer"}
-            </Button>
+        <p className="text-sm text-muted-foreground">
+          {variantCountLabel(colour.variantCount)}
+        </p>
+      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
             <Button
               type="button"
-              variant={colour.deactivated ? "default" : "outline"}
+              variant="ghost"
+              size="icon-lg"
+              className="size-11 shrink-0"
+            />
+          }
+        >
+          <MoreHorizontalIcon aria-hidden="true" />
+          <span className="sr-only">{`Actions pour la couleur ${colour.name}`}</span>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuItem className="h-11" onClick={() => setEditing(true)}>
+            <PencilIcon aria-hidden="true" />
+            Modifier
+          </DropdownMenuItem>
+          {colour.deactivated ? (
+            <DropdownMenuItem
               className="h-11"
-              disabled={!hydrated || pending}
-              onClick={() => {
-                if (colour.deactivated) {
-                  void changeState(true);
-                } else {
-                  setDeactivating(true);
-                }
-              }}
+              onClick={() => void changeState(true)}
             >
-              {colour.deactivated ? "Réactiver" : "Désactiver"}
-            </Button>
-          </div>
-        )}
-      </form>
+              <RotateCcwIcon aria-hidden="true" />
+              Réactiver
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem
+              variant="destructive"
+              className="h-11"
+              onClick={() => setConfirming(true)}
+            >
+              <BanIcon aria-hidden="true" />
+              Désactiver
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <Dialog open={editing} onOpenChange={edit}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="break-words">
+              Modifier la couleur
+            </DialogTitle>
+            <DialogDescription>
+              Le nom est unique, sans tenir compte des majuscules ni des
+              accents.
+            </DialogDescription>
+          </DialogHeader>
+          <form method="post" noValidate onSubmit={save} className="grid gap-3">
+            <FormError message={errors.form} />
+            <ColourFields
+              id={`${id}${colour.id}-`}
+              defaults={{
+                name: colour.name,
+                hex: colour.hex,
+                sortOrder: colour.sortOrder,
+              }}
+              errors={errors}
+              disabled={!hydrated}
+            />
+            <p className="text-sm text-muted-foreground">
+              {variantCountLabel(colour.variantCount)}
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button
+                type="submit"
+                className="h-11"
+                disabled={!hydrated || pending}
+              >
+                {pending ? "Enregistrement…" : "Enregistrer"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11"
+                disabled={pending}
+                onClick={() => edit(false)}
+              >
+                Annuler
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={confirming}
+        title={`Désactiver la couleur « ${colour.name} » ?`}
+        message="Elle ne sera plus proposée ; les tailles qui l’ont la gardent."
+        pending={pending}
+        onConfirm={() => void changeState(false)}
+        onCancel={() => setConfirming(false)}
+      />
     </li>
   );
 }

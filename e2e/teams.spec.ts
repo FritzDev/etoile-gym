@@ -23,6 +23,12 @@ const menu = (page: Page, name: string) =>
     .getByRole("link", { name, exact: true });
 const teamRow = (page: Page, name: string) =>
   main(page).locator("[data-team]").filter({ hasText: name });
+const teamMenu = (page: Page, name: string) =>
+  teamRow(page, name).getByRole("button", {
+    name: `Actions pour l’équipe ${name}`,
+  });
+// A toast is a role="dialog" too: find the panel by its slot.
+const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
 async function openTeams(page: Page) {
   await menu(page, "Équipes").click();
@@ -30,11 +36,24 @@ async function openTeams(page: Page) {
 }
 
 async function createTeam(page: Page, name: string) {
-  const form = main(page).locator("form").first();
+  await expect(dialog(page)).toBeHidden();
+  await main(page).getByRole("button", { name: "Ajouter une équipe" }).click();
+  const form = dialog(page);
   await form.getByLabel("Nom de l’équipe").fill(name);
   await form.getByRole("button", { name: "Créer l’équipe" }).click();
+  await expect(dialog(page)).toBeHidden();
   await expect(toast(page, "Équipe créée.").last()).toBeVisible();
   await expect(teamRow(page, name)).toBeVisible();
+}
+
+async function renameTeam(page: Page, from: string, to: string) {
+  await teamMenu(page, from).click();
+  await page.getByRole("menuitem", { name: "Modifier" }).click();
+  const form = dialog(page);
+  await form.getByLabel("Nom de l’équipe").fill(to);
+  await form.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(dialog(page)).toBeHidden();
+  await expect(toast(page, "Équipe enregistrée.").last()).toBeVisible();
 }
 
 async function openBookingWindow(accounts: Accounts) {
@@ -124,20 +143,20 @@ test("an admin keeps teams, attaches one to a coach, and the coach books for it"
   await createTeam(page, second);
   await closeToasts(page);
 
-  await teamRow(page, first).getByLabel("Nom de l’équipe").fill(renamed);
-  await teamRow(page, first)
-    .getByRole("button", { name: "Enregistrer" })
-    .click();
-  await expect(toast(page, "Équipe enregistrée.").last()).toBeVisible();
+  // The actions open from the keyboard too; each run also taps them.
+  await teamMenu(page, second).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Modifier" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem", { name: "Modifier" })).toBeHidden();
+
+  await renameTeam(page, first, renamed);
   await expect(teamRow(page, renamed)).toBeVisible();
   await closeToasts(page);
 
-  await teamRow(page, renamed)
-    .getByRole("button", { name: "Désactiver" })
-    .click();
-  await teamRow(page, renamed)
-    .getByRole("button", { name: "Confirmer" })
-    .click();
+  await teamMenu(page, renamed).click();
+  await page.getByRole("menuitem", { name: "Désactiver" }).click();
+  await dialog(page).getByRole("button", { name: "Confirmer" }).click();
   await expect(
     toast(
       page,
@@ -145,9 +164,8 @@ test("an admin keeps teams, attaches one to a coach, and the coach books for it"
     ).last(),
   ).toBeVisible();
   await closeToasts(page);
-  await teamRow(page, renamed)
-    .getByRole("button", { name: "Réactiver" })
-    .click();
+  await teamMenu(page, renamed).click();
+  await page.getByRole("menuitem", { name: "Réactiver" }).click();
   await expect(
     toast(
       page,
@@ -194,13 +212,7 @@ test("an admin keeps teams, attaches one to a coach, and the coach books for it"
   // Renaming the team later does not rewrite the reservation's history.
   await signIn(page, admin);
   await openTeams(page);
-  await teamRow(page, renamed)
-    .getByLabel("Nom de l’équipe")
-    .fill(`Renommée ${token}`);
-  await teamRow(page, renamed)
-    .getByRole("button", { name: "Enregistrer" })
-    .click();
-  await expect(toast(page, "Équipe enregistrée.").last()).toBeVisible();
+  await renameTeam(page, renamed, `Renommée ${token}`);
   expect(
     (
       await accounts.client.reservation.findUniqueOrThrow({
