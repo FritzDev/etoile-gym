@@ -109,4 +109,4 @@ Multicolore.
 
 | Code (English) | UI (French) | Meaning |
 | --- | --- | --- |
-| hint (`src/components/hint.tsx`) | Information / Avertissement | A short explanatory notice, always visible, with an icon and a tinted background. Tones: `info` and `warning` |
+| hint (`src/components/hint.tsx`) | Aucun libellé (icône seulement) | A short explanatory notice, always visible, with an icon and a tinted background. Tones: `info` and `warning`; no text label is rendered |

@@ -325,3 +325,21 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
 - **Why**: the same kind of sentence used to look like ordinary text or a card, so a reader could not tell a hint from content or from a result. Decision 022 forbids the bright blue for small text: the hint uses `foreground` text on `secondary` for information, or on `destructive/5` with a `destructive` icon for a warning, never `brand`.
 - **Consequences**: field-level help linked by `aria-describedby`, such as a password rule, stays next to its field and is not a notice. A new tone would change this record, not add a colour. No hint is a tooltip: nothing hides on touch, and the text is never only in a `title` attribute.
 
+## 038 — A notice that appears after load is a live region
+
+- **Decision**: `Hint` renders `role="note"` by default and `role="status"` when given `live`. A notice that appears or changes after the page has loaded — the basket's “team changed” and “no team” warnings — sets `live`; a notice already in the page when it renders does not.
+- **Why**: `role="note"` is not a live region, so a screen reader says nothing when the notice appears. Those two notices used to carry `role="status"`, and moving them to `Hint` had made them silent.
+- **Consequences**: a live hint is announced politely when it appears, and its text stays visible. A hint present at first render stays `role="note"`, so reading the page does not repeat it.
+
+## 039 — A warning hint is not an error
+
+- **Decision**: a `warning` hint uses the amber `--warning` token for its border and icon on `warning/5`, with `foreground` text; `FormError` and `FieldError` keep `destructive`. The warning tone means “this stops or limits an action”, never “something failed”.
+- **Why**: the warning tone used the error red, so routine notes such as the unavailable basket line or the edit-account warning looked like failures, against the goal of telling a hint from a result.
+- **Consequences**: `--warning` (`#92400e`, about 7:1 on white) lives in `src/app/globals.css` and the theme map, and follows decision 022: theme tokens only, never `brand` for small text. A failure keeps using `FormError`, not a warning hint.
+
+## 040 — Notices, field help, empty states and counters
+
+- **Decision**: an explanatory notice is a `Hint`. Field-level help that belongs to a control — the basket's team rule, a password rule — is plain muted text linked with `aria-describedby`, not a boxed notice. Empty states and counters are plain text too. The one-time link warning in `link-panel.tsx` is a notice and uses `Hint tone="warning"`.
+- **Why**: a box next to every field makes a form heavy on a phone and gives help the same weight as a warning; an empty state or a count is a result, not an explanation.
+- **Consequences**: the basket team help is a `<p>` whose id is in the select's `aria-describedby`, with the error id added when there is one. Decision 037's “every explanatory notice” covers notices, not these texts.
+

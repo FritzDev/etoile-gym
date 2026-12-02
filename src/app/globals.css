@@ -38,6 +38,7 @@
   --color-foreground: var(--foreground);
   --color-background: var(--background);
   --color-brand: var(--brand);
+  --color-warning: var(--warning);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -68,6 +69,9 @@
   --accent: #e3f3fb;
   --accent-foreground: #032038;
   --destructive: oklch(0.577 0.245 27.325);
+  /* A warning is not a failure: amber, kept apart from the error red
+     (docs/DECISIONS.md, 039). */
+  --warning: #92400e;
   --border: #cde7f5;
   --input: #cde7f5;
   --ring: var(--brand);

@@ -484,7 +484,7 @@ export function BasketScreen({
       </Card>
 
       {loaded && teams.length === 0 ? (
-        <Hint tone="warning">
+        <Hint tone="warning" live>
           {role === "ADMIN" ? basketAdminNoTeamMessage : basketNoTeamMessage}
         </Hint>
       ) : null}
@@ -545,9 +545,12 @@ export function BasketScreen({
                   required
                   className="h-11 w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
                   aria-invalid={errors.teamId ? true : undefined}
-                  aria-describedby={
-                    errors.teamId ? `${id}team-error` : undefined
-                  }
+                  aria-describedby={[
+                    `${id}team-help`,
+                    errors.teamId ? `${id}team-error` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
                 >
                   <option value="" disabled>
                     Choisissez une équipe
@@ -558,12 +561,17 @@ export function BasketScreen({
                     </option>
                   ))}
                 </select>
-                <Hint>
+                <p
+                  id={`${id}team-help`}
+                  className="text-sm text-muted-foreground"
+                >
                   Obligatoire. Vous ne pouvez réserver que pour vos équipes.
-                </Hint>
+                </p>
                 <FieldError id={`${id}team-error`} message={errors.teamId} />
                 {teamNotice && !errors.teamId ? (
-                  <Hint tone="warning">{teamNotice}</Hint>
+                  <Hint tone="warning" live>
+                    {teamNotice}
+                  </Hint>
                 ) : null}
               </div>
 

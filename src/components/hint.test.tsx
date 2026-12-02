@@ -29,9 +29,22 @@ describe("Hint", () => {
     );
 
     expect(html).toContain('data-tone="warning"');
-    expect(html).toContain("bg-destructive/5");
+    expect(html).toContain("bg-warning/5");
     expect(html).not.toContain("bg-secondary");
+    expect(html).toContain("lucide-triangle-alert");
     expect(html).not.toContain("lucide-info");
     expect(html).toContain("Les réservations sont fermées.");
+  });
+
+  it("is a live region when it appears after the page has loaded", () => {
+    const html = renderToStaticMarkup(
+      <Hint tone="warning" live>
+        Votre équipe a changé.
+      </Hint>,
+    );
+
+    expect(html).toContain('role="status"');
+    expect(html).not.toContain('role="note"');
+    expect(html).toContain("Votre équipe a changé.");
   });
 });
