@@ -99,16 +99,18 @@ function hasCode(error: unknown, code: string) {
 }
 
 // A unique violation still means the name is taken: the index decided a race
-// the lock could not prevent (another path wrote the name, say).
-async function nameTakenByRace(client: Client, name: string) {
+// the lock could not prevent (another path wrote the name, say). If the row is
+// gone too, the original error is the only honest answer.
+async function nameTakenByRace(client: Client, name: string, error: unknown) {
   const raced = await findByName(client, name);
-  return raced
-    ? {
-        status: "name-taken" as const,
-        deactivated: raced.deactivatedAt !== null,
-        teamId: raced.id,
-      }
-    : null;
+  if (!raced) {
+    throw error;
+  }
+  return {
+    status: "name-taken" as const,
+    deactivated: raced.deactivatedAt !== null,
+    teamId: raced.id,
+  };
 }
 
 export type CreateTeamResult =
@@ -140,11 +142,7 @@ export async function createTeam(
     if (!hasCode(error, "P2002")) {
       throw error;
     }
-    const taken = await nameTakenByRace(client, name);
-    if (!taken) {
-      throw error;
-    }
-    return taken;
+    return nameTakenByRace(client, name, error);
   }
 }
 
@@ -187,11 +185,7 @@ export async function renameTeam(
     if (!hasCode(error, "P2002")) {
       throw error;
     }
-    const taken = await nameTakenByRace(client, name);
-    if (!taken || taken.teamId === teamId) {
-      throw error;
-    }
-    return taken;
+    return nameTakenByRace(client, name, error);
   }
 }
 

@@ -30,6 +30,25 @@ const insertTeam = (name: string) =>
       VALUES (${randomUUID()}, ${name}, now())`,
   );
 
+// Another admin's transaction holds the name, uncommitted: a read cannot see
+// it, so only the unique index can decide. This is the race the advisory lock
+// and the P2002 fallback are there for.
+async function holdName(name: string) {
+  let inserted = () => {};
+  const hasInserted = new Promise<void>((resolve) => {
+    inserted = resolve;
+  });
+  const holding = db.$transaction(async (tx) => {
+    await tx.$executeRaw`
+      INSERT INTO "Team" ("id", "name", "updatedAt")
+      VALUES (${randomUUID()}, ${name}, now())`;
+    inserted();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  await hasInserted;
+  return holding;
+}
+
 describe("the database's team rules", () => {
   test.each([
     ["empty", ""],
@@ -121,27 +140,38 @@ describe("what an admin does with teams", () => {
 
   test("a name taken between the check and the write is refused, not a failure", async () => {
     const name = `Équipe ${randomUUID()}`;
-    // Another admin's transaction holds the name, uncommitted: the read made
-    // by createTeam cannot see it, so only the unique index can decide. This
-    // is the race the advisory lock and the P2002 fallback are there for.
-    let inserted = () => {};
-    const hasInserted = new Promise<void>((resolve) => {
-      inserted = resolve;
-    });
-    const holding = db.$transaction(async (tx) => {
-      await tx.$executeRaw`
-        INSERT INTO "Team" ("id", "name", "updatedAt")
-        VALUES (${randomUUID()}, ${name}, now())`;
-      inserted();
-      await new Promise((resolve) => setTimeout(resolve, 300));
-    });
-    await hasInserted;
 
+    const holding = await holdName(name);
     const result = await addTeam(db, { name });
     await holding;
 
     expect(result).toMatchObject({ status: "name-taken" });
     expect(await db.team.count({ where: { name } })).toBe(1);
+  });
+
+  test("a rename onto a name taken during the check is refused too", async () => {
+    const target = `Équipe ${randomUUID()}`;
+    const team = await createTeam(db, { name: `Équipe ${randomUUID()}` });
+
+    const holding = await holdName(target);
+    const result = await renameTeam(db, { teamId: team.id, name: target });
+    await holding;
+
+    expect(result).toMatchObject({ status: "name-taken" });
+    expect(
+      await db.team.findUniqueOrThrow({ where: { id: team.id } }),
+    ).toMatchObject({ name: team.name });
+  });
+
+  test("a database refusal that is not a name clash still fails loudly", async () => {
+    // The check constraint refuses this name: only the unique index is a race.
+    await expect(
+      addTeam(db, { name: `Équipe ${randomUUID()}\u200B` }),
+    ).rejects.toThrow();
+    const team = await createTeam(db, { name: `Équipe ${randomUUID()}` });
+    await expect(
+      renameTeam(db, { teamId: team.id, name: `${team.name}\u200B` }),
+    ).rejects.toThrow();
   });
 
   test("counts only the coaches who can book", async () => {

@@ -3,8 +3,7 @@
 Mistakes already made here and the rule each one gave. Read the rule in bold, then what happened
 and where. No secrets: the repository is public. Keep this file under 100 lines.
 
-**L1 — Before pushing, check the author and committer of every new commit: both must be a GitHub
-`users.noreply.github.com` address.** On T001 Git had no identity and built an email from the computer's names: check `git log --format='%ae %ce' origin/main..HEAD`.
+**L1 — Before pushing, check the author and committer of every new commit: both must be a GitHub `users.noreply.github.com` address.** On T001 Git had no identity and built one from the computer's names: check `git log --format='%ae %ce' origin/main..HEAD`.
 
 **L2 — A check must fail when it cannot run: test that case, not only the finding.** On T001 gitleaks 8.30.1 exited 0 with no leaks when it could not read Git: `scripts/scan-secrets.sh` also fails when its log holds an error.
 
@@ -43,9 +42,7 @@ even with no database to reach.** On #32 `pnpm typecheck` failed with `DATABASE_
 **L15 — After moving modules, search the whole repository for the old paths and run
 `pnpm typecheck` and `pnpm test:coverage`, even on a branch that only edits docs.** On #29 `scripts/check-migrations.ts` still imported the old paths: importers outside `src/` are the ones refactors forget.
 
-**L16 — In this Next.js version a page's default export cannot `await` outside `<Suspense>`, so
-its access check belongs in the Suspense-wrapped child.** On #17 moving `requireAccess` to the top of `CataloguePage` failed `next build` with "encountered uncached or runtime data during
-prerendering".
+**L16 — In this Next.js version a page's default export cannot `await` outside `<Suspense>`, so its access check belongs in the Suspense-wrapped child.** On #17 moving `requireAccess` to the top of `CataloguePage` failed `next build` with "encountered uncached or runtime data during prerendering".
 
 **L17 — When a test checks that the screen it just left no longer holds a secret, poll: Next.js
 cleans that page up a tick after the next one appears.** On #17 (WebKit) the greeting was visible while the hidden form still held the link ~20 ms: poll `browserHolds` (`expectBrowserForgets`).
@@ -77,11 +74,7 @@ label: as text « 10 ans » sorts before « 8 ans ».** On #20 the reservations 
 **L26 — Type a refusal-message map over the actions' refusal statuses, derived from their result
 types, so a status without a message fails to compile instead of falling back silently.** On #20 `refusalMessage(status: string)` showed the generic failure for any unknown key (`src/lib/reservations/messages.ts`); `src/lib/booking/messages.ts` and `src/lib/catalogue/messages.ts` still take `string` — retype them the same way when next touched.
 
-**L27 — An end-to-end assertion on a screen that lists the whole table must filter by the test's
-token: the run's three browser projects share one database, and each project's rows stay for the
-next.** On #22 the losses list passed with `toHaveCount(1)` on desktop, then failed with 2 and 3 on
-phone and WebKit (`e2e/returns.spec.ts`). L21's token says which row is yours; count or read only
-inside `filter({ hasText: token })`.
+**L27 — An end-to-end assertion on a screen that lists the whole table must filter by the test's token: the run's three browser projects share one database, and each project's rows stay for the next.** On #22 the losses list passed on desktop, then failed with 2 and 3 on phone and WebKit (`e2e/returns.spec.ts`): count or read only inside `filter({ hasText: token })`.
 
 **L28 — Read `event.currentTarget` in the handler, never inside a `setState` updater: the updater
 runs during the next render, after React has cleared it.** On #22 round 1 the new "cleared field"
@@ -97,3 +90,5 @@ the updater (`src/app/portal/manage/reservations/[id]/return-form.tsx`).
 
 **L31 — A form that shows a subset of a set must not replace the whole set: keep what it cannot
 show, and never give that field a default in the update schema.** On #63 saving an account detached a coach from a deactivated team the form hid, and an omitted `teamIds` became « remove every team ».
+
+**L32 — Coverage is checked per file, so a new catch or fallback needs a test for each side: all tests green can still fail CI on branches.** On #63 the race tests covered only the « name taken » path of `nameTakenByRace`, and `pnpm test:coverage` refused `src/lib/teams/teams.ts` at 77.5% branches while 1185 tests passed.
