@@ -32,6 +32,7 @@ test.describe("a visitor", () => {
     "/portal/manage/reservations",
     "/portal/manage/teams",
     "/portal/manage/colours",
+    "/portal/manage/losses",
   ]) {
     test(`is led from ${path} to sign-in`, async ({ page }) => {
       await page.goto(path);
@@ -49,7 +50,7 @@ test.describe("a visitor", () => {
     test(`receives no protected content ${JSON.stringify(headers)}`, async ({
       request,
     }) => {
-      for (const [path, secret] of [
+      for (const [path, ...secrets] of [
         ["/portal", homeText],
         ["/portal/catalogue", "Nom du costume"],
         ["/portal/basket", "Le panier ne réserve rien"],
@@ -62,11 +63,19 @@ test.describe("a visitor", () => {
         ["/portal/manage/reservations", "Coach, équipe ou costume"],
         ["/portal/manage/teams", "Ajouter une équipe"],
         ["/portal/manage/colours", "Ajouter une couleur"],
+        [
+          "/portal/manage/losses",
+          // The page renders one branch or the other, so check both.
+          "Aucun costume manquant ou abîmé.",
+          "Manquant ou abîmé",
+        ],
       ] as const) {
         const response = await request.get(path, { headers });
         const body = await response.text();
 
-        expect(body).not.toContain(secret);
+        for (const secret of secrets) {
+          expect(body).not.toContain(secret);
+        }
         expect(body).not.toContain("Se déconnecter");
       }
     });
@@ -102,6 +111,7 @@ test("a coach sees their menu only and cannot open the admin area", async ({
     "/portal/manage/reservations",
     "/portal/manage/teams",
     "/portal/manage/colours",
+    "/portal/manage/losses",
   ]) {
     await page.goto(path);
     await expect(
@@ -110,6 +120,7 @@ test("a coach sees their menu only and cannot open the admin area", async ({
     await expect(page.getByText("Catalogue")).toHaveCount(0);
     await expect(page.getByText("Période de réservation")).toHaveCount(0);
     await expect(page.getByText("Coach, équipe ou costume")).toHaveCount(0);
+    await expect(page.getByText("Manquants ou abîmés")).toHaveCount(0);
   }
   // The session cookie is the only difference with a visitor here.
   for (const headers of [{}, { rsc: "1" }] as Record<string, string>[]) {
@@ -131,8 +142,6 @@ test("an admin reaches the admin area from the menu", async ({
     "Panier",
     "Réservations",
     "Gestion",
-    "Équipes",
-    "Couleurs",
   ]);
 
   await menu.getByRole("link", { name: "Gestion" }).click();

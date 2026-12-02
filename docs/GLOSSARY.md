@@ -113,6 +113,11 @@ helps tell statuses apart (`docs/DECISIONS.md` → 041).
 | teams (admin, `/portal/manage/teams`) | Équipes |
 | colours (admin, `/portal/manage/colours`) | Couleurs |
 
+The management screen (`/portal/manage`) groups its pages into three titled sections, all reached
+from the menu entry « Gestion »: **Comptes et équipes** (accounts and teams), **Catalogue et
+couleurs** (catalogue and colours) and **Réservations** (booking window, reservations, missing or
+damaged). A section is a disclosure: it can be folded away, and it is open when the screen renders.
+
 ## UI
 
 | Code (English) | UI (French) | Meaning |

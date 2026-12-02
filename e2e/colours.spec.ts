@@ -30,7 +30,10 @@ const colourMenu = (page: Page, name: string) =>
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
 async function openColours(page: Page) {
-  await menu(page, "Couleurs").click();
+  await menu(page, "Gestion").click();
+  await main(page)
+    .getByRole("link", { name: /^Couleurs/ })
+    .click();
   await expect(heading(page, "Couleurs")).toBeVisible();
 }
 

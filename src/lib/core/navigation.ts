@@ -1,7 +1,8 @@
 import type { Role } from "../../generated/prisma/enums.ts";
 
 // The portal's apps. A new app adds an entry here with the roles that see it.
-// This only decides what the menu shows: each page checks access itself.
+// Admin tools are pages under Gestion, not menu entries. This only decides what
+// the menu shows: each page checks access itself.
 const portalApps = [
   { href: "/portal", label: "Accueil", roles: ["ADMIN", "COACH"] },
   {
@@ -16,16 +17,6 @@ const portalApps = [
     roles: ["ADMIN", "COACH"],
   },
   { href: "/portal/manage", label: "Gestion", roles: ["ADMIN"] },
-  {
-    href: "/portal/manage/teams",
-    label: "Équipes",
-    roles: ["ADMIN"],
-  },
-  {
-    href: "/portal/manage/colours",
-    label: "Couleurs",
-    roles: ["ADMIN"],
-  },
 ] as const satisfies readonly {
   href: string;
   label: string;
