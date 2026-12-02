@@ -137,7 +137,7 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
   // database has. The migration creates the colours; the seed never does. Only
   // a model this run creates gets its colours: zero colours is a state an admin
   // can choose, so a colour removed from a model that is already there stays
-  // removed (decision 044).
+  // removed (decision 045).
   const modelColours = await transaction.costumeModelColour.createMany({
     data: seedCostumes.flatMap((model) =>
       existingModelIds.has(model.id)
