@@ -109,6 +109,11 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
     });
     teamLinks += team.coachIds.length;
   }
+  const existingModels = await transaction.costumeModel.findMany({
+    where: { id: { in: seedCostumes.map(({ id }) => id) } },
+    select: { id: true },
+  });
+  const existingModelIds = new Set(existingModels.map(({ id }) => id));
   const models = await transaction.costumeModel.createMany({
     data: seedCostumes.map(({ id, name, category }) => ({
       id,
@@ -129,35 +134,18 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
     skipDuplicates: true,
   });
   // A colour row points at a seed model and a starting colour that this
-  // database has. The migration creates the colours; the seed never does. On a
-  // database seeded before colours existed, the model rows are there but their
-  // colours are not: this run inserts only those rows and leaves everything
-  // else alone.
-  const seedModelIds = new Set(seedCostumes.map(({ id }) => id));
-  const present = await transaction.costumeModel.findMany({
-    where: { id: { in: [...seedModelIds] } },
-    select: { id: true },
-  });
-  const presentIds = new Set(present.map(({ id }) => id));
-  // A model that already has a colour was coloured here or by an admin. The
-  // rows are only added to models that have none, so an admin's change stands
-  // instead of coming back beside the seed's colours.
-  const coloured = await transaction.costumeModelColour.findMany({
-    where: { costumeModelId: { in: [...presentIds] } },
-    select: { costumeModelId: true },
-    distinct: ["costumeModelId"],
-  });
-  const colouredIds = new Set(
-    coloured.map(({ costumeModelId }) => costumeModelId),
-  );
+  // database has. The migration creates the colours; the seed never does. Only
+  // a model this run creates gets its colours: zero colours is a state an admin
+  // can choose, so a colour removed from a model that is already there stays
+  // removed (decision 044).
   const modelColours = await transaction.costumeModelColour.createMany({
     data: seedCostumes.flatMap((model) =>
-      presentIds.has(model.id) && !colouredIds.has(model.id)
-        ? model.colours.map((key) => ({
+      existingModelIds.has(model.id)
+        ? []
+        : model.colours.map((key) => ({
             costumeModelId: model.id,
             colourId: startingColourIds[key],
-          }))
-        : [],
+          })),
     ),
     skipDuplicates: true,
   });

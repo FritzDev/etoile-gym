@@ -58,18 +58,12 @@ export function sizeValuesFor(sizeType: SizeType): readonly string[] {
   return sizeValues[sizeType];
 }
 
-export function isSizeValue(sizeType: SizeType, value: string | null): boolean {
-  return value !== null && sizeValues[sizeType].includes(value);
+export function isSizeValue(sizeType: SizeType, value: string): boolean {
+  return sizeValues[sizeType].includes(value);
 }
 
 // Where a value sits in its list, for the default order.
-export function sizeValueRank(
-  sizeType: SizeType,
-  value: string | null,
-): number {
-  if (value === null) {
-    return 0;
-  }
+export function sizeValueRank(sizeType: SizeType, value: string): number {
   const rank = sizeValues[sizeType].indexOf(value);
   return rank === -1 ? sizeValues[sizeType].length : rank;
 }
@@ -94,9 +88,9 @@ export function variantLabel({
   sizeValue,
 }: {
   sizeType: SizeType;
-  sizeValue: string | null;
+  sizeValue: string;
 }): string {
-  return sizeValue === null ? "" : sizeValueLabel(sizeType, sizeValue);
+  return sizeValueLabel(sizeType, sizeValue);
 }
 
 // The longest label a list can derive. The basket stores the label on the
@@ -130,7 +124,7 @@ export function toColourRef(row: StoredColour): ColourRef {
 // The label of a variant read with variantLabelSelect.
 export function toVariantLabelFromRow(row: {
   sizeType: SizeType;
-  sizeValue: string | null;
+  sizeValue: string;
 }): string {
   return variantLabel(row);
 }
@@ -146,8 +140,8 @@ export function toColourRefs(
 // list, then the label. Never the stored value as text, whose order is not the
 // list's (docs/lessons-learned.md, L25).
 export function compareVariantOrder(
-  a: { sizeType: SizeType; sizeValue: string | null; label: string },
-  b: { sizeType: SizeType; sizeValue: string | null; label: string },
+  a: { sizeType: SizeType; sizeValue: string; label: string },
+  b: { sizeType: SizeType; sizeValue: string; label: string },
 ): number {
   return (
     sizeValueRank(a.sizeType, a.sizeValue) -

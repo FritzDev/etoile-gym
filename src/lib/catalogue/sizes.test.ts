@@ -58,16 +58,15 @@ describe("the fixed size lists", () => {
       }
     }
     expect(isSizeValue("AGE", "7 ans")).toBe(false);
-    expect(isSizeValue("AGE", null)).toBe(false);
     expect(isSizeValue("LETTER", "7")).toBe(false);
     expect(isSizeValue("NUMBER", "33")).toBe(false);
   });
 
-  test("ranks follow the list, and an absent value sorts last", () => {
+  test("ranks follow the list, and an unknown value sorts last", () => {
     expect(sizeValueRank("AGE", "2")).toBe(0);
     expect(sizeValueRank("AGE", "16")).toBe(14);
     expect(sizeValueRank("LETTER", "2XL")).toBe(5);
-    expect(sizeValueRank("AGE", null)).toBe(0);
+    expect(sizeValueRank("AGE", "99")).toBe(ageValues.length);
   });
 });
 
@@ -84,7 +83,6 @@ describe("the French labels", () => {
   test("names a variant by its size, never by a colour", () => {
     expect(variantLabel({ sizeType: "AGE", sizeValue: "7" })).toBe("7 ans");
     expect(variantLabel({ sizeType: "LETTER", sizeValue: "S" })).toBe("S");
-    expect(variantLabel({ sizeType: "AGE", sizeValue: null })).toBe("");
   });
 
   test("derives it from a row read with the label select", () => {

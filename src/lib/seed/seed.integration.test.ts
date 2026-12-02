@@ -193,14 +193,17 @@ describe("a second run", () => {
     expect(await counts()).toEqual(everything);
   });
 
-  test("adds the model colours of a database seeded before they existed", async () => {
+  test("leaves a model whose colours were all removed without colours", async () => {
     await seedDatabase(db);
-    await db.costumeModelColour.deleteMany();
+    const model = seedCostumes[0];
+    await db.costumeModelColour.deleteMany({
+      where: { costumeModelId: model?.id },
+    });
+    const before = await snapshot();
 
-    expect(await seedDatabase(db)).toEqual(
-      seeded({ ...nothing, modelColours: 19 }),
-    );
-    expect(await counts()).toEqual(everything);
+    // Zero colours is a state an admin can choose, so it stands.
+    expect(await seedDatabase(db)).toEqual(seeded(nothing));
+    expect(await snapshot()).toEqual(before);
   });
 
   test("leaves a colour an admin changed as it is", async () => {

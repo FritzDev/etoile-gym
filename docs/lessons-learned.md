@@ -12,11 +12,9 @@ and where. No secrets: the repository is public. Keep this file under 100 lines.
 
 **L5 — Check what a security library relaxes in test mode, and force the protection on.** On T002 Better Auth skipped its origin check under `NODE_ENV=test` and any `TEST` variable, so cross-site sign-ins got 200; `src/lib/auth/auth.ts` sets `disableOriginCheck: false`.
 
-**L6 — In end-to-end tests, look only at what is on screen, and run the whole suite: Next.js
-keeps earlier pages in the document, hidden.** On T003 lookups matched the hidden list: use `getByRole` (`e2e/accounts.spec.ts`). A one-letter size also sits inside the words of a card or a hidden select: filter a card by its exact title, not `hasText` (`e2e/catalogue.spec.ts`).
+**L6 — In end-to-end tests, look only at what is on screen, and run the whole suite: Next.js keeps earlier pages in the document, hidden.** On T003 lookups matched the hidden list: use `getByRole` (`e2e/accounts.spec.ts`). A one-letter size also sits inside the words of a card or a hidden select: filter a card by its exact title, not `hasText` (`e2e/catalogue.spec.ts`).
 
-**L7 — Leave room below the last button of a screen for a toast, and let the page scroll
-there.** On T003 the « Compte créé. » toast covered « Terminé » on a 360 px screen, on a page that could not scroll further (`src/app/portal/layout.tsx`).
+**L7 — Leave room below the last button of a screen for a toast, and let the page scroll there.** On T003 the « Compte créé. » toast covered « Terminé » on a 360 px screen, on a page that could not scroll further (`src/app/portal/layout.tsx`).
 
 **L8 — When you take someone's access away, also revoke what they could have kept to get back
 in.** On T003 deactivating an admin cancelled only their own links; a reset link they had made for another admin still worked (`src/lib/accounts/accounts.ts`).
@@ -96,3 +94,5 @@ show, and never give that field a default in the update schema.** On #63 saving 
 **L36 — A page count that the client adds with `window.history.replaceState` is invisible to the Next.js router, so applying the same filters is a no-op navigation.** On #79 resyncing the list when its server props changed fired never: the router still held the first address and had nothing to navigate to, so 25 loaded cards stayed under a `p=1` address. Ask `router.refresh()` when the filters did not change, and prove it with an end-to-end test.
 
 **L37 — The local test database is shared with the other worktrees, so a schema that has drifted is not this branch's fault: run the suite on a fresh database built from this branch's migrations before changing code.** On #79 integration runs failed with a missing pagination index and later a missing `VariantColor` table while the PR touched neither, and `_prisma_migrations` held a migration from another branch. Create a private `<db>_79_test`, run `prisma migrate deploy` against it and point `TEST_DATABASE_URL` at it.
+
+**L38 — A suite that times out after minutes of waiting is the machine, not the change: re-run the suite, and the failing file alone, before touching code.** On #77 a full `pnpm test:integration` took 712 s and timed out an admin-race test, then the coverage run timed out reservation tests; the same files passed alone in seconds and the suite passed whole on a second run. Check `uptime` first.

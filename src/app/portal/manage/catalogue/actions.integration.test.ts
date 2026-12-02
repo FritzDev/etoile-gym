@@ -419,6 +419,41 @@ describe("admin actions", () => {
     ).toBe(0);
   });
 
+  test("a colour refused as unavailable reloads the form that offered it", async () => {
+    await signedIn("ADMIN");
+    const model = await createCostumeModel(db);
+
+    expect(
+      await actions.createModel({
+        name: "Costume",
+        category: "BOTTOM",
+        colors: [randomUUID()],
+      }),
+    ).toEqual({
+      status: "invalid-fields",
+      errors: {
+        colors: "Cette couleur n’est plus proposée. Rechargez la page.",
+      },
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+
+    vi.mocked(refresh).mockClear();
+    expect(
+      await actions.updateModel({
+        costumeModelId: model.id,
+        name: "Costume",
+        category: "BOTTOM",
+        colors: [randomUUID()],
+      }),
+    ).toEqual({
+      status: "invalid-fields",
+      errors: {
+        colors: "Cette couleur n’est plus proposée. Rechargez la page.",
+      },
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
   test("refuses more colours than a costume can hold", async () => {
     await signedIn("ADMIN");
 

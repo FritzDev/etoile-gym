@@ -64,8 +64,9 @@ async function Catalogue({
   const pageNumber = parsePageNumber(params.p);
   // Filters read the whole catalogue, never only the page on screen.
   const { sizes, colours } = await readCatalogueFilterOptions(db);
-  // Show the catalogue's own values in the selects, and ignore a size or a
-  // colour that no active variant offers: the list and the selects must agree.
+  // Show the catalogue's own values in the selects, and ignore a size that no
+  // active variant offers or a colour that no active model has: the list and
+  // the selects must agree.
   const resolvedSize = resolveCatalogueSize(sizes, parsed.size);
   const resolvedColour = resolveCatalogueColor(colours, parsed.color);
   const filters = {
