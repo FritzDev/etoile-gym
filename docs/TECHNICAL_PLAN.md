@@ -50,24 +50,23 @@ was handed out or what came back.
 
 Sizes are a fixed list per size type (`docs/DECISIONS.md` → 035). `AGE` holds whole years from 2
 to 16 (« 7 ans »), `LETTER` XS to 3XL, `NUMBER` the even numbers from 32 to 50, `ONE_SIZE` two values,
-adult and child (« TU adulte », « TU enfant »), and `CUSTOM` one value (« Sur mesure »). A variant
-stores its `sizeValue` (empty for `COLOR`), its `sizeType` and a `sortOrder`; the French label is
-derived by `src/lib/catalogue/sizes.ts`, never stored. A size value is unique per model. The forms
-pick the type, then a value of that type's list; changing the type resets the value. A new variant's
-default order is the value's position in the list, and an admin can still change it.
+adult and child (« TU adulte », « TU enfant »), and `CUSTOM` one value (« Sur mesure »). Every
+variant has a size: there is no colour type. A variant stores its `sizeValue`, its `sizeType` and a
+`sortOrder`; the French label is derived by `src/lib/catalogue/sizes.ts`, never stored. A size value
+is unique per model. The forms pick the type, then a value of that type's list; changing the type
+resets the value. A new variant's default order is the value's position in the list, and an admin
+can still change it.
 
-A variant also has zero, one or several **colours**, rows of a list admins keep (`docs/DECISIONS.md`
-→ 036). A colour has a French name, a `#rrggbb` swatch, a sort order and a deactivation date; it is
-never deleted while a variant has it. `VariantColor` points at it, not at a value in the size, so a
-costume whose colour is only in its name is still found by the colour filter. The forms and the
-filter read the active colours from the database, in their sort order; a deactivated colour stays on
-the variants that already have it and can only be removed from them, never newly added. A variant of
-type `COLOR` has no size value and needs at least one colour; it is named by its colours' current
-names, and the « Taille » filter leaves it out. Two `COLOR` variants of one model cannot have the
-same colours: the code compares them, since the database compares no rows. With a size and a colour
-selected, the catalogue counts only the variants that match both; sold out is worked out on them
-alone. The migration starts the list with the 17 colours the fixed list held; the seed only links
-its variants to them.
+A **colour** belongs to the costume model, whatever its sizes (`docs/DECISIONS.md` → 045): a model
+has zero, one or several, through `CostumeModelColour`. Colours are rows of a list admins keep
+(`docs/DECISIONS.md` → 036): a French name, a `#rrggbb` swatch, a sort order and a deactivation
+date; a colour is never deleted while a model has it. The model forms and the filter read the
+active colours from the database, in their sort order; a deactivated colour stays on the models
+that have it and can only be removed from them, never newly added. The catalogue colour filter
+offers the active colours of the active models. A selected colour lists the models that have it and
+counts their active variants; with a size too, the model must have the colour and the size, and the
+count follows the variants of that size. The migration starts the list with the 17 colours the
+fixed list held; the seed only links its models to them.
 
 ### Lists and pagination
 
@@ -141,18 +140,19 @@ Names are indicative; the authentication tables follow Better Auth.
 | --- | --- |
 | `User` | name, email (unique), role (`ADMIN`, `COACH`), deactivation date, teams (coaches only) |
 | `Team` | name (unique ignoring case and accents), deactivation date; many-to-many with coaches |
-| `Colour` | French name (unique ignoring case and accents, at most 50 characters), `#rrggbb` swatch, sort order, deactivation date; never deleted while a variant has it |
+| `Colour` | French name (unique ignoring case and accents, at most 50 characters), `#rrggbb` swatch, sort order, deactivation date; never deleted while a costume model has it |
 | `ActivationToken` | user, token hash, expiry, date used |
-| `CostumeModel` | name, category (`BOTTOM`, `TOP`, `DRESS_JUMPSUIT`), photo key, archive date |
-| `Variant` | model, `sizeValue` (fixed list of its type, unique per model, empty for `COLOR`), `sizeType`, `sortOrder`, colours (rows of `Colour`), `totalQty`, `availableQty`, archive date |
-| `VariantColor` | variant, colour (foreign key, deletes restricted); at most once per variant |
+| `CostumeModel` | name, category (`BOTTOM`, `TOP`, `DRESS_JUMPSUIT`), photo key, archive date, colours (rows of `Colour`) |
+| `Variant` | model, `sizeValue` (fixed list of its type, required, unique per model), `sizeType`, `sortOrder`, `totalQty`, `availableQty`, archive date |
+| `CostumeModelColour` | model, colour (foreign key, deletes restricted); at most once per model |
 | `BookingWindow` | single row: `opensAt`, `closesAt`, `closedAt` (closed by an admin) |
 | `Reservation` | coach, team (foreign key), team name at booking time (snapshot), status, submission id (unique per coach), confirmation result, status dates, admins who checked out and recorded the return |
 | `ReservationLine` | reservation, variant, quantity, returned quantity, removal date |
 
-The database enforces the stock, quantity, status, booking window and uniqueness rules, and no
-costume record is removed by a cascade. Decision 028 lists what it enforces, and what is left to
-the code.
+The database enforces the stock, quantity, status, booking window and uniqueness rules. No record
+with history is removed by a cascade: only a variant's sign-in data and a model's colour links go
+with their row. Decision 028 lists what it enforces, and what is left to the code; 045 changes the
+colour links.
 
 - Reservation status: `RESERVED` → `CHECKED_OUT` → `RETURNED`, or `RESERVED` → `CANCELLED`.
 - Booking is open when an admin has not closed it and `opensAt` ≤ now < `closesAt`.

@@ -4,7 +4,7 @@
 // what notices them missing.
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
-import { readBasketAvailability } from "@/lib/basket/basket-availability";
+import { findModel } from "@/lib/catalogue/catalogue";
 import { startingColours } from "@/lib/catalogue/colors";
 import {
   createColour,
@@ -14,7 +14,7 @@ import {
   updateColour,
 } from "@/lib/catalogue/colour-list";
 import { db } from "@/lib/core/db";
-import { createVariant } from "../../../tests/support/costume-records";
+import { createCostumeModel } from "../../../tests/support/costume-records";
 import { refusalOf } from "../../../tests/support/database-refusal";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
@@ -78,16 +78,16 @@ describe("the database's colour rules", () => {
     );
   });
 
-  test("a colour that a variant has cannot be deleted", async () => {
+  test("a colour that a costume model has cannot be deleted", async () => {
     const red = startingColours.find(({ key }) => key === "RED");
     if (!red) {
       throw new Error("the starting colour RED is missing");
     }
-    await createVariant(db, { colors: ["RED"] });
+    await createCostumeModel(db, { colours: ["RED"] });
 
     expect(
       await refusalOf(() => db.colour.delete({ where: { id: red.id } })),
-    ).toBe("23001 VariantColor_colourId_fkey");
+    ).toBe("23001 CostumeModelColour_colourId_fkey");
   });
 });
 
@@ -111,7 +111,7 @@ async function holdName(name: string) {
 }
 
 describe("what an admin does with colours", () => {
-  test("creates a colour and lists it with its variant count", async () => {
+  test("creates a colour and lists it with its costume model count", async () => {
     const name = `Couleur ${randomUUID()}`;
     const result = await createColour(db, {
       name,
@@ -126,7 +126,7 @@ describe("what an admin does with colours", () => {
       hex: "#123abc",
       sortOrder: 20,
       deactivated: false,
-      variantCount: 0,
+      modelCount: 0,
     });
   });
 
@@ -256,19 +256,16 @@ describe("what an admin does with colours", () => {
     ).toEqual({ status: "not-found" });
   });
 
-  test("a rename shows at once where a variant is shown", async () => {
+  test("a rename shows at once where a costume model is shown", async () => {
     const red = startingColours.find(({ key }) => key === "RED");
     if (!red) {
       throw new Error("the starting colour RED is missing");
     }
-    const variant = await createVariant(db, {
-      sizeType: "COLOR",
-      colors: ["RED"],
-    });
+    const model = await createCostumeModel(db, { colours: ["RED"] });
 
-    expect((await readBasketAvailability(db, [variant.id]))[0]?.label).toBe(
-      "Rouge",
-    );
+    expect(
+      (await findModel(db, model.id))?.colours.map(({ name }) => name),
+    ).toEqual(["Rouge"]);
     expect(
       await updateColour(db, {
         colourId: red.id,
@@ -277,9 +274,11 @@ describe("what an admin does with colours", () => {
         sortOrder: red.sortOrder,
       }),
     ).toEqual({ status: "updated" });
-    expect((await readBasketAvailability(db, [variant.id]))[0]?.label).toBe(
+    expect(
+      (await findModel(db, model.id))?.colours.map(({ name }) => name),
+    ).toEqual([
       (await db.colour.findUniqueOrThrow({ where: { id: red.id } })).name,
-    );
+    ]);
   });
 
   test("deactivates and reactivates a colour, and offers only active ones", async () => {

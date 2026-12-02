@@ -11,8 +11,9 @@ import type { Category } from "@/generated/prisma/enums";
 import {
   type CatalogueErrors,
   catalogueFieldErrors,
-  costumeModelSchema,
+  costumeModelUpdateSchema,
 } from "@/lib/catalogue/catalogue-schemas";
+import type { ColourRef } from "@/lib/catalogue/colors";
 import { refusalMessage } from "@/lib/catalogue/messages";
 import { type UpdateModelResult, updateModel } from "../actions";
 import { ModelFields } from "../catalogue-fields";
@@ -23,10 +24,14 @@ export function EditModelForm({
   costumeModelId,
   name,
   category,
+  defaultColors,
+  colours,
 }: {
   costumeModelId: string;
   name: string;
   category: Category;
+  defaultColors: readonly { id: string }[];
+  colours: readonly ColourRef[];
 }) {
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
@@ -42,9 +47,12 @@ export function EditModelForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = costumeModelSchema.safeParse(
-      Object.fromEntries(new FormData(event.currentTarget)),
-    );
+    const data = new FormData(event.currentTarget);
+    const parsed = costumeModelUpdateSchema.safeParse({
+      ...Object.fromEntries(data),
+      colors: data.getAll("colors"),
+      costumeModelId,
+    });
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message ?? "";
       fail(catalogueFieldErrors(parsed.error), message);
@@ -55,7 +63,7 @@ export function EditModelForm({
     setErrors({});
     let result: UpdateModelResult;
     try {
-      result = await updateModel({ costumeModelId, ...parsed.data });
+      result = await updateModel(parsed.data);
     } catch {
       const message = refusalMessage("failed");
       fail({ form: message }, message);
@@ -82,7 +90,11 @@ export function EditModelForm({
   return (
     <form method="post" noValidate onSubmit={submit} className="grid gap-4">
       <FormError message={errors.form} />
-      <ModelFields defaults={{ name, category }} errors={errors} />
+      <ModelFields
+        defaults={{ name, category, colors: defaultColors }}
+        colours={colours}
+        errors={errors}
+      />
       <Button
         type="submit"
         className="h-11 w-full"

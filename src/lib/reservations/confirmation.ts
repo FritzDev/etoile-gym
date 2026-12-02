@@ -8,8 +8,7 @@ import {
   type BookingWindowStatus,
   bookingWindowStatus,
 } from "@/lib/booking/booking-window";
-import { sortColours } from "@/lib/catalogue/colors";
-import { joinColourNames, toVariantLabel } from "@/lib/catalogue/sizes";
+import { toVariantLabelFromRow } from "@/lib/catalogue/sizes";
 import {
   type BasketLineInput,
   type LineOutcome,
@@ -169,21 +168,13 @@ async function bookLine(
 ): Promise<LineOutcome> {
   const [row] = await client.$queryRaw<
     {
-      sizeValue: string | null;
+      sizeValue: string;
       sizeType: SizeType;
-      colors: { id: string; name: string; sortOrder: number }[];
       modelArchivedAt: Date | null;
     }[]
   >`
     SELECT "v"."sizeValue" AS "sizeValue", "v"."sizeType" AS "sizeType",
-      "m"."archivedAt" AS "modelArchivedAt",
-      COALESCE((
-        SELECT jsonb_agg(jsonb_build_object(
-          'id', "c"."id", 'name', "c"."name", 'sortOrder', "c"."sortOrder"))
-        FROM "VariantColor" "vc"
-        JOIN "Colour" "c" ON "c"."id" = "vc"."colourId"
-        WHERE "vc"."variantId" = "v"."id"
-      ), '[]'::jsonb) AS "colors"
+      "m"."archivedAt" AS "modelArchivedAt"
     FROM "Variant" "v"
     JOIN "CostumeModel" "m" ON "m"."id" = "v"."costumeModelId"
     WHERE "v"."id" = ${variantId}
@@ -191,16 +182,9 @@ async function bookLine(
   if (!row) {
     return { status: "not-found", variantId };
   }
-  // The screens' order (sort order, French name, id), never the database's
-  // collation: the label here must read as it does on the other screens (L25).
-  const label =
-    row.sizeType === "COLOR"
-      ? joinColourNames(sortColours(row.colors).map(({ name }) => name))
-      : toVariantLabel({
-          sizeType: row.sizeType,
-          sizeValue: row.sizeValue,
-          colours: [],
-        });
+  // The screens' label, never the database's collation: the label here must
+  // read as it does on the other screens (L25).
+  const label = toVariantLabelFromRow(row);
 
   // Each pass is one decision: the update is authoritative, re-checking stock
   // and archive under its own lock, whatever the read above saw.

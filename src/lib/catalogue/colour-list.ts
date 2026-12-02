@@ -1,8 +1,8 @@
 // The colours (« Couleurs ») admins keep: create, rename, change the swatch
 // and order, deactivate and reactivate. A colour is never deleted, because the
-// variants that have it keep it (docs/DECISIONS.md, 036). Server only. The
-// Server Actions check the session and the role and validate the input before
-// calling these.
+// costume models that have it keep it (docs/DECISIONS.md, 036 and 045). Server
+// only. The Server Actions check the session and the role and validate the
+// input before calling these.
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import {
   type ColourOption,
@@ -14,8 +14,8 @@ type Client = PrismaClient | Prisma.TransactionClient;
 
 export type ColourSummary = ColourOption & {
   deactivated: boolean;
-  // How many variants, archived or not, carry the colour.
-  variantCount: number;
+  // How many costume models, archived or not, carry the colour.
+  modelCount: number;
 };
 
 export async function listColours(client: Client): Promise<ColourSummary[]> {
@@ -26,21 +26,21 @@ export async function listColours(client: Client): Promise<ColourSummary[]> {
       hex: true,
       sortOrder: true,
       deactivatedAt: true,
-      _count: { select: { variants: true } },
+      _count: { select: { models: true } },
     },
   });
   return rows
     .map(({ deactivatedAt, _count, ...colour }) => ({
       ...colour,
       deactivated: deactivatedAt !== null,
-      variantCount: _count.variants,
+      modelCount: _count.models,
     }))
     .sort(compareColours);
 }
 
-// What the variant forms and the catalogue filter offer: the active colours
-// only, in the list's order. A deactivated colour is still shown where it is
-// history, never as a choice.
+// What the costume model forms and the catalogue filter offer: the active
+// colours only, in the list's order. A deactivated colour is still shown where
+// it is history, never as a choice.
 export async function listActiveColours(client: Client): Promise<ColourRef[]> {
   const colours = await client.colour.findMany({
     where: { deactivatedAt: null },

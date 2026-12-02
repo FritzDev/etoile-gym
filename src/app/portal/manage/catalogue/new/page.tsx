@@ -4,6 +4,8 @@ import { BackLink } from "@/components/back-link";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { requireAccess } from "@/lib/auth/session";
+import { listActiveColours } from "@/lib/catalogue/colour-list";
+import { db } from "@/lib/core/db";
 import { NewModelForm } from "./new-model-form";
 
 export const metadata: Metadata = { title: "Ajouter un costume" };
@@ -18,6 +20,7 @@ export default function NewModelPage() {
 
 async function NewModel() {
   await requireAccess("ADMIN");
+  const colours = await listActiveColours(db);
 
   return (
     <div className="grid gap-3">
@@ -29,7 +32,7 @@ async function NewModel() {
           </h1>
         </CardHeader>
         <CardContent>
-          <NewModelForm />
+          <NewModelForm colours={colours} />
         </CardContent>
       </Card>
     </div>

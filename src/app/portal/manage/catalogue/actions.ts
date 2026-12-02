@@ -52,12 +52,6 @@ export type CreateVariantResult =
       variantId: string | null;
       label: string;
     }
-  | {
-      status: "colors-taken";
-      archived: boolean;
-      variantId: string;
-      label: string;
-    }
   | { status: "model-not-found" }
   | { status: "model-archived" };
 
@@ -70,12 +64,6 @@ export type UpdateVariantResult =
       status: "size-taken";
       archived: boolean;
       variantId: string | null;
-      label: string;
-    }
-  | {
-      status: "colors-taken";
-      archived: boolean;
-      variantId: string;
       label: string;
     };
 
@@ -99,6 +87,12 @@ export async function createModel(input: unknown): Promise<CreateModelResult> {
 
   return attempt("Costume creation failed", async () => {
     const result = await catalogue.addModel(db, parsed.data);
+    if (result.status === "color-unavailable") {
+      return {
+        status: "invalid-fields" as const,
+        errors: { colors: refusalMessage("color-unavailable") },
+      };
+    }
     refresh();
     return result;
   });
@@ -119,6 +113,12 @@ export async function updateModel(input: unknown): Promise<UpdateModelResult> {
 
   return attempt("Costume update failed", async () => {
     const result = await catalogue.editModel(db, parsed.data);
+    if (result.status === "color-unavailable") {
+      return {
+        status: "invalid-fields" as const,
+        errors: { colors: refusalMessage("color-unavailable") },
+      };
+    }
     // The screen was out of date either way: send it the row as it is now.
     refresh();
     return result;
@@ -184,12 +184,6 @@ export async function createVariant(
 
   return attempt("Variant creation failed", async () => {
     const result = await catalogue.addVariant(db, parsed.data);
-    if (result.status === "color-unavailable") {
-      return {
-        status: "invalid-fields" as const,
-        errors: { colors: refusalMessage("color-unavailable") },
-      };
-    }
     if (result.status === "created") {
       refresh();
     }
@@ -214,12 +208,6 @@ export async function updateVariant(
 
   return attempt("Variant update failed", async () => {
     const result = await catalogue.updateVariant(db, parsed.data);
-    if (result.status === "color-unavailable") {
-      return {
-        status: "invalid-fields" as const,
-        errors: { colors: refusalMessage("color-unavailable") },
-      };
-    }
     if (result.status === "updated") {
       refresh();
     }

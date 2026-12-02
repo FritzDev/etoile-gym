@@ -154,12 +154,11 @@ enum SizeType {
   NUMBER
   ONE_SIZE
   CUSTOM
-  COLOR
 }
 
-// The colours (« Couleurs ») a variant can have. Admins keep the list and
-// deactivate a colour instead of deleting it, because variants keep it
-// (docs/DECISIONS.md, 036). The French name and the swatch are data; the
+// The colours (« Couleurs ») a costume model can have. Admins keep the list and
+// deactivate a colour instead of deleting it, because models keep it
+// (docs/DECISIONS.md, 036 and 045). The French name and the swatch are data; the
 // database enforces their rules in the migration.
 model Colour {
   id            String    @id @default(uuid(7))
@@ -175,7 +174,7 @@ model Colour {
   createdAt     DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
-  variants VariantColor[]
+  models CostumeModelColour[]
 
   @@index([deactivatedAt])
 }
@@ -199,18 +198,18 @@ model CostumeModel {
   createdAt  DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
 
+  colours  CostumeModelColour[]
   variants Variant[]
 }
 
 // What stock is counted on. A variant is unavailable when it or its model is
 // archived.
 model Variant {
-  id             String    @id @default(uuid(7))
+  id             String   @id @default(uuid(7))
   costumeModelId String
-  // The chosen value of the fixed list of its type, unique per model, or null
-  // for a COLOR variant, which is its colours (docs/DECISIONS.md, 035). The
+  // The chosen value of the fixed list of its type, unique per model. The
   // French label is derived by src/lib/catalogue/sizes.ts, never stored.
-  sizeValue      String?
+  sizeValue      String
   sizeType       SizeType
   // Order of the variants of a model.
   sortOrder      Int
@@ -223,25 +222,25 @@ model Variant {
   updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
 
   costumeModel CostumeModel      @relation(fields: [costumeModelId], references: [id], onDelete: Restrict)
-  colors       VariantColor[]
   lines        ReservationLine[]
 
   // Serves the catalogue's join to a model's active variants (docs/DECISIONS.md, 044).
   @@index([costumeModelId, archivedAt])
+  @@unique([costumeModelId, sizeValue])
 }
 
-// A variant's colours. The primary key is what stops a duplicate, and the rows
-// belong to their variant: they go with it, unlike the records with history,
+// A costume model's colours. The primary key is what stops a duplicate, and the
+// rows belong to their model: they go with it, unlike the records with history,
 // which the other foreign keys make undeletable. A colour cannot be deleted
-// while a variant has it (docs/DECISIONS.md, 036).
-model VariantColor {
-  variantId String
-  colourId  String
+// while a model has it (docs/DECISIONS.md, 036 and 045).
+model CostumeModelColour {
+  costumeModelId String
+  colourId       String
 
-  variant Variant @relation(fields: [variantId], references: [id], onDelete: Cascade)
-  colour  Colour  @relation(fields: [colourId], references: [id], onDelete: Restrict)
+  costumeModel CostumeModel @relation(fields: [costumeModelId], references: [id], onDelete: Cascade)
+  colour       Colour       @relation(fields: [colourId], references: [id], onDelete: Restrict)
 
-  @@id([variantId, colourId])
+  @@id([costumeModelId, colourId])
   @@index([colourId])
 }
 

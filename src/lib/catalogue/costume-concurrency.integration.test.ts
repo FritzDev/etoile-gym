@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import type { Prisma } from "@/generated/prisma/client";
-import { addVariant } from "@/lib/catalogue/catalogue";
+import { editModel } from "@/lib/catalogue/catalogue";
 import { startingColourIds } from "@/lib/catalogue/colors";
 import { setColourDeactivated } from "@/lib/catalogue/colour-list";
 import { db } from "@/lib/core/db";
@@ -270,26 +270,10 @@ describe("one variant size per model", () => {
     });
     expect(await db.variant.count()).toBe(1);
   });
-
-  test("two colour variants may coexist, since they have no size value", async () => {
-    const model = await createCostumeModel(db);
-
-    const outcomes = await atOnce(2, (index) =>
-      refusalOf(() =>
-        createVariant(db, {
-          costumeModelId: model.id,
-          sizeType: "COLOR",
-          colors: [index === 0 ? "RED" : "BLUE"],
-        }),
-      ),
-    );
-
-    expect(tally(outcomes)).toEqual({ accepted: 2 });
-  });
 });
 
 describe("a deactivated colour is never newly added", () => {
-  test("a variant write waits for a deactivation in flight, then refuses the colour", async () => {
+  test("a model write waits for a deactivation in flight, then refuses the colour", async () => {
     const model = await createCostumeModel(db);
 
     const second = await overlapping(
@@ -299,19 +283,15 @@ describe("a deactivated colour is never newly added", () => {
           deactivated: true,
         }),
       () =>
-        addVariant(db, {
+        editModel(db, {
           costumeModelId: model.id,
-          sizeValue: "M",
-          sizeType: "LETTER",
-          sortOrder: 0,
-          totalQty: 1,
+          name: "Short d'exemple",
+          category: "BOTTOM",
           colors: [startingColourIds.RED],
         }),
     );
 
     expect(second).toEqual({ status: "color-unavailable" });
-    expect(
-      await db.variant.count({ where: { costumeModelId: model.id } }),
-    ).toBe(0);
+    expect(await db.costumeModelColour.count()).toBe(0);
   });
 });

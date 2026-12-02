@@ -87,12 +87,7 @@ export function sameColours(
   );
 }
 
-// A colour variant has at most this many colours: the form refuses more, so
-// the label it derives never passes the bound below.
+// A colour needs its costume model, and is deactivated rather than deleted. A
+// colour name is limited to 50 characters. A model carries zero, one or several
+// colours: the form refuses more than this generous bound.
 export const largestColourCount = 100;
-
-// A colour name is limited to 50 characters, and a variant joins its colours'
-// names. The basket stores that label for offline display; a generous bound
-// keeps a hand-edited entry from being accepted.
-export const largestVariantLabelLength =
-  50 * largestColourCount + 2 * (largestColourCount - 1);

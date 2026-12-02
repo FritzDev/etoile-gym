@@ -83,6 +83,21 @@ async function Model({
             <p className="text-sm text-muted-foreground">
               {categoryLabels[model.category]}
             </p>
+            {model.colours.length > 0 ? (
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                <span>Couleurs : </span>
+                {model.colours.map((colour, index) => (
+                  <span
+                    key={colour.id}
+                    className="inline-flex items-center gap-1"
+                  >
+                    <ColourSwatch hex={colour.hex} />
+                    {colour.name}
+                    {index < model.colours.length - 1 ? ", " : null}
+                  </span>
+                ))}
+              </p>
+            ) : null}
             <p className="text-sm font-medium">
               {availableCountLabel(availableQty, null)}
             </p>
@@ -145,21 +160,6 @@ function VariantRow({
           <span className="block text-sm text-muted-foreground">
             {sizeTypeLabels[variant.sizeType]}
           </span>
-          {variant.colors.length > 0 ? (
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-              <span>Couleurs : </span>
-              {variant.colors.map((colour, index) => (
-                <span
-                  key={colour.id}
-                  className="inline-flex items-center gap-1"
-                >
-                  <ColourSwatch hex={colour.hex} />
-                  {colour.name}
-                  {index < variant.colors.length - 1 ? ", " : null}
-                </span>
-              ))}
-            </span>
-          ) : null}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
           {soldOut ? (

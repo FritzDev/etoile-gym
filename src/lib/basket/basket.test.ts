@@ -17,7 +17,6 @@ import {
   setBasketTeamId,
   writeBasket,
 } from "@/lib/basket/basket";
-import { startingColours } from "@/lib/catalogue/colors";
 
 const first = "01970000-0000-7000-8000-000000000001";
 const second = "01970000-0000-7000-8000-000000000002";
@@ -75,12 +74,13 @@ describe("the basket in memory", () => {
     expect(parseBasket(basket())).toEqual(basket());
   });
 
-  test("keeps a colour variant whose label joins the whole colour list", () => {
-    const label = startingColours.map(({ name }) => name).join(", ");
-    expect(label.length).toBeGreaterThan(50);
-    const coloured = { ...line(first), label };
-    expect(basketLineSchema.safeParse(coloured).success).toBe(true);
-    expect(parseBasket(basket([coloured])).lines).toEqual([coloured]);
+  test("bounds the stored label at the longest a size can derive", () => {
+    const longest = { ...line(first), label: "a".repeat(50) };
+    expect(basketLineSchema.safeParse(longest).success).toBe(true);
+    expect(
+      basketLineSchema.safeParse({ ...line(first), label: "a".repeat(51) })
+        .success,
+    ).toBe(false);
   });
 
   test("drops one bad stored line but keeps the others and their submission", () => {

@@ -20,13 +20,53 @@ const variant = {
 };
 
 describe("costumeModelSchema", () => {
-  test("normalizes the name", () => {
+  test("normalizes the name and starts with no colour", () => {
     expect(
       costumeModelSchema.parse({
         name: "  Tutus\u200B\u00A0 rouges ",
         category: "BOTTOM",
       }),
-    ).toEqual({ name: "Tutus rouges", category: "BOTTOM" });
+    ).toEqual({ name: "Tutus rouges", category: "BOTTOM", colors: [] });
+  });
+
+  test("keeps each colour id once", () => {
+    expect(
+      costumeModelSchema.parse({
+        name: "Tutus",
+        category: "BOTTOM",
+        colors: [
+          startingColourIds.BLUE,
+          startingColourIds.RED,
+          startingColourIds.BLUE,
+        ],
+      }).colors,
+    ).toEqual([startingColourIds.BLUE, startingColourIds.RED]);
+  });
+
+  test("refuses more colours than a costume can hold", () => {
+    const result = costumeModelSchema.safeParse({
+      name: "Tutus",
+      category: "BOTTOM",
+      colors: Array.from({ length: largestColourCount + 1 }, () =>
+        randomUUID(),
+      ),
+    });
+
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(
+      `Un costume ne peut pas porter plus de ${largestColourCount} couleurs.`,
+    );
+  });
+
+  test("refuses an id that is not a colour", () => {
+    const result = costumeModelSchema.safeParse({
+      name: "Tutus",
+      category: "BOTTOM",
+      colors: ["TURQUOISE"],
+    });
+
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(
+      "Choisissez une couleur de la liste.",
+    );
   });
 
   test.each(["", " ", "\u200B", "\u00A0", "\t\n", "\u0000", "\u0085"])(
@@ -52,22 +92,51 @@ describe("costumeModelSchema", () => {
     ]);
   });
 
-  test("an update names the model", () => {
+  test("an update names the model and states its colours", () => {
     const update = costumeModelUpdateSchema.parse({
       costumeModelId: modelId,
       name: "Tutus",
       category: "TOP",
+      colors: [startingColourIds.RED],
     });
 
     expect(update).toEqual({
       costumeModelId: modelId,
       name: "Tutus",
       category: "TOP",
+      colors: [startingColourIds.RED],
     });
     expect(
       costumeModelUpdateSchema.safeParse({ ...update, costumeModelId: "1" })
         .success,
     ).toBe(false);
+  });
+
+  // An update replaces the colours: a request that names none would delete them.
+  test("refuses an update that names no colours at all", () => {
+    const result = costumeModelUpdateSchema.safeParse({
+      costumeModelId: modelId,
+      name: "Tutus",
+      category: "TOP",
+    });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(catalogueFieldErrors(result.error)).toEqual({
+        colors: "Choisissez une couleur de la liste.",
+      });
+    }
+  });
+
+  test("accepts an update with no colours, which clears them", () => {
+    expect(
+      costumeModelUpdateSchema.parse({
+        costumeModelId: modelId,
+        name: "Tutus",
+        category: "TOP",
+        colors: [],
+      }).colors,
+    ).toEqual([]);
   });
 });
 
@@ -87,90 +156,28 @@ describe("variant schemas", () => {
       sizeType: "AGE",
       sortOrder: 2,
       totalQty: 12,
-      colors: [],
     });
   });
 
-  test("keeps each colour id once", () => {
+  test("a variant carries no colour", () => {
     expect(
       newVariantSchema.parse({
         ...variant,
         costumeModelId: modelId,
-        colors: [
-          startingColourIds.BLUE,
-          startingColourIds.RED,
-          startingColourIds.BLUE,
-        ],
-      }).colors,
-    ).toEqual([startingColourIds.BLUE, startingColourIds.RED]);
+        colors: [startingColourIds.RED],
+      }),
+    ).toEqual({ ...variant, costumeModelId: modelId });
   });
 
-  test("refuses more colours than a variant's label can hold", () => {
+  test("refuses the removed colour type", () => {
     const result = newVariantSchema.safeParse({
       ...variant,
       costumeModelId: modelId,
       sizeType: "COLOR",
       sizeValue: null,
-      colors: Array.from({ length: largestColourCount + 1 }, () =>
-        randomUUID(),
-      ),
     });
 
-    expect(result.error?.issues.map((issue) => issue.message)).toContain(
-      `Une taille ne peut pas porter plus de ${largestColourCount} couleurs.`,
-    );
-  });
-
-  test("refuses an id that is not a colour", () => {
-    const result = newVariantSchema.safeParse({
-      ...variant,
-      costumeModelId: modelId,
-      colors: ["TURQUOISE"],
-    });
-
-    expect(result.error?.issues.map((issue) => issue.message)).toContain(
-      "Choisissez une couleur de la liste.",
-    );
-  });
-
-  test("a colour variant needs a colour, and names no size value", () => {
-    const noColour = newVariantSchema.safeParse({
-      ...variant,
-      costumeModelId: modelId,
-      sizeType: "COLOR",
-      sizeValue: null,
-    });
-
-    expect(noColour.error?.issues.map((issue) => issue.message)).toContain(
-      "Choisissez au moins une couleur.",
-    );
-    expect(
-      newVariantSchema.safeParse({
-        ...variant,
-        costumeModelId: modelId,
-        sizeType: "COLOR",
-        sizeValue: null,
-        colors: [startingColourIds.ORANGE],
-      }).success,
-    ).toBe(true);
-    expect(
-      newVariantSchema
-        .safeParse({
-          ...variant,
-          costumeModelId: modelId,
-          sizeType: "COLOR",
-          sizeValue: "7",
-          colors: [startingColourIds.ORANGE],
-        })
-        .error?.issues.map((issue) => issue.message),
-    ).toContain("Une taille de type couleur n’a pas de valeur.");
-    expect(
-      newVariantSchema.safeParse({
-        ...variant,
-        costumeModelId: modelId,
-        sizeType: "AGE",
-      }).success,
-    ).toBe(true);
+    expect(result.success).toBe(false);
   });
 
   test.each([
@@ -252,55 +259,19 @@ describe("variant schemas", () => {
   });
 
   test("an update also carries the total the form showed", () => {
-    const result = variantUpdateSchema.safeParse({
-      ...variant,
-      variantId,
-      totalQty: "7",
-      previousTotal: "5",
-      colors: [startingColourIds.BLUE],
-    });
-
-    expect(result.data).toEqual({
-      ...variant,
-      variantId,
-      totalQty: 7,
-      previousTotal: 5,
-      colors: [startingColourIds.BLUE],
-    });
-    expect(
-      variantUpdateSchema.safeParse({
-        ...variant,
-        variantId,
-        colors: [],
-      }).success,
-    ).toBe(false);
-  });
-
-  // An update replaces the colours: a request that names none would delete them.
-  test("refuses an update that names no colours at all", () => {
-    const result = variantUpdateSchema.safeParse({
-      ...variant,
-      variantId,
-      previousTotal: 5,
-    });
-    if (result.success) {
-      throw new Error("the schema accepted the update");
-    }
-
-    expect(catalogueFieldErrors(result.error)).toEqual({
-      colors: "Choisissez une couleur de la liste.",
-    });
-  });
-
-  test("accepts an update with no colours, which clears them", () => {
     expect(
       variantUpdateSchema.parse({
         ...variant,
         variantId,
-        previousTotal: 5,
-        colors: [],
-      }).colors,
-    ).toEqual([]);
+        totalQty: "7",
+        previousTotal: "5",
+      }),
+    ).toEqual({
+      ...variant,
+      variantId,
+      totalQty: 7,
+      previousTotal: 5,
+    });
   });
 });
 
@@ -335,15 +306,21 @@ describe("catalogueFieldErrors", () => {
     const result = newVariantSchema.safeParse({
       ...variant,
       costumeModelId: modelId,
-      sizeType: "COLOR",
-      sizeValue: null,
+      colors: ["not-a-colour"],
     });
-    if (result.success) {
+    expect(result.success).toBe(true);
+
+    const model = costumeModelUpdateSchema.safeParse({
+      costumeModelId: modelId,
+      name: "Tutus",
+      category: "TOP",
+    });
+    if (model.success) {
       throw new Error("the schema accepted the form");
     }
 
-    expect(catalogueFieldErrors(result.error)).toEqual({
-      colors: "Choisissez au moins une couleur.",
+    expect(catalogueFieldErrors(model.error)).toEqual({
+      colors: "Choisissez une couleur de la liste.",
     });
   });
 

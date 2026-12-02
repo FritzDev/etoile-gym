@@ -1,7 +1,6 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { ColourSwatch } from "@/components/colour-swatch";
 import { FormError } from "@/components/form-message";
 import { Hint } from "@/components/hint";
 import { Button } from "@/components/ui/button";
@@ -14,10 +13,8 @@ import {
   catalogueFieldErrors,
   variantUpdateSchema,
 } from "@/lib/catalogue/catalogue-schemas";
-import { type ColourRef, sortColours } from "@/lib/catalogue/colors";
 import { sizeTypeLabels } from "@/lib/catalogue/costume-labels";
 import {
-  editColorsTakenMessage,
   editLabelTakenMessage,
   notEnoughAvailableMessage,
   refusalMessage,
@@ -28,19 +25,7 @@ import { runAction } from "../run-action";
 
 type Errors = CatalogueErrors & { form?: string };
 
-export function VariantCard({
-  variant,
-  availableColours,
-}: {
-  variant: VariantSummary;
-  availableColours: readonly ColourRef[];
-}) {
-  // An active colour is offered to every variant; a deactivated one only stays
-  // on the variant that already has it, where it can be unticked.
-  const colours = sortColours([
-    ...availableColours,
-    ...variant.colors.filter(({ active }) => !active),
-  ]);
+export function VariantCard({ variant }: { variant: VariantSummary }) {
   const hydrated = useHydrated();
   const [editing, setEditing] = useState(false);
   // The total the form showed when editing started. A refresh while the form
@@ -69,7 +54,6 @@ export function VariantCard({
     const data = new FormData(event.currentTarget);
     const parsed = variantUpdateSchema.safeParse({
       ...Object.fromEntries(data),
-      colors: data.getAll("colors"),
       variantId: variant.id,
     });
     if (!parsed.success) {
@@ -96,9 +80,6 @@ export function VariantCard({
         } else if (result.status === "size-taken") {
           const message = editLabelTakenMessage(result);
           fail({ form: message }, message);
-        } else if (result.status === "colors-taken") {
-          const message = editColorsTakenMessage(result);
-          fail({ colors: message }, message);
         } else {
           const message = refusalMessage(result.status);
           fail({ form: message }, message);
@@ -144,18 +125,6 @@ export function VariantCard({
         <p className="text-sm text-muted-foreground">
           {sizeTypeLabels[variant.sizeType]} · Ordre {variant.sortOrder}
         </p>
-        {variant.colors.length > 0 ? (
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-            <span>Couleurs : </span>
-            {variant.colors.map((colour, index) => (
-              <span key={colour.id} className="inline-flex items-center gap-1">
-                <ColourSwatch hex={colour.hex} />
-                {colour.name}
-                {index < variant.colors.length - 1 ? ", " : null}
-              </span>
-            ))}
-          </p>
-        ) : null}
       </div>
 
       <dl className="grid grid-cols-3 gap-2 text-sm">
@@ -190,10 +159,8 @@ export function VariantCard({
               sizeType: variant.sizeType,
               sortOrder: variant.sortOrder,
               totalQty: variant.totalQty,
-              colors: variant.colors,
             }}
             errors={errors}
-            colours={colours}
             previousTotal={previousTotal}
           />
           <Hint>

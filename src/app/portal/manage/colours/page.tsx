@@ -21,7 +21,7 @@ export default function ColoursPage() {
           </h1>
           <CardDescription>
             Les couleurs proposées dans le catalogue, avec leur nuance. Une
-            couleur désactivée reste sur les tailles qui l’ont.
+            couleur désactivée reste sur les costumes qui l’ont.
           </CardDescription>
         </CardHeader>
       </Card>

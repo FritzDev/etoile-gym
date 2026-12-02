@@ -9,10 +9,9 @@ const variantId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5f";
 
 type Holder = {
   id: string;
-  sizeValue: string | null;
+  sizeValue: string;
   sizeType: "LETTER";
   archivedAt: Date | null;
-  colors: never[];
 };
 
 function failingClient(error: unknown, holders: Holder[] = []) {
@@ -32,7 +31,6 @@ const variant = {
   sizeType: "LETTER" as const,
   sortOrder: 0,
   totalQty: 1,
-  colors: [],
 };
 
 const holder: Holder = {
@@ -40,7 +38,6 @@ const holder: Holder = {
   sizeValue: "S",
   sizeType: "LETTER",
   archivedAt: null,
-  colors: [],
 };
 
 describe("a size the unique index refused", () => {

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
   availableCountLabel,
-  colorsTakenMessage,
-  editColorsTakenMessage,
+  colourNameTakenMessage,
+  colourRefusalMessage,
   editLabelTakenMessage,
   labelTakenMessage,
   notEnoughAvailableMessage,
@@ -82,34 +82,16 @@ describe("labelTakenMessage", () => {
   });
 });
 
-describe("colorsTakenMessage", () => {
-  test("points an archived colour twin to the restore button", () => {
-    expect(
-      colorsTakenMessage({ archived: true, label: "Rouge, Bleu marine" }),
-    ).toBe(
-      "La taille « Rouge, Bleu marine » existe déjà mais elle est archivée. Restaurez-la pour la réutiliser.",
+describe("colourRefusals", () => {
+  test("names a colour refusal and its name-taken cases", () => {
+    expect(colourRefusalMessage("not-found")).toBe(
+      "Cette couleur est introuvable.",
     );
-  });
-
-  test("rejects an active colour twin", () => {
-    expect(colorsTakenMessage({ archived: false, label: "" })).toBe(
-      "Ces couleurs sont déjà celles d’une autre taille de ce costume.",
+    expect(colourNameTakenMessage(false)).toBe(
+      "Une couleur porte déjà ce nom.",
     );
-  });
-});
-
-describe("editColorsTakenMessage", () => {
-  test("points an archived colour twin to the archived list of its card", () => {
-    expect(
-      editColorsTakenMessage({ archived: true, label: "Rouge, Bleu marine" }),
-    ).toBe(
-      "La taille « Rouge, Bleu marine » existe déjà mais elle est archivée. Restaurez-la depuis les tailles archivées.",
-    );
-  });
-
-  test("rejects an active colour twin", () => {
-    expect(editColorsTakenMessage({ archived: false, label: "" })).toBe(
-      "Ces couleurs sont déjà celles d’une autre taille de ce costume.",
+    expect(colourNameTakenMessage(true)).toBe(
+      "Une couleur désactivée porte déjà ce nom. Réactivez-la pour la réutiliser.",
     );
   });
 });

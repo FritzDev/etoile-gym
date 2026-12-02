@@ -1,13 +1,10 @@
 import { describe, expect, test } from "vitest";
 import {
-  largestVariantLabelLength,
-  startingColours,
-} from "@/lib/catalogue/colors";
-import {
   ageValues,
   compareVariantOrder,
   customValues,
   isSizeValue,
+  largestVariantLabelLength,
   letterValues,
   numberValues,
   oneSizeValues,
@@ -18,18 +15,6 @@ import {
   toVariantLabelFromRow,
   variantLabel,
 } from "@/lib/catalogue/sizes";
-
-const colour = (key: string) => {
-  const found = startingColours.find((row) => row.key === key);
-  if (!found) {
-    throw new Error(`the starting colour ${key} is missing`);
-  }
-  return found;
-};
-const stored = (key: string) => ({
-  ...colour(key),
-  deactivatedAt: null,
-});
 
 describe("the fixed size lists", () => {
   test("each type has its own values, in the list's order", () => {
@@ -52,9 +37,16 @@ describe("the fixed size lists", () => {
     expect(customValues).toEqual(["CUSTOM"]);
   });
 
-  test("a colour variant has no list", () => {
-    expect(sizeValuesFor("COLOR")).toEqual([]);
+  test("every type has a list: there is no colour type", () => {
     expect(sizeValuesFor("AGE")).toBe(ageValues);
+    expect(sizeValuesFor("CUSTOM")).toBe(customValues);
+    expect(Object.keys(sizeValues)).toEqual([
+      "AGE",
+      "LETTER",
+      "NUMBER",
+      "ONE_SIZE",
+      "CUSTOM",
+    ]);
   });
 
   test("every value belongs to its own type only", () => {
@@ -68,7 +60,6 @@ describe("the fixed size lists", () => {
     expect(isSizeValue("AGE", "7 ans")).toBe(false);
     expect(isSizeValue("AGE", null)).toBe(false);
     expect(isSizeValue("LETTER", "7")).toBe(false);
-    expect(isSizeValue("COLOR", "ADULT")).toBe(false);
     expect(isSizeValue("NUMBER", "33")).toBe(false);
   });
 
@@ -76,7 +67,6 @@ describe("the fixed size lists", () => {
     expect(sizeValueRank("AGE", "2")).toBe(0);
     expect(sizeValueRank("AGE", "16")).toBe(14);
     expect(sizeValueRank("LETTER", "2XL")).toBe(5);
-    expect(sizeValueRank("COLOR", null)).toBe(0);
     expect(sizeValueRank("AGE", null)).toBe(0);
   });
 });
@@ -91,48 +81,21 @@ describe("the French labels", () => {
     expect(sizeValueLabel("CUSTOM", "CUSTOM")).toBe("Sur mesure");
   });
 
-  test("names a variant by its size or its colours' current names", () => {
-    expect(variantLabel({ sizeType: "AGE", sizeValue: "7", colours: [] })).toBe(
-      "7 ans",
-    );
-    expect(
-      variantLabel({
-        sizeType: "COLOR",
-        sizeValue: null,
-        colours: [colour("NAVY"), colour("RED")],
-      }),
-    ).toBe("Rouge, Bleu marine");
-    expect(
-      variantLabel({ sizeType: "COLOR", sizeValue: null, colours: [] }),
-    ).toBe("Couleur");
-    // A renamed colour is what the label shows: nothing is stored.
-    expect(
-      variantLabel({
-        sizeType: "COLOR",
-        sizeValue: null,
-        colours: [{ ...colour("RED"), name: "Rouge cerise" }],
-      }),
-    ).toBe("Rouge cerise");
+  test("names a variant by its size, never by a colour", () => {
+    expect(variantLabel({ sizeType: "AGE", sizeValue: "7" })).toBe("7 ans");
+    expect(variantLabel({ sizeType: "LETTER", sizeValue: "S" })).toBe("S");
+    expect(variantLabel({ sizeType: "AGE", sizeValue: null })).toBe("");
   });
 
-  test("derives it from colours read as rows", () => {
+  test("derives it from a row read with the label select", () => {
     expect(
-      toVariantLabelFromRow({
-        sizeType: "COLOR",
-        sizeValue: null,
-        colors: [{ colour: stored("NAVY") }, { colour: stored("RED") }],
-      }),
-    ).toBe("Rouge, Bleu marine");
+      toVariantLabelFromRow({ sizeType: "ONE_SIZE", sizeValue: "CHILD" }),
+    ).toBe("TU enfant");
   });
 
-  test("caps the longest label at every colour joined", () => {
-    expect(largestVariantLabelLength).toBeGreaterThan(50);
+  test("caps a stored label at the longest one a list derives", () => {
     expect(largestVariantLabelLength).toBeGreaterThanOrEqual(
-      variantLabel({
-        sizeType: "COLOR",
-        sizeValue: null,
-        colours: startingColours,
-      }).length,
+      "TU adulte".length,
     );
   });
 });
@@ -149,13 +112,6 @@ describe("compareVariantOrder", () => {
       compareVariantOrder(
         { sizeType: "ONE_SIZE", sizeValue: "ADULT", label: "TU adulte" },
         { sizeType: "ONE_SIZE", sizeValue: "CHILD", label: "TU enfant" },
-      ),
-    ).toBeLessThan(0);
-    // Two colour variants share rank 0: their colour label decides.
-    expect(
-      compareVariantOrder(
-        { sizeType: "COLOR", sizeValue: null, label: "Bleu marine" },
-        { sizeType: "COLOR", sizeValue: null, label: "Rouge" },
       ),
     ).toBeLessThan(0);
   });

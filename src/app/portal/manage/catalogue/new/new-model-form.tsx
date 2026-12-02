@@ -13,13 +13,14 @@ import {
   catalogueFieldErrors,
   costumeModelSchema,
 } from "@/lib/catalogue/catalogue-schemas";
+import type { ColourRef } from "@/lib/catalogue/colors";
 import { refusalMessage } from "@/lib/catalogue/messages";
 import { type CreateModelResult, createModel } from "../actions";
 import { ModelFields } from "../catalogue-fields";
 
 type Errors = CatalogueErrors & { form?: string };
 
-export function NewModelForm() {
+export function NewModelForm({ colours }: { colours: readonly ColourRef[] }) {
   const hydrated = useHydrated();
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -35,9 +36,11 @@ export function NewModelForm() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = costumeModelSchema.safeParse(
-      Object.fromEntries(new FormData(event.currentTarget)),
-    );
+    const data = new FormData(event.currentTarget);
+    const parsed = costumeModelSchema.safeParse({
+      ...Object.fromEntries(data),
+      colors: data.getAll("colors"),
+    });
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message ?? "";
       fail(catalogueFieldErrors(parsed.error), message);
@@ -75,7 +78,8 @@ export function NewModelForm() {
     <form method="post" noValidate onSubmit={submit} className="grid gap-4">
       <FormError message={errors.form} />
       <ModelFields
-        defaults={{ name: "", category: "BOTTOM" }}
+        defaults={{ name: "", category: "BOTTOM", colors: [] }}
+        colours={colours}
         errors={errors}
       />
       <Button

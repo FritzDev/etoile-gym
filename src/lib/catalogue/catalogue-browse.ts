@@ -17,11 +17,12 @@ import { categorySchema, colorSchema } from "@/lib/catalogue/catalogue-schemas";
 import type { ColourOption, ColourRef } from "@/lib/catalogue/colors";
 import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 import {
+  colourFields,
   compareVariantOrder,
   sizeValueLabel,
   sizeValueRank,
   toColourRefs,
-  toVariantLabel,
+  variantLabel,
   variantLabelSelect,
 } from "@/lib/catalogue/sizes";
 import {
@@ -35,14 +36,12 @@ import {
 
 export type CatalogueVariant = {
   id: string;
-  // The stored value of the fixed list, null for a colour variant.
-  sizeValue: string | null;
+  // The stored value of the fixed list.
+  sizeValue: string;
   sizeType: SizeType;
-  // The French label derived from the value or the colours.
+  // The French label derived from the value.
   label: string;
   sortOrder: number;
-  // The list's order, whatever order the rows came back in.
-  colors: ColourRef[];
   totalQty: number;
   availableQty: number;
   // What is reserved or checked out.
@@ -53,6 +52,8 @@ export type CatalogueModel = {
   id: string;
   name: string;
   category: Category;
+  // The model's colours in the list's order, deactivated ones included.
+  colours: ColourRef[];
   variants: CatalogueVariant[];
 };
 
@@ -62,8 +63,9 @@ export type CatalogueListItem = {
   id: string;
   name: string;
   category: Category;
-  // The matching variants' availability: those of the chosen size and colour,
-  // or every active variant when neither is selected.
+  // The matching variants' availability: those of the chosen size, or every
+  // active variant when no size is selected; a selected colour only requires
+  // the model to have it.
   availableQty: number;
   soldOut: boolean;
 };
@@ -108,13 +110,13 @@ export const sizeTypeOrder: readonly SizeType[] = [
   "NUMBER",
   "ONE_SIZE",
   "CUSTOM",
-  "COLOR",
 ];
 
 const modelSelect = {
   id: true,
   name: true,
   category: true,
+  colours: { select: { colour: { select: colourFields } } },
   variants: {
     where: { archivedAt: null },
     select: {
@@ -137,39 +139,22 @@ function byVariantOrder(a: CatalogueVariant, b: CatalogueVariant) {
 
 function toModel(model: StoredModel): CatalogueModel {
   const variants = model.variants
-    .map(
-      ({
-        id,
-        sizeValue,
-        sizeType,
-        sortOrder,
-        colors,
-        totalQty,
-        availableQty,
-      }) => {
-        const variantColors = toColourRefs(colors);
-        return {
-          id,
-          sizeValue,
-          sizeType,
-          label: toVariantLabel({
-            sizeType,
-            sizeValue,
-            colours: variantColors,
-          }),
-          sortOrder,
-          colors: variantColors,
-          totalQty,
-          availableQty,
-          outQty: totalQty - availableQty,
-        };
-      },
-    )
+    .map(({ id, sizeValue, sizeType, sortOrder, totalQty, availableQty }) => ({
+      id,
+      sizeValue,
+      sizeType,
+      label: variantLabel({ sizeType, sizeValue }),
+      sortOrder,
+      totalQty,
+      availableQty,
+      outQty: totalQty - availableQty,
+    }))
     .sort(byVariantOrder);
   return {
     id: model.id,
     name: model.name,
     category: model.category,
+    colours: toColourRefs(model.colours),
     variants,
   };
 }
@@ -192,6 +177,7 @@ export async function readCatalogueModel(
     id: model.id,
     name: model.name,
     category: model.category,
+    colours: model.colours,
     variants: model.variants,
   });
 }
@@ -247,18 +233,21 @@ async function readListingRows(
   if (filters.size !== null) {
     variantConditions.push(PrismaModule.sql`v."sizeValue" = ${filters.size}`);
   }
-  if (filters.color !== null) {
-    variantConditions.push(
-      PrismaModule.sql`EXISTS (
-        SELECT 1 FROM "VariantColor" vc
-        WHERE vc."variantId" = v."id" AND vc."colourId" = ${filters.color}
-      )`,
-    );
-  }
 
   const conditions: PrismaModule.Sql[] = [
     PrismaModule.sql`m."archivedAt" IS NULL`,
   ];
+  if (filters.color !== null) {
+    // A colour belongs to the model, whatever its sizes: the model must have
+    // it, and the availability below counts the variants that match the size
+    // filter, if any (docs/DECISIONS.md, 045).
+    conditions.push(
+      PrismaModule.sql`EXISTS (
+        SELECT 1 FROM "CostumeModelColour" cmc
+        WHERE cmc."costumeModelId" = m."id" AND cmc."colourId" = ${filters.color}
+      )`,
+    );
+  }
   if (filters.category !== null) {
     conditions.push(PrismaModule.sql`m."category"::text = ${filters.category}`);
   }
@@ -286,10 +275,11 @@ async function readListingRows(
     );
   }
 
-  // A chosen size or colour lists only the models that offer it; without one,
-  // a model without an active variant stays listed, as it always did.
+  // A chosen size lists only the models that offer it; a chosen colour only
+  // requires the model to have it, whether or not it still has a size. Without
+  // either, a model without an active variant stays listed, as it always did.
   const having: PrismaModule.Sql[] = [];
-  if (filters.size !== null || filters.color !== null) {
+  if (filters.size !== null) {
     having.push(PrismaModule.sql`COUNT(v."id") > 0`);
   }
   const availability = availabilityCondition(filters.availability);
@@ -375,18 +365,14 @@ export async function readCatalogueFilterOptions(
         JOIN "CostumeModel" m ON m."id" = v."costumeModelId"
         WHERE v."archivedAt" IS NULL
           AND m."archivedAt" IS NULL
-          AND v."sizeType" <> 'COLOR'
-          AND v."sizeValue" IS NOT NULL
       `,
     ),
+    // Colours belong to the model: the active ones of the active models are
+    // offered, whether or not the model still has an active size.
     client.colour.findMany({
       where: {
         deactivatedAt: null,
-        variants: {
-          some: {
-            variant: { archivedAt: null, costumeModel: { archivedAt: null } },
-          },
-        },
+        models: { some: { costumeModel: { archivedAt: null } } },
       },
       select: { id: true, name: true, hex: true, sortOrder: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }, { id: "asc" }],
@@ -444,8 +430,7 @@ function sameValue(a: string, b: string) {
 // --- Sizes -------------------------------------------------------------------
 
 // One entry per stored size value across the catalogue, grouped by type, in the
-// order of each fixed list. A colour variant has no value and is left out: the
-// colour filter is where it belongs.
+// order of each fixed list.
 export function groupCatalogueSizes(
   rows: readonly { sizeType: SizeType; sizeValue: string }[],
 ): CatalogueSizeGroup[] {
@@ -455,9 +440,6 @@ export function groupCatalogueSizes(
   >();
 
   for (const { sizeType, sizeValue } of rows) {
-    if (sizeType === "COLOR" || sizeValue === "") {
-      continue;
-    }
     const key = `${sizeType}:${sizeValue}`;
     if (!sizes.has(key)) {
       sizes.set(key, {
@@ -501,7 +483,7 @@ export function resolveCatalogueSize(
 
 // --- Colours -----------------------------------------------------------------
 
-// A shared address may name a colour that no active variant has: ignore it
+// A shared address may name a colour that no active model has: ignore it
 // instead of filtering the list while the select shows « Toutes les couleurs ».
 export function resolveCatalogueColor(
   offered: readonly ColourOption[],
