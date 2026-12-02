@@ -92,6 +92,48 @@ describe("the admin list", () => {
     ]);
   });
 
+  test("orders tied lines by list rank, then label, as the other screens do", async () => {
+    const coach = await createUser("Aline Martin");
+    const model = await db.costumeModel.create({
+      data: { name: "Zorro d'exemple", category: "BOTTOM" },
+    });
+    const variant = (data: NonNullable<Parameters<typeof createVariant>[1]>) =>
+      createVariant(db, { costumeModelId: model.id, sortOrder: 0, ...data });
+    const rose = await variant({
+      sizeType: "COLOR",
+      sizeValue: null,
+      colors: ["PINK"],
+    });
+    const bleu = await variant({
+      sizeType: "COLOR",
+      sizeValue: null,
+      colors: ["BLUE"],
+    });
+    const child = await variant({
+      sizeType: "ONE_SIZE",
+      sizeValue: "CHILD",
+    });
+    const adult = await variant({
+      sizeType: "ONE_SIZE",
+      sizeValue: "ADULT",
+    });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [rose, bleu, child, adult].map(({ id: variantId }) => ({
+        variantId,
+        quantity: 1,
+      })),
+    });
+
+    const listed = await readAdminReservation(db, reservation.id);
+
+    expect(listed?.lines.map(({ label }) => label)).toEqual([
+      "Bleu",
+      "Rose",
+      "TU adulte",
+      "TU enfant",
+    ]);
+  });
+
   test("filters by status", async () => {
     const coach = await createUser("Aline Martin");
     const admin = await createUser("Admin Exemple", "ADMIN");

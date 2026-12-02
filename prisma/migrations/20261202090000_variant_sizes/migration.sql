@@ -4,10 +4,12 @@
 -- here, and the local database is reset and seeded again. The reservations go
 -- with their lines: a reservation without lines would still count as stock
 -- held and as history, with nothing left to explain it.
+-- --- reset:start
 DELETE FROM "ReservationLine";
 DELETE FROM "Reservation";
 DELETE FROM "VariantColor";
 DELETE FROM "Variant";
+-- --- reset:end
 
 -- DropIndex
 DROP INDEX "Variant_costumeModelId_label_key";

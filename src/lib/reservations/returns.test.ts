@@ -1,7 +1,7 @@
 // The parts of the return engine that need no database: what the losses list
 // keeps, and the order it shows.
 import { describe, expect, test } from "vitest";
-import type { SizeType } from "@/generated/prisma/enums";
+import type { Color, SizeType } from "@/generated/prisma/enums";
 import {
   type LossLine,
   lossesOf,
@@ -13,8 +13,10 @@ function row(overrides: {
   returnedQty: number | null;
   returnedAt: Date;
   name: string;
-  sizeValue?: string;
+  // null is a colour variant's value, not a missing one.
+  sizeValue?: string | null;
   sizeType?: SizeType;
+  colors?: Color[];
   sortOrder?: number;
   team?: string;
   admin?: string;
@@ -25,9 +27,9 @@ function row(overrides: {
     quantity: overrides.quantity,
     returnedQty: overrides.returnedQty,
     variant: {
-      sizeValue: overrides.sizeValue ?? "S",
+      sizeValue: overrides.sizeValue === undefined ? "S" : overrides.sizeValue,
       sizeType: overrides.sizeType ?? "LETTER",
-      colors: [],
+      colors: (overrides.colors ?? []).map((color) => ({ color })),
       sortOrder: overrides.sortOrder ?? 0,
       costumeModel: { name: overrides.name },
     },
@@ -107,6 +109,59 @@ describe("lossesOf", () => {
       ["Zorro", "8 ans"],
       ["Zorro", "10 ans"],
     ]);
+  });
+
+  test("orders two one-size lines of one sort order by their list", () => {
+    const at = new Date("2026-06-01T10:00:00.000Z");
+    const losses = lossesOf([
+      row({
+        quantity: 1,
+        returnedQty: 0,
+        returnedAt: at,
+        name: "Zorro",
+        sizeType: "ONE_SIZE",
+        sizeValue: "CHILD",
+      }),
+      row({
+        quantity: 1,
+        returnedQty: 0,
+        returnedAt: at,
+        name: "Zorro",
+        sizeType: "ONE_SIZE",
+        sizeValue: "ADULT",
+      }),
+    ]);
+
+    expect(losses.map(({ label }) => label)).toEqual([
+      "TU adulte",
+      "TU enfant",
+    ]);
+  });
+
+  test("orders two colour lines of one sort order by their label", () => {
+    const at = new Date("2026-06-01T10:00:00.000Z");
+    const losses = lossesOf([
+      row({
+        quantity: 1,
+        returnedQty: 0,
+        returnedAt: at,
+        name: "Zorro",
+        sizeType: "COLOR",
+        sizeValue: null,
+        colors: ["PINK"],
+      }),
+      row({
+        quantity: 1,
+        returnedQty: 0,
+        returnedAt: at,
+        name: "Zorro",
+        sizeType: "COLOR",
+        sizeValue: null,
+        colors: ["BLUE"],
+      }),
+    ]);
+
+    expect(losses.map(({ label }) => label)).toEqual(["Bleu", "Rose"]);
   });
 
   test("names the coach, the team and the admin of the return", () => {
