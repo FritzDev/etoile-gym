@@ -109,7 +109,7 @@ export function AddVariantForm({
       () => restoreVariant({ variantId: archivedOffer.variantId }),
       (result) => {
         setRestoring(false);
-        if (result.status === "restored") {
+        if (result.status === "restored" || result.status === "archived") {
           setArchivedOffer(undefined);
           // The chosen size now names the restored variant: a second submit
           // would only answer that it already exists. Remounting clears the

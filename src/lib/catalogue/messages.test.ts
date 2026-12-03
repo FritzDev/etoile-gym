@@ -6,6 +6,7 @@ import {
   editLabelTakenMessage,
   labelTakenMessage,
   notEnoughAvailableMessage,
+  type RefusalStatus,
   refusalMessage,
   variantQuantityLabel,
 } from "@/lib/catalogue/messages";
@@ -53,10 +54,25 @@ describe("refusalMessage", () => {
     );
   });
 
-  test("falls back to the generic failure for an unknown status", () => {
-    expect(refusalMessage("something-new")).toBe(
-      "L’opération a échoué. Réessayez.",
-    );
+  // The parameter is the union of the actions' refusal statuses, so a status
+  // without a message, or a misspelt one, does not compile: this Record names
+  // them all, and a status missing here fails to compile too.
+  test("has a message for every refusal status", () => {
+    const statuses: Record<RefusalStatus, true> = {
+      "signed-out": true,
+      forbidden: true,
+      invalid: true,
+      failed: true,
+      "not-found": true,
+      "already-archived": true,
+      "already-active": true,
+      "model-not-found": true,
+      "model-archived": true,
+      "color-unavailable": true,
+    };
+    for (const status of Object.keys(statuses) as RefusalStatus[]) {
+      expect(refusalMessage(status).trim()).not.toBe("");
+    }
   });
 });
 
