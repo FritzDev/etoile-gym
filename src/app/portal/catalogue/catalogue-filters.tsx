@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useHydrated } from "@/components/use-hydrated";
 import type {
   CatalogueFilters,
   CatalogueSizeGroup,
@@ -31,7 +32,7 @@ import {
   categoryLabels,
   sizeTypeLabels,
 } from "@/lib/catalogue/costume-labels";
-import { catalogueHref } from "./catalogue-url";
+import { type CatalogueQuery, catalogueHref } from "./catalogue-url";
 
 const selectClass =
   "h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -55,36 +56,24 @@ export function CatalogueFilterForm({
   // The previous screen stays until the new one is ready: dim the form and
   // refuse input meanwhile, or a second change would read the stale fields.
   const [isPending, startTransition] = useTransition();
+  // A button's tap is lost before React hydrates (docs/lessons-learned.md,
+  // L35): keep the colour select disabled until it can open.
+  const hydrated = useHydrated();
 
-  function apply(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-
-    const search = String(data.get("q") ?? "").trim();
-    const category = String(data.get("category") ?? "");
-    const size = String(data.get("size") ?? "");
-    const color = String(data.get("color") ?? "");
-    const availability = String(data.get("availability") ?? "");
-
+  function navigate(next: CatalogueQuery) {
     // A filter change starts again at the first page: the loaded page count
     // and its cursor leave the address.
-    const href = catalogueHref({
-      q: search,
-      category,
-      size,
-      color,
-      availability,
-    });
+    const href = catalogueHref(next);
     // The same filters are no navigation for the router: the list added `p` to
     // the address itself, and the coach now asks for the first page again. Read
     // the stock again instead of leaving the loaded pages on screen
     // (docs/DECISIONS.md, 021, 044).
     const sameFilters =
-      search === filters.search &&
-      category === (filters.category ?? "") &&
-      size === (filters.size ?? "") &&
-      color === (filters.color ?? "") &&
-      availability === filters.availability;
+      (next.q ?? "") === filters.search &&
+      (next.category ?? "") === (filters.category ?? "") &&
+      (next.size ?? "") === (filters.size ?? "") &&
+      (next.color ?? "") === (filters.color ?? "") &&
+      (next.availability ?? "") === filters.availability;
     startTransition(() => {
       router.replace(href);
       if (sameFilters) {
@@ -93,16 +82,35 @@ export function CatalogueFilterForm({
     });
   }
 
+  function filtersFrom(data: FormData, color: string): CatalogueQuery {
+    return {
+      q: String(data.get("q") ?? "").trim(),
+      category: String(data.get("category") ?? ""),
+      size: String(data.get("size") ?? ""),
+      color,
+      availability: String(data.get("availability") ?? ""),
+    };
+  }
+
+  function apply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    navigate(filtersFrom(data, String(data.get("color") ?? "")));
+  }
+
   // A native select sends its form as soon as it changes: one tap, not two.
   function applyOnChange(event: ChangeEvent<HTMLSelectElement>) {
     event.currentTarget.form?.requestSubmit();
   }
 
-  // The colour select keeps its value in a hidden input that React writes
-  // after this handler: submit on the next task, once the field holds the
-  // chosen colour, as the native selects do on change.
-  function applyColour() {
-    setTimeout(() => form.current?.requestSubmit(), 0);
+  // The colour select writes its value into a hidden input a tick after this
+  // handler, so read the chosen value from the handler itself and combine it
+  // with the form's other fields (docs/lessons-learned.md, L35).
+  function applyColour(value: string | null) {
+    if (!form.current) {
+      return;
+    }
+    navigate(filtersFrom(new FormData(form.current), value ?? ""));
   }
 
   return (
@@ -199,7 +207,7 @@ export function CatalogueFilterForm({
           name="color"
           defaultValue={filters.color ?? ""}
           onValueChange={applyColour}
-          disabled={isPending}
+          disabled={isPending || !hydrated}
         >
           <SelectTrigger
             id={`${id}color`}

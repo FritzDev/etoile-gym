@@ -200,6 +200,8 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
     "data-swatch",
     "#e30613",
   );
+  // The change submits the form at once: the address holds the chosen colour.
+  await expect(page).toHaveURL(new RegExp(`color=${startingColourIds.RED}`));
 
   // A colour combines with the size: the model must offer both.
   await page.getByLabel("Disponibilité").selectOption("all");
