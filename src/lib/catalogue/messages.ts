@@ -7,7 +7,7 @@ import type {
   UpdateModelResult,
   UpdateVariantResult,
   VariantArchiveResult,
-} from "@/app/portal/manage/catalogue/actions";
+} from "@/lib/catalogue/action-results";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
 
 // The statuses a result can answer with, success ones included.

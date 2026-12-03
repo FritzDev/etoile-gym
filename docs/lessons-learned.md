@@ -63,8 +63,8 @@ describe changed.** On #19 round 2 a failed stock read had already been marked r
 **L25 — Order a screen's lines the way the screen next to it orders them, and never by a size
 label: as text « 10 ans » sorts before « 8 ans ».** On #20 the reservations list ordered lines by variant label while the catalogue orders by model and `Variant.sortOrder`, so the same costume read differently on the two screens (`src/lib/reservations/my-reservations.ts`): order by the columns that carry the meaning, label last.
 
-**L26 — Type a refusal-message map over the actions' refusal statuses, derived from their result
-types, so a status without a message fails to compile instead of falling back silently.** On #20 `refusalMessage(status: string)` showed the generic failure for any unknown key (`src/lib/reservations/messages.ts`); `src/lib/booking/messages.ts` and `src/lib/catalogue/messages.ts` still take `string` — retype them the same way when next touched.
+**L26 — Type a refusal-message map over the actions' refusal statuses, derived from a `src/lib` result
+type that the actions and the map share, so a status without a message fails to compile instead of falling back silently.** On #20 `refusalMessage(status: string)` showed the generic failure for any unknown key (`src/lib/reservations/messages.ts`); #60 retyped the booking and catalogue maps the same way, with their result types moved into `src/lib/`, because `src/lib` must not import from `src/app`.
 
 **L27 — An end-to-end assertion on a screen that lists the whole table must filter by the test's token: the run's three browser projects share one database, and each project's rows stay for the next.** On #22 the losses list passed on desktop, then failed with 2 and 3 on phone and WebKit (`e2e/returns.spec.ts`): count or read only inside `filter({ hasText: token })`.
 

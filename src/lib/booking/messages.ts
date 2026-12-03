@@ -3,7 +3,7 @@ import type {
   BookingWindowClosedResult,
   Refusal,
   SaveBookingWindowResult,
-} from "@/app/portal/manage/booking-window/actions";
+} from "@/lib/booking/action-results";
 import type { BookingWindowStatus } from "@/lib/booking/booking-window";
 import { formatDateTime } from "@/lib/core/dates";
 

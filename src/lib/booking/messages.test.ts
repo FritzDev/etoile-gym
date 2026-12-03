@@ -50,17 +50,17 @@ describe("refusalMessage", () => {
   });
 
   // The parameter is the union of the actions' refusal statuses, so a status
-  // without a message, or a misspelt one, does not compile: this list names
-  // them all, and the Record in messages.ts has one message for each.
+  // without a message, or a misspelt one, does not compile: this Record names
+  // them all, and a status missing here fails to compile too.
   test("has a message for every refusal status", () => {
-    const statuses: RefusalStatus[] = [
-      "signed-out",
-      "forbidden",
-      "invalid",
-      "failed",
-      "not-found",
-    ];
-    for (const status of statuses) {
+    const statuses: Record<RefusalStatus, true> = {
+      "signed-out": true,
+      forbidden: true,
+      invalid: true,
+      failed: true,
+      "not-found": true,
+    };
+    for (const status of Object.keys(statuses) as RefusalStatus[]) {
       expect(refusalMessage(status).trim()).not.toBe("");
     }
   });

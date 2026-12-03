@@ -5,9 +5,16 @@
 // this file is an action anyone can call, so only actions are exported.
 import { refresh } from "next/cache";
 import { checkAccess } from "@/lib/auth/session";
+import type {
+  CreateModelResult,
+  CreateVariantResult,
+  ModelArchiveResult,
+  UpdateModelResult,
+  UpdateVariantResult,
+  VariantArchiveResult,
+} from "@/lib/catalogue/action-results";
 import * as catalogue from "@/lib/catalogue/catalogue";
 import {
-  type CatalogueErrors,
   catalogueFieldErrors,
   costumeModelSchema,
   costumeModelTargetSchema,
@@ -20,57 +27,15 @@ import { refusalMessage } from "@/lib/catalogue/messages";
 import { attempt } from "@/lib/core/attempt";
 import { db } from "@/lib/core/db";
 
-export type Refusal = {
-  status: "signed-out" | "forbidden" | "invalid" | "failed";
-};
-
-export type CreateModelResult =
-  | Refusal
-  | { status: "invalid-fields"; errors: CatalogueErrors }
-  | { status: "created"; costumeModelId: string };
-
-export type UpdateModelResult =
-  | Refusal
-  | { status: "invalid-fields"; errors: CatalogueErrors }
-  | { status: "updated" | "not-found" };
-
-export type ModelArchiveResult =
-  | Refusal
-  | { status: "not-found" }
-  | { status: "archived" | "restored" | "already-archived" | "already-active" };
-
-export type CreateVariantResult =
-  | Refusal
-  | { status: "invalid-fields"; errors: CatalogueErrors }
-  | {
-      status: "created";
-      variantId: string;
-    }
-  | {
-      status: "size-taken";
-      archived: boolean;
-      variantId: string | null;
-      label: string;
-    }
-  | { status: "model-not-found" }
-  | { status: "model-archived" };
-
-export type UpdateVariantResult =
-  | Refusal
-  | { status: "invalid-fields"; errors: CatalogueErrors }
-  | { status: "updated" | "not-found" }
-  | { status: "not-enough-available"; outQty: number }
-  | {
-      status: "size-taken";
-      archived: boolean;
-      variantId: string | null;
-      label: string;
-    };
-
-export type VariantArchiveResult =
-  | Refusal
-  | { status: "not-found" }
-  | { status: "archived" | "restored" | "already-archived" | "already-active" };
+export type {
+  CreateModelResult,
+  CreateVariantResult,
+  ModelArchiveResult,
+  Refusal,
+  UpdateModelResult,
+  UpdateVariantResult,
+  VariantArchiveResult,
+} from "@/lib/catalogue/action-results";
 
 export async function createModel(input: unknown): Promise<CreateModelResult> {
   const access = await checkAccess("ADMIN");

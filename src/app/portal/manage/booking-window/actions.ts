@@ -4,9 +4,12 @@
 // an admin before it looks at its input (docs/DECISIONS.md, 024).
 import { refresh } from "next/cache";
 import { checkAccess } from "@/lib/auth/session";
+import type {
+  BookingWindowClosedResult,
+  SaveBookingWindowResult,
+} from "@/lib/booking/action-results";
 import * as booking from "@/lib/booking/booking-window";
 import {
-  type BookingWindowErrors,
   bookingWindowFieldErrors,
   bookingWindowSchema,
 } from "@/lib/booking/booking-window-schemas";
@@ -15,24 +18,11 @@ import { attempt } from "@/lib/core/attempt";
 import { resolveParisDateTimeInput } from "@/lib/core/dates";
 import { db } from "@/lib/core/db";
 
-export type Refusal = {
-  status: "signed-out" | "forbidden" | "invalid" | "failed";
-};
-
-export type SaveBookingWindowResult =
-  | Refusal
-  | { status: "invalid-fields"; errors: BookingWindowErrors }
-  | {
-      status: "saved";
-      // A manual close still stops booking, whatever the new dates say.
-      manuallyClosed: boolean;
-    };
-
-export type BookingWindowClosedResult =
-  | Refusal
-  | { status: "not-found" }
-  | { status: "closed" }
-  | { status: "reopened"; booking: "open" | "not-open" | "closed" };
+export type {
+  BookingWindowClosedResult,
+  Refusal,
+  SaveBookingWindowResult,
+} from "@/lib/booking/action-results";
 
 export async function saveBookingWindow(
   input: unknown,
