@@ -207,12 +207,15 @@ export function CatalogueFilterForm({
           name="color"
           defaultValue={filters.color ?? ""}
           onValueChange={applyColour}
-          disabled={isPending || !hydrated}
         >
           <SelectTrigger
             id={`${id}color`}
             aria-labelledby={`${id}color-label`}
             size="lg"
+            // Only the trigger waits for hydration: Base UI disables the
+            // hidden `color` input with the root, and a form the browser
+            // submits before hydration must keep the chosen colour.
+            disabled={isPending || !hydrated}
           >
             <SelectValue>
               {(value: string | null) => {
