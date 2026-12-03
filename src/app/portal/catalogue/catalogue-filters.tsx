@@ -3,11 +3,25 @@
 import { cn } from "cn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ChangeEvent, type FormEvent, useId, useTransition } from "react";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  useId,
+  useRef,
+  useTransition,
+} from "react";
 import { ColourSwatch } from "@/components/colour-swatch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useHydrated } from "@/components/use-hydrated";
 import type {
   CatalogueFilters,
   CatalogueSizeGroup,
@@ -18,7 +32,7 @@ import {
   categoryLabels,
   sizeTypeLabels,
 } from "@/lib/catalogue/costume-labels";
-import { catalogueHref } from "./catalogue-url";
+import { type CatalogueQuery, catalogueHref } from "./catalogue-url";
 
 const selectClass =
   "h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -38,39 +52,28 @@ export function CatalogueFilterForm({
 }) {
   const router = useRouter();
   const id = useId();
+  const form = useRef<HTMLFormElement>(null);
   // The previous screen stays until the new one is ready: dim the form and
   // refuse input meanwhile, or a second change would read the stale fields.
   const [isPending, startTransition] = useTransition();
+  // A button's tap is lost before React hydrates (docs/lessons-learned.md,
+  // L35): keep the colour select disabled until it can open.
+  const hydrated = useHydrated();
 
-  function apply(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-
-    const search = String(data.get("q") ?? "").trim();
-    const category = String(data.get("category") ?? "");
-    const size = String(data.get("size") ?? "");
-    const color = String(data.get("color") ?? "");
-    const availability = String(data.get("availability") ?? "");
-
+  function navigate(next: CatalogueQuery) {
     // A filter change starts again at the first page: the loaded page count
     // and its cursor leave the address.
-    const href = catalogueHref({
-      q: search,
-      category,
-      size,
-      color,
-      availability,
-    });
+    const href = catalogueHref(next);
     // The same filters are no navigation for the router: the list added `p` to
     // the address itself, and the coach now asks for the first page again. Read
     // the stock again instead of leaving the loaded pages on screen
     // (docs/DECISIONS.md, 021, 044).
     const sameFilters =
-      search === filters.search &&
-      category === (filters.category ?? "") &&
-      size === (filters.size ?? "") &&
-      color === (filters.color ?? "") &&
-      availability === filters.availability;
+      (next.q ?? "") === filters.search &&
+      (next.category ?? "") === (filters.category ?? "") &&
+      (next.size ?? "") === (filters.size ?? "") &&
+      (next.color ?? "") === (filters.color ?? "") &&
+      (next.availability ?? "") === filters.availability;
     startTransition(() => {
       router.replace(href);
       if (sameFilters) {
@@ -79,16 +82,40 @@ export function CatalogueFilterForm({
     });
   }
 
-  // A select or a colour sends its form as soon as it changes: one tap, not
-  // two.
-  function applyOnChange(
-    event: ChangeEvent<HTMLInputElement | HTMLSelectElement>,
-  ) {
+  function filtersFrom(data: FormData, color: string): CatalogueQuery {
+    return {
+      q: String(data.get("q") ?? "").trim(),
+      category: String(data.get("category") ?? ""),
+      size: String(data.get("size") ?? ""),
+      color,
+      availability: String(data.get("availability") ?? ""),
+    };
+  }
+
+  function apply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    navigate(filtersFrom(data, String(data.get("color") ?? "")));
+  }
+
+  // A native select sends its form as soon as it changes: one tap, not two.
+  function applyOnChange(event: ChangeEvent<HTMLSelectElement>) {
     event.currentTarget.form?.requestSubmit();
+  }
+
+  // The colour select writes its value into a hidden input a tick after this
+  // handler, so read the chosen value from the handler itself and combine it
+  // with the form's other fields (docs/lessons-learned.md, L35).
+  function applyColour(value: string | null) {
+    if (!form.current) {
+      return;
+    }
+    navigate(filtersFrom(new FormData(form.current), value ?? ""));
   }
 
   return (
     <form
+      ref={form}
       action="/portal/catalogue"
       method="get"
       onSubmit={apply}
@@ -172,41 +199,57 @@ export function CatalogueFilterForm({
         </select>
       </div>
 
-      <fieldset className="grid gap-2">
-        <legend className="mb-2 text-sm font-medium">Couleur</legend>
-        <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto">
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-2 has-checked:border-primary has-checked:bg-secondary">
-            <input
-              type="radio"
-              name="color"
-              value=""
-              defaultChecked={filters.color === null}
-              onChange={applyOnChange}
-              disabled={isPending}
-              className="size-4 shrink-0 accent-primary"
-            />
-            <span className="min-w-0 break-words">Toutes</span>
-          </label>
-          {colours.map((colour) => (
-            <label
-              key={colour.id}
-              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-2 has-checked:border-primary has-checked:bg-secondary"
-            >
-              <input
-                type="radio"
-                name="color"
+      <div className="grid gap-2">
+        <Label id={`${id}color-label`} htmlFor={`${id}color`}>
+          Couleur
+        </Label>
+        <Select
+          name="color"
+          defaultValue={filters.color ?? ""}
+          onValueChange={applyColour}
+        >
+          <SelectTrigger
+            id={`${id}color`}
+            aria-labelledby={`${id}color-label`}
+            size="lg"
+            // Only the trigger waits for hydration: Base UI disables the
+            // hidden `color` input with the root, and a form the browser
+            // submits before hydration must keep the chosen colour.
+            disabled={isPending || !hydrated}
+          >
+            <SelectValue>
+              {(value: string | null) => {
+                const selected = colours.find(({ id }) => id === value);
+                return selected ? (
+                  <>
+                    <ColourSwatch hex={selected.hex} />
+                    <span className="min-w-0 break-words">{selected.name}</span>
+                  </>
+                ) : (
+                  <span className="min-w-0 break-words">
+                    Toutes les couleurs
+                  </span>
+                );
+              }}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            <SelectItem value="" className="min-h-11 text-base">
+              Toutes les couleurs
+            </SelectItem>
+            {colours.map((colour) => (
+              <SelectItem
+                key={colour.id}
                 value={colour.id}
-                defaultChecked={filters.color === colour.id}
-                onChange={applyOnChange}
-                disabled={isPending}
-                className="size-4 shrink-0 accent-primary"
-              />
-              <ColourSwatch hex={colour.hex} />
-              <span className="min-w-0 break-words">{colour.name}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+                className="min-h-11 text-base"
+              >
+                <ColourSwatch hex={colour.hex} />
+                <span className="min-w-0 break-words">{colour.name}</span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={isPending} className="h-11 flex-1">
