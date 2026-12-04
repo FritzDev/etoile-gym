@@ -7,11 +7,14 @@ import {
   editAccount,
   findAccount,
   listAccounts,
+  parseAccountFilters,
   reactivateAccount,
+  readAccountsPages,
 } from "@/lib/accounts/accounts";
 import { hashToken, setPasswordFromLink } from "@/lib/auth/activation-link";
 import { readCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
+import { decodePageCursor } from "@/lib/core/pagination";
 import {
   appUrl,
   cookieOf,
@@ -1254,5 +1257,71 @@ describe("removing an admin", () => {
     });
 
     expect(await pending).toBe(false);
+  });
+});
+
+describe("the accounts list page", () => {
+  const account = (name: string, role: "ADMIN" | "COACH" = "COACH") =>
+    db.user.create({
+      data: { name, email: `${randomUUID()}@example.com`, role },
+    });
+
+  test("reads two rows at a time in name order without a duplicate", async () => {
+    for (const name of ["Élodie", "Alpha", "Zoé", "Bruno", "Camille"]) {
+      await account(name);
+    }
+
+    const first = await readAccountsPages(
+      db,
+      parseAccountFilters({}),
+      1,
+      null,
+      2,
+    );
+    expect(first.items.map(({ name }) => name)).toEqual(["Alpha", "Bruno"]);
+    expect(first.pages).toBe(1);
+    const cursor = decodePageCursor(first.nextCursor, 1);
+    expect(cursor).not.toBeNull();
+
+    const second = await readAccountsPages(
+      db,
+      parseAccountFilters({}),
+      1,
+      cursor,
+      2,
+    );
+    expect(second.items.map(({ name }) => name)).toEqual(["Camille", "Élodie"]);
+
+    const downloaded = [...first.items, ...second.items].map(({ id }) => id);
+    expect(new Set(downloaded).size).toBe(downloaded.length);
+  });
+
+  test("searches names and emails, and filters by role", async () => {
+    await account("Noa Exemple");
+    await db.user.create({
+      data: {
+        name: "Aline Autre",
+        email: `aline-${randomUUID()}@example.com`,
+        role: "ADMIN",
+      },
+    });
+
+    const byName = await readAccountsPages(
+      db,
+      parseAccountFilters({ q: "noa" }),
+    );
+    expect(byName.items.map(({ name }) => name)).toEqual(["Noa Exemple"]);
+
+    const byEmail = await readAccountsPages(
+      db,
+      parseAccountFilters({ q: "@example.com" }),
+    );
+    expect(byEmail.items).toHaveLength(2);
+
+    const admins = await readAccountsPages(
+      db,
+      parseAccountFilters({ role: "ADMIN" }),
+    );
+    expect(admins.items.map(({ name }) => name)).toEqual(["Aline Autre"]);
   });
 });

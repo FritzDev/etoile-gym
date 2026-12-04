@@ -110,6 +110,22 @@ async function choosePassword(page: Page, password: string) {
 const row = (page: Page, email: string): Locator =>
   main(page).getByRole("listitem").filter({ hasText: email });
 
+// The list reads one page at a time, so a test finds its account by searching
+// for it, as an admin would.
+async function findAccount(page: Page, email: string) {
+  await main(page)
+    .getByPlaceholder("Nom ou adresse e-mail")
+    .filter({ visible: true })
+    .fill(email);
+  await main(page)
+    .getByRole("button", { name: "Rechercher" })
+    .filter({ visible: true })
+    .click();
+  const found = row(page, email);
+  await expect(found).toBeVisible();
+  return found;
+}
+
 test("an admin adds an account, shares its link, and the person activates it", async ({
   page,
   accounts,
@@ -157,7 +173,7 @@ test("an admin adds an account, shares its link, and the person activates it", a
   await expectNoSidewaysScroll(page);
 
   await main(page).getByRole("link", { name: "Comptes" }).click();
-  await expect(row(page, person.email)).toContainText(
+  await expect(await findAccount(page, person.email)).toContainText(
     "En attente d’activation",
   );
   await expectNoSidewaysScroll(page);
@@ -170,7 +186,7 @@ test("an admin adds an account, shares its link, and the person activates it", a
   await phone.context().close();
 
   await page.reload();
-  await expect(row(page, person.email)).toContainText("Actif");
+  await expect(await findAccount(page, person.email)).toContainText("Actif");
   expect(carriesToken(link)).toBe(false);
 });
 
@@ -231,7 +247,7 @@ test.describe("a new link is gone", () => {
     await signedInAdmin(page, accounts);
     const coach = await accounts.newUser();
     await page.goto(accountsPath);
-    await row(page, coach.email).getByRole("link").click();
+    await (await findAccount(page, coach.email)).getByRole("link").click();
     await button(page, "Créer un lien de réinitialisation").click();
     const link = await readNewLink(page, appUrl);
 
@@ -639,8 +655,8 @@ test("deactivating signs the coach out, and reactivating needs a new link", asyn
   ).toBeVisible();
   // The list, reached inside the app, shows the new state.
   await main(page).getByRole("link", { name: "Comptes" }).click();
-  await expect(row(page, coach.email)).toContainText("Désactivé");
-  await row(page, coach.email).getByRole("link").click();
+  await expect(await findAccount(page, coach.email)).toContainText("Désactivé");
+  await (await findAccount(page, coach.email)).getByRole("link").click();
 
   await button(page, "Réactiver le compte").click();
 
@@ -699,7 +715,7 @@ test.describe("a person's teams", () => {
 
     await signedInAdmin(page, accounts);
     await page.goto(accountsPath);
-    const listed = row(page, coach.email);
+    const listed = await findAccount(page, coach.email);
     await expect(listed.getByText(coachName, { exact: true })).toBeVisible();
     await expect(listed.getByText("Coach", { exact: true })).toBeVisible();
     for (const team of active) {
@@ -736,7 +752,7 @@ test.describe("editing an account", () => {
     await signedInAdmin(page, accounts);
     const coach = await accounts.newUser();
     await page.goto(accountsPath);
-    await row(page, coach.email).getByRole("link").click();
+    await (await findAccount(page, coach.email)).getByRole("link").click();
     const { name } = invented();
 
     await page.getByLabel("Nom", { exact: true }).fill(`  ${name} `);
@@ -746,7 +762,7 @@ test.describe("editing an account", () => {
     await expect(heading(page, name)).toBeVisible();
     await expect(page.getByLabel("Nom", { exact: true })).toHaveValue(name);
     await main(page).getByRole("link", { name: "Comptes" }).click();
-    await expect(row(page, coach.email)).toContainText(name);
+    await expect(await findAccount(page, coach.email)).toContainText(name);
   });
 
   test("a promotion cancels the pending link and signs the person out", async ({
@@ -1129,7 +1145,7 @@ test("long names and emails fit a narrow phone", async ({ page, accounts }) => {
   await button(page, "Désactiver le compte").click();
   await expectNoSidewaysScroll(page);
   await main(page).getByRole("link", { name: "Comptes" }).click();
-  await expect(row(page, person.email)).toBeVisible();
+  await expect(await findAccount(page, person.email)).toBeVisible();
   await expectNoSidewaysScroll(page);
 });
 
@@ -1145,7 +1161,7 @@ test("a label still reaches its field after moving between account forms", async
   await main(page).getByRole("link", { name: "Ajouter un compte" }).click();
   await expect(heading(page, "Ajouter un compte")).toBeVisible();
   await main(page).getByRole("link", { name: "Comptes" }).click();
-  await row(page, coach.email).getByRole("link").click();
+  await (await findAccount(page, coach.email)).getByRole("link").click();
   await expect(heading(page, coach.name)).toBeVisible();
 
   for (const [label, field] of [

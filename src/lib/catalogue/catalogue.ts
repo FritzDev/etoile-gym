@@ -4,6 +4,7 @@
 // these functions.
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { Category, SizeType } from "@/generated/prisma/enums";
+import { categorySchema } from "@/lib/catalogue/catalogue-schemas";
 import type { ColourRef } from "@/lib/catalogue/colors";
 import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 import {
@@ -13,6 +14,15 @@ import {
   variantLabel,
   variantLabelSelect,
 } from "@/lib/catalogue/sizes";
+import {
+  defaultPageSize,
+  firstListValue,
+  type PageBatch,
+  type PageCursor,
+  parseListSearch,
+  readLimit,
+  takePageBatch,
+} from "@/lib/core/pagination";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
@@ -107,6 +117,101 @@ const byName = (a: ModelSummary, b: ModelSummary) =>
 export async function listModels(client: Client) {
   const models = await client.costumeModel.findMany({ select: modelFields });
   return models.map(toModel).sort(byName);
+}
+
+// --- Reading a page -----------------------------------------------------------
+
+export type ModelFilters = {
+  search: string;
+  category: Category | null;
+};
+
+export type ModelFiltersInput = {
+  [key: string]: string | string[] | undefined;
+};
+
+// An invalid value is ignored rather than refused: a shared link with an old
+// category still opens the list.
+export function parseModelFilters(input: ModelFiltersInput): ModelFilters {
+  const category = categorySchema.safeParse(firstListValue(input.category));
+  return {
+    search: parseListSearch(input.q),
+    category: category.success ? category.data : null,
+  };
+}
+
+export function hasActiveModelFilters(filters: ModelFilters) {
+  return filters.search !== "" || filters.category !== null;
+}
+
+type ModelIdRow = { id: string; sortKey: string };
+
+async function readArchivedModelIdRows(
+  client: Client,
+  filters: ModelFilters,
+  cursor: PageCursor | null,
+  take: number,
+) {
+  const conditions: Prisma.Sql[] = [Prisma.sql`m."archivedAt" IS NOT NULL`];
+  if (filters.search !== "") {
+    conditions.push(Prisma.sql`strpos(
+      public."catalogue_name_key"(m."name"),
+      public."catalogue_name_key"(${filters.search})
+    ) > 0`);
+  }
+  if (filters.category !== null) {
+    conditions.push(Prisma.sql`m."category"::text = ${filters.category}`);
+  }
+  if (cursor !== null) {
+    const key = String(cursor.key[0] ?? "");
+    conditions.push(Prisma.sql`(
+      public."catalogue_name_key"(m."name") > ${key}
+      OR (
+        public."catalogue_name_key"(m."name") = ${key}
+        AND m."id" > ${cursor.id}
+      )
+    )`);
+  }
+  return client.$queryRaw<ModelIdRow[]>(Prisma.sql`
+    SELECT m."id", public."catalogue_name_key"(m."name") AS "sortKey"
+    FROM "CostumeModel" m
+    WHERE ${Prisma.join(conditions, " AND ")}
+    ORDER BY public."catalogue_name_key"(m."name"), m."id"
+    LIMIT ${take}
+  `);
+}
+
+// The archived models, one page at a time. The active ones are the catalogue's
+// own list (src/lib/catalogue/catalogue-browse.ts, docs/DECISIONS.md, 044): the
+// admin screen shows the same models, with the category filter.
+export async function readArchivedModelsPages(
+  client: Client,
+  filters: ModelFilters,
+  pageCount = 1,
+  cursor: PageCursor | null = null,
+  pageSize: number = defaultPageSize,
+): Promise<PageBatch<ModelSummary>> {
+  const take = pageSize * pageCount;
+  const ids = await readArchivedModelIdRows(
+    client,
+    filters,
+    cursor,
+    readLimit(take),
+  );
+  const rows = await client.costumeModel.findMany({
+    where: { id: { in: ids.map(({ id }) => id) } },
+    select: modelFields,
+  });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const page = takePageBatch(ids, pageSize, pageCount, (row) => [row.sortKey]);
+  return {
+    items: page.items.flatMap(({ id }) => {
+      const row = byId.get(id);
+      return row ? [toModel(row)] : [];
+    }),
+    nextCursor: page.nextCursor,
+    pages: page.pages,
+  };
 }
 
 export async function findModel(

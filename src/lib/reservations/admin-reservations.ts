@@ -11,6 +11,14 @@ import {
   toVariantLabelFromRow,
   variantLabelSelect,
 } from "@/lib/catalogue/sizes";
+import {
+  defaultPageSize,
+  type PageBatch,
+  type PageCursor,
+  parseListSearch,
+  readLimit,
+  takePageBatch,
+} from "@/lib/core/pagination";
 import { byTeamName, type PersonTeam } from "@/lib/core/people";
 import { reservationStatusSchema } from "@/lib/reservations/admin-reservation-schemas";
 import { restoreReservationStock } from "@/lib/reservations/reservation-stock";
@@ -69,6 +77,8 @@ export type AdminReservationFilters = {
   // null is every status.
   status: ReservationStatus | null;
   search: string;
+  // null is every team. A reservation keeps the team name it booked for.
+  teamId: string | null;
 };
 
 export type AdminReservationFiltersInput = {
@@ -89,6 +99,7 @@ export function parseAdminReservationFilters(
 ): AdminReservationFilters {
   const rawStatus = firstValue(input.status);
   const parsed = reservationStatusSchema.safeParse(rawStatus);
+  const teamId = firstValue(input.team);
   return {
     status:
       rawStatus === "all"
@@ -96,13 +107,16 @@ export function parseAdminReservationFilters(
         : parsed.success
           ? parsed.data
           : defaultAdminReservationStatus,
-    search: (firstValue(input.q) ?? "").trim().slice(0, 100),
+    search: parseListSearch(input.q),
+    teamId: teamId === undefined || teamId === "" ? null : teamId,
   };
 }
 
 export function hasActiveAdminFilters(filters: AdminReservationFilters) {
   return (
-    filters.status !== defaultAdminReservationStatus || filters.search !== ""
+    filters.status !== defaultAdminReservationStatus ||
+    filters.search !== "" ||
+    filters.teamId !== null
   );
 }
 
@@ -228,12 +242,23 @@ export function groupReservationsByCoach(
 // lines. Case is ignored, as a phone types it.
 export async function listAdminReservations(
   client: Client,
-  { status, search }: AdminReservationFilters,
+  {
+    status,
+    search,
+    teamId = null,
+  }: {
+    status: ReservationStatus | null;
+    search: string;
+    teamId?: string | null;
+  },
 ): Promise<AdminCoachGroup[]> {
   const term = search.trim();
   const where: Prisma.ReservationWhereInput = {};
   if (status !== null) {
     where.status = status;
+  }
+  if (teamId !== null) {
+    where.teamId = teamId;
   }
   if (term !== "") {
     where.OR = [
@@ -265,6 +290,71 @@ export async function listAdminReservations(
     select: reservationSelect,
   });
   return groupReservationsByCoach(rows.map(toAdminReservation));
+}
+
+// The reservations, most recent first, one page at a time. The page groups
+// them by coach as the screen shows them; a coach whose reservations cross a
+// page boundary is grouped again on the next page.
+export async function readAdminReservationsPages(
+  client: Client,
+  filters: AdminReservationFilters,
+  pageCount = 1,
+  cursor: PageCursor | null = null,
+  pageSize: number = defaultPageSize,
+): Promise<PageBatch<AdminReservation>> {
+  const take = pageSize * pageCount;
+  const term = filters.search.trim();
+  const conditions: Prisma.ReservationWhereInput[] = [];
+  if (filters.status !== null) {
+    conditions.push({ status: filters.status });
+  }
+  if (filters.teamId !== null) {
+    conditions.push({ teamId: filters.teamId });
+  }
+  if (term !== "") {
+    conditions.push({
+      OR: [
+        { teamName: { contains: term, mode: "insensitive" } },
+        { coach: { name: { contains: term, mode: "insensitive" } } },
+        {
+          lines: {
+            some: {
+              removedAt: null,
+              variant: {
+                costumeModel: {
+                  name: { contains: term, mode: "insensitive" },
+                },
+              },
+            },
+          },
+        },
+      ],
+    });
+  }
+  if (cursor !== null) {
+    const key = cursor.key[0];
+    const createdAt = key instanceof Date ? key : new Date(String(key));
+    conditions.push({
+      OR: [
+        { createdAt: { lt: createdAt } },
+        { createdAt, id: { lt: cursor.id } },
+      ],
+    });
+  }
+  const rows = await client.reservation.findMany({
+    where: conditions.length === 0 ? {} : { AND: conditions },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: readLimit(take),
+    select: reservationSelect,
+  });
+  const page = takePageBatch(rows, pageSize, pageCount, (row) => [
+    row.createdAt,
+  ]);
+  return {
+    items: page.items.map(toAdminReservation),
+    nextCursor: page.nextCursor,
+    pages: page.pages,
+  };
 }
 
 // One reservation, for the handout screen. An unknown id has no page.

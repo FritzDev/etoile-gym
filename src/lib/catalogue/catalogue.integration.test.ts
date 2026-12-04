@@ -6,6 +6,8 @@ import {
   editModel,
   findModel,
   listModels,
+  parseModelFilters,
+  readArchivedModelsPages,
   setModelArchived,
   setVariantArchived,
   updateVariant,
@@ -15,6 +17,7 @@ import {
   startingColourIds,
 } from "@/lib/catalogue/colors";
 import { db } from "@/lib/core/db";
+import { decodePageCursor } from "@/lib/core/pagination";
 import {
   createCoach,
   createCostumeModel,
@@ -731,4 +734,57 @@ describe("quantity edits at the same moment as other stock changes", () => {
     });
     expect(await quantityOut(variant.id)).toBe(0);
   }, 30_000);
+});
+
+describe("the archived models pages", () => {
+  test("reads two archived models at a time without a duplicate", async () => {
+    const token = randomUUID().slice(0, 8);
+    const archived: string[] = [];
+    for (const name of ["D", "B", "A", "C"]) {
+      const result = await addModel(db, {
+        name: `${name} ${token}`,
+        category: "TOP",
+      });
+      if (result.status !== "created") {
+        throw new Error(result.status);
+      }
+      await setModelArchived(db, {
+        costumeModelId: result.costumeModelId,
+        archived: true,
+      });
+      archived.push(result.costumeModelId);
+    }
+    // An active model with the same token must stay out of this list.
+    const active = await addModel(db, {
+      name: `Active ${token}`,
+      category: "BOTTOM",
+    });
+
+    const filters = parseModelFilters({ q: token });
+    const first = await readArchivedModelsPages(db, filters, 1, null, 2);
+    expect(first.items.map(({ name }) => name)).toEqual([
+      `A ${token}`,
+      `B ${token}`,
+    ]);
+    const cursor = decodePageCursor(first.nextCursor, 1);
+    expect(cursor).not.toBeNull();
+
+    const second = await readArchivedModelsPages(db, filters, 1, cursor, 2);
+    expect(second.items.map(({ name }) => name)).toEqual([
+      `C ${token}`,
+      `D ${token}`,
+    ]);
+    const downloaded = [...first.items, ...second.items].map(({ id }) => id);
+    expect(new Set(downloaded).size).toBe(downloaded.length);
+    expect(downloaded).not.toContain(
+      active.status === "created" ? active.costumeModelId : "",
+    );
+    expect(downloaded.sort()).toEqual([...archived].sort());
+
+    const tops = await readArchivedModelsPages(
+      db,
+      parseModelFilters({ q: token, category: "BOTTOM" }),
+    );
+    expect(tops.items).toEqual([]);
+  });
 });

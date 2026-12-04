@@ -1,8 +1,17 @@
 // The rules for managing accounts (docs/DECISIONS.md, 027). Server only. The
 // Server Actions check the session and validate the input before calling these.
-import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { Role } from "@/generated/prisma/enums";
 import { issueActivationLink, lockUser } from "@/lib/auth/activation-link";
+import {
+  defaultPageSize,
+  firstListValue,
+  type PageBatch,
+  type PageCursor,
+  parseListSearch,
+  readLimit,
+  takePageBatch,
+} from "@/lib/core/pagination";
 import { byTeamName, type PersonTeam } from "@/lib/core/people";
 
 // The password of an account that has been activated.
@@ -101,6 +110,106 @@ export async function listAccounts(client: PrismaClient, now = new Date()) {
       (a, b) =>
         a.name.localeCompare(b.name, "fr") || a.email.localeCompare(b.email),
     );
+}
+
+// --- Reading a page -----------------------------------------------------------
+
+export type AccountFilters = {
+  search: string;
+  // null is every role.
+  role: Role | null;
+};
+
+export type AccountFiltersInput = {
+  [key: string]: string | string[] | undefined;
+};
+
+export function parseAccountFilters(
+  input: AccountFiltersInput,
+): AccountFilters {
+  const role = firstListValue(input.role);
+  return {
+    search: parseListSearch(input.q),
+    role: role === "ADMIN" || role === "COACH" ? role : null,
+  };
+}
+
+export function hasActiveAccountFilters(filters: AccountFilters) {
+  return filters.search !== "" || filters.role !== null;
+}
+
+type AccountIdRow = { id: string; sortKey: string };
+
+// The page's ids, ordered by the unaccented lowercase name so the order and
+// the cursor agree on every database (docs/DECISIONS.md, 044). The summaries
+// are then read in one query, by id.
+async function readAccountIdRows(
+  client: PrismaClient,
+  filters: AccountFilters,
+  cursor: PageCursor | null,
+  take: number,
+) {
+  const conditions: Prisma.Sql[] = [];
+  if (filters.search !== "") {
+    conditions.push(Prisma.sql`(
+      strpos(
+        public."catalogue_name_key"(u."name"),
+        public."catalogue_name_key"(${filters.search})
+      ) > 0
+      OR strpos(lower(u."email"), lower(${filters.search})) > 0
+    )`);
+  }
+  if (filters.role !== null) {
+    conditions.push(Prisma.sql`u."role"::text = ${filters.role}`);
+  }
+  if (cursor !== null) {
+    const key = String(cursor.key[0] ?? "");
+    conditions.push(Prisma.sql`(
+      public."catalogue_name_key"(u."name") > ${key}
+      OR (
+        public."catalogue_name_key"(u."name") = ${key}
+        AND u."id" > ${cursor.id}
+      )
+    )`);
+  }
+  const where =
+    conditions.length === 0
+      ? Prisma.empty
+      : Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`;
+  return client.$queryRaw<AccountIdRow[]>(Prisma.sql`
+    SELECT u."id", public."catalogue_name_key"(u."name") AS "sortKey"
+    FROM "User" u
+    ${where}
+    ORDER BY public."catalogue_name_key"(u."name"), u."id"
+    LIMIT ${take}
+  `);
+}
+
+// The accounts list, one page at a time, with the pages the address claims.
+export async function readAccountsPages(
+  client: PrismaClient,
+  filters: AccountFilters,
+  pageCount = 1,
+  cursor: PageCursor | null = null,
+  pageSize: number = defaultPageSize,
+  now = new Date(),
+): Promise<PageBatch<AccountSummary>> {
+  const take = pageSize * pageCount;
+  const ids = await readAccountIdRows(client, filters, cursor, readLimit(take));
+  const rows = await client.user.findMany({
+    where: { id: { in: ids.map(({ id }) => id) } },
+    select: summaryFields,
+  });
+  const byId = new Map(rows.map((user) => [user.id, user]));
+  const page = takePageBatch(ids, pageSize, pageCount, (row) => [row.sortKey]);
+  return {
+    items: page.items.flatMap(({ id }) => {
+      const user = byId.get(id);
+      return user ? [toSummary(user, now)] : [];
+    }),
+    nextCursor: page.nextCursor,
+    pages: page.pages,
+  };
 }
 
 export async function findAccount(

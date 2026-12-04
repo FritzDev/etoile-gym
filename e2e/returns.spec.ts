@@ -228,6 +228,15 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   await expect(
     main(page).getByRole("heading", { level: 1, name: "Manquants ou abîmés" }),
   ).toBeVisible();
+  // The list reads one page at a time: search this test's costume.
+  await main(page)
+    .getByPlaceholder("Costume, équipe ou coach")
+    .filter({ visible: true })
+    .fill(modelName);
+  await main(page)
+    .getByRole("button", { name: "Rechercher" })
+    .filter({ visible: true })
+    .click();
   const loss = main(page)
     .locator("[data-loss]")
     .filter({ hasText: `${modelName} — taille ${sizeLabel}` });

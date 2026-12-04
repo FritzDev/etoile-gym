@@ -126,6 +126,20 @@ export function readLimit(pageSize: number = defaultPageSize) {
   return pageSize + 1;
 }
 
+// A search term from the address. Kept short, and never blank: a blank search
+// is no filter.
+export function parseListSearch(
+  value: string | string[] | undefined,
+  maxLength = 100,
+) {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return (raw ?? "").trim().slice(0, maxLength);
+}
+
+export function firstListValue(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
 export type PageSlice<T extends { id: string }> = {
   items: T[];
   // Null when this page is the last one.
@@ -148,5 +162,32 @@ export function takePage<T extends { id: string }>(
       hasMore && last
         ? encodePageCursor({ key: keyOf(last), id: last.id })
         : null,
+  };
+}
+
+export type PageBatch<T extends { id: string }> = PageSlice<T> & {
+  // The number of pages this read brought, so an address never claims more.
+  pages: number;
+};
+
+// A page and the ones the address says are already loaded, read in one query
+// (docs/DECISIONS.md, 044). The cursor names the last row shown, so the next
+// read starts after it, exactly as one page at a time would.
+export function takePageBatch<T extends { id: string }>(
+  rows: readonly T[],
+  pageSize: number,
+  pageCount: number,
+  keyOf: (row: T) => CursorValue[],
+): PageBatch<T> {
+  const take = pageSize * pageCount;
+  const items = rows.slice(0, take);
+  const last = items.at(-1);
+  return {
+    items,
+    nextCursor:
+      rows.length > take && last
+        ? encodePageCursor({ key: keyOf(last), id: last.id })
+        : null,
+    pages: Math.max(1, Math.ceil(items.length / pageSize)),
   };
 }

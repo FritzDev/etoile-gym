@@ -1,32 +1,25 @@
-import { ChevronRightIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
+import { ListFilterForm } from "@/components/list-filter-form";
 import { PageSkeleton } from "@/components/page-skeleton";
-import { PersonSummary } from "@/components/person-summary";
-import { ReservationStatusBadge } from "@/components/reservation-status-badge";
-import { Section } from "@/components/section";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { requireAccess } from "@/lib/auth/session";
-import { pieceCount } from "@/lib/catalogue/costume-labels";
-import { formatDateTime } from "@/lib/core/dates";
 import { db } from "@/lib/core/db";
+import { parsePageNumber } from "@/lib/core/pagination";
 import {
-  type AdminCoachGroup,
-  type AdminReservation,
   hasActiveAdminFilters,
-  listAdminReservations,
   parseAdminReservationFilters,
+  readAdminReservationsPages,
 } from "@/lib/reservations/admin-reservations";
-import { AdminReservationFilterForm } from "./reservation-filters";
+import { reservationStatusLabels } from "@/lib/reservations/messages";
+import { listTeamOptions } from "@/lib/teams/teams";
+import { AdminReservationsList } from "./admin-reservations-list";
 
 export const metadata: Metadata = { title: "Réservations" };
+
+const statuses = ["RESERVED", "CHECKED_OUT", "RETURNED", "CANCELLED"] as const;
 
 export default function ManageReservationsPage({
   searchParams,
@@ -39,10 +32,6 @@ export default function ManageReservationsPage({
           <h1 className="font-heading text-xl font-semibold text-primary">
             Réservations
           </h1>
-          <CardDescription>
-            Trouvez ce que chaque équipe a réservé, puis marquez la sortie ou
-            annulez.
-          </CardDescription>
         </CardHeader>
       </Card>
 
@@ -59,91 +48,70 @@ async function ManageReservations({
   searchParams: PageProps<"/portal/manage/reservations">["searchParams"];
 }) {
   // The page's own access check (docs/DECISIONS.md, 024). It comes before the
-  // read below, which is never cached.
+  // reads below, which are never cached.
   await requireAccess("ADMIN");
-  const filters = parseAdminReservationFilters((await searchParams) ?? {});
-  const groups = await listAdminReservations(db, filters);
+  const params = (await searchParams) ?? {};
+  const filters = parseAdminReservationFilters(params);
+  const pageCount = parsePageNumber(params.p);
+  const [page, teams] = await Promise.all([
+    readAdminReservationsPages(db, filters, pageCount),
+    listTeamOptions(db),
+  ]);
   const active = hasActiveAdminFilters(filters);
-  const count = groups.reduce(
-    (total, group) => total + group.reservations.length,
-    0,
-  );
+  const listKey = crypto.randomUUID();
 
   return (
     <>
       <Card size="sm">
-        <CardContent>
-          <AdminReservationFilterForm
+        <CardContent className="grid gap-3">
+          <ListFilterForm
             key={JSON.stringify(filters)}
-            filters={filters}
+            action="/portal/manage/reservations"
+            search={filters.search}
+            searchPlaceholder="Coach, équipe ou costume"
+            selects={[
+              {
+                name: "status",
+                label: "Statut",
+                value: filters.status ?? "all",
+                options: [
+                  { value: "all", label: "Tous les statuts" },
+                  ...statuses.map((status) => ({
+                    value: status,
+                    label: reservationStatusLabels[status],
+                  })),
+                ],
+              },
+              {
+                name: "team",
+                label: "Équipe",
+                value: filters.teamId ?? "",
+                options: [
+                  { value: "", label: "Toutes les équipes" },
+                  ...teams.map((team) => ({
+                    value: team.id,
+                    label: team.name,
+                  })),
+                ],
+              },
+            ]}
             active={active}
           />
         </CardContent>
       </Card>
 
-      {groups.length === 0 ? (
+      {page.items.length === 0 ? (
         <EmptyState active={active} />
       ) : (
-        <>
-          <p className="px-1 text-sm text-muted-foreground">
-            {count} réservation{count > 1 ? "s" : ""}
-          </p>
-          {groups.map((group) => (
-            <CoachGroup key={group.coachId} group={group} />
-          ))}
-        </>
+        <AdminReservationsList
+          key={listKey}
+          initialItems={page.items}
+          initialNextCursor={page.nextCursor}
+          loadedPages={page.pages}
+          filters={filters}
+        />
       )}
     </>
-  );
-}
-
-function CoachGroup({ group }: { group: AdminCoachGroup }) {
-  return (
-    <Section
-      heading={
-        <PersonSummary
-          headingLevel={2}
-          name={group.coachName}
-          personRole={group.coachRole}
-          teams={group.coachTeams}
-        />
-      }
-    >
-      <ul className="grid gap-2">
-        {group.reservations.map((reservation) => (
-          <li key={reservation.id}>
-            <ReservationRow reservation={reservation} />
-          </li>
-        ))}
-      </ul>
-    </Section>
-  );
-}
-
-function ReservationRow({ reservation }: { reservation: AdminReservation }) {
-  const openLines = reservation.lines.filter((line) => line.removedAt === null);
-  const pieces = openLines.reduce((total, line) => total + line.quantity, 0);
-
-  return (
-    <Link
-      href={`/portal/manage/reservations/${reservation.id}`}
-      data-reservation={reservation.id}
-      data-status={reservation.status}
-      className="flex items-center gap-3 rounded-lg border p-3 hover:bg-muted"
-    >
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="font-medium break-words">{reservation.teamName}</span>
-        <span className="text-sm text-muted-foreground">
-          {pieceCount(pieces)} · réservée le{" "}
-          {formatDateTime(reservation.createdAt)}
-        </span>
-      </span>
-      <ReservationStatusBadge status={reservation.status} />
-      <ChevronRightIcon
-        aria-hidden="true"
-        className="size-4 shrink-0 text-muted-foreground"
-      />
-    </Link>
   );
 }
 
@@ -159,7 +127,7 @@ function EmptyState({ active }: { active: boolean }) {
         {active ? (
           <>
             <p className="text-sm text-muted-foreground">
-              Modifiez la recherche ou le statut.
+              Modifiez la recherche, le statut ou l’équipe.
             </p>
             <p>
               <Link href="/portal/manage/reservations" className="underline">

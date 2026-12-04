@@ -289,6 +289,12 @@ model Reservation {
   @@unique([coachId, submissionId])
   @@index([status, createdAt])
   @@index([teamId])
+  // The admin and coach reservation lists read one page at a time
+  // (docs/DECISIONS.md, 048): most recent first, then id.
+  @@index([createdAt(sort: Desc), id(sort: Desc)], map: "Reservation_list_created_idx")
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)], map: "Reservation_list_status_created_idx")
+  @@index([teamId, createdAt(sort: Desc), id(sort: Desc)], map: "Reservation_list_team_created_idx")
+  @@index([coachId, createdAt(sort: Desc), id(sort: Desc)], map: "Reservation_list_coach_created_idx")
 }
 
 model ReservationLine {

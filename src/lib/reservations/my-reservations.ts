@@ -11,6 +11,15 @@ import {
   variantLabelSelect,
 } from "@/lib/catalogue/sizes";
 import {
+  defaultPageSize,
+  firstListValue,
+  type PageBatch,
+  type PageCursor,
+  parseListSearch,
+  readLimit,
+  takePageBatch,
+} from "@/lib/core/pagination";
+import {
   restoreReservationStock,
   restoreStock,
 } from "@/lib/reservations/reservation-stock";
@@ -53,6 +62,73 @@ export type MyReservation = {
   lines: MyReservationLine[];
 };
 
+const myReservationSelect = {
+  id: true,
+  status: true,
+  teamName: true,
+  createdAt: true,
+  cancelledAt: true,
+  returnedAt: true,
+  lines: {
+    // The same order as the catalogue (src/lib/catalogue/
+    // catalogue-browse.ts): by model, then by the variant's sort order.
+    // The database cannot rank a derived label, so the map below finishes
+    // the order; the stored value's text order is never used.
+    orderBy: [
+      { variant: { costumeModel: { name: "asc" } } },
+      { variant: { sortOrder: "asc" } },
+    ],
+    select: {
+      id: true,
+      variantId: true,
+      quantity: true,
+      returnedQty: true,
+      removedAt: true,
+      variant: {
+        select: {
+          ...variantLabelSelect,
+          sortOrder: true,
+          costumeModel: { select: { name: true } },
+        },
+      },
+    },
+  },
+} satisfies Prisma.ReservationSelect;
+
+type StoredMyReservation = Prisma.ReservationGetPayload<{
+  select: typeof myReservationSelect;
+}>;
+
+function toMyReservation({
+  lines,
+  ...reservation
+}: StoredMyReservation): MyReservation {
+  const labelled = lines.map((line) => ({
+    line,
+    label: toVariantLabelFromRow(line.variant),
+  }));
+  labelled.sort(
+    (a, b) =>
+      a.line.variant.costumeModel.name.localeCompare(
+        b.line.variant.costumeModel.name,
+        "fr",
+      ) ||
+      a.line.variant.sortOrder - b.line.variant.sortOrder ||
+      compareVariantOrder(
+        { ...a.line.variant, label: a.label },
+        { ...b.line.variant, label: b.label },
+      ),
+  );
+  return {
+    ...reservation,
+    lines: labelled.map(({ line: { variant, ...line }, label }) => ({
+      ...line,
+      costumeModelName: variant.costumeModel.name,
+      label,
+    })),
+  };
+}
+
 // What the coach may act on: only their own reservations, only while
 // RESERVED, and only lines that are still open. Everything else is history.
 export async function listMyReservations(
@@ -62,65 +138,101 @@ export async function listMyReservations(
   const reservations = await client.reservation.findMany({
     where: { coachId },
     orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      status: true,
-      teamName: true,
-      createdAt: true,
-      cancelledAt: true,
-      returnedAt: true,
-      lines: {
-        // The same order as the catalogue (src/lib/catalogue/
-        // catalogue-browse.ts): by model, then by the variant's sort order.
-        // The database cannot rank a derived label, so the map below finishes
-        // the order; the stored value's text order is never used.
-        orderBy: [
-          { variant: { costumeModel: { name: "asc" } } },
-          { variant: { sortOrder: "asc" } },
-        ],
-        select: {
-          id: true,
-          variantId: true,
-          quantity: true,
-          returnedQty: true,
-          removedAt: true,
-          variant: {
-            select: {
-              ...variantLabelSelect,
-              sortOrder: true,
-              costumeModel: { select: { name: true } },
+    select: myReservationSelect,
+  });
+  return reservations.map(toMyReservation);
+}
+
+// --- Reading a page -----------------------------------------------------------
+
+export type MyReservationFilters = {
+  // null is every status.
+  status: ReservationStatus | null;
+  search: string;
+};
+
+export type MyReservationFiltersInput = {
+  [key: string]: string | string[] | undefined;
+};
+
+export function parseMyReservationFilters(
+  input: MyReservationFiltersInput,
+): MyReservationFilters {
+  const status = firstListValue(input.status);
+  return {
+    status:
+      status === "RESERVED" ||
+      status === "CHECKED_OUT" ||
+      status === "RETURNED" ||
+      status === "CANCELLED"
+        ? status
+        : null,
+    search: parseListSearch(input.q),
+  };
+}
+
+export function hasActiveMyReservationFilters(filters: MyReservationFilters) {
+  return filters.status !== null || filters.search !== "";
+}
+
+// The coach's own reservations, most recent first, one page at a time.
+export async function readMyReservationsPages(
+  client: Client,
+  { coachId }: { coachId: string },
+  filters: MyReservationFilters,
+  pageCount = 1,
+  cursor: PageCursor | null = null,
+  pageSize: number = defaultPageSize,
+): Promise<PageBatch<MyReservation>> {
+  const take = pageSize * pageCount;
+  const term = filters.search.trim();
+  const conditions: Prisma.ReservationWhereInput[] = [{ coachId }];
+  if (filters.status !== null) {
+    conditions.push({ status: filters.status });
+  }
+  if (term !== "") {
+    conditions.push({
+      OR: [
+        { teamName: { contains: term, mode: "insensitive" } },
+        {
+          lines: {
+            some: {
+              removedAt: null,
+              variant: {
+                costumeModel: {
+                  name: { contains: term, mode: "insensitive" },
+                },
+              },
             },
           },
         },
-      },
-    },
+      ],
+    });
+  }
+  if (cursor !== null) {
+    const key = cursor.key[0];
+    const createdAt = key instanceof Date ? key : new Date(String(key));
+    conditions.push({
+      OR: [
+        { createdAt: { lt: createdAt } },
+        { createdAt, id: { lt: cursor.id } },
+      ],
+    });
+  }
+  const rows = await client.reservation.findMany({
+    where: { AND: conditions },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: readLimit(take),
+    select: myReservationSelect,
   });
-  return reservations.map(({ lines, ...reservation }) => {
-    const labelled = lines.map((line) => ({
-      line,
-      label: toVariantLabelFromRow(line.variant),
-    }));
-    labelled.sort(
-      (a, b) =>
-        a.line.variant.costumeModel.name.localeCompare(
-          b.line.variant.costumeModel.name,
-          "fr",
-        ) ||
-        a.line.variant.sortOrder - b.line.variant.sortOrder ||
-        compareVariantOrder(
-          { ...a.line.variant, label: a.label },
-          { ...b.line.variant, label: b.label },
-        ),
-    );
-    return {
-      ...reservation,
-      lines: labelled.map(({ line: { variant, ...line }, label }) => ({
-        ...line,
-        costumeModelName: variant.costumeModel.name,
-        label,
-      })),
-    };
-  });
+  const page = takePageBatch(rows, pageSize, pageCount, (row) => [
+    row.createdAt,
+  ]);
+  return {
+    items: page.items.map(toMyReservation),
+    nextCursor: page.nextCursor,
+    pages: page.pages,
+  };
 }
 
 export type CancelMyReservationResult = StatusRefusal | { status: "cancelled" };

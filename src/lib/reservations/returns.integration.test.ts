@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import { db } from "@/lib/core/db";
+import { decodePageCursor } from "@/lib/core/pagination";
 import {
   checkOutReservation,
   readAdminReservation,
@@ -13,7 +14,12 @@ import {
   createVariant,
 } from "../../../tests/support/costume-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
-import { listLosses, recordReturn } from "./returns";
+import {
+  listLosses,
+  parseLossFilters,
+  readLossesPages,
+  recordReturn,
+} from "./returns";
 
 beforeEach(() => emptyDatabase(db));
 
@@ -416,4 +422,42 @@ describe("the list of all losses", () => {
 
     expect(await listLosses(db)).toEqual([]);
   }, 30_000);
+});
+
+describe("the losses list pages", () => {
+  test("reads two lines at a time without a duplicate, and searches the coach", async () => {
+    const admin = await createUser("Admin Exemple", "ADMIN");
+    for (const name of ["Aline Martin", "Bruno Petit"]) {
+      const coach = await createUser(name);
+      const { reservation, lines } = await checkedOutReservation(
+        coach.id,
+        admin.id,
+      );
+      await record({
+        reservationId: reservation.id,
+        adminId: admin.id,
+        lines: lines.map(({ id }) => ({ lineId: id, returnedQty: 0 })),
+      });
+    }
+
+    const first = await readLossesPages(db, parseLossFilters({}), 1, null, 2);
+    expect(first.items).toHaveLength(2);
+    const cursor = decodePageCursor(first.nextCursor, 1);
+    expect(cursor).not.toBeNull();
+
+    const second = await readLossesPages(
+      db,
+      parseLossFilters({}),
+      1,
+      cursor,
+      2,
+    );
+    expect(second.items).toHaveLength(2);
+    const downloaded = [...first.items, ...second.items].map(({ id }) => id);
+    expect(new Set(downloaded).size).toBe(4);
+
+    const search = await readLossesPages(db, parseLossFilters({ q: "bruno" }));
+    expect(search.items).toHaveLength(3);
+    expect(search.items.every(({ coachName }) => coachName === "Bruno Petit"));
+  }, 60_000);
 });

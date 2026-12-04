@@ -14,6 +14,7 @@ describe("parseAdminReservationFilters", () => {
     expect(parseAdminReservationFilters({})).toEqual({
       status: "RESERVED",
       search: "",
+      teamId: null,
     });
   });
 
@@ -41,7 +42,7 @@ describe("parseAdminReservationFilters", () => {
         q: ["  Poussines  ", "ignored"],
         status: ["CANCELLED", "RESERVED"],
       }),
-    ).toEqual({ status: "CANCELLED", search: "Poussines" });
+    ).toEqual({ status: "CANCELLED", search: "Poussines", teamId: null });
   });
 
   test("keeps a search to what a phone can type", () => {
@@ -57,6 +58,7 @@ describe("hasActiveAdminFilters", () => {
   ): AdminReservationFilters => ({
     status: "RESERVED",
     search: "",
+    teamId: null,
     ...overrides,
   });
 

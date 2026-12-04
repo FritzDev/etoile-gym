@@ -15,12 +15,15 @@ import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
 import { refusalMessage } from "@/lib/accounts/messages";
+import { listHref } from "@/lib/core/list-url";
 import {
   coachLinkedMessage,
   coachUnlinkedMessage,
   teamRefusalMessage,
 } from "@/lib/teams/messages";
 import type { TeamCoach, TeamCoachOption, TeamDetail } from "@/lib/teams/teams";
+import { ListMore, useListPages } from "../../../list-pages";
+import { loadTeamCoachesPage } from "../../../list-pages.actions";
 import {
   type LinkCoachResult,
   linkCoach,
@@ -29,27 +32,58 @@ import {
 } from "../actions";
 
 // The team's own screen: who books for it, and a search over the active coaches
-// that are not linked yet (docs/DECISIONS.md, 047).
+// that are not linked yet (docs/DECISIONS.md, 047). The member list is read one
+// page at a time (docs/DECISIONS.md, 044 and 048).
 export function TeamDetailScreen({
   team,
+  initialCoaches,
+  initialNextCursor,
+  loadedPages,
+  search,
   coaches,
 }: {
-  team: TeamDetail;
+  team: Omit<TeamDetail, "coaches">;
+  initialCoaches: TeamCoach[];
+  initialNextCursor: string | null;
+  loadedPages: number;
+  search: string;
   coaches: TeamCoachOption[];
 }) {
+  const query = { q: search || undefined };
+  const href = (page: number) =>
+    listHref(`/portal/manage/teams/${team.id}`, query, page);
+  const list = useListPages<TeamCoach>({
+    initialItems: initialCoaches,
+    initialNextCursor,
+    loadedPages,
+    loadPage: (cursor) =>
+      loadTeamCoachesPage({
+        cursor,
+        filters: { teamId: team.id, search },
+      }),
+    pageHref: href,
+    storageKey: `team-coaches:${team.id}:${search}`,
+    failedMessage: "La suite des coaches n’a pas pu se charger.",
+  });
+
   return (
     <Section title="Coachs rattachés">
-      {team.coaches.length === 0 ? (
+      <p className="text-sm text-muted-foreground" aria-live="polite">
+        {list.items.length} coach{list.items.length > 1 ? "s" : ""}
+        {list.nextCursor === null ? "" : " affichés"}
+      </p>
+      {list.items.length === 0 ? (
         <p className="text-muted-foreground">
-          Aucun coach n’est rattaché à cette équipe.
+          Aucun coach ne correspond à cette recherche.
         </p>
       ) : (
         <ul className="grid gap-2">
-          {team.coaches.map((coach) => (
+          {list.items.map((coach) => (
             <CoachRow key={coach.id} team={team} coach={coach} />
           ))}
         </ul>
       )}
+      <ListMore list={list} nextHref={href(list.pages + 1)} />
 
       {team.deactivated ? (
         <Hint tone="warning">
@@ -62,7 +96,13 @@ export function TeamDetailScreen({
   );
 }
 
-function CoachRow({ team, coach }: { team: TeamDetail; coach: TeamCoach }) {
+function CoachRow({
+  team,
+  coach,
+}: {
+  team: Pick<TeamDetail, "id" | "name" | "version">;
+  coach: TeamCoach;
+}) {
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
   const [confirming, setConfirming] = useState(false);

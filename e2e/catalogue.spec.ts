@@ -217,11 +217,20 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
 
   await main(page).getByRole("link", { name: "Catalogue" }).click();
   await expect(heading(page, "Catalogue")).toBeVisible();
+  // The list reads one page at a time: search the model to reach its section.
+  await main(page)
+    .getByPlaceholder("Nom du costume")
+    .filter({ visible: true })
+    .fill("Tutus d’essai modifiés");
+  await main(page)
+    .getByRole("button", { name: "Rechercher" })
+    .filter({ visible: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Costumes archivés" }),
   ).toBeVisible();
   await main(page)
-    .locator(`a[href="/portal/manage/catalogue/${modelId}"]`)
+    .locator(`a[href^="/portal/manage/catalogue/${modelId}"]`)
     .click();
   await button(page, "Restaurer le costume").click();
   await expect(shown(page, "Costume restauré.")).toBeVisible();

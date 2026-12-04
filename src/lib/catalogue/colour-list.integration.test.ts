@@ -10,10 +10,14 @@ import {
   createColour,
   listActiveColours,
   listColours,
+  nextColourSortOrder,
+  parseColourFilters,
+  readColoursPages,
   setColourDeactivated,
   updateColour,
 } from "@/lib/catalogue/colour-list";
 import { db } from "@/lib/core/db";
+import { decodePageCursor } from "@/lib/core/pagination";
 import { createCostumeModel } from "../../../tests/support/costume-records";
 import { refusalOf } from "../../../tests/support/database-refusal";
 import { emptyDatabase } from "../../../tests/support/empty-database";
@@ -333,5 +337,88 @@ describe("what an admin does with colours", () => {
         deactivated: true,
       }),
     ).toEqual({ status: "not-found" });
+  });
+});
+
+describe("the colours list pages", () => {
+  test("reads two colours at a time in order without a duplicate", async () => {
+    const token = randomUUID().slice(0, 8);
+    for (const [index, name] of ["B", "D", "A", "C"].entries()) {
+      await createColour(db, {
+        name: `${name} ${token}`,
+        hex: "#123456",
+        sortOrder: 100 + index,
+      });
+    }
+
+    const filters = parseColourFilters({ q: token });
+    const first = await readColoursPages(db, filters, 1, null, 2);
+    expect(first.items.map(({ name }) => name)).toEqual([
+      `B ${token}`,
+      `D ${token}`,
+    ]);
+    const cursor = decodePageCursor(first.nextCursor, 2);
+    expect(cursor).not.toBeNull();
+
+    const second = await readColoursPages(db, filters, 1, cursor, 2);
+    expect(second.items.map(({ name }) => name)).toEqual([
+      `A ${token}`,
+      `C ${token}`,
+    ]);
+    const downloaded = [...first.items, ...second.items].map(({ id }) => id);
+    expect(new Set(downloaded).size).toBe(downloaded.length);
+  });
+
+  test("filters by state and keeps the search in the query", async () => {
+    const token = randomUUID().slice(0, 8);
+    const active = await createColour(db, {
+      name: `Active ${token}`,
+      hex: "#123456",
+      sortOrder: 90,
+    });
+    const inactive = await createColour(db, {
+      name: `Arrêtée ${token}`,
+      hex: "#654321",
+      sortOrder: 91,
+    });
+    if (active.status !== "created" || inactive.status !== "created") {
+      throw new Error("setup");
+    }
+    await setColourDeactivated(db, {
+      colourId: inactive.colourId,
+      deactivated: true,
+    });
+
+    const deactivated = await readColoursPages(
+      db,
+      parseColourFilters({ q: token, state: "deactivated" }),
+    );
+    expect(deactivated.items.map(({ id }) => id)).toEqual([inactive.colourId]);
+    expect((await listColours(db)).length).toBeGreaterThanOrEqual(19);
+  });
+});
+
+describe("the colours list without a search", () => {
+  test("reads every state, and starts a new colour after the highest order", async () => {
+    const all = await readColoursPages(db, parseColourFilters({}));
+    expect(all.items.length).toBeGreaterThanOrEqual(17);
+    expect(all.pages).toBe(1);
+
+    const active = await readColoursPages(
+      db,
+      parseColourFilters({ state: "active" }),
+    );
+    expect(active.items.every(({ deactivated }) => !deactivated)).toBe(true);
+
+    const empty = await readColoursPages(
+      db,
+      parseColourFilters({ q: randomUUID() }),
+    );
+    expect(empty).toEqual({ items: [], nextCursor: null, pages: 1 });
+
+    const highest = await db.colour.aggregate({ _max: { sortOrder: true } });
+    expect(await nextColourSortOrder(db)).toBe(
+      (highest._max.sortOrder ?? -1) + 1,
+    );
   });
 });

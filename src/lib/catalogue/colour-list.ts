@@ -3,12 +3,21 @@
 // costume models that have it keep it (docs/DECISIONS.md, 036 and 045). Server
 // only. The Server Actions check the session and the role and validate the
 // input before calling these.
-import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import {
   type ColourOption,
   type ColourRef,
   compareColours,
 } from "@/lib/catalogue/colors";
+import {
+  defaultPageSize,
+  firstListValue,
+  type PageBatch,
+  type PageCursor,
+  parseListSearch,
+  readLimit,
+  takePageBatch,
+} from "@/lib/core/pagination";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
@@ -17,6 +26,13 @@ export type ColourSummary = ColourOption & {
   // How many costume models, archived or not, carry the colour.
   modelCount: number;
 };
+
+// The order a new colour starts at, read from the whole list: the page on
+// screen may not hold the highest one.
+export async function nextColourSortOrder(client: Client) {
+  const highest = await client.colour.aggregate({ _max: { sortOrder: true } });
+  return (highest._max.sortOrder ?? -1) + 1;
+}
 
 export async function listColours(client: Client): Promise<ColourSummary[]> {
   const rows = await client.colour.findMany({
@@ -36,6 +52,130 @@ export async function listColours(client: Client): Promise<ColourSummary[]> {
       modelCount: _count.models,
     }))
     .sort(compareColours);
+}
+
+// --- Reading a page -----------------------------------------------------------
+
+export type ColourStateFilter = "all" | "active" | "deactivated";
+
+export type ColourFilters = {
+  search: string;
+  state: ColourStateFilter;
+};
+
+export type ColourFiltersInput = {
+  [key: string]: string | string[] | undefined;
+};
+
+export function parseColourFilters(input: ColourFiltersInput): ColourFilters {
+  const state = firstListValue(input.state);
+  return {
+    search: parseListSearch(input.q),
+    state:
+      state === "active" || state === "deactivated" ? state : ("all" as const),
+  };
+}
+
+export function hasActiveColourFilters(filters: ColourFilters) {
+  return filters.search !== "" || filters.state !== "all";
+}
+
+type ColourIdRow = { id: string; sortOrder: number; nameKey: string };
+
+async function readColourIdRows(
+  client: Client,
+  filters: ColourFilters,
+  cursor: PageCursor | null,
+  take: number,
+) {
+  const conditions: Prisma.Sql[] = [];
+  if (filters.search !== "") {
+    conditions.push(Prisma.sql`strpos(
+      "colour_name_key"(c."name"),
+      "colour_name_key"(${filters.search})
+    ) > 0`);
+  }
+  if (filters.state === "active") {
+    conditions.push(Prisma.sql`c."deactivatedAt" IS NULL`);
+  } else if (filters.state === "deactivated") {
+    conditions.push(Prisma.sql`c."deactivatedAt" IS NOT NULL`);
+  }
+  if (cursor !== null) {
+    const order = Number(cursor.key[0] ?? 0);
+    const nameKey = String(cursor.key[1] ?? "");
+    conditions.push(Prisma.sql`(
+      c."sortOrder" > ${order}
+      OR (
+        c."sortOrder" = ${order}
+        AND (
+          "colour_name_key"(c."name") > ${nameKey}
+          OR (
+            "colour_name_key"(c."name") = ${nameKey}
+            AND c."id" > ${cursor.id}
+          )
+        )
+      )
+    )`);
+  }
+  const where =
+    conditions.length === 0
+      ? Prisma.empty
+      : Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`;
+  return client.$queryRaw<ColourIdRow[]>(Prisma.sql`
+    SELECT c."id", c."sortOrder",
+      "colour_name_key"(c."name") AS "nameKey"
+    FROM "Colour" c
+    ${where}
+    ORDER BY c."sortOrder", "colour_name_key"(c."name"), c."id"
+    LIMIT ${take}
+  `);
+}
+
+// The colours list, one page at a time, with the pages the address claims.
+export async function readColoursPages(
+  client: Client,
+  filters: ColourFilters,
+  pageCount = 1,
+  cursor: PageCursor | null = null,
+  pageSize: number = defaultPageSize,
+): Promise<PageBatch<ColourSummary>> {
+  const take = pageSize * pageCount;
+  const ids = await readColourIdRows(client, filters, cursor, readLimit(take));
+  const rows = await client.colour.findMany({
+    where: { id: { in: ids.map(({ id }) => id) } },
+    select: {
+      id: true,
+      name: true,
+      hex: true,
+      sortOrder: true,
+      deactivatedAt: true,
+      _count: { select: { models: true } },
+    },
+  });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const page = takePageBatch(ids, pageSize, pageCount, (row) => [
+    row.sortOrder,
+    row.nameKey,
+  ]);
+  return {
+    items: page.items.flatMap(({ id }) => {
+      const row = byId.get(id);
+      return row
+        ? [
+            {
+              id: row.id,
+              name: row.name,
+              hex: row.hex,
+              sortOrder: row.sortOrder,
+              deactivated: row.deactivatedAt !== null,
+              modelCount: row._count.models,
+            },
+          ]
+        : [];
+    }),
+    nextCursor: page.nextCursor,
+    pages: page.pages,
+  };
 }
 
 // What the costume model forms and the catalogue filter offer: the active

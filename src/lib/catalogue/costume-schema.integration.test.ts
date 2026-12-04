@@ -946,11 +946,20 @@ describe("what the database holds", () => {
         // Written by hand in the pagination migration: the catalogue's order
         // and cursor, on the name without case or accents.
         'CostumeModel (catalogue_name_key(name), id) WHERE ("archivedAt" IS NULL)',
+        // The admin catalogue's archived section (list pagination migration).
+        'CostumeModel (catalogue_name_key(name), id) WHERE ("archivedAt" IS NOT NULL)',
         "CostumeModel unique (id)",
         'Reservation unique ("coachId", "submissionId")',
         "Reservation unique (id)",
         'Reservation (status, "createdAt")',
         'Reservation ("teamId")',
+        // Written by hand in the list pagination migration: the admin and
+        // coach reservation orders, and the losses order.
+        'Reservation ("createdAt" DESC, id DESC)',
+        'Reservation (status, "createdAt" DESC, id DESC)',
+        'Reservation ("teamId", "createdAt" DESC, id DESC)',
+        'Reservation ("coachId", "createdAt" DESC, id DESC)',
+        'Reservation ("returnedAt" DESC) WHERE (status = \'RETURNED\'::"ReservationStatus")',
         'ReservationLine unique ("reservationId", "variantId")',
         'ReservationLine ("variantId")',
         // Written by hand in the losses migration: only the lines that lost

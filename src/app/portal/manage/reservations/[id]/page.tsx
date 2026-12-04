@@ -11,6 +11,7 @@ import { requireAccess } from "@/lib/auth/session";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
 import { formatDateTime } from "@/lib/core/dates";
 import { db } from "@/lib/core/db";
+import { safeListHref } from "@/lib/core/list-url";
 import { reservationIdSchema } from "@/lib/reservations/admin-reservation-schemas";
 import {
   type AdminReservation,
@@ -25,17 +26,22 @@ export const metadata: Metadata = { title: "Remise" };
 
 export default function AdminReservationPage({
   params,
+  searchParams,
 }: PageProps<"/portal/manage/reservations/[id]">) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <Handout params={params} />
+      <Handout params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
 async function Handout({
   params,
-}: Pick<PageProps<"/portal/manage/reservations/[id]">, "params">) {
+  searchParams,
+}: Pick<
+  PageProps<"/portal/manage/reservations/[id]">,
+  "params" | "searchParams"
+>) {
   await requireAccess("ADMIN");
   const id = reservationIdSchema.safeParse((await params).id);
   const reservation = id.success
@@ -44,6 +50,10 @@ async function Handout({
   if (!reservation) {
     notFound();
   }
+  const from = safeListHref(
+    (await searchParams).from,
+    "/portal/manage/reservations",
+  );
 
   const openLines = reservation.lines.filter((line) => line.removedAt === null);
   const removedLines = reservation.lines.filter(
@@ -65,7 +75,7 @@ async function Handout({
 
   return (
     <div className="grid gap-3">
-      <BackLink href="/portal/manage/reservations" label="Réservations" />
+      <BackLink href={from} label="Réservations" />
 
       <Card data-reservation={reservation.id} data-status={reservation.status}>
         <CardHeader>
