@@ -131,7 +131,7 @@ export async function linkCoach(input: unknown): Promise<LinkCoachResult> {
       ...parsed.data,
       actorId: access.user.id,
     });
-    refreshAfterRefusal(result.status);
+    refreshUnlessForbidden(result.status);
     return result.status === "linked" ? { status: "linked" as const } : result;
   });
 }
@@ -151,7 +151,7 @@ export async function unlinkCoach(input: unknown): Promise<UnlinkCoachResult> {
       ...parsed.data,
       actorId: access.user.id,
     });
-    refreshAfterRefusal(result.status);
+    refreshUnlessForbidden(result.status);
     return result.status === "unlinked"
       ? { status: "unlinked" as const }
       : result;
@@ -180,11 +180,10 @@ async function changeTeamState(
   );
 }
 
-// Not exported: every export of this file is an action anyone can call.
-
-// The screen was out of date: send it the team as it is now. Not after
-// "forbidden", where the page itself would now refuse the admin.
-function refreshAfterRefusal(status: string) {
+// Not exported: every export of this file is an action anyone can call. The
+// screen was out of date or its change landed: send it the team as it is now,
+// except after "forbidden", where the page itself would now refuse the admin.
+function refreshUnlessForbidden(status: string) {
   if (status !== "forbidden") {
     refresh();
   }

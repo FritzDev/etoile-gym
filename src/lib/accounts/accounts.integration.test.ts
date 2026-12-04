@@ -314,6 +314,10 @@ describe("a coach's teams", () => {
     ).toEqual({ teams: [{ id: team.id }] });
 
     const fresh = await db.user.findUniqueOrThrow({ where: { id: coach.id } });
+    const teamBefore = await db.team.findUniqueOrThrow({
+      where: { id: team.id },
+      select: { updatedAt: true },
+    });
     expect(
       await editAccount(db, {
         actorId: admin.id,
@@ -330,6 +334,13 @@ describe("a coach's teams", () => {
         select: { teams: { select: { id: true } } },
       }),
     ).toEqual({ teams: [] });
+    // The cleared link is a membership change: an older team screen is stale.
+    expect(
+      await db.team.findUniqueOrThrow({
+        where: { id: team.id },
+        select: { updatedAt: true },
+      }),
+    ).not.toEqual(teamBefore);
   });
 
   test("a deactivated team stays attached when another field changes", async () => {

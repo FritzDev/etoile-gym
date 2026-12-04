@@ -8,6 +8,7 @@ import { Hint } from "@/components/hint";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { PersonSummary } from "@/components/person-summary";
 import { Section } from "@/components/section";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
@@ -34,7 +35,7 @@ export function TeamDetailScreen({
   coaches,
 }: {
   team: TeamDetail;
-  coaches: { id: string; name: string; email: string }[];
+  coaches: TeamCoachOption[];
 }) {
   return (
     <Section title="Coachs rattachés">
@@ -119,6 +120,9 @@ function CoachRow({ team, coach }: { team: TeamDetail; coach: TeamCoach }) {
         <span className="break-all text-sm text-muted-foreground">
           {coach.email}
         </span>
+        {coach.deactivated ? (
+          <StatusBadge tone="neutral">Compte désactivé</StatusBadge>
+        ) : null}
       </div>
       <Button
         type="button"
@@ -151,7 +155,7 @@ function AddCoach({
 }: {
   teamId: string;
   version: string;
-  coaches: { id: string; name: string; email: string }[];
+  coaches: TeamCoachOption[];
 }) {
   const hydrated = useHydrated();
   const id = useId();
@@ -266,7 +270,7 @@ function AddCoach({
                 </p>
               </Combobox.Empty>
               <Combobox.List className="outline-none">
-                {(coach: { id: string; name: string; email: string }) => (
+                {(coach: TeamCoachOption) => (
                   <Combobox.Item
                     key={coach.id}
                     value={coach}

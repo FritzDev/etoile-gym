@@ -275,6 +275,17 @@ export function editAccount(
       return { status: "last-admin" as const };
     }
 
+    // A promotion clears the coach's teams. Their screens hold the team's
+    // version, and a membership change must move it, even one made here, or an
+    // unlink from an older screen would answer "not-linked" instead of "stale".
+    const clearedTeams =
+      role === "ADMIN"
+        ? await tx.team.findMany({
+            where: { coaches: { some: { id: userId } } },
+            select: { id: true },
+          })
+        : [];
+
     await tx.user.update({
       where: { id: userId },
       data: {
@@ -290,6 +301,12 @@ export function editAccount(
         ...(role === "ADMIN" ? { teams: { set: [] } } : {}),
       },
     });
+    if (clearedTeams.length > 0) {
+      await tx.team.updateMany({
+        where: { id: { in: clearedTeams.map(({ id }) => id) } },
+        data: { updatedAt: new Date() },
+      });
+    }
     // A link made for a coach must not open an admin account, and an open
     // session must not gain rights or outlive the address it signed in with.
     const accessEnded = emailChanged || roleChanged;

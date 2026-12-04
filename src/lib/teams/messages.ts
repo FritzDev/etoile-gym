@@ -10,8 +10,7 @@ export const teamRefusals = {
     "Cette équipe a été modifiée entre-temps. Rechargez la page et recommencez.",
   "team-inactive":
     "Cette équipe est désactivée. Réactivez-la avant d’y rattacher un coach.",
-  "coach-unavailable":
-    "Ce compte est introuvable, désactivé ou n’a pas encore choisi son mot de passe.",
+  "coach-unavailable": "Ce compte est introuvable ou désactivé.",
   "not-coach": "Seuls les coaches peuvent être rattachés à une équipe.",
   "already-linked": "Ce coach est déjà rattaché à cette équipe.",
   "not-linked": "Ce coach n’est pas rattaché à cette équipe.",

@@ -52,6 +52,9 @@ export type TeamCoach = {
   name: string;
   email: string;
   role: Role;
+  // A deactivated account stays linked until an admin removes it; the row says
+  // so, because the teams list does not count it (docs/DECISIONS.md, 047).
+  deactivated: boolean;
   teams: PersonTeam[];
 };
 
@@ -70,6 +73,7 @@ const coachFields = {
   name: true,
   email: true,
   role: true,
+  deactivatedAt: true,
   teams: { select: { id: true, name: true, deactivatedAt: true } },
 } satisfies Prisma.UserSelect;
 
@@ -78,6 +82,7 @@ function toTeamCoach(coach: {
   name: string;
   email: string;
   role: Role;
+  deactivatedAt: Date | null;
   teams: { id: string; name: string; deactivatedAt: Date | null }[];
 }): TeamCoach {
   return {
@@ -85,6 +90,7 @@ function toTeamCoach(coach: {
     name: coach.name,
     email: coach.email,
     role: coach.role,
+    deactivated: coach.deactivatedAt !== null,
     // Sorted here: the database may not put accented names in French order.
     teams: byTeamName(
       coach.teams.map(({ id, name, deactivatedAt }) => ({
@@ -134,9 +140,10 @@ export type TeamCoachOption = {
   email: string;
 };
 
-// The active coaches a team may still receive: a deactivated account, an
-// account that has not activated its link, and one already linked are never
-// offered (docs/DECISIONS.md, 047). Admins are out of scope (T025).
+// The active coaches a team may still receive: a deactivated account, an admin
+// and one already linked are never offered. An account still waiting for
+// activation is offered: a new coach can be linked before opening their link
+// (docs/DECISIONS.md, 047). Admins are out of scope (T025).
 export async function listLinkableCoaches(
   client: Client,
   teamId: string,
@@ -145,7 +152,6 @@ export async function listLinkableCoaches(
     where: {
       role: "COACH",
       deactivatedAt: null,
-      accounts: { some: { providerId: "credential", password: { not: null } } },
       teams: { none: { id: teamId } },
     },
     select: { id: true, name: true, email: true },
@@ -210,15 +216,10 @@ export function linkCoach(
       select: {
         role: true,
         deactivatedAt: true,
-        accounts: {
-          where: { providerId: "credential", password: { not: null } },
-          select: { id: true },
-          take: 1,
-        },
         teams: { where: { id: teamId }, select: { id: true } },
       },
     });
-    if (!coach || coach.deactivatedAt || coach.accounts.length === 0) {
+    if (!coach || coach.deactivatedAt) {
       return { status: "coach-unavailable" as const };
     }
     if (coach.role !== "COACH") {
@@ -287,22 +288,14 @@ export function unlinkCoach(
 
 export type TeamOption = { id: string; name: string };
 
-// What the basket and the account form offer: the active teams only. A
-// deactivated team is still shown where it is history, never as a choice.
+// What the basket offers: the active teams only. A deactivated team is still
+// shown where it is history, never as a choice.
 export async function listActiveTeamsForCoach(
   client: Client,
   coachId: string,
 ): Promise<TeamOption[]> {
   const teams = await client.team.findMany({
     where: { deactivatedAt: null, coaches: { some: { id: coachId } } },
-    select: { id: true, name: true },
-  });
-  return byFrenchName(teams);
-}
-
-export async function listActiveTeams(client: Client): Promise<TeamOption[]> {
-  const teams = await client.team.findMany({
-    where: { deactivatedAt: null },
     select: { id: true, name: true },
   });
   return byFrenchName(teams);

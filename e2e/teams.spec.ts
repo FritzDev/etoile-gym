@@ -270,7 +270,7 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
   ).toBe(renamed);
 });
 
-test("the team's search offers only active coaches that are not linked yet", async ({
+test("the team's search offers every active coach who is not linked, even one waiting for activation", async ({
   page,
   accounts,
 }) => {
@@ -278,6 +278,7 @@ test("the team's search offers only active coaches that are not linked yet", asy
   const linked = await accounts.newUser();
   const deactivated = await accounts.newUser();
   const free = await accounts.newUser();
+  const waiting = await accounts.newUser({ activated: false });
   const freeName = `Noa Exemple ${token}`;
   await accounts.client.user.update({
     where: { id: free.id },
@@ -306,6 +307,10 @@ test("the team's search offers only active coaches that are not linked yet", asy
   await search.fill(`unknown-${token}@example.com`);
   await expect(page.getByRole("option")).toHaveCount(0);
 
+  await search.fill(waiting.email);
+  await expect(
+    page.getByRole("option").filter({ hasText: waiting.email }),
+  ).toBeVisible();
   await search.fill(free.email);
   await expect(
     page.getByRole("option").filter({ hasText: free.email }),

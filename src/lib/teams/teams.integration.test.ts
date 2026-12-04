@@ -9,7 +9,6 @@ import {
   createTeam as addTeam,
   findTeam,
   linkCoach,
-  listActiveTeams,
   listActiveTeamsForCoach,
   listLinkableCoaches,
   listTeams,
@@ -247,14 +246,9 @@ describe("what an admin does with teams", () => {
 
   test("deactivates and reactivates a team, and offers only active ones", async () => {
     const coach = await createCoach(db);
-    const other = await createCoach(db);
     const team = await createTeam(db, {
       name: "Poussines",
       coachIds: [coach.id],
-    });
-    const foreign = await createTeam(db, {
-      name: "Minimes",
-      coachIds: [other.id],
     });
 
     expect(
@@ -263,9 +257,6 @@ describe("what an admin does with teams", () => {
     expect(
       await setTeamDeactivated(db, { teamId: team.id, deactivated: true }),
     ).toEqual({ status: "already-deactivated" });
-    expect(await listActiveTeams(db)).toEqual([
-      { id: foreign.id, name: "Minimes" },
-    ]);
     expect(await listActiveTeamsForCoach(db, coach.id)).toEqual([]);
     expect(await listTeams(db)).toContainEqual({
       id: team.id,
@@ -293,7 +284,7 @@ describe("what an admin does with teams", () => {
 });
 
 describe("linking coaches from a team", () => {
-  test("the detail lists its coaches and the options leave out linked, inactive and waiting accounts", async () => {
+  test("the detail lists its coaches and the options offer every active coach who is not linked", async () => {
     const linked = await member("COACH", "Zoé Exemple");
     const free = await member("COACH", "Ana Exemple");
     const deactivated = await member("COACH", "Élodie Exemple");
@@ -327,13 +318,40 @@ describe("linking coaches from a team", () => {
 
     expect(
       (await listLinkableCoaches(db, team.id)).map(({ id }) => id),
-    ).toEqual([free.id]);
+    ).toEqual([free.id, waiting.id]);
     expect(
       (await listLinkableCoaches(db, team.id)).map(({ id }) => id),
-    ).not.toContain(waiting.id);
+    ).not.toContain(linked.id);
+    expect(
+      (await listLinkableCoaches(db, team.id)).map(({ id }) => id),
+    ).not.toContain(deactivated.id);
     expect(
       (await listLinkableCoaches(db, team.id)).map(({ id }) => id),
     ).not.toContain(admin.id);
+  });
+
+  test("a linked account deactivated later stays listed, marked as deactivated", async () => {
+    const coach = await member("COACH", "Zoé Exemple");
+    const team = await createTeam(db, {
+      name: "Poussines",
+      coachIds: [coach.id],
+    });
+    await db.user.update({
+      where: { id: coach.id },
+      data: { deactivatedAt: new Date() },
+    });
+
+    const detail = await findTeam(db, team.id);
+    expect(
+      detail?.coaches.map(({ id, deactivated }) => ({ id, deactivated })),
+    ).toEqual([{ id: coach.id, deactivated: true }]);
+    // The team still lists the link, but the teams list counts active coaches.
+    expect(await listTeams(db)).toContainEqual({
+      id: team.id,
+      name: "Poussines",
+      deactivated: false,
+      coachCount: 0,
+    });
   });
 
   test("an admin links an active coach, and the team's version moves", async () => {
@@ -360,10 +378,32 @@ describe("linking coaches from a team", () => {
     expect(await versionOf(team.id)).not.toBe(before);
   });
 
+  test("links a coach who has not activated their account yet", async () => {
+    const admin = await member("ADMIN");
+    const waiting = await createCoach(db);
+    const team = await createTeam(db, { name: "Poussines" });
+    const before = await versionOf(team.id);
+
+    expect(
+      await linkCoach(db, {
+        actorId: admin.id,
+        teamId: team.id,
+        userId: waiting.id,
+        version: before,
+      }),
+    ).toMatchObject({ status: "linked" });
+    expect(
+      await db.user.findUniqueOrThrow({
+        where: { id: waiting.id },
+        select: { teams: { select: { id: true } } },
+      }),
+    ).toEqual({ teams: [{ id: team.id }] });
+    expect(await versionOf(team.id)).not.toBe(before);
+  });
+
   test.each([
     ["an unknown coach", "unknown", "coach-unavailable"],
     ["a deactivated coach", "deactivated", "coach-unavailable"],
-    ["a coach who has not activated", "waiting", "coach-unavailable"],
     ["an admin", "admin", "not-coach"],
     ["a coach already linked", "linked", "already-linked"],
   ] as const)("refuses %s, and writes nothing", async (_case, kind, status) => {
@@ -377,8 +417,6 @@ describe("linking coaches from a team", () => {
         data: { deactivatedAt: new Date() },
       });
       userId = coach.id;
-    } else if (kind === "waiting") {
-      userId = (await createCoach(db)).id;
     } else if (kind === "admin") {
       userId = (await member("ADMIN")).id;
     } else if (kind === "linked") {
