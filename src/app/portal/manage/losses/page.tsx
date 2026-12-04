@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
+import { ListFilterForm } from "@/components/list-filter-form";
 import { PageSkeleton } from "@/components/page-skeleton";
-import { StatusBadge } from "@/components/status-badge";
 import {
   Card,
   CardContent,
@@ -10,15 +11,21 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import { requireAccess } from "@/lib/auth/session";
-import { pieceCount } from "@/lib/catalogue/costume-labels";
-import { formatDateTime } from "@/lib/core/dates";
 import { db } from "@/lib/core/db";
-import { type LossLine, listLosses } from "@/lib/reservations/returns";
+import { parsePageNumber } from "@/lib/core/pagination";
+import {
+  hasActiveLossFilters,
+  parseLossFilters,
+  readLossesPages,
+} from "@/lib/reservations/returns";
+import { LossesList } from "./losses-list";
 
 // Without the name: titles stay in the history of a shared phone.
 export const metadata: Metadata = { title: "Manquants ou abîmés" };
 
-export default function LossesPage() {
+export default function LossesPage({
+  searchParams,
+}: PageProps<"/portal/manage/losses">) {
   return (
     <div className="grid gap-3">
       <BackLink href="/portal/manage" label="Gestion" />
@@ -35,67 +42,62 @@ export default function LossesPage() {
       </Card>
 
       <Suspense fallback={<PageSkeleton />}>
-        <Losses />
+        <Losses searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function Losses() {
+async function Losses({
+  searchParams,
+}: {
+  searchParams: PageProps<"/portal/manage/losses">["searchParams"];
+}) {
   // The page's own access check (docs/DECISIONS.md, 024). It comes before the
   // read below, which is never cached.
   await requireAccess("ADMIN");
-  const losses = await listLosses(db);
-
-  if (losses.length === 0) {
-    return (
-      <Card>
-        <CardContent>
-          <p className="text-center">Aucun costume manquant ou abîmé.</p>
-        </CardContent>
-      </Card>
-    );
-  }
+  const params = (await searchParams) ?? {};
+  const filters = parseLossFilters(params);
+  const pageCount = parsePageNumber(params.p);
+  const page = await readLossesPages(db, filters, pageCount);
+  const active = hasActiveLossFilters(filters);
+  const listKey = crypto.randomUUID();
 
   return (
-    <ul className="grid gap-2">
-      {losses.map((loss) => (
-        <li
-          key={loss.lineId}
-          data-loss={loss.lineId}
-          className="grid gap-1 rounded-lg border p-3"
-        >
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="font-medium break-words">
-              {loss.costumeModelName} — taille {loss.label}
-            </span>
-            <StatusBadge tone="danger" className="px-2 text-xs">
-              Manquant ou abîmé
-            </StatusBadge>
-          </span>
-          <span className="text-sm text-muted-foreground">
-            {pieceCount(loss.missingQty)} · « {loss.teamName} » · coach{" "}
-            {loss.coachName}
-          </span>
-          <span className="text-sm text-muted-foreground">
-            {recordedMessage(loss)}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <Card size="sm">
+      <CardContent className="grid gap-3">
+        <ListFilterForm
+          key={JSON.stringify(filters)}
+          action="/portal/manage/losses"
+          search={filters.search}
+          searchPlaceholder="Costume, équipe ou coach"
+          active={active}
+        />
+        {page.items.length === 0 ? (
+          <div className="grid gap-2 text-center">
+            <p className="font-medium">
+              {active
+                ? "Aucun manquant ne correspond à cette recherche."
+                : "Aucun costume manquant ou abîmé."}
+            </p>
+            {active ? (
+              <p>
+                <Link href="/portal/manage/losses" className="underline">
+                  Tout effacer
+                </Link>
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          <LossesList
+            key={listKey}
+            initialItems={page.items}
+            initialNextCursor={page.nextCursor}
+            loadedPages={page.pages}
+            filters={filters}
+          />
+        )}
+      </CardContent>
+    </Card>
   );
-}
-
-// When and by whom the return was recorded. The database check for RETURNED
-// guarantees both; the guards only keep the screen honest if one is ever
-// missing, the way the handout page guards its dates and names: no made-up
-// value, no stray space.
-function recordedMessage(loss: LossLine) {
-  const when = loss.returnedAt
-    ? ` enregistré le ${formatDateTime(loss.returnedAt)}`
-    : " enregistré";
-  const who = loss.returnedByName ? ` par ${loss.returnedByName}` : "";
-  return `Retour${when}${who}, sur ${pieceCount(loss.quantity)} réservée${
-    loss.quantity > 1 ? "s" : ""
-  }.`;
 }

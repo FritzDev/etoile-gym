@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import { db } from "@/lib/core/db";
+import { decodePageCursor } from "@/lib/core/pagination";
 import {
   checkOutReservation,
   readAdminReservation,
@@ -13,7 +14,12 @@ import {
   createVariant,
 } from "../../../tests/support/costume-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
-import { listLosses, recordReturn } from "./returns";
+import {
+  listLosses,
+  parseLossFilters,
+  readLossesPages,
+  recordReturn,
+} from "./returns";
 
 beforeEach(() => emptyDatabase(db));
 
@@ -416,4 +422,106 @@ describe("the list of all losses", () => {
 
     expect(await listLosses(db)).toEqual([]);
   }, 30_000);
+});
+
+describe("the losses list pages", () => {
+  test("reads two lines at a time without a duplicate, and searches the coach", async () => {
+    const admin = await createUser("Admin Exemple", "ADMIN");
+    for (const name of ["Aline Martin", "Bruno Petit"]) {
+      const coach = await createUser(name);
+      const { reservation, lines } = await checkedOutReservation(
+        coach.id,
+        admin.id,
+      );
+      await record({
+        reservationId: reservation.id,
+        adminId: admin.id,
+        lines: lines.map(({ id }) => ({ lineId: id, returnedQty: 0 })),
+      });
+    }
+
+    const first = await readLossesPages(db, parseLossFilters({}), 1, null, 2);
+    expect(first.items).toHaveLength(2);
+    const cursor = decodePageCursor(first.nextCursor, 3, [
+      "date",
+      "string",
+      "number",
+    ]);
+    expect(cursor).not.toBeNull();
+
+    const second = await readLossesPages(
+      db,
+      parseLossFilters({}),
+      1,
+      cursor,
+      2,
+    );
+    expect(second.items).toHaveLength(2);
+    const downloaded = [...first.items, ...second.items].map(({ id }) => id);
+    expect(new Set(downloaded).size).toBe(4);
+
+    const search = await readLossesPages(db, parseLossFilters({ q: "bruno" }));
+    expect(search.items).toHaveLength(3);
+    expect(search.items.every(({ coachName }) => coachName === "Bruno Petit"));
+  }, 60_000);
+
+  test("keeps a long return's lines in the screen's order across a page boundary", async () => {
+    const admin = await createUser("Admin Exemple", "ADMIN");
+    const coach = await createUser("Aline Martin");
+    // One line per model, booked for one piece each, then all lost: a single
+    // return whose lines span more than one page.
+    const variants = [];
+    for (const name of [
+      "Zèbre à paillettes",
+      "Abeille dorée",
+      "Mésange bleue",
+    ]) {
+      const model = await db.costumeModel.create({
+        data: { name, category: "TOP" },
+      });
+      variants.push(
+        await createVariant(db, {
+          costumeModelId: model.id,
+          sizeValue: "7",
+          totalQty: 3,
+          availableQty: 3,
+        }),
+      );
+    }
+    const reservation = await createReservation(db, coach.id, {
+      teamName: "Poussines — pirates",
+      lines: variants.map(({ id }) => ({ variantId: id, quantity: 1 })),
+    });
+    await checkOut({ reservationId: reservation.id, adminId: admin.id });
+    const lines = await db.reservationLine.findMany({
+      where: { reservationId: reservation.id },
+    });
+    await record({
+      reservationId: reservation.id,
+      adminId: admin.id,
+      lines: lines.map(({ id }) => ({ lineId: id, returnedQty: 0 })),
+    });
+
+    const first = await readLossesPages(db, parseLossFilters({}), 1, null, 2);
+    const cursor = decodePageCursor(first.nextCursor, 3, [
+      "date",
+      "string",
+      "number",
+    ]);
+    const second = await readLossesPages(
+      db,
+      parseLossFilters({}),
+      1,
+      cursor,
+      2,
+    );
+    expect(first.items).toHaveLength(2);
+    expect(second.items).toHaveLength(1);
+    // The model order the screen shows, not the line ids' order.
+    expect(
+      [...first.items, ...second.items].map(
+        ({ costumeModelName }) => costumeModelName,
+      ),
+    ).toEqual(["Abeille dorée", "Mésange bleue", "Zèbre à paillettes"]);
+  }, 60_000);
 });

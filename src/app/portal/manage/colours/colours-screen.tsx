@@ -38,7 +38,7 @@ import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
 import { refusalMessage } from "@/lib/accounts/messages";
-import type { ColourSummary } from "@/lib/catalogue/colour-list";
+import type { ColourFilters, ColourSummary } from "@/lib/catalogue/colour-list";
 import {
   type ColourErrors,
   colourFieldErrors,
@@ -52,6 +52,9 @@ import {
   colourRefusalMessage,
   colourUpdatedMessage,
 } from "@/lib/catalogue/messages";
+import { listHref } from "@/lib/core/list-url";
+import { ListMore, useListPages } from "../../list-pages";
+import { loadColoursPage } from "../../list-pages.actions";
 import {
   type CreateColourResult,
   createColour,
@@ -62,14 +65,37 @@ import {
 
 type Errors = ColourErrors & { form?: string };
 
-export function ColoursScreen({ colours }: { colours: ColourSummary[] }) {
-  const active = colours.filter((colour) => !colour.deactivated);
-  const deactivated = colours.filter((colour) => colour.deactivated);
-  const nextSortOrder =
-    colours.reduce(
-      (highest, colour) => Math.max(highest, colour.sortOrder),
-      -1,
-    ) + 1;
+const base = "/portal/manage/colours";
+
+export function ColoursScreen({
+  initialItems,
+  initialNextCursor,
+  loadedPages,
+  filters,
+  nextSortOrder,
+  active,
+}: {
+  initialItems: ColourSummary[];
+  initialNextCursor: string | null;
+  loadedPages: number;
+  filters: ColourFilters;
+  nextSortOrder: number;
+  active: boolean;
+}) {
+  const query = {
+    q: filters.search || undefined,
+    state: filters.state !== "all" ? filters.state : undefined,
+  };
+  const href = (page: number) => listHref(base, query, page);
+  const list = useListPages<ColourSummary>({
+    initialItems,
+    initialNextCursor,
+    loadedPages,
+    loadPage: (cursor) => loadColoursPage({ cursor, filters }),
+    pageHref: href,
+    storageKey: `colours:${JSON.stringify(query)}`,
+    failedMessage: "La suite des couleurs n’a pas pu se charger.",
+  });
 
   return (
     <div className="grid gap-3">
@@ -78,47 +104,34 @@ export function ColoursScreen({ colours }: { colours: ColourSummary[] }) {
       <Card>
         <CardHeader>
           <h2 className="font-heading text-base font-semibold text-primary">
-            Couleurs actives
+            Couleurs
           </h2>
           <CardDescription>
             Elles sont proposées dans les costumes et le filtre du catalogue.
+            Une couleur désactivée reste sur les costumes qui l’ont.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          {active.length === 0 ? (
+        <CardContent className="grid gap-3">
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {list.items.length} couleur{list.items.length > 1 ? "s" : ""}
+            {list.nextCursor === null ? "" : " affichées"}
+          </p>
+          {list.items.length === 0 ? (
             <p className="text-muted-foreground">
-              Aucune couleur active pour l’instant.
+              {active
+                ? "Aucune couleur ne correspond à cette recherche."
+                : "Aucune couleur pour l’instant."}
             </p>
           ) : (
             <ul className="grid gap-2">
-              {active.map((colour) => (
+              {list.items.map((colour) => (
                 <ColourRow key={colour.id} colour={colour} />
               ))}
             </ul>
           )}
+          <ListMore list={list} nextHref={href(list.pages + 1)} />
         </CardContent>
       </Card>
-
-      {deactivated.length > 0 ? (
-        <Card>
-          <CardHeader>
-            <h2 className="font-heading text-base font-semibold text-primary">
-              Couleurs désactivées
-            </h2>
-            <CardDescription>
-              Elles ne sont plus proposées, mais les costumes qui les ont les
-              gardent.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ul className="grid gap-2">
-              {deactivated.map((colour) => (
-                <ColourRow key={colour.id} colour={colour} />
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-      ) : null}
     </div>
   );
 }
@@ -457,6 +470,9 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
         <p className="text-sm text-muted-foreground">
           {modelCountLabel(colour.modelCount)}
         </p>
+        {colour.deactivated ? (
+          <p className="text-sm text-muted-foreground">Désactivée</p>
+        ) : null}
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger

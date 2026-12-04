@@ -11,6 +11,7 @@ import { findAccount } from "@/lib/accounts/accounts";
 import { linkKindFor, linkStatus } from "@/lib/accounts/messages";
 import { requireAccess } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
+import { safeListHref } from "@/lib/core/list-url";
 import { StateBadge } from "../account-badges";
 import { AccessSection } from "./access-section";
 import { EditAccountForm } from "./edit-account-form";
@@ -21,23 +22,29 @@ export const metadata: Metadata = { title: "Compte" };
 
 export default function AccountPage({
   params,
+  searchParams,
 }: PageProps<"/portal/manage/accounts/[id]">) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <Account params={params} />
+      <Account params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
 async function Account({
   params,
-}: Pick<PageProps<"/portal/manage/accounts/[id]">, "params">) {
+  searchParams,
+}: Pick<PageProps<"/portal/manage/accounts/[id]">, "params" | "searchParams">) {
   const user = await requireAccess("ADMIN");
   const id = accountIdSchema.safeParse((await params).id);
   const account = id.success ? await findAccount(db, id.data) : null;
   if (!account) {
     notFound();
   }
+  const from = safeListHref(
+    (await searchParams).from,
+    "/portal/manage/accounts",
+  );
   const isSelf = account.id === user.id;
   const deactivated = account.state === "deactivated";
   const status = linkStatus(account);
@@ -48,7 +55,7 @@ async function Account({
   // may carry over to another.
   return (
     <div className="grid gap-3">
-      <BackLink href="/portal/manage/accounts" label="Comptes" />
+      <BackLink href={from} label="Comptes" />
       <Card>
         <CardHeader>
           <PersonSummary

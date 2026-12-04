@@ -130,4 +130,6 @@ damaged). A section is a disclosure: it can be folded away, and it is open when 
 | page (`p` in the address) | Page | One slice of a list, at most 20 rows. `p` counts the loaded pages; it is never shown |
 | cursor (`PageCursor`) | — (never shown) | An opaque position in a list's order, used to read the next page without an offset |
 | load more | Voir plus | The visible link that opens the next page; the list also loads it when its sentinel nears the screen |
-| catalogue name key (`catalogue_name_key()`) | — (never shown) | A name compared without case, accents or repeated spaces; the catalogue's search and order use it |
+| catalogue name key (`catalogue_name_key()`) | — (never shown) | A name compared without case, accents or repeated spaces; the lists' search and order use it for accounts, teams, costumes and losses |
+| team name key (`team_name_key()`) | — (never shown) | The same comparison for a team's name; the teams list and the team search use it |
+| colour name key (`colour_name_key()`) | — (never shown) | The same comparison for a colour's name; the colours list uses it |

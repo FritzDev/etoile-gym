@@ -4,9 +4,11 @@ import {
   defaultPageSize,
   encodePageCursor,
   largestPageNumber,
+  parseListSearch,
   parsePageNumber,
   readLimit,
   takePage,
+  takePageBatch,
 } from "@/lib/core/pagination";
 
 describe("parsePageNumber", () => {
@@ -77,6 +79,41 @@ describe("the cursor", () => {
     expect(decodePageCursor(raw, 1)).toBeNull();
   });
 
+  test("refuses a value whose kind is not the one the order uses", () => {
+    const raw = Buffer.from(
+      JSON.stringify({ key: [{ type: "string", value: "x" }], id: "one" }),
+      "utf8",
+    ).toString("base64url");
+
+    expect(decodePageCursor(raw, 1, ["date"])).toBeNull();
+    expect(decodePageCursor(raw, 1, ["string"])).toEqual({
+      key: ["x"],
+      id: "one",
+    });
+
+    const number = Buffer.from(
+      JSON.stringify({ key: [{ type: "string", value: "7" }], id: "one" }),
+      "utf8",
+    ).toString("base64url");
+    expect(decodePageCursor(number, 1, ["number"])).toBeNull();
+  });
+
+  test("refuses a date that does not parse when the order needs a date", () => {
+    const raw = Buffer.from(
+      JSON.stringify({
+        key: [{ type: "date", value: "not a date" }],
+        id: "one",
+      }),
+      "utf8",
+    ).toString("base64url");
+
+    expect(decodePageCursor(raw, 1, ["date"])).toBeNull();
+    expect(decodePageCursor(raw, 1)).toEqual({
+      key: ["not a date"],
+      id: "one",
+    });
+  });
+
   test("keeps a number and reads an invalid date as its stored text", () => {
     const raw = Buffer.from(
       JSON.stringify({
@@ -92,6 +129,43 @@ describe("the cursor", () => {
     expect(decodePageCursor(raw, 2)).toEqual({
       key: [7, "not a date"],
       id: "one",
+    });
+  });
+});
+
+describe("parseListSearch", () => {
+  test("trims, takes the first value and limits the length", () => {
+    expect(parseListSearch(undefined)).toBe("");
+    expect(parseListSearch(["  Étoile  ", "other"])).toBe("Étoile");
+    expect(parseListSearch("x".repeat(150))).toHaveLength(100);
+  });
+});
+
+describe("takePageBatch", () => {
+  const row = (id: string, name: string) => ({ id, name });
+  const keyOf = (found: { name: string }) => [found.name];
+
+  test("reads the loaded pages, then names the next page", () => {
+    const rows = Array.from({ length: 6 }, (_, index) =>
+      row(String(index), `name-${index}`),
+    );
+
+    const page = takePageBatch(rows, 2, 2, keyOf);
+
+    expect(page.items).toHaveLength(4);
+    expect(page.pages).toBe(2);
+    expect(decodePageCursor(page.nextCursor, 1)).toEqual({
+      key: ["name-3"],
+      id: "3",
+    });
+  });
+
+  test("has no next page when the loaded pages reach the end", () => {
+    const rows = [row("1", "a"), row("2", "b")];
+
+    expect(takePageBatch(rows, 2, 3, keyOf)).toMatchObject({
+      nextCursor: null,
+      pages: 1,
     });
   });
 });

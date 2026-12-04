@@ -2,9 +2,18 @@
 // teams to coaches; teams are deactivated, never deleted, because reservations
 // point to them (docs/DECISIONS.md, 034). Server only. The Server Actions check
 // the session and the role and validate the input before calling these.
-import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { Role } from "@/generated/prisma/enums";
 import { changeAccounts } from "@/lib/accounts/accounts";
+import {
+  defaultPageSize,
+  firstListValue,
+  type PageBatch,
+  type PageCursor,
+  parseListSearch,
+  readLimit,
+  takePageBatch,
+} from "@/lib/core/pagination";
 import { byTeamName, type PersonTeam } from "@/lib/core/people";
 
 type Client = PrismaClient | Prisma.TransactionClient;
@@ -45,6 +54,235 @@ export async function listTeams(client: Client): Promise<TeamSummary[]> {
       coachCount: _count.coaches,
     })),
   );
+}
+
+// --- Reading a page -----------------------------------------------------------
+
+export type TeamStateFilter = "all" | "active" | "deactivated";
+
+export type TeamFilters = {
+  search: string;
+  state: TeamStateFilter;
+};
+
+export type TeamFiltersInput = {
+  [key: string]: string | string[] | undefined;
+};
+
+export function parseTeamFilters(input: TeamFiltersInput): TeamFilters {
+  const state = firstListValue(input.state);
+  return {
+    search: parseListSearch(input.q),
+    state:
+      state === "active" || state === "deactivated" ? state : ("all" as const),
+  };
+}
+
+export function hasActiveTeamFilters(filters: TeamFilters) {
+  return filters.search !== "" || filters.state !== "all";
+}
+
+type TeamIdRow = { id: string; sortKey: string };
+
+async function readTeamIdRows(
+  client: Client,
+  filters: TeamFilters,
+  cursor: PageCursor | null,
+  take: number,
+) {
+  const conditions: Prisma.Sql[] = [];
+  if (filters.search !== "") {
+    conditions.push(Prisma.sql`strpos(
+      public."team_name_key"(t."name"),
+      public."team_name_key"(${filters.search})
+    ) > 0`);
+  }
+  if (filters.state === "active") {
+    conditions.push(Prisma.sql`t."deactivatedAt" IS NULL`);
+  } else if (filters.state === "deactivated") {
+    conditions.push(Prisma.sql`t."deactivatedAt" IS NOT NULL`);
+  }
+  if (cursor !== null) {
+    const key = String(cursor.key[0] ?? "");
+    conditions.push(Prisma.sql`(
+      public."team_name_key"(t."name") > ${key}
+      OR (
+        public."team_name_key"(t."name") = ${key}
+        AND t."id" > ${cursor.id}
+      )
+    )`);
+  }
+  const where =
+    conditions.length === 0
+      ? Prisma.empty
+      : Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`;
+  return client.$queryRaw<TeamIdRow[]>(Prisma.sql`
+    SELECT t."id", public."team_name_key"(t."name") AS "sortKey"
+    FROM "Team" t
+    ${where}
+    ORDER BY public."team_name_key"(t."name"), t."id"
+    LIMIT ${take}
+  `);
+}
+
+// The teams list, one page at a time, with the pages the address claims.
+export async function readTeamsPages(
+  client: Client,
+  filters: TeamFilters,
+  pageCount = 1,
+  cursor: PageCursor | null = null,
+  pageSize: number = defaultPageSize,
+): Promise<PageBatch<TeamSummary>> {
+  const take = pageSize * pageCount;
+  const ids = await readTeamIdRows(client, filters, cursor, readLimit(take));
+  const rows = await client.team.findMany({
+    where: { id: { in: ids.map(({ id }) => id) } },
+    select: {
+      id: true,
+      name: true,
+      deactivatedAt: true,
+      _count: {
+        select: {
+          coaches: { where: { deactivatedAt: null, role: "COACH" } },
+        },
+      },
+    },
+  });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const page = takePageBatch(ids, pageSize, pageCount, (row) => [row.sortKey]);
+  return {
+    items: page.items.flatMap(({ id }) => {
+      const row = byId.get(id);
+      return row
+        ? [
+            {
+              id: row.id,
+              name: row.name,
+              deactivated: row.deactivatedAt !== null,
+              coachCount: row._count.coaches,
+            },
+          ]
+        : [];
+    }),
+    nextCursor: page.nextCursor,
+    pages: page.pages,
+  };
+}
+
+// The teams a reservation filter offers, active or not: a reservation keeps
+// the name it booked for, so its team stays selectable (docs/DECISIONS.md,
+// 034).
+export async function listTeamOptions(
+  client: Client,
+): Promise<{ id: string; name: string }[]> {
+  const teams = await client.team.findMany({
+    select: { id: true, name: true },
+  });
+  return byFrenchName(teams);
+}
+
+// The team's header, without its coaches: the member list is read one page at a
+// time.
+export async function findTeamSummary(
+  client: Client,
+  teamId: string,
+): Promise<Omit<TeamDetail, "coaches"> | null> {
+  const team = await client.team.findUnique({
+    where: { id: teamId },
+    select: {
+      id: true,
+      name: true,
+      deactivatedAt: true,
+      updatedAt: true,
+    },
+  });
+  if (!team) {
+    return null;
+  }
+  return {
+    id: team.id,
+    name: team.name,
+    deactivated: team.deactivatedAt !== null,
+    version: team.updatedAt.toISOString(),
+  };
+}
+
+type CoachIdRow = { id: string; sortKey: string };
+
+async function readTeamCoachIdRows(
+  client: Client,
+  teamId: string,
+  search: string,
+  cursor: PageCursor | null,
+  take: number,
+) {
+  const conditions: Prisma.Sql[] = [Prisma.sql`ct."A" = ${teamId}`];
+  if (search !== "") {
+    conditions.push(Prisma.sql`(
+      strpos(
+        public."catalogue_name_key"(u."name"),
+        public."catalogue_name_key"(${search})
+      ) > 0
+      OR strpos(lower(u."email"), lower(${search})) > 0
+    )`);
+  }
+  if (cursor !== null) {
+    const key = String(cursor.key[0] ?? "");
+    conditions.push(Prisma.sql`(
+      public."catalogue_name_key"(u."name") > ${key}
+      OR (
+        public."catalogue_name_key"(u."name") = ${key}
+        AND u."id" > ${cursor.id}
+      )
+    )`);
+  }
+  return client.$queryRaw<CoachIdRow[]>(Prisma.sql`
+    SELECT u."id", public."catalogue_name_key"(u."name") AS "sortKey"
+    FROM "User" u
+    JOIN "_CoachTeams" ct ON ct."B" = u."id"
+    WHERE ${Prisma.join(conditions, " AND ")}
+    ORDER BY public."catalogue_name_key"(u."name"), u."id"
+    LIMIT ${take}
+  `);
+}
+
+// The coaches linked to a team, one page at a time. A deactivated account stays
+// linked until an admin removes it (docs/DECISIONS.md, 047).
+export async function readTeamCoachesPages(
+  client: Client,
+  {
+    teamId,
+    search,
+  }: {
+    teamId: string;
+    search: string;
+  },
+  pageCount = 1,
+  cursor: PageCursor | null = null,
+  pageSize: number = defaultPageSize,
+): Promise<PageBatch<TeamCoach>> {
+  const take = pageSize * pageCount;
+  const ids = await readTeamCoachIdRows(
+    client,
+    teamId,
+    search,
+    cursor,
+    readLimit(take),
+  );
+  const rows = await client.user.findMany({
+    where: { id: { in: ids.map(({ id }) => id) } },
+    select: coachFields,
+  });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const page = takePageBatch(ids, pageSize, pageCount, (row) => [row.sortKey]);
+  return {
+    items: page.items.flatMap(({ id }) => {
+      const row = byId.get(id);
+      return row ? [toTeamCoach(row)] : [];
+    }),
+    nextCursor: page.nextCursor,
+    pages: page.pages,
+  };
 }
 
 export type TeamCoach = {

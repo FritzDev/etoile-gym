@@ -5,13 +5,18 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import { db } from "@/lib/core/db";
+import { decodePageCursor } from "@/lib/core/pagination";
 import {
   createTeam as addTeam,
   findTeam,
+  findTeamSummary,
   linkCoach,
   listActiveTeamsForCoach,
   listLinkableCoaches,
   listTeams,
+  parseTeamFilters,
+  readTeamCoachesPages,
+  readTeamsPages,
   renameTeam,
   setTeamDeactivated,
   unlinkCoach,
@@ -657,5 +662,97 @@ describe("linking coaches from a team", () => {
         select: { teams: { select: { id: true } } },
       }),
     ).toEqual({ teams: [] });
+  });
+});
+
+describe("the teams list pages", () => {
+  test("reads two teams at a time in name order without a duplicate", async () => {
+    for (const name of ["Équipe E", "Équipe A", "Équipe C", "Équipe B"]) {
+      await createTeam(db, { name });
+    }
+
+    const first = await readTeamsPages(db, parseTeamFilters({}), 1, null, 2);
+    expect(first.items.map(({ name }) => name)).toEqual([
+      "Équipe A",
+      "Équipe B",
+    ]);
+    const cursor = decodePageCursor(first.nextCursor, 1);
+    expect(cursor).not.toBeNull();
+
+    const second = await readTeamsPages(db, parseTeamFilters({}), 1, cursor, 2);
+    expect(second.items.map(({ name }) => name)).toEqual([
+      "Équipe C",
+      "Équipe E",
+    ]);
+    const downloaded = [...first.items, ...second.items].map(({ id }) => id);
+    expect(new Set(downloaded).size).toBe(downloaded.length);
+  });
+
+  test("searches by name and filters by state", async () => {
+    const active = await createTeam(db, { name: "Poussines étoiles" });
+    const inactive = await createTeam(db, { name: "Benjamins arrêtés" });
+    await setTeamDeactivated(db, { teamId: inactive.id, deactivated: true });
+
+    const search = await readTeamsPages(
+      db,
+      parseTeamFilters({ q: "poussines" }),
+    );
+    expect(search.items.map(({ id }) => id)).toEqual([active.id]);
+
+    const deactivated = await readTeamsPages(
+      db,
+      parseTeamFilters({ state: "deactivated" }),
+    );
+    expect(deactivated.items.map(({ id }) => id)).toEqual([inactive.id]);
+  });
+});
+
+describe("a team's coaches pages", () => {
+  test("reads two members at a time, searches, and keeps a deactivated one", async () => {
+    const team = await createTeam(db, { name: "Poussines tests" });
+    const coach = (name: string, deactivated = false) =>
+      db.user.create({
+        data: {
+          name,
+          email: `coach-${randomUUID()}@example.com`,
+          deactivatedAt: deactivated ? new Date() : null,
+          teams: { connect: { id: team.id } },
+        },
+      });
+    await coach("Élodie");
+    await coach("Alpha");
+    await coach("Zoé");
+    await coach("Bruno", true);
+
+    const first = await readTeamCoachesPages(
+      db,
+      { teamId: team.id, search: "" },
+      1,
+      null,
+      2,
+    );
+    expect(first.items.map(({ name }) => name)).toEqual(["Alpha", "Bruno"]);
+    const cursor = decodePageCursor(first.nextCursor, 1);
+    const second = await readTeamCoachesPages(
+      db,
+      { teamId: team.id, search: "" },
+      1,
+      cursor,
+      2,
+    );
+    expect(second.items.map(({ name }) => name)).toEqual(["Élodie", "Zoé"]);
+    expect(second.items.some(({ deactivated }) => deactivated)).toBe(false);
+
+    const search = await readTeamCoachesPages(db, {
+      teamId: team.id,
+      search: "bruno",
+    });
+    expect(
+      search.items.map(({ name, deactivated }) => ({ name, deactivated })),
+    ).toEqual([{ name: "Bruno", deactivated: true }]);
+    expect(await findTeamSummary(db, team.id)).toMatchObject({
+      id: team.id,
+      name: "Poussines tests",
+    });
   });
 });

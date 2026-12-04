@@ -1,5 +1,6 @@
 // Managing the catalogue from an admin's phone: models, sizes, quantities,
 // archiving, and the label of an archived size.
+import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import {
   type Accounts,
@@ -217,11 +218,20 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
 
   await main(page).getByRole("link", { name: "Catalogue" }).click();
   await expect(heading(page, "Catalogue")).toBeVisible();
+  // The list reads one page at a time: search the model to reach its section.
+  await main(page)
+    .getByPlaceholder("Nom du costume")
+    .filter({ visible: true })
+    .fill("Tutus d’essai modifiés");
+  await main(page)
+    .getByRole("button", { name: "Rechercher" })
+    .filter({ visible: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Costumes archivés" }),
   ).toBeVisible();
   await main(page)
-    .locator(`a[href="/portal/manage/catalogue/${modelId}"]`)
+    .locator(`a[href^="/portal/manage/catalogue/${modelId}"]`)
     .click();
   await button(page, "Restaurer le costume").click();
   await expect(shown(page, "Costume restauré.")).toBeVisible();
@@ -279,6 +289,125 @@ test("an open quantity form keeps the total it showed when it opened", async ({
   await edited.getByRole("button", { name: "Enregistrer" }).click();
   await expect(shown(page, "Taille enregistrée.")).toBeVisible();
   await expect(quantity(variantCard(page, "S"), "total")).toHaveText("8");
+});
+
+const catalogueSection = (page: Page, name: string) =>
+  main(page)
+    .locator('[data-slot="card"]')
+    .filter({ has: page.getByRole("heading", { name, exact: true }) })
+    .filter({ visible: true });
+
+test("a section's live pages reach the other section's back link", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  // One active model only, so expanding the archived section cannot expand
+  // the active one too: this exercises the row rendered before the archive
+  // was loaded.
+  const activeName = `Actif unique ${token}`;
+  await accounts.client.costumeModel.create({
+    data: { name: activeName, category: "TOP" },
+  });
+  for (let index = 1; index <= 25; index += 1) {
+    await accounts.client.costumeModel.create({
+      data: {
+        name: `Pagination archivé ${String(index).padStart(2, "0")} ${token}`,
+        category: "BOTTOM",
+        archivedAt: new Date(),
+      },
+    });
+  }
+  await signIn(page, await accounts.newUser({ role: "ADMIN" }));
+
+  await page.goto(`${cataloguePath}?q=${token}`);
+  await expect(heading(page, "Catalogue")).toBeVisible();
+  await main(page).getByRole("link", { name: activeName }).click();
+  await expect(heading(page, activeName)).toBeVisible();
+  await main(page).getByRole("link", { name: "Catalogue" }).click();
+  await expect(heading(page, "Catalogue")).toBeVisible();
+
+  // Expand the archived section; the active row rendered before it must learn
+  // the new count, or its back link would restore pa=1.
+  const archivedSection = catalogueSection(page, "Costumes archivés");
+  await expect(
+    archivedSection.getByRole("listitem").filter({ visible: true }),
+  ).toHaveCount(20);
+  // Nearing the end loads the next page, through the link or the sentinel.
+  await archivedSection
+    .getByRole("listitem")
+    .filter({ visible: true })
+    .last()
+    .scrollIntoViewIfNeeded();
+  await expect.poll(() => new URL(page.url()).searchParams.get("pa")).toBe("2");
+  await expect(
+    archivedSection.getByRole("listitem").filter({ visible: true }),
+  ).toHaveCount(25);
+
+  await main(page).getByRole("link", { name: activeName }).click();
+  await expect(heading(page, activeName)).toBeVisible();
+  await main(page).getByRole("link", { name: "Catalogue" }).click();
+  await expect(heading(page, "Catalogue")).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get("pa")).toBe("2");
+  await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBeNull();
+  await expect(
+    catalogueSection(page, "Costumes archivés")
+      .getByRole("listitem")
+      .filter({ visible: true }),
+  ).toHaveCount(25);
+});
+
+test("an archived row's back link keeps the active section's live pages", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  // One archived model only: only the active section can expand.
+  const archivedName = `Archivé unique ${token}`;
+  await accounts.client.costumeModel.create({
+    data: {
+      name: archivedName,
+      category: "BOTTOM",
+      archivedAt: new Date(),
+    },
+  });
+  for (let index = 1; index <= 25; index += 1) {
+    await accounts.client.costumeModel.create({
+      data: {
+        name: `Pagination actif ${String(index).padStart(2, "0")} ${token}`,
+        category: "TOP",
+      },
+    });
+  }
+  await signIn(page, await accounts.newUser({ role: "ADMIN" }));
+
+  await page.goto(`${cataloguePath}?q=${token}`);
+  await expect(heading(page, "Catalogue")).toBeVisible();
+  await main(page).getByRole("link", { name: archivedName }).click();
+  await expect(heading(page, archivedName)).toBeVisible();
+  await main(page).getByRole("link", { name: "Catalogue" }).click();
+  await expect(heading(page, "Catalogue")).toBeVisible();
+
+  // Expand the active section; the archived row must carry p=2 when followed.
+  const activeSection = catalogueSection(page, "Costumes actifs");
+  await activeSection
+    .getByRole("listitem")
+    .filter({ visible: true })
+    .last()
+    .scrollIntoViewIfNeeded();
+  await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
+  await expect(
+    activeSection.getByRole("listitem").filter({ visible: true }),
+  ).toHaveCount(25);
+
+  await main(page).getByRole("link", { name: archivedName }).click();
+  await expect(heading(page, archivedName)).toBeVisible();
+  await main(page).getByRole("link", { name: "Catalogue" }).click();
+  await expect(heading(page, "Catalogue")).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("pa"))
+    .toBeNull();
 });
 
 test("a coach cannot open the catalogue", async ({ page, accounts }) => {

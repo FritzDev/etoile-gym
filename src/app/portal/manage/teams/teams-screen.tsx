@@ -38,6 +38,7 @@ import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
 import { refusalMessage } from "@/lib/accounts/messages";
+import { itemHref, listHref } from "@/lib/core/list-url";
 import {
   teamDeactivatedMessage,
   teamNameTakenMessage,
@@ -49,7 +50,9 @@ import {
   teamFieldErrors,
   teamSchema,
 } from "@/lib/teams/team-schemas";
-import type { TeamSummary } from "@/lib/teams/teams";
+import type { TeamFilters, TeamSummary } from "@/lib/teams/teams";
+import { ListMore, useListPages } from "../../list-pages";
+import { loadTeamsPage } from "../../list-pages.actions";
 import {
   type CreateTeamResult,
   createTeam,
@@ -60,9 +63,35 @@ import {
 
 type Errors = TeamErrors & { form?: string };
 
-export function TeamsScreen({ teams }: { teams: TeamSummary[] }) {
-  const active = teams.filter((team) => !team.deactivated);
-  const deactivated = teams.filter((team) => team.deactivated);
+const base = "/portal/manage/teams";
+
+export function TeamsScreen({
+  initialItems,
+  initialNextCursor,
+  loadedPages,
+  filters,
+  active,
+}: {
+  initialItems: TeamSummary[];
+  initialNextCursor: string | null;
+  loadedPages: number;
+  filters: TeamFilters;
+  active: boolean;
+}) {
+  const query = {
+    q: filters.search || undefined,
+    state: filters.state !== "all" ? filters.state : undefined,
+  };
+  const href = (page: number) => listHref(base, query, page);
+  const list = useListPages<TeamSummary>({
+    initialItems,
+    initialNextCursor,
+    loadedPages,
+    loadPage: (cursor) => loadTeamsPage({ cursor, filters }),
+    pageHref: href,
+    storageKey: `teams:${JSON.stringify(query)}`,
+    failedMessage: "La suite des équipes n’a pas pu se charger.",
+  });
 
   return (
     <div className="grid gap-3">
@@ -71,48 +100,34 @@ export function TeamsScreen({ teams }: { teams: TeamSummary[] }) {
       <Card>
         <CardHeader>
           <h2 className="font-heading text-base font-semibold text-primary">
-            Équipes actives
+            Équipes
           </h2>
           <CardDescription>
             Un coach ne peut réserver que pour les équipes qui lui sont
-            rattachées.
+            rattachées. Ouvrez une équipe pour en rattacher un.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          {active.length === 0 ? (
+        <CardContent className="grid gap-3">
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {list.items.length} équipe{list.items.length > 1 ? "s" : ""}
+            {list.nextCursor === null ? "" : " affichées"}
+          </p>
+          {list.items.length === 0 ? (
             <p className="text-muted-foreground">
-              Aucune équipe active pour l’instant.
+              {active
+                ? "Aucune équipe ne correspond à cette recherche."
+                : "Aucune équipe pour l’instant."}
             </p>
           ) : (
             <ul className="grid gap-2">
-              {active.map((team) => (
-                <TeamRow key={team.id} team={team} />
+              {list.items.map((team) => (
+                <TeamRow key={team.id} team={team} from={href(list.pages)} />
               ))}
             </ul>
           )}
+          <ListMore list={list} nextHref={href(list.pages + 1)} />
         </CardContent>
       </Card>
-
-      {deactivated.length > 0 ? (
-        <Card>
-          <CardHeader>
-            <h2 className="font-heading text-base font-semibold text-primary">
-              Équipes désactivées
-            </h2>
-            <CardDescription>
-              Elles ne sont plus proposées, mais les réservations déjà faites
-              les gardent.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ul className="grid gap-2">
-              {deactivated.map((team) => (
-                <TeamRow key={team.id} team={team} />
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-      ) : null}
     </div>
   );
 }
@@ -266,7 +281,7 @@ function AddTeam() {
   );
 }
 
-function TeamRow({ team }: { team: TeamSummary }) {
+function TeamRow({ team, from }: { team: TeamSummary; from: string }) {
   const hydrated = useHydrated();
   const id = useId();
   const [pending, setPending] = useState(false);
@@ -382,7 +397,7 @@ function TeamRow({ team }: { team: TeamSummary }) {
     >
       <div className="min-w-0 flex-1">
         <Link
-          href={`/portal/manage/teams/${team.id}`}
+          href={itemHref(base, team.id, from)}
           className="font-medium break-words text-primary underline-offset-4 hover:underline"
         >
           {team.name}

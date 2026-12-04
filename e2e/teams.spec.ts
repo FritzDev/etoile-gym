@@ -32,6 +32,22 @@ const teamMenu = (page: Page, name: string) =>
   });
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
+// The list reads one page at a time, so a test finds its team by searching for
+// it, as an admin would.
+async function findTeam(page: Page, name: string) {
+  await main(page)
+    .getByPlaceholder("Nom de l’équipe")
+    .filter({ visible: true })
+    .fill(name);
+  await main(page)
+    .getByRole("button", { name: "Rechercher" })
+    .filter({ visible: true })
+    .click();
+  const found = teamRow(page, name);
+  await expect(found).toBeVisible();
+  return found;
+}
+
 // Next.js keeps the pages left behind in the document, hidden: only the link
 // of the Gestion page now on screen may be clicked.
 const manageLink = (page: Page, name: string) =>
@@ -54,10 +70,11 @@ async function createTeam(page: Page, name: string) {
   await form.getByRole("button", { name: "Créer l’équipe" }).click();
   await expect(dialog(page)).toBeHidden();
   await expect(toast(page, "Équipe créée.").last()).toBeVisible();
-  await expect(teamRow(page, name)).toBeVisible();
+  await findTeam(page, name);
 }
 
 async function renameTeam(page: Page, from: string, to: string) {
+  await findTeam(page, from);
   await teamMenu(page, from).click();
   await page.getByRole("menuitem", { name: "Modifier" }).click();
   const form = dialog(page);
@@ -65,6 +82,7 @@ async function renameTeam(page: Page, from: string, to: string) {
   await form.getByRole("button", { name: "Enregistrer" }).click();
   await expect(dialog(page)).toBeHidden();
   await expect(toast(page, "Équipe enregistrée.").last()).toBeVisible();
+  await findTeam(page, to);
 }
 
 async function openBookingWindow(accounts: Accounts) {
@@ -162,7 +180,6 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
   await expect(page.getByRole("menuitem", { name: "Modifier" })).toBeHidden();
 
   await renameTeam(page, first, renamed);
-  await expect(teamRow(page, renamed)).toBeVisible();
   await closeToasts(page);
 
   await teamMenu(page, renamed).click();
@@ -187,7 +204,9 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
   await closeToasts(page);
 
   // Link the renamed team to the coach, from the team's own screen.
-  await teamRow(page, renamed).getByRole("link", { name: renamed }).click();
+  await (await findTeam(page, renamed))
+    .getByRole("link", { name: renamed })
+    .click();
   await expect(heading(page, renamed)).toBeVisible();
   const search = page.getByRole("combobox", { name: "Rattacher un coach" });
   await search.click();
@@ -229,7 +248,9 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
   // does not rewrite its history either.
   await signIn(page, admin);
   await openTeams(page);
-  await teamRow(page, renamed).getByRole("link", { name: renamed }).click();
+  await (await findTeam(page, renamed))
+    .getByRole("link", { name: renamed })
+    .click();
   await expect(heading(page, renamed)).toBeVisible();
   await main(page)
     .locator(`[data-team-coach="${coach.id}"]`)
@@ -390,4 +411,44 @@ test("a team deactivated while the basket holds it refuses the confirmation", as
       })
     ).availableQty,
   ).toBe(5);
+});
+
+test("a team's coach search keeps the teams list it came from", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const names = Array.from(
+    { length: 25 },
+    (_, index) =>
+      `Pagination équipe ${String(index + 1).padStart(2, "0")} ${token}`,
+  );
+  for (const name of names) {
+    await accounts.newTeam({ name });
+  }
+  await signIn(page, await accounts.newUser({ role: "ADMIN" }));
+
+  // Two pages of teams, then the last team's own screen.
+  await page.goto(`/portal/manage/teams?q=${token}`);
+  await expect(heading(page, "Équipes")).toBeVisible();
+  await main(page)
+    .getByRole("link", { name: "Voir plus" })
+    .scrollIntoViewIfNeeded();
+  await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
+  const last = names[names.length - 1];
+  await teamRow(page, last).getByRole("link", { name: last }).click();
+  await expect(heading(page, last)).toBeVisible();
+
+  // Searching the team's coaches must not drop the list it came from.
+  await page.locator("input[name='q']").filter({ visible: true }).fill("a");
+  await main(page).getByRole("button", { name: "Rechercher" }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("a");
+
+  await main(page).getByRole("link", { name: "Équipes" }).click();
+  await expect(heading(page, "Équipes")).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("q")).toBe(token);
+  expect(new URL(page.url()).searchParams.get("p")).toBe("2");
+  await expect(
+    main(page).locator("[data-team]").filter({ visible: true }),
+  ).toHaveCount(25);
 });

@@ -4,15 +4,19 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import { db } from "@/lib/core/db";
+import { decodePageCursor } from "@/lib/core/pagination";
 import {
   type CancelMyReservationResult,
   cancelMyReservation,
   listMyReservations,
+  parseMyReservationFilters,
   type RemoveMyLineResult,
+  readMyReservationsPages,
   removeMyReservationLine,
 } from "@/lib/reservations/my-reservations";
 import {
   createCoach,
+  createCostumeModel,
   createReservation,
   createVariant,
 } from "../../../tests/support/costume-records";
@@ -583,5 +587,108 @@ describe("removing a line", () => {
     expect(result).toEqual({ status: "not-reserved" });
     // The cancel already put the stock back; the removal adds nothing.
     expect(await availableOf(variant.id)).toBe(5);
+  });
+});
+
+describe("the coach's reservation pages", () => {
+  test("reads two at a time, newest first, without a duplicate", async () => {
+    const coach = await createCoach(db);
+    const other = await createCoach(db);
+    for (const name of ["Équipe A", "Équipe B", "Équipe C"]) {
+      await createReservation(db, coach.id, { teamName: name });
+    }
+    await createReservation(db, other.id, { teamName: "Autre équipe" });
+
+    const filters = parseMyReservationFilters({});
+    const first = await readMyReservationsPages(
+      db,
+      { coachId: coach.id },
+      filters,
+      1,
+      null,
+      2,
+    );
+    expect(first.items).toHaveLength(2);
+    const cursor = decodePageCursor(first.nextCursor, 1);
+    expect(cursor).not.toBeNull();
+
+    const second = await readMyReservationsPages(
+      db,
+      { coachId: coach.id },
+      filters,
+      1,
+      cursor,
+      2,
+    );
+    expect(second.items).toHaveLength(1);
+    const downloaded = [...first.items, ...second.items].map(({ id }) => id);
+    expect(new Set(downloaded).size).toBe(3);
+    expect(downloaded.every((id) => id !== other.id)).toBe(true);
+  });
+
+  test("filters by status and searches the team or a costume", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, {
+      sizeValue: "7",
+      totalQty: 4,
+    });
+    const first = await createReservation(db, coach.id, {
+      teamName: "Poussines pirates",
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+    const second = await createReservation(db, coach.id, {
+      teamName: "Benjamins acros",
+    });
+    await db.reservation.update({
+      where: { id: second.id },
+      data: { status: "CANCELLED", cancelledAt: new Date() },
+    });
+
+    const cancelled = await readMyReservationsPages(
+      db,
+      { coachId: coach.id },
+      parseMyReservationFilters({ status: "CANCELLED" }),
+    );
+    expect(cancelled.items.map(({ id }) => id)).toEqual([second.id]);
+
+    const byTeam = await readMyReservationsPages(
+      db,
+      { coachId: coach.id },
+      parseMyReservationFilters({ q: "poussines" }),
+    );
+    expect(byTeam.items.map(({ id }) => id)).toEqual([first.id]);
+
+    const byCostume = await readMyReservationsPages(
+      db,
+      { coachId: coach.id },
+      parseMyReservationFilters({ q: "short" }),
+    );
+    expect(byCostume.items.map(({ id }) => id)).toEqual([first.id]);
+  });
+
+  test("searches names without their accents, as the other lists do", async () => {
+    const coach = await createCoach(db);
+    const model = await createCostumeModel(db, { name: "Tutu étoilé" });
+    const variant = await createVariant(db, {
+      costumeModelId: model.id,
+      sizeValue: "S",
+      totalQty: 2,
+    });
+    const reservation = await createReservation(db, coach.id, {
+      teamName: "Poussines étoilées",
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+
+    for (const q of ["etoilees", "tutu etoile"]) {
+      const found = await readMyReservationsPages(
+        db,
+        { coachId: coach.id },
+        parseMyReservationFilters({ q }),
+      );
+      expect(
+        found.items.map(({ id }) => id),
+        q,
+      ).toEqual([reservation.id]);
+    }
   });
 });

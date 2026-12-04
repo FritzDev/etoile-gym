@@ -14,6 +14,7 @@ import { sortColours } from "@/lib/catalogue/colors";
 import { listActiveColours } from "@/lib/catalogue/colour-list";
 import { categoryLabels } from "@/lib/catalogue/costume-labels";
 import { db } from "@/lib/core/db";
+import { safeListHref } from "@/lib/core/list-url";
 import { AddVariantForm } from "./add-variant-form";
 import { EditModelForm } from "./edit-model-form";
 import { ModelArchiveButton } from "./model-archive-button";
@@ -24,23 +25,32 @@ export const metadata: Metadata = { title: "Costume" };
 
 export default function ModelPage({
   params,
+  searchParams,
 }: PageProps<"/portal/manage/catalogue/[id]">) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <Model params={params} />
+      <Model params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
 async function Model({
   params,
-}: Pick<PageProps<"/portal/manage/catalogue/[id]">, "params">) {
+  searchParams,
+}: Pick<
+  PageProps<"/portal/manage/catalogue/[id]">,
+  "params" | "searchParams"
+>) {
   await requireAccess("ADMIN");
   const id = costumeModelIdSchema.safeParse((await params).id);
   const model = id.success ? await findModel(db, id.data) : null;
   if (!model) {
     notFound();
   }
+  const from = safeListHref(
+    (await searchParams).from,
+    "/portal/manage/catalogue",
+  );
   // The forms offer active colours only; a deactivated colour already on the
   // model stays offered so it can be kept or removed, never newly added.
   const activeColours = await listActiveColours(db);
@@ -62,7 +72,7 @@ async function Model({
 
   return (
     <div className="grid gap-3">
-      <BackLink href="/portal/manage/catalogue" label="Catalogue" />
+      <BackLink href={from} label="Catalogue" />
       <Card>
         <CardHeader>
           <h1 className="font-heading text-xl font-semibold break-words text-primary">

@@ -4,15 +4,19 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import { db } from "@/lib/core/db";
+import { decodePageCursor } from "@/lib/core/pagination";
 import {
   type CancelReservationResult,
   type CheckOutReservationResult,
   cancelReservation,
   checkOutReservation,
   listAdminReservations,
+  parseAdminReservationFilters,
   readAdminReservation,
+  readAdminReservationsPages,
 } from "@/lib/reservations/admin-reservations";
 import {
+  createCostumeModel,
   createReservation,
   createVariant,
 } from "../../../tests/support/costume-records";
@@ -438,5 +442,96 @@ describe("cancelling", () => {
       status: "cancelled",
     });
     expect(await availableOf(variant.id)).toBe(5);
+  });
+});
+
+describe("the admin reservations list pages", () => {
+  test("reads two reservations at a time, newest first, without a duplicate", async () => {
+    const coach = await createUser("Aline Martin");
+    for (const name of ["Équipe A", "Équipe B", "Équipe C"]) {
+      await createReservation(db, coach.id, { teamName: name });
+    }
+
+    const filters = parseAdminReservationFilters({ status: "all" });
+    const first = await readAdminReservationsPages(db, filters, 1, null, 2);
+    expect(first.items).toHaveLength(2);
+    const cursor = decodePageCursor(first.nextCursor, 1);
+    expect(cursor).not.toBeNull();
+
+    const second = await readAdminReservationsPages(db, filters, 1, cursor, 2);
+    expect(second.items).toHaveLength(1);
+    const downloaded = [...first.items, ...second.items].map(({ id }) => id);
+    expect(new Set(downloaded).size).toBe(3);
+    expect(new Set(downloaded)).toEqual(
+      new Set(
+        (await db.reservation.findMany({ select: { id: true } })).map(
+          ({ id }) => id,
+        ),
+      ),
+    );
+  });
+
+  test("filters by status, team and search", async () => {
+    const aline = await createUser("Aline Martin");
+    const bruno = await createUser("Bruno Petit");
+    const first = await createReservation(db, aline.id, {
+      teamName: "Poussines pirates",
+    });
+    const second = await createReservation(db, bruno.id, {
+      teamName: "Benjamins acros",
+    });
+    await db.reservation.update({
+      where: { id: second.id },
+      data: {
+        status: "CANCELLED",
+        cancelledAt: new Date(),
+      },
+    });
+    const team = await db.team.findFirstOrThrow({
+      where: { name: "Poussines pirates" },
+    });
+
+    const cancelled = await readAdminReservationsPages(
+      db,
+      parseAdminReservationFilters({ status: "CANCELLED" }),
+    );
+    expect(cancelled.items.map(({ id }) => id)).toEqual([second.id]);
+
+    const ofTeam = await readAdminReservationsPages(
+      db,
+      parseAdminReservationFilters({ status: "all", team: team.id }),
+    );
+    expect(ofTeam.items.map(({ id }) => id)).toEqual([first.id]);
+
+    const search = await readAdminReservationsPages(
+      db,
+      parseAdminReservationFilters({ status: "all", q: "bruno" }),
+    );
+    expect(search.items.map(({ id }) => id)).toEqual([second.id]);
+  });
+
+  test("searches names without their accents, as the other lists do", async () => {
+    const coach = await createUser("Éléonore Dupré");
+    const model = await createCostumeModel(db, { name: "Tutu étoilé" });
+    const variant = await createVariant(db, {
+      costumeModelId: model.id,
+      sizeValue: "S",
+      totalQty: 2,
+    });
+    const reservation = await createReservation(db, coach.id, {
+      teamName: "Poussines étoilées",
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+
+    for (const q of ["eleonore", "etoilees", "tutu etoile"]) {
+      const found = await readAdminReservationsPages(
+        db,
+        parseAdminReservationFilters({ status: "all", q }),
+      );
+      expect(
+        found.items.map(({ id }) => id),
+        q,
+      ).toEqual([reservation.id]);
+    }
   });
 });

@@ -22,12 +22,31 @@ const menu = (page: Page, name: string) =>
     .getByRole("navigation", { name: "Menu principal" })
     .getByRole("link", { name, exact: true });
 const colourRow = (page: Page, name: string) =>
-  main(page).locator("[data-colour]").filter({ hasText: name });
+  main(page)
+    .locator("[data-colour]")
+    .filter({ hasText: name })
+    .filter({ visible: true });
 const colourMenu = (page: Page, name: string) =>
   colourRow(page, name).getByRole("button", {
     name: `Actions pour la couleur ${name}`,
   });
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
+
+// The list reads one page at a time, so a test finds its colour by searching
+// for it, as an admin would.
+async function findColour(page: Page, name: string) {
+  await main(page)
+    .getByPlaceholder("Nom de la couleur")
+    .filter({ visible: true })
+    .fill(name);
+  await main(page)
+    .getByRole("button", { name: "Rechercher" })
+    .filter({ visible: true })
+    .click();
+  const found = colourRow(page, name);
+  await expect(found).toBeVisible();
+  return found;
+}
 
 async function openColours(page: Page) {
   await menu(page, "Gestion").click();
@@ -51,7 +70,7 @@ async function createColour(page: Page, name: string, hex: string) {
   await form.getByRole("button", { name: "Créer la couleur" }).click();
   await expect(dialog(page)).toBeHidden();
   await expect(toast(page, "Couleur créée.").last()).toBeVisible();
-  await expect(colourRow(page, name)).toBeVisible();
+  await findColour(page, name);
 }
 
 async function openEditColour(page: Page, name: string) {
@@ -124,8 +143,7 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
   await editForm.getByRole("button", { name: "Enregistrer" }).click();
   await expect(dialog(page)).toBeHidden();
   await expect(toast(page, "Couleur enregistrée.").last()).toBeVisible();
-  const renamedRow = colourRow(page, renamed);
-  await expect(renamedRow).toBeVisible();
+  const renamedRow = await findColour(page, renamed);
   await expect(renamedRow.locator("[data-swatch]").first()).toHaveAttribute(
     "data-swatch",
     "#00bcd4",
@@ -141,9 +159,7 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
       "Couleur désactivée. Elle n’est plus proposée, mais les costumes qui l’ont la gardent.",
     ).last(),
   ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Couleurs désactivées" }),
-  ).toBeVisible();
+  await expect(await findColour(page, renamed)).toContainText("Désactivée");
   await closeToasts(page);
   await colourMenu(page, renamed).click();
   await page.getByRole("menuitem", { name: "Réactiver" }).click();
@@ -240,8 +256,7 @@ test("a row re-reads a colour another admin changed before it is saved", async (
   await expect(toast(page, "Couleur enregistrée.").last()).toBeVisible();
   await closeToasts(page);
 
-  const renamedRow = colourRow(page, renamed);
-  await expect(renamedRow).toBeVisible();
+  await findColour(page, renamed);
 
   // Saving only the swatch must not write the stale name back.
   const renamedForm = await openEditColour(page, renamed);
@@ -294,6 +309,7 @@ test("a deactivated colour stays on its costume but is no longer offered", async
 
   // An admin deactivates it: the offer goes, the model keeps it.
   await openColours(page);
+  await findColour(page, colourName);
   await colourMenu(page, colourName).click();
   await page.getByRole("menuitem", { name: "Désactiver" }).click();
   await dialog(page).getByRole("button", { name: "Confirmer" }).click();

@@ -17,6 +17,11 @@ export const largestPageNumber = 20;
 
 export type CursorValue = string | number | Date;
 
+// The kind of value a list's key holds, in order. A caller passes the kinds it
+// orders by, so a cursor made for another list (or hand-edited) is refused
+// instead of reaching the database as a bad date or a NaN.
+export type CursorValueType = "string" | "number" | "date";
+
 // The last row of a page: its ordered values, then its unique id.
 export type PageCursor = {
   key: CursorValue[];
@@ -84,11 +89,24 @@ export function encodePageCursor(cursor: PageCursor): string {
   return Buffer.from(JSON.stringify(stored), "utf8").toString("base64url");
 }
 
+function matchesType(stored: StoredValue, type: CursorValueType) {
+  if (type === "date") {
+    return (
+      stored.type === "date" &&
+      !Number.isNaN(new Date(String(stored.value)).getTime())
+    );
+  }
+  return stored.type === type && typeof stored.value === type;
+}
+
 // A cursor that was hand-edited, or that belongs to another list's order, is
 // ignored: the caller then reads the first page instead of an arbitrary slice.
+// `keyTypes` names the kinds the caller's order uses, so a cursor whose values
+// have another kind is refused before it can reach the database.
 export function decodePageCursor(
   raw: string | null | undefined,
   keyCount: number,
+  keyTypes?: readonly CursorValueType[],
 ): PageCursor | null {
   if (raw === null || raw === undefined || raw === "" || raw.length > 2048) {
     return null;
@@ -99,6 +117,16 @@ export function decodePageCursor(
     );
     if (!isStoredCursor(parsed) || parsed.key.length !== keyCount) {
       return null;
+    }
+    if (keyTypes !== undefined) {
+      if (
+        keyTypes.length !== parsed.key.length ||
+        parsed.key.some(
+          (stored, index) => !matchesType(stored, keyTypes[index]),
+        )
+      ) {
+        return null;
+      }
     }
     return { key: parsed.key.map(readValue), id: parsed.id };
   } catch {
@@ -126,6 +154,20 @@ export function readLimit(pageSize: number = defaultPageSize) {
   return pageSize + 1;
 }
 
+// A search term from the address. Kept short, and never blank: a blank search
+// is no filter.
+export function parseListSearch(
+  value: string | string[] | undefined,
+  maxLength = 100,
+) {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return (raw ?? "").trim().slice(0, maxLength);
+}
+
+export function firstListValue(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
 export type PageSlice<T extends { id: string }> = {
   items: T[];
   // Null when this page is the last one.
@@ -148,5 +190,32 @@ export function takePage<T extends { id: string }>(
       hasMore && last
         ? encodePageCursor({ key: keyOf(last), id: last.id })
         : null,
+  };
+}
+
+export type PageBatch<T extends { id: string }> = PageSlice<T> & {
+  // The number of pages this read brought, so an address never claims more.
+  pages: number;
+};
+
+// A page and the ones the address says are already loaded, read in one query
+// (docs/DECISIONS.md, 044). The cursor names the last row shown, so the next
+// read starts after it, exactly as one page at a time would.
+export function takePageBatch<T extends { id: string }>(
+  rows: readonly T[],
+  pageSize: number,
+  pageCount: number,
+  keyOf: (row: T) => CursorValue[],
+): PageBatch<T> {
+  const take = pageSize * pageCount;
+  const items = rows.slice(0, take);
+  const last = items.at(-1);
+  return {
+    items,
+    nextCursor:
+      rows.length > take && last
+        ? encodePageCursor({ key: keyOf(last), id: last.id })
+        : null,
+    pages: Math.max(1, Math.ceil(items.length / pageSize)),
   };
 }
