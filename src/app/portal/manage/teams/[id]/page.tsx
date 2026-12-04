@@ -8,7 +8,7 @@ import { Card, CardDescription, CardHeader } from "@/components/ui/card";
 import { requireAccess } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
 import { safeListHref } from "@/lib/core/list-url";
-import { parsePageNumber } from "@/lib/core/pagination";
+import { parseListSearch, parsePageNumber } from "@/lib/core/pagination";
 import { teamIdSchema } from "@/lib/teams/team-schemas";
 import {
   findTeamSummary,
@@ -41,14 +41,18 @@ async function Team({
   if (!id.success) {
     notFound();
   }
-  const search = (await searchParams).q;
-  const term = Array.isArray(search) ? search[0] : (search ?? "");
+  const query = await searchParams;
+  // The same trim and length limit as every other list, so the page and the
+  // action that loads the next one agree on the term.
+  const term = parseListSearch(query.q);
   const team = await findTeamSummary(db, id.data);
   if (!team) {
     notFound();
   }
-  const from = safeListHref((await searchParams).from, "/portal/manage/teams");
-  const pageCount = parsePageNumber((await searchParams).p);
+  const from = safeListHref(query.from, "/portal/manage/teams");
+  // Only when it is a real list address: the plain list needs no parameter.
+  const fromParam = from === "/portal/manage/teams" ? undefined : from;
+  const pageCount = parsePageNumber(query.p);
   const page = await readTeamCoachesPages(
     db,
     { teamId: team.id, search: term },
@@ -81,6 +85,7 @@ async function Team({
           action={`/portal/manage/teams/${team.id}`}
           search={term}
           searchPlaceholder="Nom ou adresse e-mail"
+          preserve={fromParam === undefined ? undefined : { from: fromParam }}
           active={term !== ""}
         />
       </Card>
@@ -92,6 +97,7 @@ async function Team({
         initialNextCursor={page.nextCursor}
         loadedPages={page.pages}
         search={term}
+        from={fromParam}
         coaches={coaches}
       />
     </div>

@@ -29,27 +29,42 @@ export function ListFilterForm({
   searchLabel = "Rechercher",
   searchPlaceholder,
   selects = [],
+  preserve = {},
   active,
-  clearHref = action,
 }: {
   action: string;
   search: string;
   searchLabel?: string;
   searchPlaceholder?: string;
   selects?: ListFilterSelect[];
+  // Parameters of the screen that a filter change must keep, such as the
+  // `from` of a detail page: applying a filter only replaces the filters.
+  preserve?: Record<string, string | undefined>;
   active: boolean;
-  clearHref?: string;
 }) {
   const router = useRouter();
   const id = useId();
   // The previous screen stays until the new one is ready: dim the form and
   // refuse input meanwhile, or a second change would read the stale fields.
   const [isPending, startTransition] = useTransition();
+  // The preserved values are in the address now, and in every one this form
+  // builds: a filter change never loses the screen it came from.
+  const kept = Object.entries(preserve).filter(
+    (entry): entry is [string, string] => Boolean(entry[1]),
+  );
+  const withKept = (params: URLSearchParams) => {
+    for (const [name, value] of kept) {
+      params.set(name, value);
+    }
+    return params;
+  };
+  const keptSearch = withKept(new URLSearchParams()).toString();
+  const clearLink = keptSearch === "" ? action : `${action}?${keptSearch}`;
 
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const params = new URLSearchParams();
+    const params = withKept(new URLSearchParams());
     const term = String(data.get("q") ?? "").trim();
     if (term !== "") {
       params.set("q", term);
@@ -130,7 +145,7 @@ export function ListFilterForm({
         </Button>
         {active ? (
           <Link
-            href={clearHref}
+            href={clearLink}
             replace
             className="inline-flex h-11 items-center px-2 text-sm text-primary underline"
           >

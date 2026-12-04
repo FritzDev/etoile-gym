@@ -46,7 +46,7 @@ export async function loadCataloguePage(
   if (!parsed.success) {
     return { status: "invalid" };
   }
-  const cursor = decodePageCursor(parsed.data.cursor, 1);
+  const cursor = decodePageCursor(parsed.data.cursor, 1, ["string"]);
   if (cursor === null) {
     return { status: "invalid" };
   }

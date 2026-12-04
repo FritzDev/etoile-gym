@@ -29,6 +29,32 @@ export function listHref(
   return search === "" ? base : `${base}?${search}`;
 }
 
+// The address of one of two paginated lists on the same screen, such as the
+// admin catalogue's active and archived sections: each writes its own page
+// count and keeps the other's, so a reload or a back link restores both.
+export function siblingListHref(
+  base: string,
+  query: ListQuery,
+  page: number,
+  pageParam: string,
+  siblingParam: string,
+  siblingPage: number,
+) {
+  return listHref(
+    base,
+    { ...query, [siblingParam]: siblingPage > 1 ? siblingPage : undefined },
+    page,
+    pageParam,
+  );
+}
+
+// The page count an address holds for a list, or the value the server read when
+// the address has none (or something that is not a page).
+export function pageInSearch(search: string, param: string, fallback: number) {
+  const value = Number(new URLSearchParams(search).get(param));
+  return Number.isInteger(value) && value >= 1 ? value : fallback;
+}
+
 // The link to an item, carrying the list it came from so the item's own back
 // link restores the filters and the loaded pages.
 export function itemHref(base: string, id: string, from: string) {

@@ -8,10 +8,10 @@ import { Section } from "@/components/section";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
 import { formatDateTime } from "@/lib/core/dates";
 import { itemHref, listHref } from "@/lib/core/list-url";
-import {
-  type AdminReservation,
-  type AdminReservationFilters,
-  groupReservationsByCoach,
+import { groupReservationsByPage } from "@/lib/reservations/admin-reservation-groups";
+import type {
+  AdminReservation,
+  AdminReservationFilters,
 } from "@/lib/reservations/admin-reservations";
 import { ListMore, useListPages } from "../../list-pages";
 import { loadAdminReservationsPage } from "../../list-pages.actions";
@@ -53,7 +53,7 @@ export function AdminReservationsList({
     storageKey: `admin-reservations:${JSON.stringify(query)}`,
     failedMessage: "La suite des réservations n’a pas pu se charger.",
   });
-  const groups = groupReservationsByCoach(list.items);
+  const groups = groupReservationsByPage(list.items);
 
   return (
     <>
@@ -63,7 +63,9 @@ export function AdminReservationsList({
       </p>
       {groups.map((group) => (
         <Section
-          key={group.coachId}
+          // The same coach may start again on the next page: the first
+          // reservation of each group is unique.
+          key={group.reservations[0].id}
           heading={
             <PersonSummary
               headingLevel={2}

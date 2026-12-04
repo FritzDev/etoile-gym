@@ -5,6 +5,7 @@ import type { AdminReservation } from "@/lib/reservations/admin-reservations";
 import {
   type AdminReservationFilters,
   groupReservationsByCoach,
+  groupReservationsByPage,
   hasActiveAdminFilters,
   parseAdminReservationFilters,
 } from "@/lib/reservations/admin-reservations";
@@ -125,5 +126,41 @@ describe("groupReservationsByCoach", () => {
 
   test("has no group for no row", () => {
     expect(groupReservationsByCoach([])).toEqual([]);
+  });
+});
+
+describe("groupReservationsByPage", () => {
+  test("starts a new group for a coach split across a page boundary", () => {
+    const groups = groupReservationsByPage(
+      [
+        reservation("r1", "a", "Aline Martin", "Poussines"),
+        reservation("r2", "a", "Aline Martin", "Benjamins"),
+        reservation("r3", "a", "Aline Martin", "Minimes"),
+        reservation("r4", "b", "Bruno Petit", "Cadets"),
+      ],
+      2,
+    );
+
+    expect(
+      groups.map(({ coachId, reservations }) => [coachId, reservations.length]),
+    ).toEqual([
+      ["a", 2],
+      ["a", 1],
+      ["b", 1],
+    ]);
+  });
+
+  test("groups every page of a loaded list", () => {
+    const groups = groupReservationsByPage(
+      [
+        reservation("r1", "a", "Aline Martin", "Poussines"),
+        reservation("r2", "b", "Bruno Petit", "Minimes"),
+        reservation("r3", "a", "Aline Martin", "Benjamins"),
+        reservation("r4", "a", "Aline Martin", "Cadets"),
+      ],
+      2,
+    );
+
+    expect(groups.map(({ coachId }) => coachId)).toEqual(["a", "b", "a"]);
   });
 });

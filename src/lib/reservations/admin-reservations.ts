@@ -4,7 +4,7 @@
 // Server Actions check the session, the role and validate the input before
 // calling these functions, and wrap each change in one transaction (stock rule
 // 6).
-import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { ReservationStatus, Role } from "@/generated/prisma/enums";
 import {
   compareVariantOrder,
@@ -20,6 +20,7 @@ import {
   takePageBatch,
 } from "@/lib/core/pagination";
 import { byTeamName, type PersonTeam } from "@/lib/core/people";
+import { groupReservationsByCoach } from "@/lib/reservations/admin-reservation-groups";
 import { reservationStatusSchema } from "@/lib/reservations/admin-reservation-schemas";
 import { restoreReservationStock } from "@/lib/reservations/reservation-stock";
 
@@ -215,28 +216,10 @@ function toAdminReservation(row: StoredReservation): AdminReservation {
   };
 }
 
-// Groups the rows as the screen shows them: one block per coach. The rows come
-// ordered by coach, then team, so a group keeps the order it was read in.
-export function groupReservationsByCoach(
-  reservations: AdminReservation[],
-): AdminCoachGroup[] {
-  const groups = new Map<string, AdminCoachGroup>();
-  for (const reservation of reservations) {
-    const group = groups.get(reservation.coachId);
-    if (group) {
-      group.reservations.push(reservation);
-      continue;
-    }
-    groups.set(reservation.coachId, {
-      coachId: reservation.coachId,
-      coachName: reservation.coachName,
-      coachRole: reservation.coachRole,
-      coachTeams: reservation.coachTeams,
-      reservations: [reservation],
-    });
-  }
-  return [...groups.values()];
-}
+export {
+  groupReservationsByCoach,
+  groupReservationsByPage,
+} from "@/lib/reservations/admin-reservation-groups";
 
 // Searches the coach's name, the team or show, and the costume names of the
 // lines. Case is ignored, as a phone types it.
@@ -292,6 +275,69 @@ export async function listAdminReservations(
   return groupReservationsByCoach(rows.map(toAdminReservation));
 }
 
+type ReservationIdRow = { id: string; createdAt: Date };
+
+// The page's ids, most recent first. The search goes through the same
+// unaccented name key as every other list (docs/DECISIONS.md, 048), so typing
+// « eleonore » finds « Éléonore ».
+async function readAdminReservationIdRows(
+  client: Client,
+  filters: AdminReservationFilters,
+  cursor: PageCursor | null,
+  take: number,
+) {
+  const conditions: Prisma.Sql[] = [];
+  if (filters.status !== null) {
+    conditions.push(Prisma.sql`r."status"::text = ${filters.status}`);
+  }
+  if (filters.teamId !== null) {
+    conditions.push(Prisma.sql`r."teamId" = ${filters.teamId}`);
+  }
+  if (filters.search !== "") {
+    conditions.push(Prisma.sql`(
+      strpos(
+        public."catalogue_name_key"(r."teamName"),
+        public."catalogue_name_key"(${filters.search})
+      ) > 0
+      OR strpos(
+        public."catalogue_name_key"(u."name"),
+        public."catalogue_name_key"(${filters.search})
+      ) > 0
+      OR EXISTS (
+        SELECT 1
+        FROM "ReservationLine" sl
+        JOIN "Variant" sv ON sv."id" = sl."variantId"
+        JOIN "CostumeModel" sm ON sm."id" = sv."costumeModelId"
+        WHERE sl."reservationId" = r."id" AND sl."removedAt" IS NULL
+          AND strpos(
+            public."catalogue_name_key"(sm."name"),
+            public."catalogue_name_key"(${filters.search})
+          ) > 0
+      )
+    )`);
+  }
+  if (cursor !== null) {
+    const key = cursor.key[0];
+    const createdAt = key instanceof Date ? key : new Date(String(key));
+    conditions.push(Prisma.sql`(
+      r."createdAt" < ${createdAt}
+      OR (r."createdAt" = ${createdAt} AND r."id" < ${cursor.id})
+    )`);
+  }
+  const where =
+    conditions.length === 0
+      ? Prisma.empty
+      : Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`;
+  return client.$queryRaw<ReservationIdRow[]>(Prisma.sql`
+    SELECT r."id", r."createdAt"
+    FROM "Reservation" r
+    JOIN "User" u ON u."id" = r."coachId"
+    ${where}
+    ORDER BY r."createdAt" DESC, r."id" DESC
+    LIMIT ${take}
+  `);
+}
+
 // The reservations, most recent first, one page at a time. The page groups
 // them by coach as the screen shows them; a coach whose reservations cross a
 // page boundary is grouped again on the next page.
@@ -303,55 +349,25 @@ export async function readAdminReservationsPages(
   pageSize: number = defaultPageSize,
 ): Promise<PageBatch<AdminReservation>> {
   const take = pageSize * pageCount;
-  const term = filters.search.trim();
-  const conditions: Prisma.ReservationWhereInput[] = [];
-  if (filters.status !== null) {
-    conditions.push({ status: filters.status });
-  }
-  if (filters.teamId !== null) {
-    conditions.push({ teamId: filters.teamId });
-  }
-  if (term !== "") {
-    conditions.push({
-      OR: [
-        { teamName: { contains: term, mode: "insensitive" } },
-        { coach: { name: { contains: term, mode: "insensitive" } } },
-        {
-          lines: {
-            some: {
-              removedAt: null,
-              variant: {
-                costumeModel: {
-                  name: { contains: term, mode: "insensitive" },
-                },
-              },
-            },
-          },
-        },
-      ],
-    });
-  }
-  if (cursor !== null) {
-    const key = cursor.key[0];
-    const createdAt = key instanceof Date ? key : new Date(String(key));
-    conditions.push({
-      OR: [
-        { createdAt: { lt: createdAt } },
-        { createdAt, id: { lt: cursor.id } },
-      ],
-    });
-  }
+  const ids = await readAdminReservationIdRows(
+    client,
+    filters,
+    cursor,
+    readLimit(take),
+  );
   const rows = await client.reservation.findMany({
-    where: conditions.length === 0 ? {} : { AND: conditions },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: readLimit(take),
+    where: { id: { in: ids.map(({ id }) => id) } },
     select: reservationSelect,
   });
-  const page = takePageBatch(rows, pageSize, pageCount, (row) => [
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const page = takePageBatch(ids, pageSize, pageCount, (row) => [
     row.createdAt,
   ]);
   return {
-    items: page.items.map(toAdminReservation),
+    items: page.items.flatMap(({ id }) => {
+      const row = byId.get(id);
+      return row ? [toAdminReservation(row)] : [];
+    }),
     nextCursor: page.nextCursor,
     pages: page.pages,
   };

@@ -49,6 +49,10 @@ const future = encodePageCursor({
 });
 const start = encodePageCursor({ key: [""], id: "0" });
 const colourStart = encodePageCursor({ key: [0, ""], id: "0" });
+const lossFuture = encodePageCursor({
+  key: [new Date("2999-01-01T00:00:00.000Z"), "", 0],
+  id: "0",
+});
 
 const adminLoads = [
   [
@@ -92,7 +96,7 @@ const adminLoads = [
   [
     "loadLossesPage",
     actions.loadLossesPage,
-    { cursor: future, filters: { search: "" } },
+    { cursor: lossFuture, filters: { search: "" } },
   ],
 ] as const;
 
@@ -131,6 +135,35 @@ describe("the list page actions", () => {
       ).toEqual({ status: "invalid" });
     },
   );
+
+  test("refuses a cursor whose values do not have the order's kinds", async () => {
+    await signedIn("ADMIN");
+
+    expect(
+      (
+        await actions.loadLossesPage({
+          cursor: future,
+          filters: { search: "" },
+        })
+      ).status,
+    ).toBe("invalid");
+    expect(
+      (
+        await actions.loadAdminReservationsPage({
+          cursor: start,
+          filters: { search: "", status: null, teamId: null },
+        })
+      ).status,
+    ).toBe("invalid");
+    expect(
+      (
+        await actions.loadAccountsPage({
+          cursor: colourStart,
+          filters: { search: "", role: "all" },
+        })
+      ).status,
+    ).toBe("invalid");
+  });
 
   test("reads the non-default filter values too", async () => {
     await signedIn("ADMIN");

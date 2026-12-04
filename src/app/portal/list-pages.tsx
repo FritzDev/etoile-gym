@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import { largestPageNumber } from "@/lib/core/pagination";
 
 export type ListPageResult<T> =
   | { status: "ok"; items: T[]; nextCursor: string | null }
@@ -47,6 +48,15 @@ export function useListPages<T extends { id: string }>({
   const sentinel = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
   const scrollKey = `list-scroll:${storageKey}`;
+  // Every caller passes fresh closures. Keeping them in refs lets the
+  // observer below be created once per cursor instead of reconnecting on every
+  // state change, which would fire it again while the sentinel is in view.
+  const loadPageRef = useRef(loadPage);
+  const pageHrefRef = useRef(pageHref);
+  useEffect(() => {
+    loadPageRef.current = loadPage;
+    pageHrefRef.current = pageHref;
+  });
 
   useEffect(() => {
     alive.current = true;
@@ -64,7 +74,7 @@ export function useListPages<T extends { id: string }>({
     setLoading(true);
     setFailed(false);
     try {
-      const result = await loadPage(cursor);
+      const result = await loadPageRef.current(cursor);
       if (!alive.current) {
         return;
       }
@@ -82,7 +92,7 @@ export function useListPages<T extends { id: string }>({
       const nextPage = pagesRef.current + 1;
       pagesRef.current = nextPage;
       setPages(nextPage);
-      window.history.replaceState(null, "", pageHref(nextPage));
+      window.history.replaceState(null, "", pageHrefRef.current(nextPage));
     } catch {
       if (!alive.current) {
         return;
@@ -96,7 +106,7 @@ export function useListPages<T extends { id: string }>({
         setLoading(false);
       }
     }
-  }, [failedMessage, loadPage, pageHref]);
+  }, [failedMessage]);
 
   useEffect(() => {
     const node = sentinel.current;
@@ -105,7 +115,12 @@ export function useListPages<T extends { id: string }>({
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
+        // Scrolling stops at the address's bound; « Voir plus » can still be
+        // clicked, since the click is the reader's own choice.
+        if (
+          entries.some((entry) => entry.isIntersecting) &&
+          pagesRef.current < largestPageNumber
+        ) {
           void loadMore();
         }
       },

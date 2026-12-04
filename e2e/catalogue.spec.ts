@@ -1,5 +1,6 @@
 // Managing the catalogue from an admin's phone: models, sizes, quantities,
 // archiving, and the label of an archived size.
+import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import {
   type Accounts,
@@ -288,6 +289,65 @@ test("an open quantity form keeps the total it showed when it opened", async ({
   await edited.getByRole("button", { name: "Enregistrer" }).click();
   await expect(shown(page, "Taille enregistrée.")).toBeVisible();
   await expect(quantity(variantCard(page, "S"), "total")).toHaveText("8");
+});
+
+test("the two catalogue sections keep each other's pages in the back link", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  for (let index = 1; index <= 25; index += 1) {
+    const suffix = String(index).padStart(2, "0");
+    await accounts.client.costumeModel.create({
+      data: { name: `Pagination actif ${suffix} ${token}`, category: "TOP" },
+    });
+    await accounts.client.costumeModel.create({
+      data: {
+        name: `Pagination archivé ${suffix} ${token}`,
+        category: "BOTTOM",
+        archivedAt: new Date(),
+      },
+    });
+  }
+  await signIn(page, await accounts.newUser({ role: "ADMIN" }));
+
+  // Both sections are on their second page.
+  const address = `${cataloguePath}?q=${token}&p=2&pa=2`;
+  await page.goto(address);
+  await expect(heading(page, "Catalogue")).toBeVisible();
+  const active = main(page)
+    .getByRole("link", { name: new RegExp(`Pagination actif 01 ${token}`) })
+    .filter({ visible: true });
+  await expect(active).toBeVisible();
+  await expect(
+    main(page).getByRole("listitem").filter({ visible: true }),
+  ).toHaveCount(50);
+
+  // A row's back link restores both page counts.
+  await active.click();
+  await expect(heading(page, `Pagination actif 01 ${token}`)).toBeVisible();
+  await main(page).getByRole("link", { name: "Catalogue" }).click();
+  await expect(heading(page, "Catalogue")).toBeVisible();
+  await expect
+    .poll(() => {
+      const params = new URL(page.url()).searchParams;
+      return [params.get("p"), params.get("pa")];
+    })
+    .toEqual(["2", "2"]);
+
+  // The archived section's rows carry the active count too.
+  const archived = main(page)
+    .getByRole("link", { name: new RegExp(`Pagination archivé 01 ${token}`) })
+    .filter({ visible: true });
+  await archived.click();
+  await expect(heading(page, `Pagination archivé 01 ${token}`)).toBeVisible();
+  await main(page).getByRole("link", { name: "Catalogue" }).click();
+  await expect
+    .poll(() => {
+      const params = new URL(page.url()).searchParams;
+      return [params.get("p"), params.get("pa")];
+    })
+    .toEqual(["2", "2"]);
 });
 
 test("a coach cannot open the catalogue", async ({ page, accounts }) => {

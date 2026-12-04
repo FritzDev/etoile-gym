@@ -129,6 +129,7 @@ async function Catalogue({
               initialItems={active.items}
               initialNextCursor={active.nextCursor}
               loadedPages={active.pages}
+              archivedPages={archived.pages}
               filters={filters}
             />
           )}
@@ -148,6 +149,7 @@ async function Catalogue({
               initialItems={archived.items}
               initialNextCursor={archived.nextCursor}
               loadedPages={archived.pages}
+              activePages={active.pages}
               filters={filters}
             />
           </CardContent>

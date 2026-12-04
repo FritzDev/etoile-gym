@@ -1,6 +1,5 @@
 # Lessons learned
-Mistakes already made here and the rule each one gave. Read the rule in bold, then what happened
-and where. No secrets: the repository is public. Keep this file under 100 lines.
+Mistakes already made here and the rule each one gave. Read the rule in bold, then what happened and where. No secrets: the repository is public. Keep this file under 100 lines.
 
 **L1 — Before pushing, check the author and committer of every new commit: both must be a GitHub `users.noreply.github.com` address.** On T001 Git had no identity and built one from the computer's names: check `git log --format='%ae %ce' origin/main..HEAD`.
 
@@ -96,3 +95,5 @@ show, and never give that field a default in the update schema.** On #63 saving 
 **L39 — A select built on Base UI focuses its chosen option a tick after ArrowDown opens it: in a keyboard test, wait for that option to be focused before sending Home or Enter.** On #78 the keys reached the page instead of the list, so the colour stayed and the keyboard check failed on two browser projects.
 
 **L40 — A version a screen sends back must move on every path that changes what the screen lists, even a change made from another screen; and every row the screen shows needs a state marker when a neighbouring count excludes it.** On #72 promoting a coach to admin cleared their teams without moving each team's `updatedAt`, so an older team screen was not refused as stale, and a linked account deactivated later was listed beside a count that skipped it.
+
+**L41 — A client component may import only types, or a pure module, from a server file: a value import that reaches the Prisma client drags `node:module` into the browser bundle.** On #80 `admin-reservations-list.tsx` imported its grouping helper from `admin-reservations.ts`, which had just started importing `Prisma` as a value, and `next build` failed with “the chunking context (unknown) does not support external modules”: the pure helpers now live in `admin-reservation-groups.ts`, which the list imports.

@@ -40,6 +40,7 @@ export function TeamDetailScreen({
   initialNextCursor,
   loadedPages,
   search,
+  from,
   coaches,
 }: {
   team: Omit<TeamDetail, "coaches">;
@@ -47,9 +48,12 @@ export function TeamDetailScreen({
   initialNextCursor: string | null;
   loadedPages: number;
   search: string;
+  // The teams list this screen was opened from, kept through a search and a
+  // page so the back link still restores its filters and loaded pages.
+  from?: string;
   coaches: TeamCoachOption[];
 }) {
-  const query = { q: search || undefined };
+  const query = { q: search || undefined, from };
   const href = (page: number) =>
     listHref(`/portal/manage/teams/${team.id}`, query, page);
   const list = useListPages<TeamCoach>({

@@ -16,6 +16,7 @@ import {
   readAdminReservationsPages,
 } from "@/lib/reservations/admin-reservations";
 import {
+  createCostumeModel,
   createReservation,
   createVariant,
 } from "../../../tests/support/costume-records";
@@ -507,5 +508,30 @@ describe("the admin reservations list pages", () => {
       parseAdminReservationFilters({ status: "all", q: "bruno" }),
     );
     expect(search.items.map(({ id }) => id)).toEqual([second.id]);
+  });
+
+  test("searches names without their accents, as the other lists do", async () => {
+    const coach = await createUser("Éléonore Dupré");
+    const model = await createCostumeModel(db, { name: "Tutu étoilé" });
+    const variant = await createVariant(db, {
+      costumeModelId: model.id,
+      sizeValue: "S",
+      totalQty: 2,
+    });
+    const reservation = await createReservation(db, coach.id, {
+      teamName: "Poussines étoilées",
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+
+    for (const q of ["eleonore", "etoilees", "tutu etoile"]) {
+      const found = await readAdminReservationsPages(
+        db,
+        parseAdminReservationFilters({ status: "all", q }),
+      );
+      expect(
+        found.items.map(({ id }) => id),
+        q,
+      ).toEqual([reservation.id]);
+    }
   });
 });

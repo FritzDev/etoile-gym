@@ -22,7 +22,7 @@ import {
   readColoursPages,
 } from "@/lib/catalogue/colour-list";
 import { db } from "@/lib/core/db";
-import { decodePageCursor } from "@/lib/core/pagination";
+import { type CursorValueType, decodePageCursor } from "@/lib/core/pagination";
 import {
   type AdminReservation,
   parseAdminReservationFilters,
@@ -63,8 +63,13 @@ const statusSchema = z.enum([
 const categorySchema = z.enum(["BOTTOM", "TOP", "DRESS_JUMPSUIT"]).nullable();
 const uuidSchema = z.uuid();
 
-function cursorOf(raw: string, keyCount: number) {
-  return decodePageCursor(raw, keyCount);
+const nameKey: CursorValueType[] = ["string"];
+const dateKey: CursorValueType[] = ["date"];
+const colourKey: CursorValueType[] = ["number", "string"];
+const lossKey: CursorValueType[] = ["date", "string", "number"];
+
+function cursorOf(raw: string, keyTypes: readonly CursorValueType[]) {
+  return decodePageCursor(raw, keyTypes.length, keyTypes);
 }
 
 // The accounts, one page at a time. An admin only.
@@ -84,7 +89,7 @@ export async function loadAccountsPage(
   if (!parsed.success) {
     return { status: "invalid" };
   }
-  const cursor = cursorOf(parsed.data.cursor, 1);
+  const cursor = cursorOf(parsed.data.cursor, nameKey);
   if (cursor === null) {
     return { status: "invalid" };
   }
@@ -113,7 +118,7 @@ export async function loadTeamsPage(
   if (!parsed.success) {
     return { status: "invalid" };
   }
-  const cursor = cursorOf(parsed.data.cursor, 1);
+  const cursor = cursorOf(parsed.data.cursor, nameKey);
   if (cursor === null) {
     return { status: "invalid" };
   }
@@ -142,7 +147,7 @@ export async function loadTeamCoachesPage(
   if (!parsed.success) {
     return { status: "invalid" };
   }
-  const cursor = cursorOf(parsed.data.cursor, 1);
+  const cursor = cursorOf(parsed.data.cursor, nameKey);
   if (cursor === null) {
     return { status: "invalid" };
   }
@@ -167,7 +172,7 @@ export async function loadColoursPage(
   if (!parsed.success) {
     return { status: "invalid" };
   }
-  const cursor = cursorOf(parsed.data.cursor, 2);
+  const cursor = cursorOf(parsed.data.cursor, colourKey);
   if (cursor === null) {
     return { status: "invalid" };
   }
@@ -196,7 +201,7 @@ export async function loadModelsPage(
   if (!parsed.success) {
     return { status: "invalid" };
   }
-  const cursor = cursorOf(parsed.data.cursor, 1);
+  const cursor = cursorOf(parsed.data.cursor, nameKey);
   if (cursor === null) {
     return { status: "invalid" };
   }
@@ -235,7 +240,7 @@ export async function loadArchivedModelsPage(
   if (!parsed.success) {
     return { status: "invalid" };
   }
-  const cursor = cursorOf(parsed.data.cursor, 1);
+  const cursor = cursorOf(parsed.data.cursor, nameKey);
   if (cursor === null) {
     return { status: "invalid" };
   }
@@ -268,7 +273,7 @@ export async function loadAdminReservationsPage(
   if (!parsed.success) {
     return { status: "invalid" };
   }
-  const cursor = cursorOf(parsed.data.cursor, 1);
+  const cursor = cursorOf(parsed.data.cursor, dateKey);
   if (cursor === null) {
     return { status: "invalid" };
   }
@@ -301,7 +306,7 @@ export async function loadMyReservationsPage(
   if (!parsed.success) {
     return { status: "invalid" };
   }
-  const cursor = cursorOf(parsed.data.cursor, 1);
+  const cursor = cursorOf(parsed.data.cursor, dateKey);
   if (cursor === null) {
     return { status: "invalid" };
   }
@@ -336,7 +341,7 @@ export async function loadLossesPage(
   if (!parsed.success) {
     return { status: "invalid" };
   }
-  const cursor = cursorOf(parsed.data.cursor, 1);
+  const cursor = cursorOf(parsed.data.cursor, lossKey);
   if (cursor === null) {
     return { status: "invalid" };
   }

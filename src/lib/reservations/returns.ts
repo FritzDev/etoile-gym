@@ -215,11 +215,17 @@ export function hasActiveLossFilters(filters: LossFilters) {
   return filters.search !== "";
 }
 
-type LossIdRow = { id: string; returnedAt: Date };
+type LossIdRow = {
+  id: string;
+  returnedAt: Date;
+  modelKey: string;
+  sortOrder: number;
+};
 
-// The ids of one page: most recent return first, then the line's id, so the
-// cursor stays stable whatever order the screen then shows lines in
-// (docs/DECISIONS.md, 044).
+// The ids of one page: most recent return first, then the model and variant
+// order the screen shows within that return, then the line's id. The cursor
+// therefore follows the screen, so a return longer than a page keeps its lines
+// in order across the boundary (docs/DECISIONS.md, 044 and 048).
 async function readLossIdRows(
   client: Client,
   filters: LossFilters,
@@ -248,22 +254,44 @@ async function readLossIdRows(
     )`);
   }
   if (cursor !== null) {
-    const key = cursor.key[0];
-    const returnedAt = key instanceof Date ? key : new Date(String(key));
+    const at = cursor.key[0];
+    const returnedAt = at instanceof Date ? at : new Date(String(at));
+    const modelKey = String(cursor.key[1] ?? "");
+    const sortOrder = Number(cursor.key[2] ?? 0);
     conditions.push(Prisma.sql`(
       r."returnedAt" < ${returnedAt}
-      OR (r."returnedAt" = ${returnedAt} AND l."id" < ${cursor.id})
+      OR (
+        r."returnedAt" = ${returnedAt}
+        AND (
+          public."catalogue_name_key"(m."name") > ${modelKey}
+          OR (
+            public."catalogue_name_key"(m."name") = ${modelKey}
+            AND (
+              v."sortOrder" > ${sortOrder}
+              OR (
+                v."sortOrder" = ${sortOrder}
+                AND l."id" > ${cursor.id}
+              )
+            )
+          )
+        )
+      )
     )`);
   }
   return client.$queryRaw<LossIdRow[]>(Prisma.sql`
-    SELECT l."id", r."returnedAt"
+    SELECT l."id", r."returnedAt",
+      public."catalogue_name_key"(m."name") AS "modelKey",
+      v."sortOrder"
     FROM "ReservationLine" l
     JOIN "Reservation" r ON r."id" = l."reservationId"
     JOIN "Variant" v ON v."id" = l."variantId"
     JOIN "CostumeModel" m ON m."id" = v."costumeModelId"
     JOIN "User" u ON u."id" = r."coachId"
     WHERE ${Prisma.join(conditions, " AND ")}
-    ORDER BY r."returnedAt" DESC, l."id" DESC
+    ORDER BY r."returnedAt" DESC,
+      public."catalogue_name_key"(m."name"),
+      v."sortOrder",
+      l."id"
     LIMIT ${take}
   `);
 }
@@ -287,6 +315,8 @@ export async function readLossesPages(
   const byId = new Map(rows.map((row) => [row.id, row]));
   const page = takePageBatch(ids, pageSize, pageCount, (row) => [
     row.returnedAt,
+    row.modelKey,
+    row.sortOrder,
   ]);
   const selected = page.items.flatMap(({ id }) => {
     const row = byId.get(id);

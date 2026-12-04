@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ModelFilters, ModelSummary } from "@/lib/catalogue/catalogue";
 import type { CatalogueListItem } from "@/lib/catalogue/catalogue-browse";
 import { categoryLabels } from "@/lib/catalogue/costume-labels";
-import { itemHref, listHref } from "@/lib/core/list-url";
+import { itemHref, pageInSearch, siblingListHref } from "@/lib/core/list-url";
 import { ListMore, useListPages } from "../../list-pages";
 import {
   loadArchivedModelsPage,
@@ -20,19 +20,38 @@ function queryOf(filters: ModelFilters) {
   };
 }
 
+// The archived section's page count as the address holds it now: the sibling
+// may have loaded another page since the server render. On the server the
+// rendered value is the one the address holds.
+function siblingPage(param: string, fallback: number) {
+  return typeof window === "undefined"
+    ? fallback
+    : pageInSearch(window.location.search, param, fallback);
+}
+
 export function ActiveModelList({
   initialItems,
   initialNextCursor,
   loadedPages,
+  archivedPages,
   filters,
 }: {
   initialItems: CatalogueListItem[];
   initialNextCursor: string | null;
   loadedPages: number;
+  archivedPages: number;
   filters: ModelFilters;
 }) {
   const query = queryOf(filters);
-  const href = (page: number) => listHref(base, query, page, "p");
+  const href = (page: number) =>
+    siblingListHref(
+      base,
+      query,
+      page,
+      "p",
+      "pa",
+      siblingPage("pa", archivedPages),
+    );
   const list = useListPages<CatalogueListItem>({
     initialItems,
     initialNextCursor,
@@ -68,15 +87,25 @@ export function ArchivedModelList({
   initialItems,
   initialNextCursor,
   loadedPages,
+  activePages,
   filters,
 }: {
   initialItems: ModelSummary[];
   initialNextCursor: string | null;
   loadedPages: number;
+  activePages: number;
   filters: ModelFilters;
 }) {
   const query = queryOf(filters);
-  const href = (page: number) => listHref(base, query, page, "pa");
+  const href = (page: number) =>
+    siblingListHref(
+      base,
+      query,
+      page,
+      "pa",
+      "p",
+      siblingPage("p", activePages),
+    );
   const list = useListPages<ModelSummary>({
     initialItems,
     initialNextCursor,

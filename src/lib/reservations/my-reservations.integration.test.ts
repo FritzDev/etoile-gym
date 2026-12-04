@@ -16,6 +16,7 @@ import {
 } from "@/lib/reservations/my-reservations";
 import {
   createCoach,
+  createCostumeModel,
   createReservation,
   createVariant,
 } from "../../../tests/support/costume-records";
@@ -663,5 +664,31 @@ describe("the coach's reservation pages", () => {
       parseMyReservationFilters({ q: "short" }),
     );
     expect(byCostume.items.map(({ id }) => id)).toEqual([first.id]);
+  });
+
+  test("searches names without their accents, as the other lists do", async () => {
+    const coach = await createCoach(db);
+    const model = await createCostumeModel(db, { name: "Tutu étoilé" });
+    const variant = await createVariant(db, {
+      costumeModelId: model.id,
+      sizeValue: "S",
+      totalQty: 2,
+    });
+    const reservation = await createReservation(db, coach.id, {
+      teamName: "Poussines étoilées",
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+
+    for (const q of ["etoilees", "tutu etoile"]) {
+      const found = await readMyReservationsPages(
+        db,
+        { coachId: coach.id },
+        parseMyReservationFilters({ q }),
+      );
+      expect(
+        found.items.map(({ id }) => id),
+        q,
+      ).toEqual([reservation.id]);
+    }
   });
 });

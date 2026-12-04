@@ -412,3 +412,43 @@ test("a team deactivated while the basket holds it refuses the confirmation", as
     ).availableQty,
   ).toBe(5);
 });
+
+test("a team's coach search keeps the teams list it came from", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const names = Array.from(
+    { length: 25 },
+    (_, index) =>
+      `Pagination équipe ${String(index + 1).padStart(2, "0")} ${token}`,
+  );
+  for (const name of names) {
+    await accounts.newTeam({ name });
+  }
+  await signIn(page, await accounts.newUser({ role: "ADMIN" }));
+
+  // Two pages of teams, then the last team's own screen.
+  await page.goto(`/portal/manage/teams?q=${token}`);
+  await expect(heading(page, "Équipes")).toBeVisible();
+  await main(page)
+    .getByRole("link", { name: "Voir plus" })
+    .scrollIntoViewIfNeeded();
+  await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
+  const last = names[names.length - 1];
+  await teamRow(page, last).getByRole("link", { name: last }).click();
+  await expect(heading(page, last)).toBeVisible();
+
+  // Searching the team's coaches must not drop the list it came from.
+  await page.locator("input[name='q']").filter({ visible: true }).fill("a");
+  await main(page).getByRole("button", { name: "Rechercher" }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("a");
+
+  await main(page).getByRole("link", { name: "Équipes" }).click();
+  await expect(heading(page, "Équipes")).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("q")).toBe(token);
+  expect(new URL(page.url()).searchParams.get("p")).toBe("2");
+  await expect(
+    main(page).locator("[data-team]").filter({ visible: true }),
+  ).toHaveCount(25);
+});
