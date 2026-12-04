@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import {
   itemHref,
   listHref,
-  pageInSearch,
   safeListHref,
   siblingListHref,
 } from "@/lib/core/list-url";
@@ -32,15 +31,6 @@ describe("siblingListHref", () => {
   test("leaves out a sibling that is on its first page", () => {
     expect(siblingListHref(base, {}, 2, "p", "pa", 1)).toBe(`${base}?p=2`);
     expect(siblingListHref(base, {}, 1, "p", "pa", 1)).toBe(base);
-  });
-});
-
-describe("pageInSearch", () => {
-  test("reads the address, and falls back to the server's count", () => {
-    expect(pageInSearch("?p=2&pa=3", "pa", 1)).toBe(3);
-    expect(pageInSearch("?p=2", "pa", 1)).toBe(1);
-    expect(pageInSearch("?pa=soon", "pa", 1)).toBe(1);
-    expect(pageInSearch("?pa=0", "pa", 1)).toBe(1);
   });
 });
 

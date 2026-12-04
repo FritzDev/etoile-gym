@@ -22,7 +22,7 @@ import { readCataloguePages } from "@/lib/catalogue/catalogue-browse";
 import { categories, categoryLabels } from "@/lib/catalogue/costume-labels";
 import { db } from "@/lib/core/db";
 import { parsePageNumber } from "@/lib/core/pagination";
-import { ActiveModelList, ArchivedModelList } from "./catalogue-model-list";
+import { CatalogueModelLists } from "./catalogue-model-list";
 
 export const metadata: Metadata = { title: "Catalogue" };
 
@@ -110,51 +110,13 @@ async function Catalogue({
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <h2 className="font-heading text-base font-semibold text-primary">
-            Costumes actifs
-          </h2>
-        </CardHeader>
-        <CardContent className="grid gap-3">
-          {active.items.length === 0 ? (
-            <p className="text-muted-foreground">
-              {activeFilters
-                ? "Aucun costume ne correspond à cette recherche."
-                : "Aucun costume pour l’instant."}
-            </p>
-          ) : (
-            <ActiveModelList
-              key={listKey}
-              initialItems={active.items}
-              initialNextCursor={active.nextCursor}
-              loadedPages={active.pages}
-              archivedPages={archived.pages}
-              filters={filters}
-            />
-          )}
-        </CardContent>
-      </Card>
-
-      {archived.items.length > 0 ? (
-        <Card>
-          <CardHeader>
-            <h2 className="font-heading text-base font-semibold text-primary">
-              Costumes archivés
-            </h2>
-          </CardHeader>
-          <CardContent className="grid gap-3">
-            <ArchivedModelList
-              key={`archived-${listKey}`}
-              initialItems={archived.items}
-              initialNextCursor={archived.nextCursor}
-              loadedPages={archived.pages}
-              activePages={active.pages}
-              filters={filters}
-            />
-          </CardContent>
-        </Card>
-      ) : null}
+      <CatalogueModelLists
+        key={listKey}
+        active={active}
+        archived={archived}
+        filters={filters}
+        activeFilters={activeFilters}
+      />
 
       {activeFilters &&
       active.items.length === 0 &&

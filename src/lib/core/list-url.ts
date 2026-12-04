@@ -48,13 +48,6 @@ export function siblingListHref(
   );
 }
 
-// The page count an address holds for a list, or the value the server read when
-// the address has none (or something that is not a page).
-export function pageInSearch(search: string, param: string, fallback: number) {
-  const value = Number(new URLSearchParams(search).get(param));
-  return Number.isInteger(value) && value >= 1 ? value : fallback;
-}
-
 // The link to an item, carrying the list it came from so the item's own back
 // link restores the filters and the loaded pages.
 export function itemHref(base: string, id: string, from: string) {
