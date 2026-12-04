@@ -405,8 +405,11 @@ test("the account pages send their content to admins only", async ({
   const listed = await accounts.newUser();
   const coach = await accounts.newUser();
   const admin = await accounts.newUser({ role: "ADMIN" });
+  // The list is read one page at a time (docs/DECISIONS.md, 048), so the
+  // account is asked for by its e-mail instead of assuming it sits on the
+  // first page, whose order is shared with every other account.
   const paths = [
-    "/portal/manage/accounts",
+    `/portal/manage/accounts?q=${encodeURIComponent(listed.email)}`,
     `/portal/manage/accounts/${listed.id}`,
   ];
   // A page load, and the request of an in-app navigation.
