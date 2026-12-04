@@ -21,7 +21,7 @@ export default function TeamsPage() {
           </h1>
           <CardDescription>
             Les équipes pour lesquelles les coaches réservent, et les coaches
-            rattachés.
+            rattachés. Ouvrez une équipe pour en rattacher un.
           </CardDescription>
         </CardHeader>
       </Card>

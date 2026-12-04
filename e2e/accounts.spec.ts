@@ -710,6 +710,8 @@ test.describe("a person's teams", () => {
 
     await listed.getByRole("link").click();
     await expect(heading(page, coachName)).toBeVisible();
+    // Teams are read-only here: they are linked from the team's own screen.
+    await expect(main(page).getByRole("checkbox")).toHaveCount(0);
     const person = main(page)
       .locator("[data-person]")
       .filter({ hasText: coachName, visible: true });

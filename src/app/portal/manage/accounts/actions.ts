@@ -31,14 +31,12 @@ export type NewLink = {
 export type CreateAccountResult =
   | Refusal
   | { status: "invalid-fields"; errors: AccountErrors }
-  | { status: "invalid-teams" }
   | { status: "email-taken"; deactivated: boolean }
   | { status: "created"; userId: string; link: NewLink };
 
 export type UpdateAccountResult =
   | Refusal
   | { status: "invalid-fields"; errors: AccountErrors }
-  | { status: "invalid-teams" }
   | { status: "email-taken"; deactivated: boolean }
   | { status: "not-found" | "stale" | "last-admin" }
   | {

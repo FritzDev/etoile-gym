@@ -28,9 +28,9 @@ export type AccountSummary = {
   email: string;
   role: Role;
   state: AccountState;
-  // The teams a coach books for, deactivated ones included: the edit form keeps
-  // them, while the person's summary only shows the active ones. An admin has
-  // none.
+  // The teams a coach books for, deactivated ones included. They are linked
+  // from the team's own screen (docs/DECISIONS.md, 047); the person's summary
+  // only shows the active ones. An admin has none.
   teams: PersonTeam[];
   // The unused link, if any. A deactivated account has none that works.
   link: { expiresAt: Date; expired: boolean } | null;
@@ -120,8 +120,9 @@ export async function findAccount(
 type Forbidden = { status: "forbidden" };
 
 // Every change to an account goes through here, one at a time: two admins
-// cannot demote or deactivate each other at the same moment.
-function changeAccounts<T>(
+// cannot demote or deactivate each other at the same moment. Linking a coach to
+// a team changes the account too, so the team side takes the same lock.
+export function changeAccounts<T>(
   client: PrismaClient,
   actorId: string,
   change: (tx: Prisma.TransactionClient) => Promise<T>,
@@ -152,28 +153,8 @@ async function lockAccount(tx: Prisma.TransactionClient, userId: string) {
       deactivatedAt: true,
       updatedAt: true,
       accounts: { where: withPassword, select: { id: true } },
-      teams: { select: { id: true, deactivatedAt: true } },
     },
   });
-}
-
-// The teams must exist and be active. Coaches may have none; an admin has no
-// team at all. Duplicates are refused by the shared Zod schema before this.
-async function teamsAreUsable(
-  tx: Prisma.TransactionClient,
-  teamIds: string[],
-  role: Role,
-) {
-  if (role !== "COACH") {
-    return teamIds.length === 0;
-  }
-  if (teamIds.length === 0) {
-    return true;
-  }
-  const found = await tx.team.count({
-    where: { id: { in: teamIds }, deactivatedAt: null },
-  });
-  return found === teamIds.length;
 }
 
 async function isLastActiveAdmin(tx: Prisma.TransactionClient, userId: string) {
@@ -221,12 +202,11 @@ type Details = {
   name: string;
   email: string;
   role: Role;
-  // The coach's teams. Callers that do not manage teams leave it out.
-  teamIds?: string[];
 };
 
 // Creates the account with its first activation link. The returned URL is the
-// only copy of the token: never log it.
+// only copy of the token: never log it. A new coach has no team yet: teams are
+// linked from the team's own screen (docs/DECISIONS.md, 047).
 export function addAccount(
   client: PrismaClient,
   {
@@ -234,9 +214,11 @@ export function addAccount(
     name,
     email,
     role,
-    teamIds = [],
     appUrl,
-  }: Details & { actorId: string; appUrl: string },
+  }: Details & {
+    actorId: string;
+    appUrl: string;
+  },
 ) {
   return changeAccounts(client, actorId, async (tx) => {
     // Emails are stored in lowercase, so this ignores case.
@@ -250,16 +232,7 @@ export function addAccount(
         deactivated: existing.deactivatedAt !== null,
       };
     }
-    if (!(await teamsAreUsable(tx, teamIds, role))) {
-      return { status: "invalid-teams" as const };
-    }
-    const teams =
-      role === "COACH" && teamIds.length > 0
-        ? { connect: teamIds.map((id) => ({ id })) }
-        : undefined;
-    const { id } = await tx.user.create({
-      data: { name, email, role, teams },
-    });
+    const { id } = await tx.user.create({ data: { name, email, role } });
     const link = await issueActivationLink(tx, { userId: id, appUrl });
     return { status: "created" as const, userId: id, ...link };
   });
@@ -274,7 +247,6 @@ export function editAccount(
     name,
     email,
     role,
-    teamIds,
   }: Details & { actorId: string; userId: string; version: string },
 ) {
   return changeAccounts(client, actorId, async (tx) => {
@@ -302,42 +274,39 @@ export function editAccount(
     if (role !== "ADMIN" && (await isLastActiveAdmin(tx, userId))) {
       return { status: "last-admin" as const };
     }
-    if (teamIds !== undefined && !(await teamsAreUsable(tx, teamIds, role))) {
-      return { status: "invalid-teams" as const };
-    }
 
-    // An admin has no team. A coach's active teams are replaced by the form's
-    // choice, but the form only shows active teams: a deactivated one the coach
-    // already has stays attached, or any unrelated edit would detach the coach
-    // and reactivating the team later would not bring them back. A caller that
-    // does not manage teams leaves them as they are.
-    const nextTeamIds =
+    // A promotion clears the coach's teams. Their screens hold the team's
+    // version, and a membership change must move it, even one made here, or an
+    // unlink from an older screen would answer "not-linked" instead of "stale".
+    const clearedTeams =
       role === "ADMIN"
-        ? []
-        : teamIds === undefined
-          ? undefined
-          : [
-              ...new Set([
-                ...teamIds,
-                ...account.teams
-                  .filter((team) => team.deactivatedAt !== null)
-                  .map((team) => team.id),
-              ]),
-            ];
+        ? await tx.team.findMany({
+            where: { coaches: { some: { id: userId } } },
+            select: { id: true },
+          })
+        : [];
+
     await tx.user.update({
       where: { id: userId },
       data: {
         name,
         email,
         role,
-        // The version the next edit form gets must move when only the teams
-        // changed, so a second stale form is refused too.
+        // The version the next edit form gets must move with every change, so a
+        // second stale form is refused too.
         updatedAt: new Date(),
-        ...(nextTeamIds === undefined
-          ? {}
-          : { teams: { set: nextTeamIds.map((id) => ({ id })) } }),
+        // An admin has no team. Teams are linked from the team side, so an
+        // edit that keeps the coach role leaves them as they are; a promotion
+        // clears them.
+        ...(role === "ADMIN" ? { teams: { set: [] } } : {}),
       },
     });
+    if (clearedTeams.length > 0) {
+      await tx.team.updateMany({
+        where: { id: { in: clearedTeams.map(({ id }) => id) } },
+        data: { updatedAt: new Date() },
+      });
+    }
     // A link made for a coach must not open an admin account, and an open
     // session must not gain rights or outlive the address it signed in with.
     const accessEnded = emailChanged || roleChanged;

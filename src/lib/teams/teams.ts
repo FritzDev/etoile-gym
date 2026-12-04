@@ -3,6 +3,9 @@
 // point to them (docs/DECISIONS.md, 034). Server only. The Server Actions check
 // the session and the role and validate the input before calling these.
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import type { Role } from "@/generated/prisma/enums";
+import { changeAccounts } from "@/lib/accounts/accounts";
+import { byTeamName, type PersonTeam } from "@/lib/core/people";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
@@ -44,24 +47,255 @@ export async function listTeams(client: Client): Promise<TeamSummary[]> {
   );
 }
 
+export type TeamCoach = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  // A deactivated account stays linked until an admin removes it; the row says
+  // so, because the teams list does not count it (docs/DECISIONS.md, 047).
+  deactivated: boolean;
+  teams: PersonTeam[];
+};
+
+export type TeamDetail = {
+  id: string;
+  name: string;
+  deactivated: boolean;
+  // The team's own last change, sent back by the screen: a stale link or
+  // unlink is refused (docs/DECISIONS.md, 027 and 047).
+  version: string;
+  coaches: TeamCoach[];
+};
+
+const coachFields = {
+  id: true,
+  name: true,
+  email: true,
+  role: true,
+  deactivatedAt: true,
+  teams: { select: { id: true, name: true, deactivatedAt: true } },
+} satisfies Prisma.UserSelect;
+
+function toTeamCoach(coach: {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  deactivatedAt: Date | null;
+  teams: { id: string; name: string; deactivatedAt: Date | null }[];
+}): TeamCoach {
+  return {
+    id: coach.id,
+    name: coach.name,
+    email: coach.email,
+    role: coach.role,
+    deactivated: coach.deactivatedAt !== null,
+    // Sorted here: the database may not put accented names in French order.
+    teams: byTeamName(
+      coach.teams.map(({ id, name, deactivatedAt }) => ({
+        id,
+        name,
+        deactivated: deactivatedAt !== null,
+      })),
+    ),
+  };
+}
+
+export async function findTeam(
+  client: Client,
+  teamId: string,
+): Promise<TeamDetail | null> {
+  const team = await client.team.findUnique({
+    where: { id: teamId },
+    select: {
+      id: true,
+      name: true,
+      deactivatedAt: true,
+      updatedAt: true,
+      coaches: { select: coachFields },
+    },
+  });
+  if (!team) {
+    return null;
+  }
+  return {
+    id: team.id,
+    name: team.name,
+    deactivated: team.deactivatedAt !== null,
+    version: team.updatedAt.toISOString(),
+    coaches: team.coaches
+      .map(toTeamCoach)
+      .sort(
+        (a, b) =>
+          a.name.localeCompare(b.name, "fr") ||
+          a.email.localeCompare(b.email, "fr"),
+      ),
+  };
+}
+
+export type TeamCoachOption = {
+  id: string;
+  name: string;
+  email: string;
+};
+
+// The active coaches a team may still receive: a deactivated account, an admin
+// and one already linked are never offered. An account still waiting for
+// activation is offered: a new coach can be linked before opening their link
+// (docs/DECISIONS.md, 047). Admins are out of scope (T025).
+export async function listLinkableCoaches(
+  client: Client,
+  teamId: string,
+): Promise<TeamCoachOption[]> {
+  const coaches = await client.user.findMany({
+    where: {
+      role: "COACH",
+      deactivatedAt: null,
+      teams: { none: { id: teamId } },
+    },
+    select: { id: true, name: true, email: true },
+  });
+  return coaches.sort(
+    (a, b) =>
+      a.name.localeCompare(b.name, "fr") ||
+      a.email.localeCompare(b.email, "fr"),
+  );
+}
+
+// The team row locks while its coaches change, so two admins cannot link or
+// unlink at the same moment, and its updatedAt moves with each change so an
+// older screen is refused (docs/DECISIONS.md, 027 and 047).
+async function lockTeam(tx: Prisma.TransactionClient, teamId: string) {
+  await tx.$queryRaw`SELECT 1 FROM "Team" WHERE "id" = ${teamId} FOR UPDATE`;
+  return tx.team.findUnique({
+    where: { id: teamId },
+    select: { deactivatedAt: true, updatedAt: true },
+  });
+}
+
+function isStale(version: string, updatedAt: Date) {
+  return updatedAt.getTime() !== new Date(version).getTime();
+}
+
+export type LinkCoachResult =
+  | { status: "linked"; version: string }
+  | {
+      status:
+        | "forbidden"
+        | "not-found"
+        | "stale"
+        | "team-inactive"
+        | "coach-unavailable"
+        | "not-coach"
+        | "already-linked";
+    };
+
+export function linkCoach(
+  client: PrismaClient,
+  {
+    actorId,
+    teamId,
+    userId,
+    version,
+  }: { actorId: string; teamId: string; userId: string; version: string },
+): Promise<LinkCoachResult> {
+  return changeAccounts(client, actorId, async (tx) => {
+    const team = await lockTeam(tx, teamId);
+    if (!team) {
+      return { status: "not-found" as const };
+    }
+    if (isStale(version, team.updatedAt)) {
+      return { status: "stale" as const };
+    }
+    if (team.deactivatedAt) {
+      return { status: "team-inactive" as const };
+    }
+    const coach = await tx.user.findUnique({
+      where: { id: userId },
+      select: {
+        role: true,
+        deactivatedAt: true,
+        teams: { where: { id: teamId }, select: { id: true } },
+      },
+    });
+    if (!coach || coach.deactivatedAt) {
+      return { status: "coach-unavailable" as const };
+    }
+    if (coach.role !== "COACH") {
+      return { status: "not-coach" as const };
+    }
+    if (coach.teams.length > 0) {
+      return { status: "already-linked" as const };
+    }
+    const changed = await tx.team.update({
+      where: { id: teamId },
+      data: {
+        updatedAt: new Date(),
+        coaches: { connect: { id: userId } },
+      },
+      select: { updatedAt: true },
+    });
+    return {
+      status: "linked" as const,
+      version: changed.updatedAt.toISOString(),
+    };
+  });
+}
+
+export type UnlinkCoachResult =
+  | { status: "unlinked"; version: string }
+  | { status: "forbidden" | "not-found" | "stale" | "not-linked" };
+
+export function unlinkCoach(
+  client: PrismaClient,
+  {
+    actorId,
+    teamId,
+    userId,
+    version,
+  }: { actorId: string; teamId: string; userId: string; version: string },
+): Promise<UnlinkCoachResult> {
+  return changeAccounts(client, actorId, async (tx) => {
+    const team = await lockTeam(tx, teamId);
+    if (!team) {
+      return { status: "not-found" as const };
+    }
+    if (isStale(version, team.updatedAt)) {
+      return { status: "stale" as const };
+    }
+    const linked = await tx.team.findUnique({
+      where: { id: teamId },
+      select: { coaches: { where: { id: userId }, select: { id: true } } },
+    });
+    if (!linked || linked.coaches.length === 0) {
+      return { status: "not-linked" as const };
+    }
+    const changed = await tx.team.update({
+      where: { id: teamId },
+      data: {
+        updatedAt: new Date(),
+        coaches: { disconnect: { id: userId } },
+      },
+      select: { updatedAt: true },
+    });
+    return {
+      status: "unlinked" as const,
+      version: changed.updatedAt.toISOString(),
+    };
+  });
+}
+
 export type TeamOption = { id: string; name: string };
 
-// What the basket and the account form offer: the active teams only. A
-// deactivated team is still shown where it is history, never as a choice.
+// What the basket offers: the active teams only. A deactivated team is still
+// shown where it is history, never as a choice.
 export async function listActiveTeamsForCoach(
   client: Client,
   coachId: string,
 ): Promise<TeamOption[]> {
   const teams = await client.team.findMany({
     where: { deactivatedAt: null, coaches: { some: { id: coachId } } },
-    select: { id: true, name: true },
-  });
-  return byFrenchName(teams);
-}
-
-export async function listActiveTeams(client: Client): Promise<TeamOption[]> {
-  const teams = await client.team.findMany({
-    where: { deactivatedAt: null },
     select: { id: true, name: true },
   });
   return byFrenchName(teams);

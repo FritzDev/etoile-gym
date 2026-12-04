@@ -25,19 +25,15 @@ const createdUnseenMessage =
 
 type Errors = AccountErrors & { form?: string };
 
-export function NewAccountForm({
-  teams,
-}: {
-  teams: { id: string; name: string }[];
-}) {
+export function NewAccountForm() {
   const hydrated = useHydrated();
   const router = useRouter();
   const { link, awaitLink, forget } = useNewLink();
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [created, setCreated] = useState<{ userId: string; name: string }>();
-  // The fields follow the role chosen in them: remounting them after a reset
-  // puts the team field back when the next account is a coach.
+  // Remounting the fields after a reset shows the next account's defaults,
+  // including the coach role and its hint.
   const [fieldsKey, setFieldsKey] = useState(0);
 
   useLeaveScreen(() => setErrors({}));
@@ -53,10 +49,7 @@ export function NewAccountForm({
     // Kept now: React clears currentTarget once this handler waits.
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const parsed = accountSchema.safeParse({
-      ...Object.fromEntries(formData),
-      teamIds: formData.getAll("teamIds"),
-    });
+    const parsed = accountSchema.safeParse(Object.fromEntries(formData));
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message ?? "";
       fail(accountFieldErrors(parsed.error), message);
@@ -80,9 +73,6 @@ export function NewAccountForm({
 
     if (result.status === "invalid-fields") {
       fail(result.errors, Object.values(result.errors)[0] ?? "");
-    } else if (result.status === "invalid-teams") {
-      const message = refusalMessage(result.status);
-      fail({ teamIds: message }, message);
     } else if (result.status === "email-taken") {
       const message = emailTakenMessage(result.deactivated);
       fail({ email: message }, message);
@@ -126,8 +116,6 @@ export function NewAccountForm({
       <AccountFields
         key={fieldsKey}
         defaults={{ name: "", email: "", role: "COACH" }}
-        teams={teams}
-        defaultTeamIds={[]}
         errors={errors}
       />
       <Button

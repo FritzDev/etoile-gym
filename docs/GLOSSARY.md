@@ -25,7 +25,9 @@ is the single mapping between the two. Read it before naming anything; never int
 | sold out | — (worked out) | Épuisé | No available quantity in the listed size or colour, or in any active variant. A model with no active variant is not sold out |
 | basket | — (kept on the phone) | Panier | Lines chosen but not confirmed. Holds no stock |
 | team | `Team` | Équipe | A group a coach books for. Kept by admins, attached to coaches, deactivated rather than deleted |
-| coach of a team | `_CoachTeams` | — | The many-to-many between a team and its coaches |
+| coach of a team | `_CoachTeams` | — | The many-to-many between a team and its coaches, linked from the team's own screen |
+| attach a coach to a team | `Team.coaches` | Rattacher un coach | Link an active coach account to a team from the team's screen |
+| detach a coach | `Team.coaches` | Retirer un coach | Remove the link; reservations already made are unchanged |
 | reservation | `Reservation` | Réservation (résa) | What a coach has confirmed, for one team |
 | reservation line | `ReservationLine` | Ligne | One variant and a quantity |
 | short line | — | Stock insuffisant | A line that could not be booked at confirmation |
@@ -111,6 +113,7 @@ helps tell statuses apart (`docs/DECISIONS.md` → 041).
 | new account (`/portal/manage/accounts/new`) | Ajouter un compte |
 | account (`/portal/manage/accounts/[id]`) | Compte |
 | teams (admin, `/portal/manage/teams`) | Équipes |
+| team (admin, `/portal/manage/teams/[id]`) | Équipe |
 | colours (admin, `/portal/manage/colours`) | Couleurs |
 
 The management screen (`/portal/manage`) groups its pages into three titled sections, all reached
