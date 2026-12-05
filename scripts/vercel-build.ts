@@ -40,10 +40,33 @@ if (!plan.migrate) {
   process.exit(0);
 }
 
-console.log("Applying migrations over the direct connection.");
 // prisma7.config.ts reads DATABASE_URL: only this child process sees the
 // direct one.
-run("pnpm", ["exec", "prisma", "migrate", "deploy"], {
+const migrationEnv = {
   ...process.env,
   DATABASE_URL: plan.migrationDatabaseUrl,
-});
+};
+
+// Neon suspends an idle database after 5 minutes, and the connection that
+// wakes it can fail: the first T004 deployment got P1001 and its redeploy
+// worked. A retry is safe: applied migrations are skipped, and a migration
+// that really fails is recorded as failed, so every later attempt fails too.
+const attempts = 3;
+for (let attempt = 1; ; attempt++) {
+  console.log(
+    `Applying migrations over the direct connection (attempt ${attempt} of ${attempts}).`,
+  );
+  const result = spawnSync("pnpm", ["exec", "prisma", "migrate", "deploy"], {
+    stdio: "inherit",
+    env: migrationEnv,
+  });
+  if (result.status === 0) {
+    break;
+  }
+  if (attempt === attempts) {
+    console.error("pnpm exec prisma migrate deploy failed.");
+    process.exit(result.status ?? 1);
+  }
+  console.log("Retrying in 10 seconds, in case the database was waking up.");
+  await new Promise((resolve) => setTimeout(resolve, 10_000));
+}

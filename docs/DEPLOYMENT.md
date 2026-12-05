@@ -17,7 +17,8 @@ your password manager, never in the repository, an issue or a chat.
      and then skips `postinstall`, and the client in `src/generated` is not committed;
   3. builds the app (`pnpm run build`). The env check in `next.config.ts` stops a build that lacks
      a variable, so a deployment started by hand outside production, which gets no variables, fails;
-  4. in production only, runs `prisma migrate deploy` over the direct connection.
+  4. in production only, runs `prisma migrate deploy` over the direct connection, up to 3 times
+     10 seconds apart: the connection that wakes a sleeping Neon database can fail (P1001).
 - If any step fails, the deployment fails and the live one keeps serving. A build that fails leaves
   the database alone, because migrations run after the build.
 - Functions run in `fra1` (Frankfurt), next to the Neon database (`regions` in `vercel.json`).
@@ -60,7 +61,7 @@ Done once, by someone signed in to the club's Vercel and Neon accounts.
 2. Settings → Build and Deployment: Node.js **26.x** (the version of `.nvmrc`).
 3. Add the variables above, Production only, before the first deployment.
 4. Deploy `main`. In the deployment's build log, check that migrations ran
-   (`Applying migrations over the direct connection.`) and that the functions' region is `fra1`
+   (`Applying migrations over the direct connection`) and that the functions' region is `fra1`
    (Settings → Functions).
 5. Settings → Deployment Protection: keep the default. Previews are off anyway.
 
