@@ -1,11 +1,9 @@
 # Lessons learned
 Mistakes already made here and the rule each one gave. Read the rule in bold, then what happened and where. No secrets: the repository is public. Keep this file under 100 lines.
 
-**L1 — Before pushing, check the author and committer of every new commit: both must be a GitHub `users.noreply.github.com` address.** On T001 Git had no identity and built one from the computer's names: check `git log --format='%ae %ce' origin/main..HEAD`.
+**L1 — Before pushing, check the author and committer of every new commit: both must be a GitHub `users.noreply.github.com` address; and in every new clone or worktree run `git hook run pre-commit` before the first commit, because installing the hooks does not prove Git finds them.** On T001 Git had no identity and built one from the computer's names (check `git log --format='%ae %ce' origin/main..HEAD`); on T002 the worktree's `core.hooksPath` pointed at nothing (unset it per worktree, or pass `-c core.hooksPath=.husky/_`).
 
 **L2 — A check must fail when it cannot run: test that case, not only the finding.** On T001 gitleaks 8.30.1 exited 0 with no leaks when it could not read Git: `scripts/scan-secrets.sh` also fails when its log holds an error.
-
-**L3 — In every new clone or worktree, run `git hook run pre-commit` before the first commit: installing the hooks does not prove Git finds them.** On T002 the worktree's `core.hooksPath` pointed at nothing: unset it per worktree, or pass `-c core.hooksPath=.husky/_`.
 
 **L4 — When a test guards a protection, remove the protection and watch the test fail.** On T002 the no-secret-logged test still passed without `onAPIError: { throw: true }`: it failed before the code that setting protects (`src/lib/auth/auth-logs.integration.test.ts`).
 
@@ -97,3 +95,5 @@ show, and never give that field a default in the update schema.** On #63 saving 
 **L42 — A row below an infinite-scroll list cannot be clicked while that list is still loading its next page: scrolling to the row starts the load, which moves it and lets « Voir plus » take the click.** On #73 the catalogue test clicked an archived row under the active list; the click ran the list's Server Action and the archived model never opened, so wait for the section's final count, or open the row where that section cannot load, before clicking a row beneath it, and check that dropping the count from the row's back link still fails the test.
 
 **L43 — A list's default filter must leave the address out: give its option the empty value, and write the parameter only when the choice differs from the default.** On #81 the five status filters wrote `state=active` into every list address, load-more link and back link, so one view had two addresses; the active option now carries `""` and the query omits it, while a missing `state` still parses as active.
+
+**L44 — Close a dialog after a Server Action inside a `startTransition`, so it commits with the fresh render that the action's `refresh()` triggers, not a frame before it.** Closing the colour dialog outside a transition left the refreshed list pending while the end-to-end test typed in the filter, which can put the previous search term back and hide the row (`src/app/portal/manage/colours/colours-screen.tsx`; Next.js documents the wrap in `interactive-apps.md`). The same post-await close is still in the teams, accounts and catalogue forms.
