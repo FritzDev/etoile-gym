@@ -15,7 +15,6 @@ import {
 import type { Category, SizeType } from "@/generated/prisma/enums";
 import { categorySchema, colorSchema } from "@/lib/catalogue/catalogue-schemas";
 import type { ColourOption, ColourRef } from "@/lib/catalogue/colors";
-import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 import {
   colourFields,
   compareVariantOrder,
@@ -25,6 +24,7 @@ import {
   variantLabel,
   variantLabelSelect,
 } from "@/lib/catalogue/sizes";
+import { normalizeNameText } from "@/lib/core/name-text";
 import {
   defaultPageSize,
   encodePageCursor,
@@ -399,10 +399,10 @@ export function parseCatalogueFilters(
   const category = categorySchema.safeParse(firstValue(input.category));
   const color = colorSchema.safeParse(firstValue(input.color));
   const availability = firstValue(input.availability);
-  const size = normalizeCostumeText(firstValue(input.size) ?? "").slice(0, 10);
+  const size = normalizeNameText(firstValue(input.size) ?? "").slice(0, 10);
 
   return {
-    search: normalizeCostumeText(firstValue(input.q) ?? "").slice(0, 100),
+    search: normalizeNameText(firstValue(input.q) ?? "").slice(0, 100),
     category: category.success ? category.data : null,
     size: size === "" ? null : size,
     color: color.success ? color.data : null,

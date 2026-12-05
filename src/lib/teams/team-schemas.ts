@@ -2,11 +2,11 @@
 // docs/DECISIONS.md, 034: a team name has one spelling, is never blank, holds
 // at most 100 characters, and is unique ignoring case and accents.
 import { z } from "zod";
-import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
+import { normalizeNameText } from "@/lib/core/name-text";
 
 export const teamNameSchema = z
   .string({ error: "Saisissez le nom de l’équipe." })
-  .transform(normalizeCostumeText)
+  .transform(normalizeNameText)
   .pipe(
     z.string().min(1, { error: "Saisissez le nom de l’équipe." }).max(100, {
       error: "Le nom de l’équipe doit contenir au plus 100 caractères.",

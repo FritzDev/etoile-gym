@@ -3,11 +3,11 @@
 // at most 50 characters, and is unique ignoring case and accents. The swatch is
 // a #rrggbb, stored lowercase.
 import { z } from "zod";
-import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
+import { normalizeNameText } from "@/lib/core/name-text";
 
 export const colourNameSchema = z
   .string({ error: "Saisissez le nom de la couleur." })
-  .transform(normalizeCostumeText)
+  .transform(normalizeNameText)
   .pipe(
     z.string().min(1, { error: "Saisissez le nom de la couleur." }).max(50, {
       error: "Le nom de la couleur doit contenir au plus 50 caractères.",

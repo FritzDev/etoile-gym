@@ -1,9 +1,9 @@
-// The one spelling of a costume name (docs/DECISIONS.md, 028). A variant's size
-// is a fixed value, so no label is normalized any more (decision 035).
-// Invisible formatting characters are dropped, every kind of space becomes a
-// single space, the ends are trimmed, and the text is composed. The database
-// enforces the same spelling, so both sides of a write must agree.
-export function normalizeCostumeText(value: string) {
+// The one spelling of a name, shared by every domain that stores text the
+// database checks (docs/DECISIONS.md, 028 and 034). Invisible formatting
+// characters are dropped, every kind of space becomes a single space, the ends
+// are trimmed, and the text is composed. The database enforces the same
+// spelling, so both sides of a write must agree.
+export function normalizeNameText(value: string) {
   return (
     value
       // Zero-width spaces, joiners, soft hyphens, the byte-order mark and the
