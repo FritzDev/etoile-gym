@@ -136,7 +136,7 @@ export function parseAccountFilters(
     search: parseListSearch(input.q),
     role: role === "ADMIN" || role === "COACH" ? role : null,
     // Active accounts only unless the address asks otherwise
-    // (docs/DECISIONS.md, 049): an admin list never loads the deactivated ones
+    // (docs/DECISIONS.md, 050): an admin list never loads the deactivated ones
     // by default.
     state:
       state === "all" || state === "deactivated" ? state : ("active" as const),

@@ -949,7 +949,7 @@ describe("what the database holds", () => {
         // The admin catalogue's archived section (list pagination migration).
         'CostumeModel (catalogue_name_key(name), id) WHERE ("archivedAt" IS NOT NULL)',
         // The admin catalogue's « Tous » state, which has no predicate: the
-        // partial indexes above cannot serve its order (049 migration).
+        // partial indexes above cannot serve its order (050 migration).
         "CostumeModel (catalogue_name_key(name), id)",
         "CostumeModel unique (id)",
         'Reservation unique ("coachId", "submissionId")',

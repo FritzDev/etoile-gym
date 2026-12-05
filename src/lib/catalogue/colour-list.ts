@@ -72,7 +72,7 @@ export function parseColourFilters(input: ColourFiltersInput): ColourFilters {
   return {
     search: parseListSearch(input.q),
     // Active rows only unless the address asks otherwise (docs/DECISIONS.md,
-    // 049): an admin list never loads the archived rows by default.
+    // 050): an admin list never loads the archived rows by default.
     state:
       state === "all" || state === "deactivated" ? state : ("active" as const),
   };

@@ -40,7 +40,7 @@ type ModelPage = {
 };
 
 // The admin catalogue, one list with the status filter in the address
-// (docs/DECISIONS.md, 049). An archived row stays in the same list and page
+// (docs/DECISIONS.md, 050). An archived row stays in the same list and page
 // count, marked and restorable from its menu.
 export function CatalogueModels({
   page,

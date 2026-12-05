@@ -434,7 +434,7 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
 - **Why**: admins also coach or hand out costumes at the club, so they need teams and a basket like anyone who books. Clearing a coach's teams on promotion made the new admin lose the teams they still coached, and refusing an admin on the team screen left no way to give them one back.
 - **Consequences**: the team's membership rules are unchanged for coaches, and a team's count now includes an active admin. The `not-coach` refusal disappears; `coach-unavailable` becomes `account-unavailable` in the team messages. Booking on behalf of another person's team is still out of scope. Unit, integration (real PostgreSQL, including an admin's confirmation and the refused teams) and end-to-end tests keep the rules.
 
-## 049 — Admin lists show archived rows only on request
+## 050 — Admin lists show archived rows only on request
 
 - **Decision**: the admin lists of accounts, teams, colours and costume models, and a model's sizes, carry a « Statut » filter whose value is in the address (`state`) and is applied by the database query. The default is the active state; « Archivés » (or « Désactivés ») and « Tous » are explicit choices, so an unrequested archived row is never fetched. The admin catalogue and a model's sizes keep one list and one `p` page count; the separate active and archived sections and their `pa` count of 048 are retired.
   - An archived row keeps the same row in the same list, marked with a status label and offering « Réactiver » or « Restaurer » in its menu. Reactivating refreshes the screen without changing the address, so the filter and the loaded pages stay.

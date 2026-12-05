@@ -142,7 +142,7 @@ export function parseModelFilters(input: ModelFiltersInput): ModelFilters {
     search: parseListSearch(input.q),
     category: category.success ? category.data : null,
     // Active models only unless the address asks otherwise
-    // (docs/DECISIONS.md, 049): an admin list never loads the archived ones by
+    // (docs/DECISIONS.md, 050): an admin list never loads the archived ones by
     // default.
     state:
       state === "all" || state === "archived" ? state : ("active" as const),
@@ -201,7 +201,7 @@ async function readModelIdRows(
 
 // The admin catalogue, one page at a time: active models unless the address
 // asks for the archived ones or all of them, and applied by the query so an
-// unrequested state is never read (docs/DECISIONS.md, 049).
+// unrequested state is never read (docs/DECISIONS.md, 050).
 export async function readModelPages(
   client: Client,
   filters: ModelFilters,
@@ -234,7 +234,7 @@ export function parseVariantState(
 ): VariantStateFilter {
   const state = firstListValue(input);
   // Active sizes only unless the address asks otherwise: an admin list never
-  // loads the archived ones by default (docs/DECISIONS.md, 049).
+  // loads the archived ones by default (docs/DECISIONS.md, 050).
   return state === "all" || state === "archived" ? state : "active";
 }
 

@@ -77,7 +77,7 @@ export function parseTeamFilters(input: TeamFiltersInput): TeamFilters {
   return {
     search: parseListSearch(input.q),
     // Active rows only unless the address asks otherwise (docs/DECISIONS.md,
-    // 049): an admin list never loads the deactivated rows by default.
+    // 050): an admin list never loads the deactivated rows by default.
     state:
       state === "all" || state === "deactivated" ? state : ("active" as const),
   };
