@@ -5,8 +5,8 @@
 import { z } from "zod";
 import type { SizeType } from "@/generated/prisma/enums";
 import { largestColourCount } from "@/lib/catalogue/colors";
-import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 import { isSizeValue } from "@/lib/catalogue/sizes";
+import { normalizeNameText } from "@/lib/core/name-text";
 
 export const categorySchema = z.enum(["BOTTOM", "TOP", "DRESS_JUMPSUIT"], {
   error: "Choisissez une catégorie.",
@@ -25,7 +25,7 @@ export const sizeTypeSchema = z.enum(
 function costumeText(max: number, required: string, tooLong: string) {
   return z
     .string({ error: required })
-    .transform(normalizeCostumeText)
+    .transform(normalizeNameText)
     .pipe(z.string().min(1, { error: required }).max(max, { error: tooLong }));
 }
 

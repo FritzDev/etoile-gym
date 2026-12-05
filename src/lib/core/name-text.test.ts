@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
+import { normalizeNameText } from "@/lib/core/name-text";
 
-describe("normalizeCostumeText", () => {
+describe("normalizeNameText", () => {
   test.each([
     ["a zero-width space", "Tu\u200Btus", "Tutus"],
     ["a zero-width joiner", "Tu\u200Ctus", "Tutus"],
@@ -21,17 +21,17 @@ describe("normalizeCostumeText", () => {
     ["a control character between two spaces", "A \u0001 B", "A B"],
     ["a NUL between spaces", "A \u0000  B", "A B"],
   ])("removes or folds %s", (_name, value, expected) => {
-    expect(normalizeCostumeText(value)).toBe(expected);
+    expect(normalizeNameText(value)).toBe(expected);
   });
 
   test("keeps the spelling the database accepts", () => {
-    expect(normalizeCostumeText("TU 4-5 ans")).toBe("TU 4-5 ans");
-    expect(normalizeCostumeText("bleu marine")).toBe("bleu marine");
+    expect(normalizeNameText("TU 4-5 ans")).toBe("TU 4-5 ans");
+    expect(normalizeNameText("bleu marine")).toBe("bleu marine");
   });
 
   test("does nothing twice", () => {
-    const once = normalizeCostumeText("  5\u00A0 ans\u200B ");
+    const once = normalizeNameText("  5\u00A0 ans\u200B ");
 
-    expect(normalizeCostumeText(once)).toBe(once);
+    expect(normalizeNameText(once)).toBe(once);
   });
 });

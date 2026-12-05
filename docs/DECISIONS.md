@@ -442,3 +442,9 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
   - Coach screens keep reading only active rows: the coach catalogue, the basket and the reservation screens ignore a `state` value in the address.
 - **Why**: deactivated and archived rows were hidden on separate screens or mixed into the lists without a way to choose. Admins had to leave the list to find a row to restore, and a list that always read them paid for rows nobody asked for.
 - **Consequences**: an admin who opens a list without a filter sees the active rows only; the archived row left the list after a deactivation or an archive, and is found again by choosing the archived or all state. A shared link keeps the chosen state. A new admin list follows this entry: a `state` filter in the address, defaulting to active, applied in its query. The catalogue's « Tous » state has no predicate to match the partial indexes of 044 and 048, so `20261205000000_catalogue_all_state_index` adds a full index on the name key then id; the partial ones still serve a requested active or archived state.
+
+## 051 — Shared name normalization lives in core
+
+- **Decision**: the spelling rule for user-typed names is `normalizeNameText`, in `src/lib/core/name-text.ts`. The catalogue's costume and colour schemas, the teams' schema and later domains that store a checked name use it; its test sits beside it. This supersedes the word "text" in 031's list of the `catalogue/` folder.
+- **Why**: costume, colour and team names all keep one spelling, and the rule belongs to no single domain. A costume-specific name and path made the teams schema import from the catalogue and hid the sharing.
+- **Consequences**: a new domain normalizes names with `normalizeNameText` rather than writing its own rule, so both sides of every write keep agreeing with the database checks of 028 and 034.

@@ -6,7 +6,6 @@ import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { Category, SizeType } from "@/generated/prisma/enums";
 import { categorySchema } from "@/lib/catalogue/catalogue-schemas";
 import type { ColourRef } from "@/lib/catalogue/colors";
-import { normalizeCostumeText } from "@/lib/catalogue/costume-text";
 import {
   colourFields,
   compareVariantOrder,
@@ -14,6 +13,7 @@ import {
   variantLabel,
   variantLabelSelect,
 } from "@/lib/catalogue/sizes";
+import { normalizeNameText } from "@/lib/core/name-text";
 import {
   defaultPageSize,
   firstListValue,
@@ -331,7 +331,7 @@ export async function addModel(
     }
     const model = await tx.costumeModel.create({
       data: {
-        name: normalizeCostumeText(name),
+        name: normalizeNameText(name),
         category,
         colours: { create: colors.map((colourId) => ({ colourId })) },
       },
@@ -366,7 +366,7 @@ export async function editModel(
     await tx.costumeModel.update({
       where: { id: costumeModelId },
       data: {
-        name: normalizeCostumeText(name),
+        name: normalizeNameText(name),
         category,
         colours: {
           deleteMany: {},
