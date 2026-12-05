@@ -121,12 +121,17 @@ that is not ready.
 
 ### Branch rules
 
-Set once, by a repository admin, in GitHub → Settings → Rules → Rulesets:
+Set once, by a repository admin: GitHub → Settings → Rules → Rulesets → New ruleset → **Import a
+ruleset**, with `.github/rulesets/main.json`, then `.github/rulesets/dev.json` once `dev` exists.
+They say:
 
 - `main`: require a pull request and the CI checks; allowed merge method **Merge** only; block force
   pushes and deletion.
 - `dev`: require a pull request and the CI checks; allowed merge method **Squash** only, as task
   pull requests have always been merged; block force pushes and deletion.
+
+The CI checks are the four job names of `.github/workflows/ci.yml`, from the GitHub Actions app.
+Renaming a job means updating both files and re-importing them. No one can bypass the rules.
 
 ## Migrations
 
