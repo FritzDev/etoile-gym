@@ -86,6 +86,69 @@ const inputOf = (
   lines,
 });
 
+describe("the account's team", () => {
+  test("an admin linked to a team books for it", async () => {
+    await openWindow();
+    const admin = await db.user.create({
+      data: {
+        name: "Alex Exemple",
+        email: `admin-${randomUUID()}@example.com`,
+        role: "ADMIN",
+      },
+    });
+    const team = await createTeam(db, {
+      name: "Équipe d'exemple",
+      coachIds: [admin.id],
+    });
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 5 });
+
+    const outcome = await confirm({
+      coachId: admin.id,
+      teamId: team.id,
+      submissionId: randomUUID(),
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+
+    expect(outcome.status).toBe("booked");
+    if (outcome.status !== "booked") {
+      throw new Error("the admin's confirmation did not book");
+    }
+    expect(
+      await db.reservation.findUniqueOrThrow({
+        where: { id: outcome.reservationId },
+      }),
+    ).toMatchObject({
+      coachId: admin.id,
+      teamId: team.id,
+      teamName: team.name,
+    });
+  });
+
+  test("an admin books nothing for a team they are not linked to", async () => {
+    await openWindow();
+    const admin = await db.user.create({
+      data: {
+        name: "Alex Exemple",
+        email: `admin-${randomUUID()}@example.com`,
+        role: "ADMIN",
+      },
+    });
+    const team = await createTeam(db, { name: "Équipe d'exemple" });
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 5 });
+
+    expect(
+      await confirm({
+        coachId: admin.id,
+        teamId: team.id,
+        submissionId: randomUUID(),
+        lines: [{ variantId: variant.id, quantity: 1 }],
+      }),
+    ).toEqual({ status: "team-unavailable" });
+    expect(await reservationCount()).toBe(0);
+    expect(await availableOf(variant.id)).toBe(5);
+  });
+});
+
 describe("what a confirmation books", () => {
   test("books every line and stores the reservation with its answer", async () => {
     const { coach } = await basketReady();

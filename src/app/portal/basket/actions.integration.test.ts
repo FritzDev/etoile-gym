@@ -49,7 +49,8 @@ async function signedIn(role: "ADMIN" | "COACH") {
   const user = await createAccount({ role });
   const { cookie } = await signInAs(user.email, user.password);
   incoming.cookie = cookie;
-  // A coach books for their own team; an admin has none.
+  // A coach books for their own team; a plain admin has none. A test links an
+  // admin to a team when it needs one (docs/DECISIONS.md, 049).
   const team =
     role === "COACH"
       ? await createTeam(db, {
@@ -151,8 +152,33 @@ describe("who may confirm a basket", () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
-  test("an admin has no team, so books nothing", async () => {
-    await signedIn("ADMIN");
+  test("an admin linked to a team books for it", async () => {
+    const admin = await signedIn("ADMIN");
+    const team = await createTeam(db, {
+      name: `Équipe ${randomUUID()}`,
+      coachIds: [admin.id],
+    });
+    const { id } = await openBasket();
+
+    const result = await actions.confirmBasket(basketInput(team.id, id));
+
+    expect(result).toEqual({
+      status: "booked",
+      reservationId: expect.any(String),
+      lines: [{ status: "booked", variantId: id, label: "S", quantity: 2 }],
+    });
+    expect(await stateOf(id)).toEqual({ reservations: 1, availableQty: 3 });
+    const reservation = await db.reservation.findFirstOrThrow();
+    expect(reservation).toMatchObject({
+      coachId: admin.id,
+      teamId: team.id,
+      teamName: team.name,
+      status: "RESERVED",
+    });
+  });
+
+  test("an admin with no team books nothing", async () => {
+    const admin = await signedIn("ADMIN");
     const { id } = await openBasket();
     const before = await stateOf(id);
 
@@ -160,6 +186,9 @@ describe("who may confirm a basket", () => {
       status: "team-unavailable",
     });
     expect(await stateOf(id)).toEqual(before);
+    expect(await db.reservation.count({ where: { coachId: admin.id } })).toBe(
+      0,
+    );
     expect(refresh).not.toHaveBeenCalled();
   });
 });
@@ -209,6 +238,38 @@ describe("the team of the basket", () => {
     }
 
     expect(await stateOf(id)).toEqual(before);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  test("an admin books nothing for an unknown, inactive or foreign team", async () => {
+    const admin = await signedIn("ADMIN");
+    await openWindow();
+    const { id } = await createVariant(db, { totalQty: 5 });
+    const other = await createAccount({ role: "COACH" });
+    const inactive = await createTeam(db, {
+      name: `Inactive ${randomUUID()}`,
+      coachIds: [admin.id],
+    });
+    await db.team.update({
+      where: { id: inactive.id },
+      data: { deactivatedAt: new Date() },
+    });
+    const foreign = await createTeam(db, {
+      name: `Étrangère ${randomUUID()}`,
+      coachIds: [other.id],
+    });
+    const before = await stateOf(id);
+
+    for (const teamId of [randomUUID(), inactive.id, foreign.id]) {
+      expect(await actions.confirmBasket(basketInput(teamId, id))).toEqual({
+        status: "team-unavailable",
+      });
+    }
+
+    expect(await stateOf(id)).toEqual(before);
+    expect(await db.reservation.count({ where: { coachId: admin.id } })).toBe(
+      0,
+    );
     expect(refresh).not.toHaveBeenCalled();
   });
 

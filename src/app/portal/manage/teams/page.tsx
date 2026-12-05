@@ -33,7 +33,7 @@ export default function TeamsPage({
             Équipes
           </h1>
           <CardDescription>
-            Les équipes pour lesquelles les coaches réservent, et les coaches
+            Les équipes pour lesquelles les comptes réservent, et les comptes
             rattachés. Ouvrez une équipe pour en rattacher un.
           </CardDescription>
         </CardHeader>

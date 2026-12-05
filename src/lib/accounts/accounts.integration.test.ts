@@ -285,7 +285,7 @@ describe("a coach's teams", () => {
     ).toEqual({ teams: [{ id: team.id }] });
   });
 
-  test("a stale form saves nothing, and promoting a coach clears their teams", async () => {
+  test("a stale form saves nothing, and a role change keeps the teams", async () => {
     const admin = await member("ADMIN");
     const coach = await member();
     const team = await createTeam(db, {
@@ -331,19 +331,42 @@ describe("a coach's teams", () => {
         role: "ADMIN",
       }),
     ).toMatchObject({ status: "updated" });
+    // A promotion keeps the team: an admin can book for it like a coach
+    // (docs/DECISIONS.md, 049).
     expect(
       await db.user.findUniqueOrThrow({
         where: { id: coach.id },
         select: { teams: { select: { id: true } } },
       }),
-    ).toEqual({ teams: [] });
-    // The cleared link is a membership change: an older team screen is stale.
+    ).toEqual({ teams: [{ id: team.id }] });
+
+    // So does a demotion.
+    const promoted = await db.user.findUniqueOrThrow({
+      where: { id: coach.id },
+    });
+    expect(
+      await editAccount(db, {
+        actorId: admin.id,
+        userId: coach.id,
+        version: promoted.updatedAt.toISOString(),
+        name: "Camille Exemple",
+        email: coach.email,
+        role: "COACH",
+      }),
+    ).toMatchObject({ status: "updated" });
+    expect(
+      await db.user.findUniqueOrThrow({
+        where: { id: coach.id },
+        select: { teams: { select: { id: true } } },
+      }),
+    ).toEqual({ teams: [{ id: team.id }] });
+    // No membership changed, so the team screen is not stale.
     expect(
       await db.team.findUniqueOrThrow({
         where: { id: team.id },
         select: { updatedAt: true },
       }),
-    ).not.toEqual(teamBefore);
+    ).toEqual(teamBefore);
   });
 
   test("a deactivated team stays attached when another field changes", async () => {

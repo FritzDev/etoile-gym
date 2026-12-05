@@ -29,7 +29,7 @@ was handed out or what came back.
 ### Users
 
 - About 30 **coaches**, mostly on phones, not technical.
-- 1 or 2 **admins** (costume managers). An admin has no team, so does not book (decision 034).
+- 1 or 2 **admins** (costume managers). An admin may also coach, so can be linked to teams and book like a coach (decision 049).
 - Use is seasonal: heavy for a few weeks around the gala, almost idle the rest of the year.
 
 ### Features
@@ -199,11 +199,11 @@ reserved or checked out.
 | Action | Coach | Admin |
 | --- | --- | --- |
 | Browse the catalogue | yes | yes |
-| Book while the window is open | yes | no (an admin has no team) |
+| Book while the window is open | yes | yes |
 | See, cancel and edit own reservations before checkout | yes | yes |
 | See all reservations, cancel any before checkout, check out, record returns | no | yes |
 | Manage the catalogue, colours, the booking window, teams and accounts | no | yes |
-| Book for one of their own teams | yes | no team, so no |
+| Book for one of their own teams | yes | yes, once linked to a team |
 
 Nothing is visible without signing in, except the sign-in and activation screens. Every Server
 Action, route handler and page checks the session, that the account is active, and the role, on the

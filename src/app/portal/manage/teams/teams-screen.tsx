@@ -103,7 +103,7 @@ export function TeamsScreen({
             Équipes
           </h2>
           <CardDescription>
-            Un coach ne peut réserver que pour les équipes qui lui sont
+            Un compte ne peut réserver que pour les équipes qui lui sont
             rattachées. Ouvrez une équipe pour en rattacher un.
           </CardDescription>
         </CardHeader>
@@ -132,11 +132,11 @@ export function TeamsScreen({
   );
 }
 
-function coachCountLabel(count: number) {
+function accountCountLabel(count: number) {
   if (count === 0) {
-    return "Aucun coach rattaché.";
+    return "Aucun compte rattaché.";
   }
-  return `${count} coach${count > 1 ? "s" : ""} rattaché${count > 1 ? "s" : ""}.`;
+  return `${count} compte${count > 1 ? "s" : ""} rattaché${count > 1 ? "s" : ""}.`;
 }
 
 function AddTeam() {
@@ -231,7 +231,7 @@ function AddTeam() {
           <DialogHeader>
             <DialogTitle>Nouvelle équipe</DialogTitle>
             <DialogDescription>
-              Le nom sert aux coaches dans le panier. Il est unique, sans tenir
+              Le nom sert aux comptes dans le panier. Il est unique, sans tenir
               compte des majuscules ni des accents.
             </DialogDescription>
           </DialogHeader>
@@ -403,7 +403,7 @@ function TeamRow({ team, from }: { team: TeamSummary; from: string }) {
           {team.name}
         </Link>
         <p className="text-sm text-muted-foreground">
-          {coachCountLabel(team.coachCount)}
+          {accountCountLabel(team.accountCount)}
         </p>
       </div>
       <DropdownMenu>
@@ -452,7 +452,7 @@ function TeamRow({ team, from }: { team: TeamSummary; from: string }) {
           <DialogHeader>
             <DialogTitle className="break-words">Modifier l’équipe</DialogTitle>
             <DialogDescription>
-              Le nom sert aux coaches dans le panier. Il est unique, sans tenir
+              Le nom sert aux comptes dans le panier. Il est unique, sans tenir
               compte des majuscules ni des accents.
             </DialogDescription>
           </DialogHeader>
@@ -478,7 +478,7 @@ function TeamRow({ team, from }: { team: TeamSummary; from: string }) {
               <FieldError id={nameErrorId} message={errors.name} />
             </div>
             <p className="text-sm text-muted-foreground">
-              {coachCountLabel(team.coachCount)}
+              {accountCountLabel(team.accountCount)}
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               <Button
@@ -505,7 +505,7 @@ function TeamRow({ team, from }: { team: TeamSummary; from: string }) {
       <ConfirmDialog
         open={confirming}
         title={`Désactiver l’équipe « ${team.name} » ?`}
-        message="Elle ne sera plus proposée aux coaches ; ses réservations restent."
+        message="Elle ne sera plus proposée dans le panier ; ses réservations restent."
         pending={pending}
         onConfirm={() => void changeState(false)}
         onCancel={() => setConfirming(false)}

@@ -37,9 +37,9 @@ export type AccountSummary = {
   email: string;
   role: Role;
   state: AccountState;
-  // The teams a coach books for, deactivated ones included. They are linked
-  // from the team's own screen (docs/DECISIONS.md, 047); the person's summary
-  // only shows the active ones. An admin has none.
+  // The teams an account books for, deactivated ones included. They are linked
+  // from the team's own screen (docs/DECISIONS.md, 047 and 049); the person's
+  // summary only shows the active ones. An admin may have teams too.
   teams: PersonTeam[];
   // The unused link, if any. A deactivated account has none that works.
   link: { expiresAt: Date; expired: boolean } | null;
@@ -384,17 +384,6 @@ export function editAccount(
       return { status: "last-admin" as const };
     }
 
-    // A promotion clears the coach's teams. Their screens hold the team's
-    // version, and a membership change must move it, even one made here, or an
-    // unlink from an older screen would answer "not-linked" instead of "stale".
-    const clearedTeams =
-      role === "ADMIN"
-        ? await tx.team.findMany({
-            where: { coaches: { some: { id: userId } } },
-            select: { id: true },
-          })
-        : [];
-
     await tx.user.update({
       where: { id: userId },
       data: {
@@ -404,18 +393,11 @@ export function editAccount(
         // The version the next edit form gets must move with every change, so a
         // second stale form is refused too.
         updatedAt: new Date(),
-        // An admin has no team. Teams are linked from the team side, so an
-        // edit that keeps the coach role leaves them as they are; a promotion
-        // clears them.
-        ...(role === "ADMIN" ? { teams: { set: [] } } : {}),
+        // Teams are linked from the team side and stay with the account when
+        // its role changes: an admin may book for a team like a coach
+        // (docs/DECISIONS.md, 049).
       },
     });
-    if (clearedTeams.length > 0) {
-      await tx.team.updateMany({
-        where: { id: { in: clearedTeams.map(({ id }) => id) } },
-        data: { updatedAt: new Date() },
-      });
-    }
     // A link made for a coach must not open an admin account, and an open
     // session must not gain rights or outlive the address it signed in with.
     const accessEnded = emailChanged || roleChanged;

@@ -40,7 +40,7 @@ export type TeamStateResult =
     }
   | { status: "not-found" | "already-deactivated" | "not-deactivated" };
 
-export type LinkCoachResult =
+export type LinkAccountResult =
   | Refusal
   | { status: "linked" }
   | {
@@ -48,12 +48,11 @@ export type LinkCoachResult =
         | "not-found"
         | "stale"
         | "team-inactive"
-        | "coach-unavailable"
-        | "not-coach"
+        | "account-unavailable"
         | "already-linked";
     };
 
-export type UnlinkCoachResult =
+export type UnlinkAccountResult =
   | Refusal
   | { status: "unlinked" }
   | { status: "not-found" | "stale" | "not-linked" };
@@ -116,7 +115,7 @@ export async function reactivateTeam(input: unknown): Promise<TeamStateResult> {
   return changeTeamState(input, false);
 }
 
-export async function linkCoach(input: unknown): Promise<LinkCoachResult> {
+export async function linkAccount(input: unknown): Promise<LinkAccountResult> {
   const access = await checkAccess("ADMIN");
   if (!access.allowed) {
     return { status: access.reason };
@@ -126,8 +125,8 @@ export async function linkCoach(input: unknown): Promise<LinkCoachResult> {
     return { status: "invalid" };
   }
 
-  return attempt("Coach link failed", async () => {
-    const result = await teams.linkCoach(db, {
+  return attempt("Account link failed", async () => {
+    const result = await teams.linkAccount(db, {
       ...parsed.data,
       actorId: access.user.id,
     });
@@ -136,7 +135,9 @@ export async function linkCoach(input: unknown): Promise<LinkCoachResult> {
   });
 }
 
-export async function unlinkCoach(input: unknown): Promise<UnlinkCoachResult> {
+export async function unlinkAccount(
+  input: unknown,
+): Promise<UnlinkAccountResult> {
   const access = await checkAccess("ADMIN");
   if (!access.allowed) {
     return { status: access.reason };
@@ -146,8 +147,8 @@ export async function unlinkCoach(input: unknown): Promise<UnlinkCoachResult> {
     return { status: "invalid" };
   }
 
-  return attempt("Coach unlink failed", async () => {
-    const result = await teams.unlinkCoach(db, {
+  return attempt("Account unlink failed", async () => {
+    const result = await teams.unlinkAccount(db, {
       ...parsed.data,
       actorId: access.user.id,
     });

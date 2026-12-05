@@ -12,7 +12,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
 import { useLeaveScreen } from "@/components/use-leave-screen";
-import type { Role } from "@/generated/prisma/enums";
 import {
   applyConfirmationToStoredBasket,
   type Basket,
@@ -27,7 +26,6 @@ import {
 } from "@/lib/basket/basket";
 import type { BasketAvailabilityLine } from "@/lib/basket/basket-availability";
 import {
-  basketAdminNoTeamMessage,
   basketAvailabilityFailedMessage,
   basketEmptyMessage,
   basketHoldsNoStockMessage,
@@ -83,14 +81,12 @@ function phoneStorage(): Storage | null {
 // and the confirmation waits for the server (docs/DECISIONS.md, 008).
 export function BasketScreen({
   userId,
-  role,
   windowStatus,
   teams,
 }: {
   userId: string;
-  role: Role;
   windowStatus: BookingWindowStatus;
-  // The coach's own active teams, the only teams the basket may offer.
+  // The account's own active teams, the only teams the basket may offer.
   teams: { id: string; name: string }[];
 }) {
   const pathname = usePathname();
@@ -485,7 +481,7 @@ export function BasketScreen({
 
       {loaded && teams.length === 0 ? (
         <Hint tone="warning" live>
-          {role === "ADMIN" ? basketAdminNoTeamMessage : basketNoTeamMessage}
+          {basketNoTeamMessage}
         </Hint>
       ) : null}
 

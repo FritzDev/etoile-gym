@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
 import { bookingWindowStatus } from "@/lib/booking/booking-window";
 import { db } from "@/lib/core/db";
-import { listActiveTeamsForCoach } from "@/lib/teams/teams";
+import { listActiveTeamsForAccount } from "@/lib/teams/teams";
 import { BasketScreen } from "./basket-screen";
 
 export const metadata: Metadata = { title: "Panier" };
@@ -24,16 +24,11 @@ async function Basket() {
   const user = await requireAccess("COACH");
   const [windowStatus, teams] = await Promise.all([
     bookingWindowStatus(db),
-    listActiveTeamsForCoach(db, user.id),
+    listActiveTeamsForAccount(db, user.id),
   ]);
 
   return (
-    <BasketScreen
-      userId={user.id}
-      role={user.role}
-      windowStatus={windowStatus}
-      teams={teams}
-    />
+    <BasketScreen userId={user.id} windowStatus={windowStatus} teams={teams} />
   );
 }
 

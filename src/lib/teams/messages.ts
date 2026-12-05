@@ -9,11 +9,10 @@ export const teamRefusals = {
   stale:
     "Cette équipe a été modifiée entre-temps. Rechargez la page et recommencez.",
   "team-inactive":
-    "Cette équipe est désactivée. Réactivez-la avant d’y rattacher un coach.",
-  "coach-unavailable": "Ce compte est introuvable ou désactivé.",
-  "not-coach": "Seuls les coaches peuvent être rattachés à une équipe.",
-  "already-linked": "Ce coach est déjà rattaché à cette équipe.",
-  "not-linked": "Ce coach n’est pas rattaché à cette équipe.",
+    "Cette équipe est désactivée. Réactivez-la avant d’y rattacher un compte.",
+  "account-unavailable": "Ce compte est introuvable ou désactivé.",
+  "already-linked": "Ce compte est déjà rattaché à cette équipe.",
+  "not-linked": "Ce compte n’est pas rattaché à cette équipe.",
 } as const;
 
 export function teamRefusalMessage(status: keyof typeof teamRefusals) {
@@ -27,11 +26,11 @@ export function teamNameTakenMessage(deactivated: boolean) {
 }
 
 export const teamDeactivatedMessage =
-  "Équipe désactivée. Elle n’est plus proposée aux coaches ; les réservations déjà faites la gardent.";
+  "Équipe désactivée. Elle n’est plus proposée dans le panier ; les réservations déjà faites la gardent.";
 
 export const teamReactivatedMessage =
-  "Équipe réactivée. Les coaches rattachés peuvent de nouveau la choisir.";
+  "Équipe réactivée. Les comptes rattachés peuvent de nouveau la choisir.";
 
-export const coachLinkedMessage = "Coach rattaché à l’équipe.";
-export const coachUnlinkedMessage =
-  "Coach retiré de l’équipe. Les réservations déjà faites restent inchangées.";
+export const accountLinkedMessage = "Compte rattaché à l’équipe.";
+export const accountUnlinkedMessage =
+  "Compte retiré de l’équipe. Les réservations déjà faites restent inchangées.";
