@@ -40,9 +40,9 @@ import {
 } from "@/lib/reservations/returns";
 import {
   parseTeamFilters,
-  readTeamCoachesPages,
+  readTeamAccountsPages,
   readTeamsPages,
-  type TeamCoach,
+  type TeamAccount,
   type TeamSummary,
 } from "@/lib/teams/teams";
 
@@ -131,9 +131,9 @@ export async function loadTeamsPage(
 }
 
 // The members of one team, one page at a time. An admin only.
-export async function loadTeamCoachesPage(
+export async function loadTeamAccountsPage(
   input: unknown,
-): Promise<ListPageResult<TeamCoach>> {
+): Promise<ListPageResult<TeamAccount>> {
   const access = await checkAccess("ADMIN");
   if (!access.allowed) {
     return { status: "refused" };
@@ -151,7 +151,7 @@ export async function loadTeamCoachesPage(
   if (cursor === null) {
     return { status: "invalid" };
   }
-  const page = await readTeamCoachesPages(db, parsed.data.filters, 1, cursor);
+  const page = await readTeamAccountsPages(db, parsed.data.filters, 1, cursor);
   return { status: "ok", items: page.items, nextCursor: page.nextCursor };
 }
 

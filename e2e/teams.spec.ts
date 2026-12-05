@@ -188,7 +188,7 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
   await expect(
     toast(
       page,
-      "Équipe désactivée. Elle n’est plus proposée aux coaches ; les réservations déjà faites la gardent.",
+      "Équipe désactivée. Elle n’est plus proposée dans le panier ; les réservations déjà faites la gardent.",
     ).last(),
   ).toBeVisible();
   await closeToasts(page);
@@ -197,7 +197,7 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
   await expect(
     toast(
       page,
-      "Équipe réactivée. Les coaches rattachés peuvent de nouveau la choisir.",
+      "Équipe réactivée. Les comptes rattachés peuvent de nouveau la choisir.",
     ).last(),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
@@ -208,7 +208,7 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
     .getByRole("link", { name: renamed })
     .click();
   await expect(heading(page, renamed)).toBeVisible();
-  const search = page.getByRole("combobox", { name: "Rattacher un coach" });
+  const search = page.getByRole("combobox", { name: "Rattacher un compte" });
   await search.click();
   await search.fill(coach.email);
   await page
@@ -216,8 +216,8 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
     .filter({ hasText: coach.email })
     .filter({ visible: true })
     .click();
-  await expect(toast(page, "Coach rattaché à l’équipe.").last()).toBeVisible();
-  const linked = main(page).locator(`[data-team-coach="${coach.id}"]`);
+  await expect(toast(page, "Compte rattaché à l’équipe.").last()).toBeVisible();
+  const linked = main(page).locator(`[data-team-account="${coach.id}"]`);
   await expect(linked).toBeVisible();
   await expect(linked).toContainText(coach.email);
   await expectNoSidewaysScroll(page);
@@ -253,18 +253,18 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
     .click();
   await expect(heading(page, renamed)).toBeVisible();
   await main(page)
-    .locator(`[data-team-coach="${coach.id}"]`)
+    .locator(`[data-team-account="${coach.id}"]`)
     .getByRole("button", { name: `Retirer ${coach.name} de l’équipe` })
     .click();
   await dialog(page).getByRole("button", { name: "Confirmer" }).click();
   await expect(
     toast(
       page,
-      "Coach retiré de l’équipe. Les réservations déjà faites restent inchangées.",
+      "Compte retiré de l’équipe. Les réservations déjà faites restent inchangées.",
     ).last(),
   ).toBeVisible();
   await expect(
-    main(page).locator(`[data-team-coach="${coach.id}"]`),
+    main(page).locator(`[data-team-account="${coach.id}"]`),
   ).toHaveCount(0);
   expect(
     await accounts.client.team.findUniqueOrThrow({
@@ -291,7 +291,45 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
   ).toBe(renamed);
 });
 
-test("the team's search offers every active coach who is not linked, even one waiting for activation", async ({
+test("an admin linked to a team books for it like a coach", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const teamName = `Gestionnaires ${token}`;
+  const modelName = `Tutus gestionnaires ${token}`;
+  const label = "7 ans";
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  const team = await accounts.newTeam({
+    name: teamName,
+    coachIds: [admin.id],
+  });
+  await openBookingWindow(accounts);
+  const { model } = await createVariant(accounts, modelName, "7");
+
+  await signIn(page, admin);
+  await addToBasket(page, model.id, modelName, label);
+  await openBasket(page);
+  await expect(page.getByLabel("Équipe", { exact: true })).toHaveValue(team.id);
+  await page.getByRole("button", { name: "Confirmer le panier" }).click();
+  await expect(main(page).locator('[data-result="booked"]')).toBeVisible();
+  await closeToasts(page);
+
+  // The reservation shows the team and belongs to the signed-in admin.
+  const reservation = await accounts.client.reservation.findFirstOrThrow({
+    where: { coachId: admin.id },
+  });
+  expect(reservation.teamId).toBe(team.id);
+  expect(reservation.teamName).toBe(teamName);
+  await menu(page, "Réservations").click();
+  await expect(heading(page, "Mes réservations")).toBeVisible();
+  await expect(
+    main(page).locator("[data-reservation]").filter({ hasText: teamName }),
+  ).toBeVisible();
+  await expectNoSidewaysScroll(page);
+});
+
+test("the team's search offers every active account who is not linked, even one waiting for activation", async ({
   page,
   accounts,
 }) => {
@@ -318,7 +356,7 @@ test("the team's search offers every active coach who is not linked, even one wa
   await signIn(page, admin);
   await page.goto(`/portal/manage/teams/${team.id}`);
   await expect(heading(page, team.name)).toBeVisible();
-  const search = page.getByRole("combobox", { name: "Rattacher un coach" });
+  const search = page.getByRole("combobox", { name: "Rattacher un compte" });
 
   await search.click();
   await search.fill(linked.email);
@@ -368,6 +406,34 @@ test("a coach with no team is told to ask an admin and cannot confirm", async ({
   ).toBeDisabled();
   expect(
     await accounts.client.reservation.count({ where: { coachId: coach.id } }),
+  ).toBe(0);
+});
+
+test("an admin with no team is told to link one and cannot confirm", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Robes gestionnaire sans équipe ${token}`;
+  const label = "7 ans";
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await openBookingWindow(accounts);
+  const { model } = await createVariant(accounts, modelName, "7");
+
+  await signIn(page, admin);
+  await addToBasket(page, model.id, modelName, label);
+  await openBasket(page);
+
+  await expect(
+    main(page).getByText(
+      "Aucune équipe ne vous est attribuée. Demandez à un gestionnaire de vous rattacher à une équipe.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Confirmer le panier" }),
+  ).toBeDisabled();
+  expect(
+    await accounts.client.reservation.count({ where: { coachId: admin.id } }),
   ).toBe(0);
 });
 

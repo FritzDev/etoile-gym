@@ -63,10 +63,10 @@ test("exports only the team actions", () => {
   expect(Object.keys(actions).sort()).toEqual([
     "createTeam",
     "deactivateTeam",
-    "linkCoach",
+    "linkAccount",
     "reactivateTeam",
     "renameTeam",
-    "unlinkCoach",
+    "unlinkAccount",
   ]);
 });
 
@@ -94,8 +94,8 @@ describe("who may call the team actions", () => {
       userId: randomUUID(),
       version: "2026-12-01T10:00:00.000Z",
     };
-    expect(await actions.linkCoach(target)).toEqual({ status });
-    expect(await actions.unlinkCoach(target)).toEqual({ status });
+    expect(await actions.linkAccount(target)).toEqual({ status });
+    expect(await actions.unlinkAccount(target)).toEqual({ status });
     expect(await db.team.count()).toBe(0);
   });
 });
@@ -183,7 +183,7 @@ describe("an admin creates, renames, deactivates and reactivates", () => {
     vi.mocked(refresh).mockClear();
 
     expect(
-      await actions.linkCoach({
+      await actions.linkAccount({
         teamId,
         userId: coach.id,
         version: await versionOf(teamId),
@@ -198,7 +198,7 @@ describe("an admin creates, renames, deactivates and reactivates", () => {
     ).toEqual({ coaches: [{ id: coach.id }] });
 
     expect(
-      await actions.unlinkCoach({
+      await actions.unlinkAccount({
         teamId,
         userId: coach.id,
         version: await versionOf(teamId),
@@ -220,10 +220,10 @@ describe("an admin creates, renames, deactivates and reactivates", () => {
     vi.mocked(refresh).mockClear();
 
     expect(
-      await actions.linkCoach({ teamId, userId: coach.id, version: "x" }),
+      await actions.linkAccount({ teamId, userId: coach.id, version: "x" }),
     ).toEqual({ status: "invalid" });
     expect(
-      await actions.unlinkCoach({
+      await actions.unlinkAccount({
         teamId,
         userId: coach.id,
         version: await versionOf(teamId),
@@ -235,7 +235,7 @@ describe("an admin creates, renames, deactivates and reactivates", () => {
       new Error("connection lost"),
     );
     expect(
-      await actions.linkCoach({
+      await actions.linkAccount({
         teamId,
         userId: coach.id,
         version: await versionOf(teamId),

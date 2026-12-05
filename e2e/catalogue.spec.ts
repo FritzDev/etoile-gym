@@ -381,11 +381,19 @@ test("an archived row's back link keeps the active section's live pages", async 
   }
   await signIn(page, await accounts.newUser({ role: "ADMIN" }));
 
-  await page.goto(`${cataloguePath}?q=${token}`);
+  // The archived row sits below the active list, so a real scroll to it starts
+  // loading the active section's next page and moves the row under the pointer.
+  // The plain back link is checked on the archived category alone, where the
+  // active section cannot load; the version with `p=2` follows below.
+  await page.goto(`${cataloguePath}?q=${token}&category=BOTTOM`);
   await expect(heading(page, "Catalogue")).toBeVisible();
   await main(page).getByRole("link", { name: archivedName }).click();
   await expect(heading(page, archivedName)).toBeVisible();
   await main(page).getByRole("link", { name: "Catalogue" }).click();
+  await expect(heading(page, "Catalogue")).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBeNull();
+
+  await page.goto(`${cataloguePath}?q=${token}`);
   await expect(heading(page, "Catalogue")).toBeVisible();
 
   // Expand the active section; the archived row must carry p=2 when followed.
@@ -395,6 +403,7 @@ test("an archived row's back link keeps the active section's live pages", async 
     .filter({ visible: true })
     .last()
     .scrollIntoViewIfNeeded();
+  // The archived row must carry p=2 when followed.
   await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
   await expect(
     activeSection.getByRole("listitem").filter({ visible: true }),

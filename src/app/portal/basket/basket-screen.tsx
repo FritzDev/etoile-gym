@@ -12,7 +12,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
 import { useLeaveScreen } from "@/components/use-leave-screen";
-import type { Role } from "@/generated/prisma/enums";
 import {
   applyConfirmationToStoredBasket,
   type Basket,
@@ -27,7 +26,6 @@ import {
 } from "@/lib/basket/basket";
 import type { BasketAvailabilityLine } from "@/lib/basket/basket-availability";
 import {
-  basketAdminNoTeamMessage,
   basketAvailabilityFailedMessage,
   basketEmptyMessage,
   basketHoldsNoStockMessage,
@@ -83,14 +81,12 @@ function phoneStorage(): Storage | null {
 // and the confirmation waits for the server (docs/DECISIONS.md, 008).
 export function BasketScreen({
   userId,
-  role,
   windowStatus,
   teams,
 }: {
   userId: string;
-  role: Role;
   windowStatus: BookingWindowStatus;
-  // The coach's own active teams, the only teams the basket may offer.
+  // The account's own active teams, the only teams the basket may offer.
   teams: { id: string; name: string }[];
 }) {
   const pathname = usePathname();
@@ -102,7 +98,7 @@ export function BasketScreen({
     submissionId: null,
   });
   const [loaded, setLoaded] = useState(false);
-  // Set when the stored team can no longer be used: the lines stay, the coach
+  // Set when the stored team can no longer be used: the lines stay, the person
   // picks another team before confirming.
   const [teamNotice, setTeamNotice] = useState<string>();
   const [availability, setAvailability] = useState<Availability>({
@@ -154,7 +150,7 @@ export function BasketScreen({
     currentBasket.current = basket;
   }, [basket]);
 
-  // An admin changed this coach's teams after the page was loaded: only the
+  // An admin changed this account's teams after the page was loaded: only the
   // chosen team is reconciled, the lines stay as they are in memory.
   useEffect(() => {
     if (!loaded) {
@@ -384,7 +380,7 @@ export function BasketScreen({
       return;
     }
     if (answer.status === "team-unavailable") {
-      // Nothing was booked: the team left the coach's list or was deactivated.
+      // Nothing was booked: the team left the account's list or was deactivated.
       // The lines stay, and picking another team is all that is needed.
       const cleared = setBasketTeamId(next, null);
       setBasket(cleared);
@@ -485,7 +481,7 @@ export function BasketScreen({
 
       {loaded && teams.length === 0 ? (
         <Hint tone="warning" live>
-          {role === "ADMIN" ? basketAdminNoTeamMessage : basketNoTeamMessage}
+          {basketNoTeamMessage}
         </Hint>
       ) : null}
 

@@ -10,16 +10,16 @@ import {
   createTeam as addTeam,
   findTeam,
   findTeamSummary,
-  linkCoach,
-  listActiveTeamsForCoach,
-  listLinkableCoaches,
+  linkAccount,
+  listActiveTeamsForAccount,
+  listLinkableAccounts,
   listTeams,
   parseTeamFilters,
-  readTeamCoachesPages,
+  readTeamAccountsPages,
   readTeamsPages,
   renameTeam,
   setTeamDeactivated,
-  unlinkCoach,
+  unlinkAccount,
 } from "@/lib/teams/teams";
 import {
   createCoach,
@@ -147,7 +147,7 @@ describe("what an admin does with teams", () => {
 
     expect(team.name).toBe("Poussines");
     expect(await listTeams(db)).toEqual([
-      { id: team.id, name: "Poussines", deactivated: false, coachCount: 2 },
+      { id: team.id, name: "Poussines", deactivated: false, accountCount: 2 },
     ]);
   });
 
@@ -204,7 +204,7 @@ describe("what an admin does with teams", () => {
     ).rejects.toThrow();
   });
 
-  test("counts only the coaches who can book", async () => {
+  test("counts the active accounts that can book, coaches and admins alike", async () => {
     const coach = await createCoach(db);
     const deactivated = await createCoach(db);
     const promoted = await createCoach(db);
@@ -221,8 +221,9 @@ describe("what an admin does with teams", () => {
       data: { role: "ADMIN" },
     });
 
+    // An admin can book for a team like a coach (docs/DECISIONS.md, 049).
     expect(await listTeams(db)).toEqual([
-      { id: team.id, name: "Poussines", deactivated: false, coachCount: 1 },
+      { id: team.id, name: "Poussines", deactivated: false, accountCount: 2 },
     ]);
   });
 
@@ -262,18 +263,18 @@ describe("what an admin does with teams", () => {
     expect(
       await setTeamDeactivated(db, { teamId: team.id, deactivated: true }),
     ).toEqual({ status: "already-deactivated" });
-    expect(await listActiveTeamsForCoach(db, coach.id)).toEqual([]);
+    expect(await listActiveTeamsForAccount(db, coach.id)).toEqual([]);
     expect(await listTeams(db)).toContainEqual({
       id: team.id,
       name: "Poussines",
       deactivated: true,
-      coachCount: 1,
+      accountCount: 1,
     });
 
     expect(
       await setTeamDeactivated(db, { teamId: team.id, deactivated: false }),
     ).toEqual({ status: "reactivated" });
-    expect(await listActiveTeamsForCoach(db, coach.id)).toEqual([
+    expect(await listActiveTeamsForAccount(db, coach.id)).toEqual([
       { id: team.id, name: "Poussines" },
     ]);
     expect(
@@ -314,25 +315,23 @@ describe("linking coaches from a team", () => {
       name: "Poussines",
       deactivated: false,
     });
-    expect(detail?.coaches.map(({ id }) => id)).toEqual([linked.id]);
-    expect(detail?.coaches[0]?.teams.map(({ name }) => name)).toEqual([
+    expect(detail?.accounts.map(({ id }) => id)).toEqual([linked.id]);
+    expect(detail?.accounts[0]?.teams.map(({ name }) => name)).toEqual([
       "Benjamins",
       "Poussines",
     ]);
     expect(detail?.version).toBe(await versionOf(team.id));
 
+    // The options offer every active account, an admin included (049).
     expect(
-      (await listLinkableCoaches(db, team.id)).map(({ id }) => id),
-    ).toEqual([free.id, waiting.id]);
+      (await listLinkableAccounts(db, team.id)).map(({ id }) => id),
+    ).toEqual([admin.id, free.id, waiting.id]);
     expect(
-      (await listLinkableCoaches(db, team.id)).map(({ id }) => id),
+      (await listLinkableAccounts(db, team.id)).map(({ id }) => id),
     ).not.toContain(linked.id);
     expect(
-      (await listLinkableCoaches(db, team.id)).map(({ id }) => id),
+      (await listLinkableAccounts(db, team.id)).map(({ id }) => id),
     ).not.toContain(deactivated.id);
-    expect(
-      (await listLinkableCoaches(db, team.id)).map(({ id }) => id),
-    ).not.toContain(admin.id);
   });
 
   test("a linked account deactivated later stays listed, marked as deactivated", async () => {
@@ -348,14 +347,14 @@ describe("linking coaches from a team", () => {
 
     const detail = await findTeam(db, team.id);
     expect(
-      detail?.coaches.map(({ id, deactivated }) => ({ id, deactivated })),
+      detail?.accounts.map(({ id, deactivated }) => ({ id, deactivated })),
     ).toEqual([{ id: coach.id, deactivated: true }]);
-    // The team still lists the link, but the teams list counts active coaches.
+    // The team still lists the link, but the teams list counts active accounts.
     expect(await listTeams(db)).toContainEqual({
       id: team.id,
       name: "Poussines",
       deactivated: false,
-      coachCount: 0,
+      accountCount: 0,
     });
   });
 
@@ -366,7 +365,7 @@ describe("linking coaches from a team", () => {
     const before = await versionOf(team.id);
 
     expect(
-      await linkCoach(db, {
+      await linkAccount(db, {
         actorId: admin.id,
         teamId: team.id,
         userId: coach.id,
@@ -390,7 +389,7 @@ describe("linking coaches from a team", () => {
     const before = await versionOf(team.id);
 
     expect(
-      await linkCoach(db, {
+      await linkAccount(db, {
         actorId: admin.id,
         teamId: team.id,
         userId: waiting.id,
@@ -406,11 +405,33 @@ describe("linking coaches from a team", () => {
     expect(await versionOf(team.id)).not.toBe(before);
   });
 
+  test("an admin is linked to a team like a coach", async () => {
+    const actor = await member("ADMIN");
+    const admin = await member("ADMIN", "Alex Exemple");
+    const team = await createTeam(db, { name: "Poussines" });
+    const before = await versionOf(team.id);
+
+    expect(
+      await linkAccount(db, {
+        actorId: actor.id,
+        teamId: team.id,
+        userId: admin.id,
+        version: before,
+      }),
+    ).toMatchObject({ status: "linked" });
+    expect(
+      await db.user.findUniqueOrThrow({
+        where: { id: admin.id },
+        select: { teams: { select: { id: true } } },
+      }),
+    ).toEqual({ teams: [{ id: team.id }] });
+    expect(await versionOf(team.id)).not.toBe(before);
+  });
+
   test.each([
-    ["an unknown coach", "unknown", "coach-unavailable"],
-    ["a deactivated coach", "deactivated", "coach-unavailable"],
-    ["an admin", "admin", "not-coach"],
-    ["a coach already linked", "linked", "already-linked"],
+    ["an unknown account", "unknown", "account-unavailable"],
+    ["a deactivated account", "deactivated", "account-unavailable"],
+    ["an account already linked", "linked", "already-linked"],
   ] as const)("refuses %s, and writes nothing", async (_case, kind, status) => {
     const actor = await member("ADMIN");
     const team = await createTeam(db, { name: `Équipe ${randomUUID()}` });
@@ -422,8 +443,6 @@ describe("linking coaches from a team", () => {
         data: { deactivatedAt: new Date() },
       });
       userId = coach.id;
-    } else if (kind === "admin") {
-      userId = (await member("ADMIN")).id;
     } else if (kind === "linked") {
       const coach = await member();
       await db.user.update({
@@ -439,7 +458,7 @@ describe("linking coaches from a team", () => {
     const currentVersion = await versionOf(team.id);
 
     expect(
-      await linkCoach(db, {
+      await linkAccount(db, {
         actorId: actor.id,
         teamId: team.id,
         userId,
@@ -463,7 +482,7 @@ describe("linking coaches from a team", () => {
     const version = await versionOf(team.id);
 
     expect(
-      await linkCoach(db, {
+      await linkAccount(db, {
         actorId: admin.id,
         teamId: randomUUID(),
         userId: coach.id,
@@ -471,7 +490,7 @@ describe("linking coaches from a team", () => {
       }),
     ).toEqual({ status: "not-found" });
     expect(
-      await linkCoach(db, {
+      await linkAccount(db, {
         actorId: admin.id,
         teamId: team.id,
         userId: coach.id,
@@ -479,7 +498,7 @@ describe("linking coaches from a team", () => {
       }),
     ).toEqual({ status: "stale" });
     expect(
-      await linkCoach(db, {
+      await linkAccount(db, {
         actorId: coach.id,
         teamId: team.id,
         userId: otherAdmin.id,
@@ -487,7 +506,7 @@ describe("linking coaches from a team", () => {
       }),
     ).toEqual({ status: "forbidden" });
     expect(
-      await linkCoach(db, {
+      await linkAccount(db, {
         actorId: otherAdmin.id,
         teamId: team.id,
         userId: coach.id,
@@ -498,7 +517,7 @@ describe("linking coaches from a team", () => {
     const inactive = await createTeam(db, { name: "Minimes" });
     await setTeamDeactivated(db, { teamId: inactive.id, deactivated: true });
     expect(
-      await linkCoach(db, {
+      await linkAccount(db, {
         actorId: admin.id,
         teamId: inactive.id,
         userId: (await member()).id,
@@ -518,7 +537,7 @@ describe("linking coaches from a team", () => {
 
     await renameTeam(db, { teamId: team.id, name: "Poussines étoiles" });
     expect(
-      await unlinkCoach(db, {
+      await unlinkAccount(db, {
         actorId: admin.id,
         teamId: team.id,
         userId: coach.id,
@@ -533,7 +552,7 @@ describe("linking coaches from a team", () => {
     ).toEqual({ teams: [{ id: team.id }] });
 
     expect(
-      await unlinkCoach(db, {
+      await unlinkAccount(db, {
         actorId: admin.id,
         teamId: team.id,
         userId: coach.id,
@@ -548,7 +567,7 @@ describe("linking coaches from a team", () => {
     ).toEqual({ teams: [] });
 
     expect(
-      await unlinkCoach(db, {
+      await unlinkAccount(db, {
         actorId: admin.id,
         teamId: team.id,
         userId: coach.id,
@@ -568,7 +587,7 @@ describe("linking coaches from a team", () => {
     const version = await versionOf(team.id);
 
     expect(
-      await unlinkCoach(db, {
+      await unlinkAccount(db, {
         actorId: coach.id,
         teamId: team.id,
         userId: coach.id,
@@ -576,7 +595,7 @@ describe("linking coaches from a team", () => {
       }),
     ).toEqual({ status: "forbidden" });
     expect(
-      await unlinkCoach(db, {
+      await unlinkAccount(db, {
         actorId: admin.id,
         teamId: randomUUID(),
         userId: coach.id,
@@ -584,7 +603,7 @@ describe("linking coaches from a team", () => {
       }),
     ).toEqual({ status: "not-found" });
     expect(
-      await unlinkCoach(db, {
+      await unlinkAccount(db, {
         actorId: admin.id,
         teamId: team.id,
         userId: coach.id,
@@ -601,13 +620,13 @@ describe("linking coaches from a team", () => {
     const version = await versionOf(team.id);
 
     const results = await Promise.all([
-      linkCoach(db, {
+      linkAccount(db, {
         actorId: admin.id,
         teamId: team.id,
         userId: coach.id,
         version,
       }),
-      linkCoach(db, {
+      linkAccount(db, {
         actorId: otherAdmin.id,
         teamId: team.id,
         userId: coach.id,
@@ -638,13 +657,13 @@ describe("linking coaches from a team", () => {
     const version = await versionOf(team.id);
 
     const results = await Promise.all([
-      unlinkCoach(db, {
+      unlinkAccount(db, {
         actorId: admin.id,
         teamId: team.id,
         userId: coach.id,
         version,
       }),
-      unlinkCoach(db, {
+      unlinkAccount(db, {
         actorId: otherAdmin.id,
         teamId: team.id,
         userId: coach.id,
@@ -724,7 +743,7 @@ describe("a team's coaches pages", () => {
     await coach("Zoé");
     await coach("Bruno", true);
 
-    const first = await readTeamCoachesPages(
+    const first = await readTeamAccountsPages(
       db,
       { teamId: team.id, search: "" },
       1,
@@ -733,7 +752,7 @@ describe("a team's coaches pages", () => {
     );
     expect(first.items.map(({ name }) => name)).toEqual(["Alpha", "Bruno"]);
     const cursor = decodePageCursor(first.nextCursor, 1);
-    const second = await readTeamCoachesPages(
+    const second = await readTeamAccountsPages(
       db,
       { teamId: team.id, search: "" },
       1,
@@ -743,7 +762,7 @@ describe("a team's coaches pages", () => {
     expect(second.items.map(({ name }) => name)).toEqual(["Élodie", "Zoé"]);
     expect(second.items.some(({ deactivated }) => deactivated)).toBe(false);
 
-    const search = await readTeamCoachesPages(db, {
+    const search = await readTeamAccountsPages(db, {
       teamId: team.id,
       search: "bruno",
     });

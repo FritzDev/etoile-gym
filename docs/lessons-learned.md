@@ -28,13 +28,11 @@ print: Playwright also quotes addresses a test never handed to it.** On T003 a f
 **L12 — Check the column type in the migration before casting a raw SQL parameter.** A Prisma
 `String @id @default(uuid(7))` column is `TEXT` in PostgreSQL, not `uuid`. On T006 `AND "id" <> ${exceptId}::uuid` failed with `operator does not exist: text <> uuid`.
 
-**L13 — After a client-side navigation, wait for something only the new screen shows; an element
-that was already visible proves nothing.** On T009 the test changed a filter while Next.js still showed the old form, so the address kept the old search (`e2e/catalogue-browse.spec.ts`).
+**L13 — After a client-side navigation, wait for something only the new screen shows; an element that was already visible proves nothing.** On T009 the test changed a filter while Next.js still showed the old form, so the address kept the old search (`e2e/catalogue-browse.spec.ts`).
 
 **L14 — A CI job that runs `next typegen` or `next build` needs the app's dummy environment, even with no database to reach.** On #32 `pnpm typecheck` failed with `DATABASE_URL: is missing`: `next typegen` loads `next.config.ts`, which validates the environment (`.github/workflows/ci.yml`).
 
-**L15 — After moving modules, search the whole repository for the old paths and run
-`pnpm typecheck` and `pnpm test:coverage`, even on a branch that only edits docs.** On #29 `scripts/check-migrations.ts` still imported the old paths: importers outside `src/` are the ones refactors forget.
+**L15 — After moving modules, search the whole repository for the old paths and run `pnpm typecheck` and `pnpm test:coverage`, even on a branch that only edits docs.** On #29 `scripts/check-migrations.ts` still imported the old paths: importers outside `src/` are the ones refactors forget.
 
 **L16 — In this Next.js version a page's default export cannot `await` outside `<Suspense>`, so its access check belongs in the Suspense-wrapped child.** On #17 moving `requireAccess` to the top of `CataloguePage` failed `next build` with "encountered uncached or runtime data during prerendering".
 
@@ -97,3 +95,5 @@ show, and never give that field a default in the update schema.** On #63 saving 
 **L40 — A version a screen sends back must move on every path that changes what the screen lists, even a change made from another screen; and every row the screen shows needs a state marker when a neighbouring count excludes it.** On #72 promoting a coach to admin cleared their teams without moving each team's `updatedAt`, so an older team screen was not refused as stale, and a linked account deactivated later was listed beside a count that skipped it.
 
 **L41 — A client component may import only types, or a pure module, from a server file: a value import that reaches the Prisma client drags `node:module` into the browser bundle.** On #80 `admin-reservations-list.tsx` imported its grouping helper from `admin-reservations.ts`, which had just started importing `Prisma` as a value, and `next build` failed with “the chunking context (unknown) does not support external modules”: the pure helpers now live in `admin-reservation-groups.ts`, which the list imports.
+
+**L42 — A row below an infinite-scroll list cannot be clicked while that list is still loading its next page: scrolling to the row starts the load, which moves it and lets « Voir plus » take the click.** On #73 the catalogue test clicked an archived row under the active list; the click ran the list's Server Action and the archived model never opened, so wait for the section's final count, or open the row where that section cannot load, before clicking a row beneath it, and check that dropping the count from the row's back link still fails the test.

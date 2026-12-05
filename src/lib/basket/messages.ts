@@ -16,13 +16,11 @@ export const basketAvailabilityFailedMessage =
 export const basketFullMessage =
   "Le panier ne peut pas contenir plus de 100 tailles.";
 
-// The team of the basket (docs/DECISIONS.md, 034). A coach with no team can
-// still sign in and fill a basket, but cannot confirm one.
+// The team of the basket (docs/DECISIONS.md, 034 and 049). An account with no
+// team, coach or admin, can still sign in and fill a basket, but cannot confirm
+// one.
 export const basketNoTeamMessage =
   "Aucune équipe ne vous est attribuée. Demandez à un gestionnaire de vous rattacher à une équipe.";
-
-export const basketAdminNoTeamMessage =
-  "Un compte gestionnaire n’a pas d’équipe : une réservation se fait depuis un compte coach.";
 
 export const basketTeamChangedMessage =
   "Cette équipe n’est plus disponible. Choisissez une autre équipe.";

@@ -29,7 +29,7 @@ was handed out or what came back.
 ### Users
 
 - About 30 **coaches**, mostly on phones, not technical.
-- 1 or 2 **admins** (costume managers). An admin has no team, so does not book (decision 034).
+- 1 or 2 **admins** (costume managers). An admin may also coach, so can be linked to teams and book like a coach (decision 049).
 - Use is seasonal: heavy for a few weeks around the gala, almost idle the rest of the year.
 
 ### Features
@@ -138,8 +138,8 @@ Names are indicative; the authentication tables follow Better Auth.
 
 | Entity | Main fields |
 | --- | --- |
-| `User` | name, email (unique), role (`ADMIN`, `COACH`), deactivation date, teams (coaches only) |
-| `Team` | name (unique ignoring case and accents), deactivation date; many-to-many with coaches |
+| `User` | name, email (unique), role (`ADMIN`, `COACH`), deactivation date, teams (coaches and admins) |
+| `Team` | name (unique ignoring case and accents), deactivation date; many-to-many with accounts |
 | `Colour` | French name (unique ignoring case and accents, at most 50 characters), `#rrggbb` swatch, sort order, deactivation date; never deleted while a costume model has it |
 | `ActivationToken` | user, token hash, expiry, date used |
 | `CostumeModel` | name, category (`BOTTOM`, `TOP`, `DRESS_JUMPSUIT`), photo key, archive date, colours (rows of `Colour`) |
@@ -157,9 +157,9 @@ colour links.
 - Reservation status: `RESERVED` → `CHECKED_OUT` → `RETURNED`, or `RESERVED` → `CANCELLED`.
 - Booking is open when an admin has not closed it and `opensAt` ≤ now < `closesAt`.
 - Models, variants, teams, colours and users with history are archived or deactivated, never deleted.
-- Teams are a list kept by admins, with several coaches each; a coach has several teams.
-  Admins attach coaches from the team's own screen, and the basket offers only the
-  coach's own active teams. The coach never types a team name.
+- Teams are a list kept by admins, with several accounts each; an account has several teams.
+  Admins attach accounts from the team's own screen, and the basket offers only the
+  signed-in account's own active teams (decision 049). The account never types a team name.
 - A reservation stores the team and a copy of its name, so renaming or deactivating a
   team does not rewrite past reservations.
 - There is no season entity: reservations are dated, and one booking window is enough.
@@ -199,11 +199,11 @@ reserved or checked out.
 | Action | Coach | Admin |
 | --- | --- | --- |
 | Browse the catalogue | yes | yes |
-| Book while the window is open | yes | no (an admin has no team) |
+| Book while the window is open | yes | yes |
 | See, cancel and edit own reservations before checkout | yes | yes |
 | See all reservations, cancel any before checkout, check out, record returns | no | yes |
 | Manage the catalogue, colours, the booking window, teams and accounts | no | yes |
-| Book for one of their own teams | yes | no team, so no |
+| Book for one of their own teams | yes | yes, once linked to a team |
 
 Nothing is visible without signing in, except the sign-in and activation screens. Every Server
 Action, route handler and page checks the session, that the account is active, and the role, on the

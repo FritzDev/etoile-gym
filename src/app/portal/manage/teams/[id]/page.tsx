@@ -12,8 +12,8 @@ import { parseListSearch, parsePageNumber } from "@/lib/core/pagination";
 import { teamIdSchema } from "@/lib/teams/team-schemas";
 import {
   findTeamSummary,
-  listLinkableCoaches,
-  readTeamCoachesPages,
+  listLinkableAccounts,
+  readTeamAccountsPages,
 } from "@/lib/teams/teams";
 import { TeamDetailScreen } from "./team-detail";
 
@@ -53,14 +53,14 @@ async function Team({
   // Only when it is a real list address: the plain list needs no parameter.
   const fromParam = from === "/portal/manage/teams" ? undefined : from;
   const pageCount = parsePageNumber(query.p);
-  const page = await readTeamCoachesPages(
+  const page = await readTeamAccountsPages(
     db,
     { teamId: team.id, search: term },
     pageCount,
   );
-  const coaches = team.deactivated
+  const accounts = team.deactivated
     ? []
-    : await listLinkableCoaches(db, team.id);
+    : await listLinkableAccounts(db, team.id);
   const listKey = crypto.randomUUID();
 
   return (
@@ -74,7 +74,7 @@ async function Team({
           <CardDescription>
             {team.deactivated
               ? "Cette équipe est désactivée : elle n’est plus proposée dans le panier."
-              : "Les coaches qui réservent pour cette équipe. Tapez une partie d’un nom ou d’une adresse e-mail pour en rattacher un."}
+              : "Les comptes qui réservent pour cette équipe. Tapez une partie d’un nom ou d’une adresse e-mail pour en rattacher un."}
           </CardDescription>
         </CardHeader>
       </Card>
@@ -93,12 +93,12 @@ async function Team({
       <TeamDetailScreen
         key={listKey}
         team={team}
-        initialCoaches={page.items}
+        initialAccounts={page.items}
         initialNextCursor={page.nextCursor}
         loadedPages={page.pages}
         search={term}
         from={fromParam}
-        coaches={coaches}
+        accounts={accounts}
       />
     </div>
   );

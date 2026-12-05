@@ -66,8 +66,8 @@ const adminLoads = [
     { cursor: start, filters: { search: "", state: "all" } },
   ],
   [
-    "loadTeamCoachesPage",
-    actions.loadTeamCoachesPage,
+    "loadTeamAccountsPage",
+    actions.loadTeamAccountsPage,
     { cursor: start, filters: { teamId: randomUUID(), search: "" } },
   ],
   [

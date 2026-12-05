@@ -24,10 +24,10 @@ is the single mapping between the two. Read it before naming anything; never int
 | available quantity | `Variant.availableQty` | Disponible | What can be booked now |
 | sold out | — (worked out) | Épuisé | No available quantity in the listed size or colour, or in any active variant. A model with no active variant is not sold out |
 | basket | — (kept on the phone) | Panier | Lines chosen but not confirmed. Holds no stock |
-| team | `Team` | Équipe | A group a coach books for. Kept by admins, attached to coaches, deactivated rather than deleted |
-| coach of a team | `_CoachTeams` | — | The many-to-many between a team and its coaches, linked from the team's own screen |
-| attach a coach to a team | `Team.coaches` | Rattacher un coach | Link an active coach account to a team from the team's screen |
-| detach a coach | `Team.coaches` | Retirer un coach | Remove the link; reservations already made are unchanged |
+| team | `Team` | Équipe | A group an account books for. Kept by admins, attached to coaches and admins alike, deactivated rather than deleted |
+| account of a team | `_CoachTeams` | Compte rattaché | The many-to-many between a team and the accounts that book for it, coaches and admins |
+| attach an account to a team | `Team.coaches` | Rattacher un compte | Link an active coach or admin account to a team from the team's screen |
+| detach an account | `Team.coaches` | Retirer un compte | Remove the link; reservations already made are unchanged |
 | reservation | `Reservation` | Réservation (résa) | What a coach has confirmed, for one team |
 | reservation line | `ReservationLine` | Ligne | One variant and a quantity |
 | short line | — | Stock insuffisant | A line that could not be booked at confirmation |
@@ -77,7 +77,7 @@ helps tell statuses apart (`docs/DECISIONS.md` → 041).
 | Code (English) | Table / type | UI (French) | Meaning |
 | --- | --- | --- | --- |
 | coach | `COACH` | Coach | Books costumes for their teams |
-| admin | `ADMIN` | Gestionnaire | Manages costumes, loans, teams and accounts. Has no team, so does not book |
+| admin | `ADMIN` | Gestionnaire | Manages costumes, loans, teams and accounts. May be linked to teams and book like a coach |
 | activation link | `ActivationToken` | Lien d'activation | Single-use link to set a password, for activation or reset |
 | reset link | `ActivationToken` | Lien de réinitialisation | What the screens call such a link for an account that already has a password |
 | sign in / sign out | `Session` | Se connecter / Se déconnecter | Open or end a session. The screen is « Connexion » |
