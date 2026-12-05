@@ -1,0 +1,165 @@
+# Deployment
+
+How the portal runs in production: Vercel (Hobby) for the app, Neon (free plan) for the database
+and, from T007, the photos. All of it is in Frankfurt. Why this setup was chosen: `docs/DECISIONS.md`
+→ 013, 032 and 053. This guide gives variable **names** only: values live in Vercel, in Neon and in
+your password manager, never in the repository, an issue or a chat.
+
+## How a deployment works
+
+- Only `main` deploys, and every push to it makes a production deployment. Other branches and pull
+  requests make no deployment (`git.deploymentEnabled` in `vercel.json`): CI checks them. So there
+  are no previews, and no preview can reach the production database or photos.
+- Vercel runs `node scripts/vercel-build.ts` (`buildCommand` in `vercel.json`). It:
+  1. checks the settings, and stops when `VERCEL_ENV` is missing, or when a production build has no
+     `MIGRATION_DATABASE_URL` or uses the same connection for both URLs;
+  2. generates the Prisma client (`prisma generate`): Vercel restores `node_modules` from its cache
+     and then skips `postinstall`, and the client in `src/generated` is not committed;
+  3. builds the app (`pnpm run build`). The env check in `next.config.ts` stops a build that lacks
+     a variable, so a deployment started by hand outside production, which gets no variables, fails;
+  4. in production only, runs `prisma migrate deploy` over the direct connection, up to 3 times
+     10 seconds apart: the connection that wakes a sleeping Neon database can fail (P1001).
+- If any step fails, the deployment fails and the live one keeps serving. A build that fails leaves
+  the database alone, because migrations run after the build.
+- Functions run in `fra1` (Frankfurt), next to the Neon database (`regions` in `vercel.json`).
+
+## Variables
+
+| Name                     | Where                                         | What                                                                                     |
+| ------------------------ | --------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `DATABASE_URL`           | Vercel, Production only                       | Neon's **pooled** connection string (its host has `-pooler`). Used by the app.           |
+| `MIGRATION_DATABASE_URL` | Vercel, Production only                       | Neon's **direct** connection string (no `-pooler`). Used by migrations only.             |
+| `BETTER_AUTH_SECRET`     | Vercel, Production only                       | At least 32 random characters, used only here: `openssl rand -base64 32`.                |
+| `BETTER_AUTH_URL`        | Vercel, Production only                       | The production address, an origin with `https://`, e.g. `https://<project>.vercel.app`. |
+| `ENABLE_EXPERIMENTAL_COREPACK` | Vercel, all environments                | `1`, so Vercel uses the pnpm version of `package.json`.                                  |
+
+Set them in Vercel → Project → Settings → Environment Variables. Untick **Preview** and
+**Development** for every secret: the Preview environment must stay empty, so that a preview made by
+hand cannot build. Mark the secrets **Sensitive**.
+
+`VERCEL_ENV` comes from Vercel: keep **Automatically expose System Environment Variables** ticked
+on the same page.
+
+## First setup
+
+Done once, by someone signed in to the club's Vercel and Neon accounts.
+
+### Neon
+
+1. Create a project in **AWS Europe Central 1 (Frankfurt)**. A project's region cannot change, and
+   it is the only European region with object storage.
+2. Use the default branch (`production`) and database. Do not create Vercel preview branches: do not
+   install the Neon integration's preview-branch option, because a branch copies the coaches' names
+   and emails.
+3. Click **Connect**: with **Connection pooling** on, copy the string for `DATABASE_URL`; with it
+   off, the one for `MIGRATION_DATABASE_URL`. Store both in the password manager.
+
+### Vercel
+
+1. Import the GitHub repository `FritzDev/etoile-gym` as a new project. The framework is Next.js;
+   leave the build settings empty, as `vercel.json` sets them.
+2. Settings → Build and Deployment: Node.js **26.x** (the version of `.nvmrc`).
+3. Add the variables above, Production only, before the first deployment.
+4. Deploy `main`. In the deployment's build log, check that migrations ran
+   (`Applying migrations over the direct connection`) and that the functions' region is `fra1`
+   (Settings → Functions).
+5. Settings → Deployment Protection: keep the default. Previews are off anyway.
+
+### The first admin
+
+Run `pnpm admin:create` on your computer, against production, with variables set in the shell for
+one command so they win over your `.env` and never reach a file or the shell history:
+
+```bash
+read -rs MIGRATION_URL   # paste the direct connection string, then Enter; nothing is shown
+DATABASE_URL="$MIGRATION_URL" BETTER_AUTH_URL="https://<project>.vercel.app" pnpm admin:create
+unset MIGRATION_URL
+```
+
+The command shows the database and address it will change and asks for confirmation. It prints the
+activation link once: open it on the production site and set the password. Do not run it in a
+terminal that records its output (`docs/DECISIONS.md` → 025). Later admins and coaches are created
+in the app.
+
+## Migrations
+
+- Write them locally (`pnpm db:migrate --name …`), commit them, and merge. The production deployment
+  applies them; nothing else touches the production schema.
+- The live deployment keeps serving while the next one migrates, and until it goes live. So a
+  migration must keep working with the code before it: add first, remove in a later deployment.
+- A failed migration fails the deployment. Read the build log, then fix with a new migration. If a
+  migration failed halfway, Prisma refuses the next ones until it is resolved:
+  `prisma migrate resolve --rolled-back <name>` (or `--applied`) with the direct connection, as for
+  the first admin.
+
+## Rolling back
+
+- **App**: Vercel → Deployments → the production tile → **Instant Rollback**. On Hobby it goes back
+  to the previous production deployment only. After it, pushes to `main` no longer go live on their
+  own: once fixed, promote the new deployment (**Promote**, or `vercel promote <deployment>`).
+- **Database**: migrations only go forward. To undo a schema change, merge a new migration. To undo
+  lost or damaged data, restore the branch in Neon: the branch → **Backup & Restore** → restore
+  from history. The free plan keeps about 6 hours (check the current figure). The restore
+  overwrites the whole branch and keeps the old state as a `…_old_…` branch. It does not restore
+  photos.
+- An app rollback over a migration only works if the older code runs on the newer schema: the same
+  rule as above.
+- Beyond the restore window, use the nightly backup on the NAS (`docs/TECHNICAL_PLAN.md` → Hosting
+  and operations).
+
+## Photo storage (from T007)
+
+Photos live in a private Neon Object Storage bucket, reached through the S3 API
+(`docs/DECISIONS.md` → 032). T007 adds the code and the local server; this is the production side.
+
+1. In the Neon project, on the `production` branch, create one bucket (Neon CLI:
+   `neon buckets create <name>`). Keep it private.
+2. Create a credential with `storage:read` and `storage:write` (**Connect** → **Storage**, or
+   Settings → Credentials). The secret is shown once: put it straight into Vercel and the password
+   manager. A credential works on the whole branch and its child branches, and cannot be limited to
+   one bucket: create no child branch of `production`.
+3. For the NAS backup, create a separate credential with `storage:read` only.
+4. Add these variables in Vercel, **Production only**, marked Sensitive:
+
+| Name                        | What                                                                      |
+| --------------------------- | ------------------------------------------------------------------------- |
+| `STORAGE_ENDPOINT`          | The branch's S3 endpoint, `https://…storage….neon.tech`, from **Connect** |
+| `STORAGE_REGION`            | The short region, `eu-central-1`                                          |
+| `STORAGE_BUCKET`            | The bucket's name                                                         |
+| `STORAGE_ACCESS_KEY_ID`     | The credential's key ID                                                   |
+| `STORAGE_SECRET_ACCESS_KEY` | The credential's secret                                                   |
+
+These are the names T007 is expected to use; if it settles on others, it updates this table. They do
+not name Neon, so another S3 provider needs only new values, and they avoid Vercel's reserved names
+and the `AWS_*` variables Vercel itself sets in functions. Neon requires path-style addressing.
+
+Previews do not exist, and the Preview environment never gets these variables.
+
+## Checks on the deployment
+
+Run after the first deployment, and after changing the hosting setup. The results of the first run
+are in the pull request of T004.
+
+- **Sign-in** works at the production address.
+- **Region**: Settings → Functions shows `fra1`, and a function's log shows `fra1`.
+- **Migrations**: the build log shows `prisma migrate deploy` applying, or finding nothing to apply.
+  To check that a failure stops the deployment: a migration that fails would be committed to `main`,
+  so this is checked once, on a throwaway project if needed, not on production.
+- **No preview**: a push to another branch creates no deployment, and the Preview environment has no
+  variables.
+- **`x-forwarded-for`**: the sign-in rate limit counts per address and trusts that header
+  (`docs/DECISIONS.md` → 023). Send 11 failed sign-ins, each with a different made-up
+  `x-forwarded-for`, from one machine. If Vercel overwrites the header, the 11th is refused with
+  `429`; if it trusted the client, none would be. Wait 60 seconds afterwards.
+
+  ```bash
+  for i in $(seq 1 11); do
+    curl -s -o /dev/null -w "%{http_code}\n" -X POST "https://<project>.vercel.app/api/auth/sign-in/email" \
+      -H "Content-Type: application/json" -H "Origin: https://<project>.vercel.app" \
+      -H "X-Forwarded-For: 203.0.113.$i" \
+      -d '{"email":"nobody@example.com","password":"not-the-password"}'
+  done
+  ```
+
+- **Cold database**: leave the site unused for more than 5 minutes, so Neon suspends the database,
+  then sign in. The button shows « Connexion… » while it waits, and sign-in succeeds.

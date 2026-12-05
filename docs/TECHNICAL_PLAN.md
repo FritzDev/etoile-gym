@@ -258,7 +258,9 @@ then, most likely a VPS with the app and the database, and S3 storage for photos
   thumbnail and a full photo, shows thumbnails in lists, and serves both from its own route, after
   checking access, so that browsers cache them (`docs/DECISIONS.md` → 032). Compare Neon's transfer
   figure with the estimate there after the first busy week.
-- Preview deployments never use the production database or photo storage.
+- Preview deployments never use the production database or photo storage: only `main` deploys,
+  and migrations run as the last step of the production build (`docs/DECISIONS.md` → 053). The
+  setup, variables, migrations, first admin and rollback are in `docs/DEPLOYMENT.md`.
 - **Backups**: during the season, a nightly job on the club's Synology NAS saves a `pg_dump` of the
   database and a copy of the photos, keeps several versions, and reports failures. It downloads only
   new or changed photos and builds the dated versions from its local copy. A restore is tested
