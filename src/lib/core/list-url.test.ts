@@ -1,10 +1,5 @@
 import { describe, expect, test } from "vitest";
-import {
-  itemHref,
-  listHref,
-  safeListHref,
-  siblingListHref,
-} from "@/lib/core/list-url";
+import { itemHref, listHref, safeListHref } from "@/lib/core/list-url";
 
 describe("listHref", () => {
   test("puts the filters in the address and leaves the first page out", () => {
@@ -15,22 +10,6 @@ describe("listHref", () => {
       "/portal/manage/accounts?q=noa&p=2",
     );
     expect(listHref("/portal/manage/accounts")).toBe("/portal/manage/accounts");
-  });
-});
-
-describe("siblingListHref", () => {
-  const base = "/portal/manage/catalogue";
-
-  test("keeps the other section's loaded pages", () => {
-    expect(siblingListHref(base, { q: "tutu" }, 3, "p", "pa", 2)).toBe(
-      `${base}?q=tutu&pa=2&p=3`,
-    );
-    expect(siblingListHref(base, {}, 2, "pa", "p", 3)).toBe(`${base}?p=3&pa=2`);
-  });
-
-  test("leaves out a sibling that is on its first page", () => {
-    expect(siblingListHref(base, {}, 2, "p", "pa", 1)).toBe(`${base}?p=2`);
-    expect(siblingListHref(base, {}, 1, "p", "pa", 1)).toBe(base);
   });
 });
 

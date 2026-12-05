@@ -76,13 +76,15 @@ export function parseTeamFilters(input: TeamFiltersInput): TeamFilters {
   const state = firstListValue(input.state);
   return {
     search: parseListSearch(input.q),
+    // Active rows only unless the address asks otherwise (docs/DECISIONS.md,
+    // 050): an admin list never loads the deactivated rows by default.
     state:
-      state === "active" || state === "deactivated" ? state : ("all" as const),
+      state === "all" || state === "deactivated" ? state : ("active" as const),
   };
 }
 
 export function hasActiveTeamFilters(filters: TeamFilters) {
-  return filters.search !== "" || filters.state !== "all";
+  return filters.search !== "" || filters.state !== "active";
 }
 
 type TeamIdRow = { id: string; sortKey: string };

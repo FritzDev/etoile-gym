@@ -88,6 +88,16 @@ async function Accounts({
                 { value: "COACH", label: "Coach" },
               ],
             },
+            {
+              name: "state",
+              label: "Statut",
+              value: filters.state === "active" ? "" : filters.state,
+              options: [
+                { value: "", label: "Actifs" },
+                { value: "deactivated", label: "Désactivés" },
+                { value: "all", label: "Tous" },
+              ],
+            },
           ]}
           active={active}
         />

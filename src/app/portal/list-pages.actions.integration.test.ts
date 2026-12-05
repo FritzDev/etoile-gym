@@ -58,7 +58,7 @@ const adminLoads = [
   [
     "loadAccountsPage",
     actions.loadAccountsPage,
-    { cursor: start, filters: { search: "", role: "all" } },
+    { cursor: start, filters: { search: "", role: "all", state: "all" } },
   ],
   [
     "loadTeamsPage",
@@ -78,12 +78,7 @@ const adminLoads = [
   [
     "loadModelsPage",
     actions.loadModelsPage,
-    { cursor: start, filters: { search: "", category: null } },
-  ],
-  [
-    "loadArchivedModelsPage",
-    actions.loadArchivedModelsPage,
-    { cursor: start, filters: { search: "", category: null } },
+    { cursor: start, filters: { search: "", category: null, state: "all" } },
   ],
   [
     "loadAdminReservationsPage",
@@ -159,7 +154,7 @@ describe("the list page actions", () => {
       (
         await actions.loadAccountsPage({
           cursor: colourStart,
-          filters: { search: "", role: "all" },
+          filters: { search: "", role: "all", state: "all" },
         })
       ).status,
     ).toBe("invalid");
@@ -168,12 +163,13 @@ describe("the list page actions", () => {
   test("reads the non-default filter values too", async () => {
     await signedIn("ADMIN");
 
-    const filters = { search: "a", category: "TOP" as const };
+    const filters = {
+      search: "a",
+      category: "TOP" as const,
+      state: "archived" as const,
+    };
     expect(
       (await actions.loadModelsPage({ cursor: start, filters })).status,
-    ).toBe("ok");
-    expect(
-      (await actions.loadArchivedModelsPage({ cursor: start, filters })).status,
     ).toBe("ok");
     expect(
       (

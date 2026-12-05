@@ -16,13 +16,12 @@ import { requireAccess } from "@/lib/auth/session";
 import {
   hasActiveModelFilters,
   parseModelFilters,
-  readArchivedModelsPages,
+  readModelPages,
 } from "@/lib/catalogue/catalogue";
-import { readCataloguePages } from "@/lib/catalogue/catalogue-browse";
 import { categories, categoryLabels } from "@/lib/catalogue/costume-labels";
 import { db } from "@/lib/core/db";
 import { parsePageNumber } from "@/lib/core/pagination";
-import { CatalogueModelLists } from "./catalogue-model-list";
+import { CatalogueModels } from "./catalogue-model-list";
 
 export const metadata: Metadata = { title: "Catalogue" };
 
@@ -45,22 +44,8 @@ async function Catalogue({
   const params = (await searchParams) ?? {};
   const filters = parseModelFilters(params);
   const pageNumber = parsePageNumber(params.p);
-  const archivedPageNumber = parsePageNumber(params.pa);
   const activeFilters = hasActiveModelFilters(filters);
-  const [active, archived] = await Promise.all([
-    readCataloguePages(
-      db,
-      {
-        search: filters.search,
-        category: filters.category,
-        size: null,
-        color: null,
-        availability: "all",
-      },
-      pageNumber,
-    ),
-    readArchivedModelsPages(db, filters, archivedPageNumber),
-  ]);
+  const page = await readModelPages(db, filters, pageNumber);
   const listKey = crypto.randomUUID();
 
   return (
@@ -104,23 +89,30 @@ async function Catalogue({
                   })),
                 ],
               },
+              {
+                name: "state",
+                label: "Statut",
+                value: filters.state === "active" ? "" : filters.state,
+                options: [
+                  { value: "", label: "Actifs" },
+                  { value: "archived", label: "Archivés" },
+                  { value: "all", label: "Tous" },
+                ],
+              },
             ]}
             active={activeFilters}
           />
         </CardContent>
       </Card>
 
-      <CatalogueModelLists
+      <CatalogueModels
         key={listKey}
-        active={active}
-        archived={archived}
+        page={page}
         filters={filters}
         activeFilters={activeFilters}
       />
 
-      {activeFilters &&
-      active.items.length === 0 &&
-      archived.items.length === 0 ? (
+      {activeFilters && page.items.length === 0 ? (
         <p className="text-center">
           <Link href="/portal/manage/catalogue" className="underline">
             Tout effacer

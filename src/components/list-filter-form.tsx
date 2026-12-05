@@ -31,6 +31,7 @@ export function ListFilterForm({
   selects = [],
   preserve = {},
   active,
+  showSearch = true,
 }: {
   action: string;
   search: string;
@@ -41,6 +42,8 @@ export function ListFilterForm({
   // `from` of a detail page: applying a filter only replaces the filters.
   preserve?: Record<string, string | undefined>;
   active: boolean;
+  // A list without a search, such as a model's sizes, shows its selects only.
+  showSearch?: boolean;
 }) {
   const router = useRouter();
   const id = useId();
@@ -81,7 +84,6 @@ export function ListFilterForm({
     // read the first page again, not stay on a route the router already knows.
     const current = new URL(window.location.href);
     current.searchParams.delete("p");
-    current.searchParams.delete("pa");
     const same = `${current.pathname}${current.search}` === href;
     startTransition(() => {
       router.replace(href);
@@ -104,20 +106,22 @@ export function ListFilterForm({
       aria-busy={isPending}
       className={cn("grid gap-3 transition-opacity", isPending && "opacity-60")}
     >
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}q`}>{searchLabel}</Label>
-        <Input
-          id={`${id}q`}
-          name="q"
-          type="search"
-          defaultValue={search}
-          placeholder={searchPlaceholder}
-          autoComplete="off"
-          enterKeyHint="search"
-          disabled={isPending}
-          className="h-11"
-        />
-      </div>
+      {showSearch ? (
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}q`}>{searchLabel}</Label>
+          <Input
+            id={`${id}q`}
+            name="q"
+            type="search"
+            defaultValue={search}
+            placeholder={searchPlaceholder}
+            autoComplete="off"
+            enterKeyHint="search"
+            disabled={isPending}
+            className="h-11"
+          />
+        </div>
+      ) : null}
 
       {selects.map((select) => (
         <div key={select.name} className="grid gap-2">

@@ -1325,13 +1325,14 @@ describe("the accounts list page", () => {
     expect(new Set(downloaded).size).toBe(downloaded.length);
   });
 
-  test("searches names and emails, and filters by role", async () => {
+  test("searches names and emails, and filters by role and state", async () => {
     await account("Noa Exemple");
     await db.user.create({
       data: {
         name: "Aline Autre",
         email: `aline-${randomUUID()}@example.com`,
         role: "ADMIN",
+        deactivatedAt: new Date(),
       },
     });
 
@@ -1341,16 +1342,31 @@ describe("the accounts list page", () => {
     );
     expect(byName.items.map(({ name }) => name)).toEqual(["Noa Exemple"]);
 
+    // The active list never reads the deactivated account.
     const byEmail = await readAccountsPages(
       db,
       parseAccountFilters({ q: "@example.com" }),
     );
-    expect(byEmail.items).toHaveLength(2);
+    expect(byEmail.items.map(({ name }) => name)).toEqual(["Noa Exemple"]);
 
     const admins = await readAccountsPages(
       db,
-      parseAccountFilters({ role: "ADMIN" }),
+      parseAccountFilters({ role: "ADMIN", state: "all" }),
     );
     expect(admins.items.map(({ name }) => name)).toEqual(["Aline Autre"]);
+
+    const deactivated = await readAccountsPages(
+      db,
+      parseAccountFilters({ state: "deactivated" }),
+    );
+    expect(deactivated.items.map(({ name }) => name)).toEqual(["Aline Autre"]);
+
+    const all = await readAccountsPages(
+      db,
+      parseAccountFilters({ state: "all" }),
+    );
+    expect(all.items.map(({ name }) => name).sort()).toEqual(
+      ["Aline Autre", "Noa Exemple"].sort(),
+    );
   });
 });

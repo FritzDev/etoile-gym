@@ -4,11 +4,16 @@ import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { ColourSwatch } from "@/components/colour-swatch";
 import { Hint } from "@/components/hint";
+import { ListFilterForm } from "@/components/list-filter-form";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Section } from "@/components/section";
 import { Card, CardHeader } from "@/components/ui/card";
 import { requireAccess } from "@/lib/auth/session";
-import { findModel } from "@/lib/catalogue/catalogue";
+import {
+  findModel,
+  nextVariantSortOrder,
+  parseVariantState,
+} from "@/lib/catalogue/catalogue";
 import { costumeModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
 import { sortColours } from "@/lib/catalogue/colors";
 import { listActiveColours } from "@/lib/catalogue/colour-list";
@@ -43,29 +48,24 @@ async function Model({
 >) {
   await requireAccess("ADMIN");
   const id = costumeModelIdSchema.safeParse((await params).id);
-  const model = id.success ? await findModel(db, id.data) : null;
+  const search = (await searchParams) ?? {};
+  const variantState = parseVariantState(search.state);
+  const model = id.success ? await findModel(db, id.data, variantState) : null;
   if (!model) {
     notFound();
   }
-  const from = safeListHref(
-    (await searchParams).from,
-    "/portal/manage/catalogue",
-  );
+  const fromParam = typeof search.from === "string" ? search.from : undefined;
+  const from = safeListHref(fromParam, "/portal/manage/catalogue");
   // The forms offer active colours only; a deactivated colour already on the
   // model stays offered so it can be kept or removed, never newly added.
-  const activeColours = await listActiveColours(db);
+  const [activeColours, nextSortOrder] = await Promise.all([
+    listActiveColours(db),
+    nextVariantSortOrder(db, model.id),
+  ]);
   const modelColours = sortColours([
     ...activeColours,
     ...model.colours.filter(({ active }) => !active),
   ]);
-
-  const active = model.variants.filter((variant) => !variant.archived);
-  const archived = model.variants.filter((variant) => variant.archived);
-  const nextSortOrder =
-    model.variants.reduce(
-      (highest, variant) => Math.max(highest, variant.sortOrder),
-      -1,
-    ) + 1;
   // The model's colours, deactivated ones included: the edit form starts
   // ticked on them, and an option marked « (désactivée) » can be unticked.
   const defaultColors = model.colours;
@@ -111,14 +111,38 @@ async function Model({
       </Section>
 
       <Section title="Tailles">
-        {active.length > 0 ? (
+        <ListFilterForm
+          key={variantState}
+          action={`/portal/manage/catalogue/${model.id}`}
+          search=""
+          showSearch={false}
+          preserve={{ from: fromParam }}
+          selects={[
+            {
+              name: "state",
+              label: "Statut",
+              value: variantState === "active" ? "" : variantState,
+              options: [
+                { value: "", label: "Actives" },
+                { value: "archived", label: "Archivées" },
+                { value: "all", label: "Toutes" },
+              ],
+            },
+          ]}
+          active={variantState !== "active"}
+        />
+        {model.variants.length > 0 ? (
           <ul className="grid gap-2">
-            {active.map((variant) => (
+            {model.variants.map((variant) => (
               <VariantCard key={variant.id} variant={variant} />
             ))}
           </ul>
         ) : (
-          <p className="text-muted-foreground">Aucune taille pour l’instant.</p>
+          <p className="text-muted-foreground">
+            {variantState === "active"
+              ? "Aucune taille pour l’instant."
+              : "Aucune taille ne correspond à ce statut."}
+          </p>
         )}
         {model.archived ? (
           <Hint tone="warning">
@@ -131,16 +155,6 @@ async function Model({
           />
         )}
       </Section>
-
-      {archived.length > 0 ? (
-        <Section title="Tailles archivées">
-          <ul className="grid gap-2">
-            {archived.map((variant) => (
-              <VariantCard key={variant.id} variant={variant} />
-            ))}
-          </ul>
-        </Section>
-      ) : null}
 
       <Section title="Archivage">
         <ModelArchiveButton

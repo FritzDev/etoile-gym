@@ -12,6 +12,7 @@ import { type FormEvent, useId, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldError, FormError } from "@/components/form-message";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -80,7 +81,7 @@ export function TeamsScreen({
 }) {
   const query = {
     q: filters.search || undefined,
-    state: filters.state !== "all" ? filters.state : undefined,
+    state: filters.state !== "active" ? filters.state : undefined,
   };
   const href = (page: number) => listHref(base, query, page);
   const list = useListPages<TeamSummary>({
@@ -405,6 +406,9 @@ function TeamRow({ team, from }: { team: TeamSummary; from: string }) {
         <p className="text-sm text-muted-foreground">
           {accountCountLabel(team.accountCount)}
         </p>
+        {team.deactivated ? (
+          <StatusBadge tone="neutral">Désactivée</StatusBadge>
+        ) : null}
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger

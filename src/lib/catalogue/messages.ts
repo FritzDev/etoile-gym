@@ -124,7 +124,7 @@ export function labelTakenMessage({
 }
 
 // The edit form has no restore button: the archived size is restored from its
-// own card, listed under « Tailles archivées ».
+// own card, shown when the status filter lists the archived sizes.
 export function editLabelTakenMessage({
   archived,
   label,
@@ -133,6 +133,6 @@ export function editLabelTakenMessage({
   label: string;
 }) {
   return archived
-    ? `La taille « ${label} » existe déjà mais elle est archivée. Restaurez-la depuis les tailles archivées.`
+    ? `La taille « ${label} » existe déjà mais elle est archivée. Restaurez-la depuis la liste des tailles en choisissant le statut « Archivées ».`
     : "Cette taille existe déjà pour ce costume.";
 }
