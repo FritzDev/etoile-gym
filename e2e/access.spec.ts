@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
   type Accounts,
@@ -240,15 +241,35 @@ test("pages made for one person cannot be stored by a shared cache", async ({
   accounts,
 }) => {
   const user = await accounts.newUser({ role: "ADMIN" });
+  // The reservations page renders no account name, so it is recognised by the
+  // team of a reservation the user made.
+  const teamName = `Équipe cache ${randomUUID().slice(0, 8)}`;
+  const team = await accounts.newTeam({ name: teamName, coachIds: [user.id] });
+  await accounts.client.reservation.create({
+    data: {
+      coachId: user.id,
+      teamId: team.id,
+      teamName,
+      submissionId: randomUUID(),
+      confirmationResult: { lines: [] },
+    },
+  });
   await signIn(page, user);
 
-  for (const path of ["/portal", "/portal/catalogue", "/portal/manage"]) {
+  const pages = [
+    ["/portal", user.name],
+    ["/portal/catalogue", user.name],
+    ["/portal/manage", user.name],
+    ["/portal/reservations", teamName],
+  ] as const;
+
+  for (const [path, text] of pages) {
     // A page load, and the data of an in-app navigation.
     for (const headers of [{}, { rsc: "1" }] as Record<string, string>[]) {
       const response = await page.request.get(path, { headers });
 
       // The response being judged is the one that carries the person's page.
-      expect(await response.text(), path).toContain(user.name);
+      expect(await response.text(), path).toContain(text);
       const cacheControl = response.headers()["cache-control"] ?? "";
       expect(cacheControl, path).toContain("private");
       expect(cacheControl, path).toContain("no-store");
