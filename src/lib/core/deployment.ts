@@ -27,6 +27,23 @@ function parseOrExplain<T>(parse: () => T): T {
   }
 }
 
+// Two connection strings reach the same place when the server, port, database
+// and user match, whatever their options or password say. Neon's pooled and
+// direct strings differ by their host, so this catches one string pasted
+// twice; swapped strings cannot be told apart without naming Neon.
+function sameConnection(a: string, b: string) {
+  const key = (value: string) => {
+    const url = new URL(value);
+    return [
+      url.hostname.toLowerCase(),
+      url.port || "5432",
+      decodeURIComponent(url.pathname),
+      decodeURIComponent(url.username),
+    ].join("\n");
+  };
+  return key(a) === key(b);
+}
+
 // Decides, before anything is built, whether this build applies migrations.
 // Only production builds do, over the direct connection. Every other build
 // leaves the database alone, and the env check of next.config.ts stops it
@@ -45,9 +62,9 @@ export function deploymentPlan(env: Source): DeploymentPlan {
   const { MIGRATION_DATABASE_URL } = parseOrExplain(() =>
     parseMigrationEnv(env),
   );
-  if (MIGRATION_DATABASE_URL === DATABASE_URL) {
+  if (sameConnection(MIGRATION_DATABASE_URL, DATABASE_URL)) {
     throw new DeploymentError(
-      "MIGRATION_DATABASE_URL must be the direct connection and DATABASE_URL the pooled one: they are the same.",
+      "MIGRATION_DATABASE_URL must be the direct connection and DATABASE_URL the pooled one: they reach the same server, port, database and user.",
     );
   }
   return { migrate: true, migrationDatabaseUrl: MIGRATION_DATABASE_URL };

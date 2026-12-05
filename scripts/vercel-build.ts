@@ -8,12 +8,31 @@
 // must keep working with the code before it.
 import { spawnSync } from "node:child_process";
 import { DeploymentError, deploymentPlan } from "../src/lib/core/deployment.ts";
+import { describeError } from "../src/lib/core/log.ts";
+
+// Runs a command and returns its exit status, or 1 when it could not start or
+// was stopped by a signal. Errors are described by kind: they can hold values.
+function exec(command: string, args: string[], env: NodeJS.ProcessEnv) {
+  const name = `${command} ${args.join(" ")}`;
+  const result = spawnSync(command, args, { stdio: "inherit", env });
+  if (result.error) {
+    console.error(`${name} could not start: ${describeError(result.error)}.`);
+    return 1;
+  }
+  if (result.signal) {
+    console.error(`${name} was stopped by ${result.signal}.`);
+    return 1;
+  }
+  if (result.status !== 0) {
+    console.error(`${name} failed.`);
+  }
+  return result.status ?? 1;
+}
 
 function run(command: string, args: string[], env: NodeJS.ProcessEnv) {
-  const result = spawnSync(command, args, { stdio: "inherit", env });
-  if (result.status !== 0) {
-    console.error(`${command} ${args.join(" ")} failed.`);
-    process.exit(result.status ?? 1);
+  const status = exec(command, args, env);
+  if (status !== 0) {
+    process.exit(status);
   }
 }
 
@@ -21,12 +40,13 @@ let plan: ReturnType<typeof deploymentPlan>;
 try {
   plan = deploymentPlan(process.env);
 } catch (error) {
-  if (error instanceof DeploymentError) {
-    console.error(error.message);
-    process.exit(1);
-  }
-  // Anything else could carry a value: name its kind only.
-  console.error(`Unexpected ${(error as Error).name} while checking settings.`);
+  // A DeploymentError names variables, never values. Anything else could
+  // carry a value: name its kind only.
+  console.error(
+    error instanceof DeploymentError
+      ? error.message
+      : `Unexpected ${describeError(error)} while checking settings.`,
+  );
   process.exit(1);
 }
 
@@ -56,16 +76,16 @@ for (let attempt = 1; ; attempt++) {
   console.log(
     `Applying migrations over the direct connection (attempt ${attempt} of ${attempts}).`,
   );
-  const result = spawnSync("pnpm", ["exec", "prisma", "migrate", "deploy"], {
-    stdio: "inherit",
-    env: migrationEnv,
-  });
-  if (result.status === 0) {
+  const status = exec(
+    "pnpm",
+    ["exec", "prisma", "migrate", "deploy"],
+    migrationEnv,
+  );
+  if (status === 0) {
     break;
   }
   if (attempt === attempts) {
-    console.error("pnpm exec prisma migrate deploy failed.");
-    process.exit(result.status ?? 1);
+    process.exit(status);
   }
   console.log("Retrying in 10 seconds, in case the database was waking up.");
   await new Promise((resolve) => setTimeout(resolve, 10_000));

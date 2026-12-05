@@ -7,12 +7,14 @@ your password manager, never in the repository, an issue or a chat.
 
 ## How a deployment works
 
-- Only `main` deploys, and every push to it makes a production deployment. Other branches and pull
-  requests make no deployment (`git.deploymentEnabled` in `vercel.json`): CI checks them. So there
-  are no previews, and no preview can reach the production database or photos.
+- Only `main` deploys, and every push to it makes a production deployment. A push to another
+  branch makes a Preview deployment that Vercel cancels before it builds ("Canceled by Ignored Build
+  Step", from `git.deploymentEnabled` in `vercel.json`): CI checks those branches. So no preview is
+  built, and none can reach the production database or photos. Canceled deployments still count
+  towards the Hobby plan's deployment quota, so many pushes in a day can use it up.
 - Vercel runs `node scripts/vercel-build.ts` (`buildCommand` in `vercel.json`). It:
   1. checks the settings, and stops when `VERCEL_ENV` is missing, or when a production build has no
-     `MIGRATION_DATABASE_URL` or uses the same connection for both URLs;
+     `MIGRATION_DATABASE_URL`, or when both URLs reach the same server, port, database and user;
   2. generates the Prisma client (`prisma generate`): Vercel restores `node_modules` from its cache
      and then skips `postinstall`, and the client in `src/generated` is not committed;
   3. builds the app (`pnpm run build`). The env check in `next.config.ts` stops a build that lacks
@@ -31,11 +33,15 @@ your password manager, never in the repository, an issue or a chat.
 | `MIGRATION_DATABASE_URL` | Vercel, Production only                       | Neon's **direct** connection string (no `-pooler`). Used by migrations only.             |
 | `BETTER_AUTH_SECRET`     | Vercel, Production only                       | At least 32 random characters, used only here: `openssl rand -base64 32`.                |
 | `BETTER_AUTH_URL`        | Vercel, Production only                       | The production address, an origin with `https://`, e.g. `https://<project>.vercel.app`. |
-| `ENABLE_EXPERIMENTAL_COREPACK` | Vercel, all environments                | `1`, so Vercel uses the pnpm version of `package.json`.                                  |
+| `ENABLE_EXPERIMENTAL_COREPACK` | Vercel, Production only                 | `1`, so Vercel uses the pnpm version of `package.json`.                                  |
 
-Set them in Vercel → Project → Settings → Environment Variables. Untick **Preview** and
-**Development** for every secret: the Preview environment must stay empty, so that a preview made by
-hand cannot build. Mark the secrets **Sensitive**.
+Set them in Vercel → Project → Settings → Environment Variables, each for **Production** only:
+untick **Preview** and **Development**. The Preview environment must stay empty, so that a preview
+made by hand cannot build. Mark the secrets **Sensitive**.
+
+The settings check cannot tell the two database URLs apart once both are valid and different: if
+they are swapped, the build passes and migrations go through the pooler. Copy each from Neon's
+**Connect** dialog with the pooling toggle set as the table says.
 
 `VERCEL_ENV` comes from Vercel: keep **Automatically expose System Environment Variables** ticked
 on the same page.

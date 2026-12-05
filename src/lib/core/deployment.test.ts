@@ -76,8 +76,41 @@ describe("deploymentPlan", () => {
         MIGRATION_DATABASE_URL: direct,
       }),
     );
-    expect(message).toContain("they are the same");
+    expect(message).toContain("they reach the same server");
     expect(message).not.toContain("direct-secret");
+  });
+
+  test.each([
+    [
+      "different options",
+      "postgresql://app:direct-secret@db.example.com/app?sslmode=require",
+    ],
+    ["a different password", "postgresql://app:other@db.example.com/app"],
+    ["an explicit default port", "postgres://app:x@DB.example.com:5432/app"],
+  ])("refuses one connection pasted twice with %s", (_, migrationUrl) => {
+    expect(
+      errorMessage(() =>
+        deploymentPlan({
+          VERCEL_ENV: "production",
+          DATABASE_URL: direct,
+          MIGRATION_DATABASE_URL: migrationUrl,
+        }),
+      ),
+    ).toContain("they reach the same server");
+  });
+
+  test.each([
+    ["another database", "postgresql://app:x@db.example.com/other"],
+    ["another user", "postgresql://admin:x@db.example.com/app"],
+    ["another port", "postgresql://app:x@db.example.com:6543/app"],
+  ])("accepts %s on the same server", (_, migrationUrl) => {
+    expect(
+      deploymentPlan({
+        VERCEL_ENV: "production",
+        DATABASE_URL: direct,
+        MIGRATION_DATABASE_URL: migrationUrl,
+      }),
+    ).toEqual({ migrate: true, migrationDatabaseUrl: migrationUrl });
   });
 
   test("explains a malformed direct connection without printing it", () => {
