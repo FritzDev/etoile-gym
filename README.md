@@ -11,7 +11,7 @@ catalogue, accounts and loans. The public showroom comes later, in the same app.
 
 ## Status
 
-Under active development, nothing deployed yet. Sign-in, account management, the costume catalogue
+Under active development. `main` deploys to production on Vercel and Neon (`docs/DEPLOYMENT.md`). Sign-in, account management, the costume catalogue
 (admin and coach views), the booking window, the reservation engine, teams and their coaches, the
 colour list admins keep, the basket and confirmation screens, the coach's own reservations with
 cancellation and line removal, the admin handout with checkout, cancellation and return recording,
