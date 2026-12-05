@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  teamCoachSchema,
+  teamAccountSchema,
   teamFieldErrors,
   teamSchema,
   teamTargetSchema,
@@ -48,19 +48,21 @@ describe("the schemas that name a team", () => {
     });
   });
 
-  test("a coach link needs two ids and the team's version", () => {
+  test("an account link needs two ids and the team's version", () => {
     const version = "2026-12-01T10:00:00.000Z";
-    expect(teamCoachSchema.parse({ teamId, userId: teamId, version })).toEqual({
+    expect(
+      teamAccountSchema.parse({ teamId, userId: teamId, version }),
+    ).toEqual({
       teamId,
       userId: teamId,
       version,
     });
 
     expect(
-      teamCoachSchema.safeParse({ teamId, userId: "x", version }).success,
+      teamAccountSchema.safeParse({ teamId, userId: "x", version }).success,
     ).toBe(false);
     expect(
-      teamCoachSchema.safeParse({ teamId, userId: teamId, version: "today" })
+      teamAccountSchema.safeParse({ teamId, userId: teamId, version: "today" })
         .success,
     ).toBe(false);
   });

@@ -24,14 +24,14 @@ export const teamUpdateSchema = z.object({
   name: teamNameSchema,
 });
 
-// Linking and unlinking a coach from a team (docs/DECISIONS.md, 047). The
-// version is the team's own, as the detail screen loaded it: a change made in
-// between refuses the request rather than overwriting it.
-const coachIdSchema = z.uuid();
+// Linking and unlinking an account from a team (docs/DECISIONS.md, 047 and
+// 049). The version is the team's own, as the detail screen loaded it: a change
+// made in between refuses the request rather than overwriting it.
+const accountIdSchema = z.uuid();
 
-export const teamCoachSchema = z.object({
+export const teamAccountSchema = z.object({
   teamId: teamIdSchema,
-  userId: coachIdSchema,
+  userId: accountIdSchema,
   version: z.iso.datetime(),
 });
 

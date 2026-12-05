@@ -381,12 +381,22 @@ test("an archived row's back link keeps the active section's live pages", async 
   }
   await signIn(page, await accounts.newUser({ role: "ADMIN" }));
 
+  // The archived row sits below the active list, so a real scroll to it starts
+  // loading the active section's next page and moves the row under the pointer.
+  // The plain back link is checked on the archived category alone, where the
+  // active section cannot load; the version with `p=2` follows below.
+  await page.goto(`${cataloguePath}?q=${token}&category=BOTTOM`);
+  await expect(heading(page, "Catalogue")).toBeVisible();
+  await main(page).getByRole("link", { name: archivedName }).click();
+  await expect(heading(page, archivedName)).toBeVisible();
+  await main(page).getByRole("link", { name: "Catalogue" }).click();
+  await expect(heading(page, "Catalogue")).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBeNull();
+
   await page.goto(`${cataloguePath}?q=${token}`);
   await expect(heading(page, "Catalogue")).toBeVisible();
 
-  // The archived row sits below the active list, so scrolling to it loads the
-  // active section's next page above it: wait for that load before following
-  // the row, or the row moves under the pointer and « Voir plus » is followed.
+  // Expand the active section; the archived row must carry p=2 when followed.
   const activeSection = catalogueSection(page, "Costumes actifs");
   await activeSection
     .getByRole("listitem")

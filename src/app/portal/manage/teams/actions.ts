@@ -9,7 +9,7 @@ import { attempt } from "@/lib/core/attempt";
 import { db } from "@/lib/core/db";
 import {
   type TeamErrors,
-  teamCoachSchema,
+  teamAccountSchema,
   teamFieldErrors,
   teamSchema,
   teamTargetSchema,
@@ -120,7 +120,7 @@ export async function linkAccount(input: unknown): Promise<LinkAccountResult> {
   if (!access.allowed) {
     return { status: access.reason };
   }
-  const parsed = teamCoachSchema.safeParse(input);
+  const parsed = teamAccountSchema.safeParse(input);
   if (!parsed.success) {
     return { status: "invalid" };
   }
@@ -142,7 +142,7 @@ export async function unlinkAccount(
   if (!access.allowed) {
     return { status: access.reason };
   }
-  const parsed = teamCoachSchema.safeParse(input);
+  const parsed = teamAccountSchema.safeParse(input);
   if (!parsed.success) {
     return { status: "invalid" };
   }

@@ -339,6 +339,13 @@ describe("a coach's teams", () => {
         select: { teams: { select: { id: true } } },
       }),
     ).toEqual({ teams: [{ id: team.id }] });
+    // The team screen shows the new role, so its version moved too
+    // (lessons learned, L40).
+    const promotedTeam = await db.team.findUniqueOrThrow({
+      where: { id: team.id },
+      select: { updatedAt: true },
+    });
+    expect(promotedTeam).not.toEqual(teamBefore);
 
     // So does a demotion.
     const promoted = await db.user.findUniqueOrThrow({
@@ -360,13 +367,12 @@ describe("a coach's teams", () => {
         select: { teams: { select: { id: true } } },
       }),
     ).toEqual({ teams: [{ id: team.id }] });
-    // No membership changed, so the team screen is not stale.
     expect(
       await db.team.findUniqueOrThrow({
         where: { id: team.id },
         select: { updatedAt: true },
       }),
-    ).toEqual(teamBefore);
+    ).not.toEqual(promotedTeam);
   });
 
   test("a deactivated team stays attached when another field changes", async () => {

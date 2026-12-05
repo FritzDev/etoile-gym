@@ -349,7 +349,7 @@ describe("linking coaches from a team", () => {
     expect(
       detail?.accounts.map(({ id, deactivated }) => ({ id, deactivated })),
     ).toEqual([{ id: coach.id, deactivated: true }]);
-    // The team still lists the link, but the teams list counts active coaches.
+    // The team still lists the link, but the teams list counts active accounts.
     expect(await listTeams(db)).toContainEqual({
       id: team.id,
       name: "Poussines",

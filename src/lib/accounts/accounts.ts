@@ -229,8 +229,8 @@ export async function findAccount(
 type Forbidden = { status: "forbidden" };
 
 // Every change to an account goes through here, one at a time: two admins
-// cannot demote or deactivate each other at the same moment. Linking a coach to
-// a team changes the account too, so the team side takes the same lock.
+// cannot demote or deactivate each other at the same moment. Linking an account
+// to a team changes the account too, so the team side takes the same lock.
 export function changeAccounts<T>(
   client: PrismaClient,
   actorId: string,
@@ -314,7 +314,7 @@ type Details = {
 };
 
 // Creates the account with its first activation link. The returned URL is the
-// only copy of the token: never log it. A new coach has no team yet: teams are
+// only copy of the token: never log it. A new account has no team yet: teams are
 // linked from the team's own screen (docs/DECISIONS.md, 047).
 export function addAccount(
   client: PrismaClient,
@@ -384,6 +384,7 @@ export function editAccount(
       return { status: "last-admin" as const };
     }
 
+    const now = new Date();
     await tx.user.update({
       where: { id: userId },
       data: {
@@ -392,12 +393,20 @@ export function editAccount(
         role,
         // The version the next edit form gets must move with every change, so a
         // second stale form is refused too.
-        updatedAt: new Date(),
+        updatedAt: now,
         // Teams are linked from the team side and stay with the account when
         // its role changes: an admin may book for a team like a coach
         // (docs/DECISIONS.md, 049).
       },
     });
+    if (roleChanged) {
+      // The team screen shows each linked account's role, so its version must
+      // move too (lessons learned, L40).
+      await tx.team.updateMany({
+        where: { coaches: { some: { id: userId } } },
+        data: { updatedAt: now },
+      });
+    }
     // A link made for a coach must not open an admin account, and an open
     // session must not gain rights or outlive the address it signed in with.
     const accessEnded = emailChanged || roleChanged;

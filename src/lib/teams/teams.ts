@@ -184,7 +184,7 @@ export async function listTeamOptions(
   return byFrenchName(teams);
 }
 
-// The team's header, without its coaches: the member list is read one page at a
+// The team's header, without its accounts: the member list is read one page at a
 // time.
 export async function findTeamSummary(
   client: Client,
@@ -403,7 +403,7 @@ export async function listLinkableAccounts(
   );
 }
 
-// The team row locks while its coaches change, so two admins cannot link or
+// The team row locks while its accounts change, so two admins cannot link or
 // unlink at the same moment, and its updatedAt moves with each change so an
 // older screen is refused (docs/DECISIONS.md, 027 and 047).
 async function lockTeam(tx: Prisma.TransactionClient, teamId: string) {

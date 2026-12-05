@@ -98,7 +98,7 @@ export function BasketScreen({
     submissionId: null,
   });
   const [loaded, setLoaded] = useState(false);
-  // Set when the stored team can no longer be used: the lines stay, the coach
+  // Set when the stored team can no longer be used: the lines stay, the person
   // picks another team before confirming.
   const [teamNotice, setTeamNotice] = useState<string>();
   const [availability, setAvailability] = useState<Availability>({
@@ -150,7 +150,7 @@ export function BasketScreen({
     currentBasket.current = basket;
   }, [basket]);
 
-  // An admin changed this coach's teams after the page was loaded: only the
+  // An admin changed this account's teams after the page was loaded: only the
   // chosen team is reconciled, the lines stay as they are in memory.
   useEffect(() => {
     if (!loaded) {
@@ -380,7 +380,7 @@ export function BasketScreen({
       return;
     }
     if (answer.status === "team-unavailable") {
-      // Nothing was booked: the team left the coach's list or was deactivated.
+      // Nothing was booked: the team left the account's list or was deactivated.
       // The lines stay, and picking another team is all that is needed.
       const cleared = setBasketTeamId(next, null);
       setBasket(cleared);
