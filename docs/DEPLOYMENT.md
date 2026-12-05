@@ -13,9 +13,11 @@ your password manager, never in the repository, an issue or a chat.
 - Vercel runs `node scripts/vercel-build.ts` (`buildCommand` in `vercel.json`). It:
   1. checks the settings, and stops when `VERCEL_ENV` is missing, or when a production build has no
      `MIGRATION_DATABASE_URL` or uses the same connection for both URLs;
-  2. builds the app (`pnpm run build`). The env check in `next.config.ts` stops a build that lacks
+  2. generates the Prisma client (`prisma generate`): Vercel restores `node_modules` from its cache
+     and then skips `postinstall`, and the client in `src/generated` is not committed;
+  3. builds the app (`pnpm run build`). The env check in `next.config.ts` stops a build that lacks
      a variable, so a deployment started by hand outside production, which gets no variables, fails;
-  3. in production only, runs `prisma migrate deploy` over the direct connection.
+  4. in production only, runs `prisma migrate deploy` over the direct connection.
 - If any step fails, the deployment fails and the live one keeps serving. A build that fails leaves
   the database alone, because migrations run after the build.
 - Functions run in `fra1` (Frankfurt), next to the Neon database (`regions` in `vercel.json`).

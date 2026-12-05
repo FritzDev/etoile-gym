@@ -30,6 +30,9 @@ try {
   process.exit(1);
 }
 
+// Vercel restores node_modules from its cache and then skips install scripts,
+// so `postinstall` does not generate the client: src/generated is untracked.
+run("pnpm", ["exec", "prisma", "generate"], process.env);
 run("pnpm", ["run", "build"], process.env);
 
 if (!plan.migrate) {
