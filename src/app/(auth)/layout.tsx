@@ -1,5 +1,5 @@
 import Image from "next/image";
-import clubLogo from "@/assets/club-logo.svg";
+import clubLogo from "@/assets/club-logo-small.svg";
 import { ReloadOnRestore } from "@/components/reload-on-restore";
 import { Card } from "@/components/ui/card";
 

@@ -1,5 +1,11 @@
+import type { APIRequestContext, Page } from "@playwright/test";
 import { ICON_COLOUR } from "../src/app/icon-colour.ts";
-import { expect, expectNoSidewaysScroll, test } from "./support/test.ts";
+import {
+  expect,
+  expectNoSidewaysScroll,
+  signIn,
+  test,
+} from "./support/test.ts";
 
 test("the sign-in page is in French and fits the screen", async ({ page }) => {
   const response = await page.goto("/sign-in");
@@ -51,6 +57,36 @@ test.describe("the club's identity", () => {
       }
     });
   }
+
+  // `body()` returns the decompressed bytes, which is the figure a browser
+  // downloads. Both headers must show the small copy: checking only /sign-in
+  // would let the portal go back to the supplied file unnoticed.
+  async function expectSmallLogo(
+    page: Page,
+    request: APIRequestContext,
+    selector: string,
+  ) {
+    const src = await page.locator(selector).getAttribute("src");
+    expect(src).toBeTruthy();
+
+    const response = await request.get(src ?? "");
+    expect(response.status()).toBe(200);
+    expect((await response.body()).byteLength).toBeLessThan(30 * 1024);
+  }
+
+  test("the sign-in logo file is below 30 KB", async ({ page, request }) => {
+    await page.goto("/sign-in");
+    await expectSmallLogo(page, request, "main img");
+  });
+
+  test("the portal header serves the logo file below 30 KB", async ({
+    page,
+    request,
+    accounts,
+  }) => {
+    await signIn(page, await accounts.newUser());
+    await expectSmallLogo(page, request, "header img");
+  });
 
   test("the tab shows the club's blue star", async ({ page, request }) => {
     await page.goto("/sign-in");
