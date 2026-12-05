@@ -6,7 +6,8 @@
   "git": {
     "deploymentEnabled": {
       "**": false,
-      "main": true
+      "main": true,
+      "claude/sweet-elbakyan-384b8c": true
     }
   }
 }
