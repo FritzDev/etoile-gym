@@ -15,18 +15,15 @@ Mistakes already made here and the rule each one gave. Read the rule in bold, th
 
 **L7 — Leave room below the last button of a screen for a toast, and let the page scroll there.** On T003 the « Compte créé. » toast covered « Terminé » on a 360 px screen, on a page that could not scroll further (`src/app/portal/layout.tsx`).
 
-**L8 — When you take someone's access away, also revoke what they could have kept to get back
-in.** On T003 deactivating an admin cancelled only their own links; a reset link they had made for another admin still worked (`src/lib/accounts/accounts.ts`).
+**L8 — When you take someone's access away, also revoke what they could have kept to get back in.** On T003 deactivating an admin cancelled only their own links; a reset link they had made for another admin still worked (`src/lib/accounts/accounts.ts`).
 
-**L9 — To keep a secret out of test output, make tests fail on purpose and search what they
-print: Playwright also quotes addresses a test never handed to it.** On T003 a failing address assertion could print an activation token a page kept in its address: `expectAddress()` (`e2e/support/links.ts`) hides what follows `?` or `#`.
+**L9 — To keep a secret out of test output, make tests fail on purpose and search what they print: Playwright also quotes addresses a test never handed to it.** On T003 a failing address assertion could print an activation token a page kept in its address: `expectAddress()` (`e2e/support/links.ts`) hides what follows `?` or `#`.
 
 **L10 — In a new worktree, check that `.husky/_` and `src/generated/prisma` exist.** On T005 `pnpm install` skipped its scripts and the worktree's hooks pointed at the main checkout: `pnpm run prepare` and `pnpm run postinstall` fixed it.
 
 **L11 — To say where a connection goes, ask the driver that connects: reading the address a second way can give another answer.** On T003 `pnpm admin:create` could show one server while changing another: the PostgreSQL driver also reads `host` and `port` from the query string (`src/lib/accounts/admin-cli.ts`).
 
-**L12 — Check the column type in the migration before casting a raw SQL parameter.** A Prisma
-`String @id @default(uuid(7))` column is `TEXT` in PostgreSQL, not `uuid`. On T006 `AND "id" <> ${exceptId}::uuid` failed with `operator does not exist: text <> uuid`.
+**L12 — Check the column type in the migration before casting a raw SQL parameter.** A Prisma `String @id @default(uuid(7))` column is `TEXT` in PostgreSQL, not `uuid`. On T006 `AND "id" <> ${exceptId}::uuid` failed with `operator does not exist: text <> uuid`.
 
 **L13 — After a client-side navigation, wait for something only the new screen shows; an element
 that was already visible proves nothing.** On T009 the test changed a filter while Next.js still showed the old form, so the address kept the old search (`e2e/catalogue-browse.spec.ts`).
@@ -97,3 +94,5 @@ show, and never give that field a default in the update schema.** On #63 saving 
 **L40 — A version a screen sends back must move on every path that changes what the screen lists, even a change made from another screen; and every row the screen shows needs a state marker when a neighbouring count excludes it.** On #72 promoting a coach to admin cleared their teams without moving each team's `updatedAt`, so an older team screen was not refused as stale, and a linked account deactivated later was listed beside a count that skipped it.
 
 **L41 — A client component may import only types, or a pure module, from a server file: a value import that reaches the Prisma client drags `node:module` into the browser bundle.** On #80 `admin-reservations-list.tsx` imported its grouping helper from `admin-reservations.ts`, which had just started importing `Prisma` as a value, and `next build` failed with “the chunking context (unknown) does not support external modules”: the pure helpers now live in `admin-reservation-groups.ts`, which the list imports.
+
+**L42 — A row below an infinite-scroll list cannot be clicked while that list is still loading its next page: scrolling to the row starts the load, which moves it and lets « Voir plus » take the click.** On #73 the catalogue test clicked an archived row under the active list; the click ran the list's Server Action and the archived model never opened, so wait for the section's final count before clicking a row beneath it, and check that dropping the count from the row's back link still fails the test.
