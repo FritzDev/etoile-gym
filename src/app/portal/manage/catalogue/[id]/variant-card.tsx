@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
+import { closeInTransition } from "@/components/close-in-transition";
 import { FormError } from "@/components/form-message";
 import { Hint } from "@/components/hint";
 import { StatusBadge } from "@/components/status-badge";
@@ -68,10 +69,12 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
     await runAction(
       () => updateVariant(parsed.data),
       (result) => {
-        setSaving(false);
         if (result.status === "updated") {
-          setEditing(false);
-          setPreviousTotal(undefined);
+          closeInTransition(() => {
+            setSaving(false);
+            setEditing(false);
+            setPreviousTotal(undefined);
+          });
           toast.add({ title: "Taille enregistrée.", type: "success" });
         } else if (result.status === "invalid-fields") {
           fail(result.errors, Object.values(result.errors)[0] ?? "");

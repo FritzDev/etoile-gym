@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useId, useState } from "react";
+import { closeInTransition } from "@/components/close-in-transition";
 import { ConfirmStep } from "@/components/confirm-step";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
@@ -142,8 +143,10 @@ export function ReturnForm({
       fail(refusalMessage("failed"));
       return;
     }
-    setPending(false);
-    setReviewed(null);
+    closeInTransition(() => {
+      setPending(false);
+      setReviewed(null);
+    });
     if (leaveWithoutAccess(result.status)) {
       return;
     }

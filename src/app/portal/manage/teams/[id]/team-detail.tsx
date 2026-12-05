@@ -3,6 +3,7 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { ChevronDownIcon, UserMinusIcon } from "lucide-react";
 import { useId, useState } from "react";
+import { closeInTransition } from "@/components/close-in-transition";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Hint } from "@/components/hint";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
@@ -123,7 +124,7 @@ function AccountRow({
 
   function fail(message: string) {
     setPending(false);
-    setConfirming(false);
+    closeInTransition(() => setConfirming(false));
     toast.add({ title: message, type: "error" });
   }
 
@@ -144,8 +145,10 @@ function AccountRow({
       return;
     }
     if (result.status === "unlinked") {
-      setPending(false);
-      setConfirming(false);
+      closeInTransition(() => {
+        setPending(false);
+        setConfirming(false);
+      });
       toast.add({ title: accountUnlinkedMessage, type: "success" });
     } else if (result.status === "invalid" || result.status === "failed") {
       fail(refusalMessage(result.status));

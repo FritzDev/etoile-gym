@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { closeInTransition } from "@/components/close-in-transition";
 import { ConfirmStep } from "@/components/confirm-step";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
@@ -46,7 +47,7 @@ export function AdminReservationActions({
       return;
     }
     setPending(false);
-    setConfirming(null);
+    closeInTransition(() => setConfirming(null));
     if (leaveWithoutAccess(result.status)) {
       return;
     }
@@ -70,7 +71,7 @@ export function AdminReservationActions({
       return;
     }
     setPending(false);
-    setConfirming(null);
+    closeInTransition(() => setConfirming(null));
     if (leaveWithoutAccess(result.status)) {
       return;
     }

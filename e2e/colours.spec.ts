@@ -366,6 +366,34 @@ test("a deactivated colour stays on its costume but is no longer offered", async
   await page.keyboard.press("Escape");
 });
 
+test("a filter typed right after a save keeps its text", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Filtre ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openColours(page);
+
+  // Save a colour, then type its name in the filter at once. The dialog must
+  // close with the action's fresh render, not a frame before it: a late
+  // render would put the previous search term back and hide the row.
+  const form = await openNewColour(page);
+  await form.getByLabel("Nom de la couleur").fill(name);
+  await form.getByLabel("Ordre").fill("30");
+  await form.getByRole("button", { name: "Créer la couleur" }).click();
+
+  await expect(dialog(page)).toBeHidden();
+  const filter = main(page)
+    .getByPlaceholder("Nom de la couleur")
+    .filter({ visible: true });
+  await filter.fill(token);
+  await filter.press("Enter");
+  await expect(filter).toHaveValue(token);
+  await expect(colourRow(page, name)).toBeVisible();
+});
+
 test("a coach cannot open the colour admin", async ({ page, accounts }) => {
   const coach = await accounts.newUser({ role: "COACH" });
   await signIn(page, coach);

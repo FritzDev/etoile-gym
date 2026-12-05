@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
+import { closeInTransition } from "@/components/close-in-transition";
 import { FormError } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -108,18 +109,21 @@ export function AddVariantForm({
     await runAction(
       () => restoreVariant({ variantId: archivedOffer.variantId }),
       (result) => {
-        setRestoring(false);
         if (result.status === "restored" || result.status === "archived") {
-          setArchivedOffer(undefined);
-          // The chosen size now names the restored variant: a second submit
-          // would only answer that it already exists. Remounting clears the
-          // value and the order, keeping the type they were chosen in.
-          setFieldsKey((key) => key + 1);
+          closeInTransition(() => {
+            setRestoring(false);
+            setArchivedOffer(undefined);
+            // The chosen size now names the restored variant: a second submit
+            // would only answer that it already exists. Remounting clears the
+            // value and the order, keeping the type they were chosen in.
+            setFieldsKey((key) => key + 1);
+          });
           toast.add({
             title: "Taille restaurée. Elle est de nouveau dans le catalogue.",
             type: "success",
           });
         } else {
+          setRestoring(false);
           const message = refusalMessage(result.status);
           fail({ form: message }, message);
         }
