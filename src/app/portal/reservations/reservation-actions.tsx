@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { closeInTransition } from "@/components/close-in-transition";
 import { ConfirmStep } from "@/components/confirm-step";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
@@ -56,11 +57,13 @@ export function ReservationActions({
       fail(refusalMessage("failed"));
       return;
     }
-    setPending(false);
-    setConfirming(null);
     if (leaveWithoutAccess(result.status)) {
       return;
     }
+    closeInTransition(() => {
+      setPending(false);
+      setConfirming(null);
+    });
     if (result.status === "removed") {
       toast.add({
         title: result.cancelled
@@ -69,7 +72,7 @@ export function ReservationActions({
         type: "success",
       });
     } else {
-      fail(refusalMessage(result.status));
+      toast.add({ title: refusalMessage(result.status), type: "error" });
     }
   }
 
@@ -82,18 +85,20 @@ export function ReservationActions({
       fail(refusalMessage("failed"));
       return;
     }
-    setPending(false);
-    setConfirming(null);
     if (leaveWithoutAccess(result.status)) {
       return;
     }
+    closeInTransition(() => {
+      setPending(false);
+      setConfirming(null);
+    });
     if (result.status === "cancelled") {
       toast.add({
         title: "Réservation annulée. Le stock redevient disponible.",
         type: "success",
       });
     } else {
-      fail(refusalMessage(result.status));
+      toast.add({ title: refusalMessage(result.status), type: "error" });
     }
   }
 

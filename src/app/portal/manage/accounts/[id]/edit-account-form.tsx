@@ -111,8 +111,10 @@ export function EditAccountForm({
       return;
     }
 
-    setPending(false);
-    closeInTransition(() => setConfirming(undefined));
+    closeInTransition(() => {
+      setPending(false);
+      setConfirming(undefined);
+    });
     if (result.status === "updated") {
       const ended = result.accessEnded ? accessEndedMessage : savedMessage;
       toast.add({

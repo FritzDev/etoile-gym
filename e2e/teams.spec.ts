@@ -535,3 +535,31 @@ test("a team's coach search keeps the teams list it came from", async ({
     main(page).locator("[data-team]").filter({ visible: true }),
   ).toHaveCount(25);
 });
+
+test("a filter typed right after a creation keeps its text", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Filtre équipe ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openTeams(page);
+
+  // Create a team, then type its name in the filter at once. The dialog must
+  // close with the action's fresh render, not a frame before it: a late
+  // render would put the previous search term back and hide the row.
+  await expect(dialog(page)).toBeHidden();
+  await main(page).getByRole("button", { name: "Ajouter une équipe" }).click();
+  await dialog(page).getByLabel("Nom de l’équipe").fill(name);
+  await dialog(page).getByRole("button", { name: "Créer l’équipe" }).click();
+
+  await expect(dialog(page)).toBeHidden();
+  const filter = main(page)
+    .getByPlaceholder("Nom de l’équipe")
+    .filter({ visible: true });
+  await filter.fill(token);
+  await filter.press("Enter");
+  await expect(filter).toHaveValue(token);
+  await expect(teamRow(page, name)).toBeVisible();
+});

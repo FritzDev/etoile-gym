@@ -394,6 +394,49 @@ test("a filter typed right after a save keeps its text", async ({
   await expect(colourRow(page, name)).toBeVisible();
 });
 
+test("a confirm dialog cannot be dismissed while its action runs", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Maintien ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openColours(page);
+  await createColour(page, name, "#556b2f");
+  await closeToasts(page);
+
+  // Hold the action's answer: an Escape or a backdrop tap in that time must not
+  // take the question away. The dialog closes with the fresh render instead.
+  await page.route(/\/portal\/manage\/colours/, async (route) => {
+    if (route.request().method() === "POST") {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    }
+    await route.continue();
+  });
+
+  await colourMenu(page, name).click();
+  await page.getByRole("menuitem", { name: "Désactiver" }).click();
+  await dialog(page).getByRole("button", { name: "Confirmer" }).click();
+  // The button is disabled while the action runs: put focus back on the panel,
+  // as a reader would before pressing Escape.
+  await dialog(page).focus();
+  await page.keyboard.press("Escape");
+  // Outlast the dialog's 100 ms exit animation: a panel on its way out is
+  // still "visible" for a frame, which would prove nothing.
+  await page.waitForTimeout(250);
+  await expect(dialog(page)).toBeVisible();
+
+  await expect(
+    toast(
+      page,
+      "Couleur désactivée. Elle n’est plus proposée, mais les costumes qui l’ont la gardent.",
+    ).last(),
+  ).toBeVisible();
+  await expect(dialog(page)).toBeHidden();
+  await page.unroute(/\/portal\/manage\/colours/);
+});
+
 test("a coach cannot open the colour admin", async ({ page, accounts }) => {
   const coach = await accounts.newUser({ role: "COACH" });
   await signIn(page, coach);

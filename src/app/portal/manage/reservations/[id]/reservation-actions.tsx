@@ -46,18 +46,20 @@ export function AdminReservationActions({
       fail(refusalMessage("failed"));
       return;
     }
-    setPending(false);
-    closeInTransition(() => setConfirming(null));
     if (leaveWithoutAccess(result.status)) {
       return;
     }
+    closeInTransition(() => {
+      setPending(false);
+      setConfirming(null);
+    });
     if (result.status === "checked-out") {
       toast.add({
         title: "Réservation marquée sortie.",
         type: "success",
       });
     } else {
-      fail(refusalMessage(result.status));
+      toast.add({ title: refusalMessage(result.status), type: "error" });
     }
   }
 
@@ -70,18 +72,20 @@ export function AdminReservationActions({
       fail(refusalMessage("failed"));
       return;
     }
-    setPending(false);
-    closeInTransition(() => setConfirming(null));
     if (leaveWithoutAccess(result.status)) {
       return;
     }
+    closeInTransition(() => {
+      setPending(false);
+      setConfirming(null);
+    });
     if (result.status === "cancelled") {
       toast.add({
         title: "Réservation annulée. Le stock redevient disponible.",
         type: "success",
       });
     } else {
-      fail(refusalMessage(result.status));
+      toast.add({ title: refusalMessage(result.status), type: "error" });
     }
   }
 

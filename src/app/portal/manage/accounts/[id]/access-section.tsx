@@ -77,8 +77,10 @@ export function AccessSection({
       return;
     }
 
-    setPending(false);
-    closeInTransition(() => setConfirming(false));
+    closeInTransition(() => {
+      setPending(false);
+      setConfirming(false);
+    });
     if (result.status === "deactivated") {
       toast.add(
         result.allLinksCancelled

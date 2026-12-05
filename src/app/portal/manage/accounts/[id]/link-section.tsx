@@ -76,8 +76,10 @@ export function LinkSection({
       return;
     }
 
-    setPending(false);
-    closeInTransition(() => setConfirming(false));
+    closeInTransition(() => {
+      setPending(false);
+      setConfirming(false);
+    });
     if (result.status === "issued") {
       const shown = showLink(result.link);
       toast.add({
