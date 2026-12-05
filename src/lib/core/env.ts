@@ -58,6 +58,10 @@ const envSchema = z.object({
   BETTER_AUTH_SECRET: authSecret,
 });
 
+// Production builds on Vercel only: the direct (unpooled) connection that
+// migrations need (docs/DEPLOYMENT.md).
+const migrationEnvSchema = z.object({ MIGRATION_DATABASE_URL: postgresUrl });
+
 const testEnvSchema = z.object({
   TEST_DATABASE_URL: disposableDatabaseUrl("_test"),
 });
@@ -92,6 +96,10 @@ export function parseDatabaseEnv(source: Source) {
 
 export function parseAppUrlEnv(source: Source) {
   return parse(appUrlEnvSchema, source);
+}
+
+export function parseMigrationEnv(source: Source) {
+  return parse(migrationEnvSchema, source);
 }
 
 export function parseTestEnv(source: Source) {

@@ -11,7 +11,7 @@ catalogue, accounts and loans. The public showroom comes later, in the same app.
 
 ## Status
 
-Under active development, nothing deployed yet. Sign-in, account management, the costume catalogue
+Under active development. `main` deploys to production on Vercel and Neon (`docs/DEPLOYMENT.md`). Sign-in, account management, the costume catalogue
 (admin and coach views), the booking window, the reservation engine, teams and their coaches, the
 colour list admins keep, the basket and confirmation screens, the coach's own reservations with
 cancellation and line removal, the admin handout with checkout, cancellation and return recording,
@@ -42,6 +42,8 @@ Exact versions are in `package.json` and its lockfile.
 - [`docs/TECHNICAL_PLAN.md`](docs/TECHNICAL_PLAN.md): scope, target architecture, data model,
   stock rules, testing, security and hosting.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md): numbered records of the architectural choices.
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): production on Vercel and Neon: setup, variable
+  names, migrations, the first admin, rollback and photo storage.
 - [`docs/GLOSSARY.md`](docs/GLOSSARY.md): the French ↔ English mapping. Read it before naming
   anything.
 - [`docs/lessons-learned.md`](docs/lessons-learned.md): mistakes already made here and the rule each
