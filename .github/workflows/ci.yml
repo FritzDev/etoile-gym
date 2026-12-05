@@ -5,9 +5,10 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    # dev collects the work; main receives releases and deploys (DECISIONS 054).
+    branches: [dev, main]
 
-# A new push to a pull request cancels the run it replaces. Every run on main has
+# A new push to a pull request cancels the run it replaces. Every run on a branch has
 # its own group: GitHub keeps only one pending run per group even when
 # cancel-in-progress is false, so a shared group would drop the middle of two
 # quick merges.
@@ -159,9 +160,10 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      # Next.js keeps its incremental build data in .next/cache. Only main saves it:
-      # a fresh entry from every branch run would fill the repository's cache quota
-      # and evict the Playwright browsers. Restore stays scoped to the lockfile.
+      # Next.js keeps its incremental build data in .next/cache. Only dev, the default
+      # branch whose caches every pull request can read, saves it: a fresh entry from
+      # every branch run would fill the repository's cache quota and evict the
+      # Playwright browsers. Restore stays scoped to the lockfile.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .next/cache
@@ -171,7 +173,7 @@ jobs:
       - run: pnpm db:deploy
       - run: pnpm build
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/dev'
         with:
           path: .next/cache
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}

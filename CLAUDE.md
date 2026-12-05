@@ -106,10 +106,16 @@ Work is tracked in GitHub issues and run with fritz-factory (`docs/DECISIONS.md`
 issues were created from `docs/backlog/BACKLOG.md`, which stays as a frozen record: GitHub is the
 source of truth, and the tooling that read the backlog is retired (`docs/DECISIONS.md` → 030).
 
+- `dev` is the default branch: task pull requests target it. `main` is production and receives only
+  releases, pull requests from `dev` merged with a merge commit, never squashed
+  (`docs/DECISIONS.md` → 054, `docs/DEPLOYMENT.md` → Releasing). A hotfix to `main` is merged back
+  into `dev` at once.
 - One task = one pull request, with its acceptance criteria. Check that the tasks it depends on are
   done in the code, not only closed.
-- In the pull request, say which criteria are verified and which could not be. Merging closes the
-  issue, so those are verified before the merge or moved to an open issue.
+- In the pull request, say which criteria are verified and which could not be. Merging into `dev`
+  closes the issue, so those are verified before the merge or moved to an open issue. A criterion
+  that needs the deployment is checked after the next release: write `Part of #N` instead of
+  `Closes #N`, and close the issue once it is checked.
 - `profile:` picks the factory's models. `agent:skip` marks a task done outside the factory, by a
   human or in an interactive session.
 - The factory gives its agents every comment of an issue, and this repository is public. A task's

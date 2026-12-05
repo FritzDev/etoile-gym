@@ -7,8 +7,9 @@ your password manager, never in the repository, an issue or a chat.
 
 ## How a deployment works
 
-- Only `main` deploys, and every push to it makes a production deployment. A push to another
-  branch makes a Preview deployment that Vercel cancels before it builds ("Canceled by Ignored Build
+- Work is merged into `dev`, the default branch. Only `main` deploys, and it changes only through a
+  release (see "Releasing"): every push to it makes a production deployment. A push to any other
+  branch, `dev` included, makes a Preview deployment that Vercel cancels before it builds ("Canceled by Ignored Build
   Step", from `git.deploymentEnabled` in `vercel.json`): CI checks those branches. So no preview is
   built, and none can reach the production database or photos. Canceled deployments still count
   towards the Hobby plan's deployment quota, so many pushes in a day can use it up.
@@ -66,7 +67,7 @@ Done once, by someone signed in to the club's Vercel and Neon accounts.
    leave the build settings empty, as `vercel.json` sets them.
 2. Settings → Build and Deployment: Node.js **26.x** (the version of `.nvmrc`).
 3. Add the variables above, Production only, before the first deployment.
-4. Deploy `main`. In the deployment's build log, check that migrations ran
+4. Deploy `main` (the first release). In the deployment's build log, check that migrations ran
    (`Applying migrations over the direct connection`) and that the functions' region is `fra1`
    (Settings → Functions).
 5. Settings → Deployment Protection: keep the default. Previews are off anyway.
@@ -87,10 +88,31 @@ activation link once: open it on the production site and set the password. Do no
 terminal that records its output (`docs/DECISIONS.md` → 025). Later admins and coaches are created
 in the app.
 
+## Releasing
+
+`dev` collects the merged tasks; `main` is what runs in production (`docs/DECISIONS.md` → 054).
+
+1. Check that `dev`'s latest CI run is green, and choose a moment when the club is not using the app
+   heavily (not during a gala weekend).
+2. Open a pull request from `dev` to `main`, titled `release: vYYYY.MM.N` (for example
+   `release: v2026.12.1`). Its description lists the issues it ships and the migrations it applies:
+   `git diff --stat origin/main origin/dev -- prisma/migrations`.
+3. Merge it with **Create a merge commit**, never squash or rebase: those give `main` commits that
+   `dev` does not have, and the next release conflicts.
+4. Watch the production deployment: the build log shows the migrations, and the site signs in.
+5. Optionally tag the merge commit: `git tag v2026.12.1 origin/main && git push origin v2026.12.1`.
+
+A release ships every migration merged since the last one, in one deployment: read them together.
+Criteria that need the live deployment are checked after the release (see Work tracking in
+`CLAUDE.md`).
+
+**Hotfix**: a pull request from a branch of `main` to `main`, merged with a merge commit, then at once
+a pull request from `main` to `dev` (merge commit too), so `dev` has the fix.
+
 ## Migrations
 
-- Write them locally (`pnpm db:migrate --name …`), commit them, and merge. The production deployment
-  applies them; nothing else touches the production schema.
+- Write them locally (`pnpm db:migrate --name …`), commit them, and merge into `dev`. The next
+  release applies them in production; nothing else touches the production schema.
 - The live deployment keeps serving while the next one migrates, and until it goes live. So a
   migration must keep working with the code before it: add first, remove in a later deployment.
 - A failed migration fails the deployment. Read the build log, then fix with a new migration. If a
@@ -101,8 +123,8 @@ in the app.
 ## Rolling back
 
 - **App**: Vercel → Deployments → the production tile → **Instant Rollback**. On Hobby it goes back
-  to the previous production deployment only. After it, pushes to `main` no longer go live on their
-  own: once fixed, promote the new deployment (**Promote**, or `vercel promote <deployment>`).
+  to the previous production deployment only. After it, releases merged into `main` no longer go
+  live on their own: once fixed, promote the new deployment (**Promote**, or `vercel promote <deployment>`).
 - **Database**: migrations only go forward. To undo a schema change, merge a new migration. To undo
   lost or damaged data, restore the branch in Neon: the branch → **Backup & Restore** → restore
   from history. The free plan keeps about 6 hours (check the current figure). The restore
@@ -149,10 +171,10 @@ are in the pull request of T004.
 - **Sign-in** works at the production address.
 - **Region**: Settings → Functions shows `fra1`, and a function's log shows `fra1`.
 - **Migrations**: the build log shows `prisma migrate deploy` applying, or finding nothing to apply.
-  To check that a failure stops the deployment: a migration that fails would be committed to `main`,
+  To check that a failure stops the deployment: a migration that fails would be released to `main`,
   so this is checked once, on a throwaway project if needed, not on production.
-- **No preview**: a push to another branch creates no deployment, and the Preview environment has no
-  variables.
+- **No preview**: a push to another branch, `dev` included, makes a deployment that is canceled
+  before it builds, and the Preview environment has no variables.
 - **`x-forwarded-for`**: the sign-in rate limit counts per address and trusts that header
   (`docs/DECISIONS.md` → 023). Send 11 failed sign-ins, each with a different made-up
   `x-forwarded-for`, from one machine. If Vercel overwrites the header, the 11th is refused with
