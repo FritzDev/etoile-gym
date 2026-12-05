@@ -1,7 +1,7 @@
 # Lessons learned
 Mistakes already made here and the rule each one gave. Read the rule in bold, then what happened and where. No secrets: the repository is public. Keep this file under 100 lines.
 
-**L1 — Before pushing, check the author and committer of every new commit: both must be a GitHub `users.noreply.github.com` address.** On T001 Git had no identity and built one from the computer's names: check `git log --format='%ae %ce' origin/main..HEAD`.
+**L1 — Before pushing, check the author and committer of every new commit: both must be a GitHub `users.noreply.github.com` address.** On T001 Git had no identity and built one from the computer's names: check `git log --format='%ae %ce' origin/dev..HEAD` (`origin/main` before 054, and for a hotfix).
 
 **L2 — A check must fail when it cannot run: test that case, not only the finding.** On T001 gitleaks 8.30.1 exited 0 with no leaks when it could not read Git: `scripts/scan-secrets.sh` also fails when its log holds an error.
 

@@ -95,26 +95,48 @@ in the app.
 1. Check that `dev`'s latest CI run is green, and choose a moment when the club is not using the app
    heavily (not during a gala weekend).
 2. Open a pull request from `dev` to `main`, titled `release: vYYYY.MM.N` (for example
-   `release: v2026.12.1`). Its description lists the issues it ships and the migrations it applies:
-   `git diff --stat origin/main origin/dev -- prisma/migrations`.
+   `release: v2026.12.1`). Its description lists the issues it ships and the migrations it applies,
+   counted from where the branches split, so a hotfix on `main` is not shown as removed:
+   `git fetch origin && git diff --stat origin/main...origin/dev -- prisma/migrations`. Check that
+   no migration removes what the release before it still reads (see Migrations).
 3. Merge it with **Create a merge commit**, never squash or rebase: those give `main` commits that
-   `dev` does not have, and the next release conflicts.
+   `dev` does not have, and the next release conflicts. The `main` ruleset allows only merge
+   commits, so the other buttons are not offered (see "Branch rules").
 4. Watch the production deployment: the build log shows the migrations, and the site signs in.
-5. Optionally tag the merge commit: `git tag v2026.12.1 origin/main && git push origin v2026.12.1`.
+5. Optionally tag the merge commit:
+   `git fetch origin && git tag v2026.12.1 origin/main && git push origin v2026.12.1`.
 
 A release ships every migration merged since the last one, in one deployment: read them together.
 Criteria that need the live deployment are checked after the release (see Work tracking in
 `CLAUDE.md`).
 
 **Hotfix**: a pull request from a branch of `main` to `main`, merged with a merge commit, then at once
-a pull request from `main` to `dev` (merge commit too), so `dev` has the fix.
+a pull request from `main` to `dev` (merge commit too), so `dev` has the fix. `main` is not the
+default branch, so the hotfix pull request closes no issue: put `Closes #N` in the `main` → `dev`
+pull request, which does, or close the issue by hand once the fix is live.
+
+**Security updates**: Dependabot targets `dev`, the default branch, so a merged security update is not
+live until a release. Release it the same day: a release of `dev`, or a hotfix if `dev` holds work
+that is not ready.
+
+### Branch rules
+
+Set once, by a repository admin, in GitHub → Settings → Rules → Rulesets:
+
+- `main`: require a pull request and the CI checks; allowed merge method **Merge** only; block force
+  pushes and deletion.
+- `dev`: require a pull request and the CI checks; allowed merge method **Squash** only, as task
+  pull requests have always been merged; block force pushes and deletion.
 
 ## Migrations
 
 - Write them locally (`pnpm db:migrate --name …`), commit them, and merge into `dev`. The next
   release applies them in production; nothing else touches the production schema.
 - The live deployment keeps serving while the next one migrates, and until it goes live. So a
-  migration must keep working with the code before it: add first, remove in a later deployment.
+  migration must keep working with the code of the release before it: add first, and remove only in
+  a later **release**, not just a later task. A release bundles every task merged into `dev`, so a
+  task that removes a column, table or value checks that the change it depends on is already on
+  `main` (`git log origin/main -- prisma/migrations`); if it is not, it waits for the next release.
 - A failed migration fails the deployment. Read the build log, then fix with a new migration. If a
   migration failed halfway, Prisma refuses the next ones until it is resolved:
   `prisma migrate resolve --rolled-back <name>` (or `--applied`) with the direct connection, as for

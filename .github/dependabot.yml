@@ -6,6 +6,9 @@
 #
 # Update pull requests run the normal CI (.github/workflows/ci.yml), which needs no secret:
 # GitHub gives a pull request opened by Dependabot a read-only token and no repository secret.
+#
+# They target the default branch, dev: a merged update is live only after a release, so a
+# security update is released the same day (docs/DEPLOYMENT.md → Releasing).
 
 version: 2
 updates:
