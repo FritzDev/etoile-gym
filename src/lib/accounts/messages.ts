@@ -41,6 +41,9 @@ export const allLinksNotice =
 // Long to read: toasts otherwise leave after 5 seconds.
 export const allLinksNoticeMs = 15_000;
 
+export const accountReactivatedMessage =
+  "Compte réactivé. Créez un lien pour que la personne choisisse un mot de passe.";
+
 export function emailTakenMessage(deactivated: boolean) {
   return deactivated
     ? "Un compte désactivé utilise déjà cette adresse e-mail. Réactivez-le."

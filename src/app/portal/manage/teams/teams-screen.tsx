@@ -81,7 +81,7 @@ export function TeamsScreen({
 }) {
   const query = {
     q: filters.search || undefined,
-    state: filters.state,
+    state: filters.state !== "active" ? filters.state : undefined,
   };
   const href = (page: number) => listHref(base, query, page);
   const list = useListPages<TeamSummary>({

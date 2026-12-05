@@ -133,6 +133,6 @@ export function editLabelTakenMessage({
   label: string;
 }) {
   return archived
-    ? `La taille « ${label} » existe déjà mais elle est archivée. Restaurez-la depuis les tailles archivées.`
+    ? `La taille « ${label} » existe déjà mais elle est archivée. Restaurez-la depuis la liste des tailles en choisissant le statut « Archivées ».`
     : "Cette taille existe déjà pour ce costume.";
 }

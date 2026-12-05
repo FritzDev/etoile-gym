@@ -84,7 +84,6 @@ export function ListFilterForm({
     // read the first page again, not stay on a route the router already knows.
     const current = new URL(window.location.href);
     current.searchParams.delete("p");
-    current.searchParams.delete("pa");
     const same = `${current.pathname}${current.search}` === href;
     startTransition(() => {
       router.replace(href);

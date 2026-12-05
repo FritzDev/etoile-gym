@@ -16,7 +16,11 @@ import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
 import type { AccountFilters, AccountSummary } from "@/lib/accounts/accounts";
-import { linkStatus, refusalMessage } from "@/lib/accounts/messages";
+import {
+  accountReactivatedMessage,
+  linkStatus,
+  refusalMessage,
+} from "@/lib/accounts/messages";
 import { itemHref, listHref } from "@/lib/core/list-url";
 import { ListMore, useListPages } from "../../list-pages";
 import { loadAccountsPage } from "../../list-pages.actions";
@@ -24,8 +28,6 @@ import { StateBadge } from "./account-badges";
 import { reactivateAccount } from "./actions";
 
 const base = "/portal/manage/accounts";
-const reactivatedMessage =
-  "Compte réactivé. Créez un lien pour que la personne choisisse un mot de passe.";
 
 export function AccountsList({
   initialItems,
@@ -43,7 +45,7 @@ export function AccountsList({
   const query = {
     q: filters.search || undefined,
     role: filters.role ?? undefined,
-    state: filters.state,
+    state: filters.state !== "active" ? filters.state : undefined,
   };
   const href = (page: number) => listHref(base, query, page);
   const list = useListPages<AccountSummary>({
@@ -110,7 +112,7 @@ function AccountRow({
       }
       setPending(false);
       if (result.status === "reactivated") {
-        toast.add({ title: reactivatedMessage, type: "success" });
+        toast.add({ title: accountReactivatedMessage, type: "success" });
       } else if (
         result.status !== "signed-out" &&
         result.status !== "forbidden"
@@ -126,55 +128,59 @@ function AccountRow({
   }
 
   return (
-    <li className="flex items-center gap-2 rounded-lg border">
-      <Link
-        href={itemHref(base, account.id, from)}
-        className="grid min-w-0 flex-1 gap-1 p-3 hover:bg-muted"
-      >
-        <PersonSummary
-          name={account.name}
-          personRole={account.role}
-          teams={account.teams}
-          suffix={account.id === currentUserId ? " (vous)" : null}
-        />
-        <span className="break-all text-muted-foreground">{account.email}</span>
-        <StateBadge state={account.state} />
-        {account.link ? (
-          <span className="text-muted-foreground">{linkStatus(account)}</span>
-        ) : null}
-        {error ? (
-          <span role="alert" className="text-sm text-destructive">
-            {error}
+    <li className="rounded-lg border">
+      <div className="flex items-center gap-2">
+        <Link
+          href={itemHref(base, account.id, from)}
+          className="grid min-w-0 flex-1 gap-1 p-3 hover:bg-muted"
+        >
+          <PersonSummary
+            name={account.name}
+            personRole={account.role}
+            teams={account.teams}
+            suffix={account.id === currentUserId ? " (vous)" : null}
+          />
+          <span className="break-all text-muted-foreground">
+            {account.email}
           </span>
-        ) : null}
-      </Link>
-      {account.state === "deactivated" ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            disabled={!hydrated || pending}
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-lg"
-                className="mr-2 size-11 shrink-0"
-              />
-            }
-          >
-            <MoreHorizontalIcon aria-hidden="true" />
-            <span className="sr-only">{`Actions pour le compte ${account.name}`}</span>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem
-              className="h-11"
-              disabled={pending}
-              onClick={() => void reactivate()}
+          <StateBadge state={account.state} />
+          {account.link ? (
+            <span className="text-muted-foreground">{linkStatus(account)}</span>
+          ) : null}
+        </Link>
+        {account.state === "deactivated" ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              disabled={!hydrated || pending}
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-lg"
+                  className="mr-2 size-11 shrink-0"
+                />
+              }
             >
-              <RotateCcwIcon aria-hidden="true" />
-              Réactiver
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+              <MoreHorizontalIcon aria-hidden="true" />
+              <span className="sr-only">{`Actions pour le compte ${account.name}`}</span>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem
+                className="h-11"
+                disabled={pending}
+                onClick={() => void reactivate()}
+              >
+                <RotateCcwIcon aria-hidden="true" />
+                Réactiver
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+      </div>
+      {error ? (
+        <p role="alert" className="px-3 pb-3 text-sm text-destructive">
+          {error}
+        </p>
       ) : null}
     </li>
   );

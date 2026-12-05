@@ -2,7 +2,7 @@
 
 import { MoreHorizontalIcon, RotateCcwIcon } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, type RefObject, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -29,7 +29,7 @@ function queryOf(filters: ModelFilters) {
   return {
     q: filters.search || undefined,
     category: filters.category ?? undefined,
-    state: filters.state,
+    state: filters.state !== "active" ? filters.state : undefined,
   };
 }
 
@@ -127,12 +127,20 @@ function ModelRows({
 function ModelRow({ model, from }: { model: ModelSummary; from: string }) {
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
+  // A second tap can land before the disabled item re-renders: the ref refuses
+  // the duplicate call, which would answer already-active after the success.
+  const restoring = useRef(false);
 
   function restore() {
+    if (restoring.current) {
+      return;
+    }
+    restoring.current = true;
     setPending(true);
     void runAction(
       () => restoreModel({ costumeModelId: model.id }),
       (result) => {
+        restoring.current = false;
         setPending(false);
         if (result.status === "restored") {
           toast.add({ title: "Costume restauré.", type: "success" });
@@ -141,6 +149,7 @@ function ModelRow({ model, from }: { model: ModelSummary; from: string }) {
         }
       },
       (message) => {
+        restoring.current = false;
         setPending(false);
         toast.add({ title: message, type: "error" });
       },
@@ -178,7 +187,11 @@ function ModelRow({ model, from }: { model: ModelSummary; from: string }) {
             <span className="sr-only">{`Actions pour le costume ${model.name}`}</span>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem className="h-11" onClick={restore}>
+            <DropdownMenuItem
+              className="h-11"
+              disabled={pending}
+              onClick={restore}
+            >
               <RotateCcwIcon aria-hidden="true" />
               Restaurer
             </DropdownMenuItem>

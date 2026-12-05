@@ -91,9 +91,9 @@ async function Accounts({
             {
               name: "state",
               label: "Statut",
-              value: filters.state,
+              value: filters.state === "active" ? "" : filters.state,
               options: [
-                { value: "active", label: "Actifs" },
+                { value: "", label: "Actifs" },
                 { value: "deactivated", label: "Désactivés" },
                 { value: "all", label: "Tous" },
               ],

@@ -179,7 +179,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await main(page)
     .getByLabel("Statut")
     .filter({ visible: true })
-    .selectOption("active");
+    .selectOption("");
   await expect(variantCard(page, "7 ans")).toBeVisible();
 
   // Its size cannot make a second variant while it is archived. The message
@@ -263,7 +263,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await main(page)
     .getByLabel("Statut")
     .filter({ visible: true })
-    .selectOption("active");
+    .selectOption("");
   await expect(
     main(page).locator(`a[href^="/portal/manage/catalogue/${modelId}"]`),
   ).toBeVisible();
@@ -352,7 +352,7 @@ test("the admin catalogue filters by status and comes back to it", async ({
   ).toHaveCount(0);
   const status = () =>
     main(page).getByLabel("Statut").filter({ visible: true });
-  await expect(status()).toHaveValue("active");
+  await expect(status()).toHaveValue("");
 
   // The archived models share the same list and its page count.
   await status().selectOption("archived");
@@ -373,7 +373,7 @@ test("the admin catalogue filters by status and comes back to it", async ({
   await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
   await expect(rows()).toHaveCount(25);
 
-  await status().selectOption("active");
+  await status().selectOption("");
   await expect(
     main(page).getByRole("link", { name: activeName }),
   ).toBeVisible();

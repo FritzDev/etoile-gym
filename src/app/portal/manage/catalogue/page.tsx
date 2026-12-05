@@ -92,9 +92,9 @@ async function Catalogue({
               {
                 name: "state",
                 label: "Statut",
-                value: filters.state,
+                value: filters.state === "active" ? "" : filters.state,
                 options: [
-                  { value: "active", label: "Actifs" },
+                  { value: "", label: "Actifs" },
                   { value: "archived", label: "Archivés" },
                   { value: "all", label: "Tous" },
                 ],

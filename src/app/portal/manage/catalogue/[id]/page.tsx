@@ -58,13 +58,14 @@ async function Model({
   const from = safeListHref(fromParam, "/portal/manage/catalogue");
   // The forms offer active colours only; a deactivated colour already on the
   // model stays offered so it can be kept or removed, never newly added.
-  const activeColours = await listActiveColours(db);
+  const [activeColours, nextSortOrder] = await Promise.all([
+    listActiveColours(db),
+    nextVariantSortOrder(db, model.id),
+  ]);
   const modelColours = sortColours([
     ...activeColours,
     ...model.colours.filter(({ active }) => !active),
   ]);
-
-  const nextSortOrder = await nextVariantSortOrder(db, model.id);
   // The model's colours, deactivated ones included: the edit form starts
   // ticked on them, and an option marked « (désactivée) » can be unticked.
   const defaultColors = model.colours;
@@ -120,9 +121,9 @@ async function Model({
             {
               name: "state",
               label: "Statut",
-              value: variantState,
+              value: variantState === "active" ? "" : variantState,
               options: [
-                { value: "active", label: "Actives" },
+                { value: "", label: "Actives" },
                 { value: "archived", label: "Archivées" },
                 { value: "all", label: "Toutes" },
               ],

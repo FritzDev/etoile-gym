@@ -218,7 +218,7 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
   await main(page)
     .getByLabel("Statut")
     .filter({ visible: true })
-    .selectOption("active");
+    .selectOption("");
 
   // Link the renamed team to the coach, from the team's own screen.
   await (await findTeam(page, renamed))

@@ -40,11 +40,9 @@ print: Playwright also quotes addresses a test never handed to it.** On T003 a f
 
 **L18 — A Prisma query is lazy: it reaches the database only once awaited or handled; a stored promise has not started.** On #18 a lock test polled `pg_stat_activity` for a second waiting request while a transaction was held open: none appeared. Attach a `.then()`, or run the write in a function.
 
-**L19 — `$queryRaw` cannot read a column of type `void`; a lock like `pg_advisory_xact_lock` must
-be taken with `$executeRaw`.** On #18 every confirmation failed with "Failed to deserialize column of type 'void'": the reader maps result columns, and the lock returns none.
+**L19 — `$queryRaw` cannot read a column of type `void`; a lock like `pg_advisory_xact_lock` must be taken with `$executeRaw`.** On #18 every confirmation failed with "Failed to deserialize column of type 'void'": the reader maps result columns, and the lock returns none.
 
-**L20 — A deadline checked in the statement that takes its lock is read before the wait: take the
-clock from its own statement, once the lock is held.** On #18 the window was decided by the SELECT that locked its row FOR SHARE, so a confirmation held past `closesAt` still booked (`src/lib/booking/booking-window.ts`).
+**L20 — A deadline checked in the statement that takes its lock is read before the wait: take the clock from its own statement, once the lock is held.** On #18 the window was decided by the SELECT that locked its row FOR SHARE, so a confirmation held past `closesAt` still booked (`src/lib/booking/booking-window.ts`).
 
 **L21 — End-to-end tests share one database, so a test's invented records must not use a size or
 name another test asserts.** On #19 a basket test left an active « 8 ans » variant: the catalogue test then found it in the hidden previous page. Put a token in every invented label.
@@ -97,3 +95,5 @@ show, and never give that field a default in the update schema.** On #63 saving 
 **L41 — A client component may import only types, or a pure module, from a server file: a value import that reaches the Prisma client drags `node:module` into the browser bundle.** On #80 `admin-reservations-list.tsx` imported its grouping helper from `admin-reservations.ts`, which had just started importing `Prisma` as a value, and `next build` failed with “the chunking context (unknown) does not support external modules”: the pure helpers now live in `admin-reservation-groups.ts`, which the list imports.
 
 **L42 — A row below an infinite-scroll list cannot be clicked while that list is still loading its next page: scrolling to the row starts the load, which moves it and lets « Voir plus » take the click.** On #73 the catalogue test clicked an archived row under the active list; the click ran the list's Server Action and the archived model never opened, so wait for the section's final count, or open the row where that section cannot load, before clicking a row beneath it, and check that dropping the count from the row's back link still fails the test.
+
+**L43 — A list's default filter must leave the address out: give its option the empty value, and write the parameter only when the choice differs from the default.** On #81 the five status filters wrote `state=active` into every list address, load-more link and back link, so one view had two addresses; the active option now carries `""` and the query omits it, while a missing `state` still parses as active.

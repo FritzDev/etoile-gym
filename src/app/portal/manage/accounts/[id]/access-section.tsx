@@ -13,6 +13,7 @@ import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
 import {
+  accountReactivatedMessage,
   allLinksNotice,
   allLinksNoticeMs,
   allLinksWarning,
@@ -21,8 +22,6 @@ import {
 import { deactivateAccount, reactivateAccount } from "../actions";
 
 const deactivatedMessage = "Compte désactivé.";
-const reactivatedMessage =
-  "Compte réactivé. Créez un lien pour que la personne choisisse un mot de passe.";
 const ownDeactivationMessage =
   "Vous serez déconnecté et vous perdrez l’accès. Seul un autre gestionnaire pourra réactiver votre compte.";
 
@@ -90,7 +89,7 @@ export function AccessSection({
           : { title: deactivatedMessage, type: "success" },
       );
     } else if (result.status === "reactivated") {
-      toast.add({ title: reactivatedMessage, type: "success" });
+      toast.add({ title: accountReactivatedMessage, type: "success" });
     } else if (
       result.status !== "signed-out" &&
       result.status !== "forbidden"

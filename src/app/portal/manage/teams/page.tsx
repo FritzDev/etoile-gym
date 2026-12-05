@@ -73,9 +73,9 @@ async function Teams({
             {
               name: "state",
               label: "Statut",
-              value: filters.state,
+              value: filters.state === "active" ? "" : filters.state,
               options: [
-                { value: "active", label: "Actives" },
+                { value: "", label: "Actives" },
                 { value: "deactivated", label: "Désactivées" },
                 { value: "all", label: "Toutes" },
               ],

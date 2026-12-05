@@ -115,7 +115,7 @@ describe("colourRefusals", () => {
 describe("editLabelTakenMessage", () => {
   test("points an archived size to the archived list of its card", () => {
     expect(editLabelTakenMessage({ archived: true, label: "10 ans" })).toBe(
-      "La taille « 10 ans » existe déjà mais elle est archivée. Restaurez-la depuis les tailles archivées.",
+      "La taille « 10 ans » existe déjà mais elle est archivée. Restaurez-la depuis la liste des tailles en choisissant le statut « Archivées ».",
     );
   });
 

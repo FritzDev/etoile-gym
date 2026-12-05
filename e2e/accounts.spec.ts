@@ -684,7 +684,7 @@ test("deactivating signs the coach out, and reactivating needs a new link", asyn
   await main(page)
     .getByLabel("Statut")
     .filter({ visible: true })
-    .selectOption("active");
+    .selectOption("");
   await (await findAccount(page, coach.email)).getByRole("link").click();
 
   await expect(onScreen(page, "En attente d’activation")).toBeVisible();
