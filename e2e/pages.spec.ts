@@ -52,6 +52,17 @@ test.describe("the club's identity", () => {
     });
   }
 
+  test("the sign-in logo transfers below 30 KB", async ({ page, request }) => {
+    await page.goto("/sign-in");
+
+    const src = await page.locator("main img").getAttribute("src");
+    expect(src).toBeTruthy();
+
+    const response = await request.get(src ?? "");
+    expect(response.status()).toBe(200);
+    expect((await response.body()).byteLength).toBeLessThan(30 * 1024);
+  });
+
   test("the tab shows the club's blue star", async ({ page, request }) => {
     await page.goto("/sign-in");
 

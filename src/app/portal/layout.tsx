@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
-import clubLogo from "@/assets/club-logo.svg";
+import clubLogo from "@/assets/club-logo-small.svg";
 import { NavLinks } from "@/components/nav-links";
 import { ReloadOnRestore } from "@/components/reload-on-restore";
 import { SignOutButton } from "@/components/sign-out-button";

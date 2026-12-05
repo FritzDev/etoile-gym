@@ -448,3 +448,9 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
 - **Decision**: the spelling rule for user-typed names is `normalizeNameText`, in `src/lib/core/name-text.ts`. The catalogue's costume and colour schemas, the teams' schema and later domains that store a checked name use it; its test sits beside it. This supersedes the word "text" in 031's list of the `catalogue/` folder.
 - **Why**: costume, colour and team names all keep one spelling, and the rule belongs to no single domain. A costume-specific name and path made the teams schema import from the catalogue and hid the sharing.
 - **Consequences**: a new domain normalizes names with `normalizeNameText` rather than writing its own rule, so both sides of every write keep agreeing with the database checks of 028 and 034.
+
+## 052 — The header logo is a smaller copy
+
+- **Decision**: supersedes the sentence of 043 saying the logo stays the ~265 KB SVG of 026. `src/assets/club-logo-small.svg` is a copy of the supplied file whose paths are rounded to a 480-unit grid and optimized with SVGO; the auth and portal headers use it at 56 and 64 px. `src/assets/club-logo.svg` stays as supplied, for any larger use and for the star's blue in `src/app/icon.svg`.
+- **Why**: the first screen of the app downloaded 271 KB (about 100 KB compressed) for a logo shown at 56 px, which a coach on a phone waited for on a slow connection.
+- **Consequences**: the small copy weighs about 24 KB, under 10 KB compressed, and looks the same at header size; it is not meant for a larger display. The icon test keeps reading the supplied file. `src/assets/club-logo.test.ts` keeps the small copy below 30 KB and its paths and colours equal to the supplied logo's, so an optimization that drops artwork fails. The logo is decorative (`alt=""`), so no text changes.
