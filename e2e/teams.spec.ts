@@ -546,9 +546,9 @@ test("a filter typed right after a creation keeps its text", async ({
   await signIn(page, admin);
   await openTeams(page);
 
-  // Create a team, then type its name in the filter at once. The dialog must
-  // close with the action's fresh render, not a frame before it: a late
-  // render would put the previous search term back and hide the row.
+  // Creating a team and typing in the filter at once: a smoke check that the
+  // typed term and the new row survive the save, not a test of the
+  // close-in-transition gap, which is one React frame too short to step into.
   await expect(dialog(page)).toBeHidden();
   await main(page).getByRole("button", { name: "Ajouter une équipe" }).click();
   await dialog(page).getByLabel("Nom de l’équipe").fill(name);

@@ -376,9 +376,10 @@ test("a filter typed right after a save keeps its text", async ({
   await signIn(page, admin);
   await openColours(page);
 
-  // Save a colour, then type its name in the filter at once. The dialog must
-  // close with the action's fresh render, not a frame before it: a late
-  // render would put the previous search term back and hide the row.
+  // Creating a colour and typing in the filter at once: a smoke check that the
+  // typed term and the new row survive the save. It does not discriminate the
+  // close-in-transition fix, whose gap is one React frame; the pending guard in
+  // ConfirmDialog is the behaviour that has a test failing without its fix.
   const form = await openNewColour(page);
   await form.getByLabel("Nom de la couleur").fill(name);
   await form.getByLabel("Ordre").fill("30");
@@ -406,11 +407,17 @@ test("a confirm dialog cannot be dismissed while its action runs", async ({
   await createColour(page, name, "#556b2f");
   await closeToasts(page);
 
-  // Hold the action's answer: an Escape or a backdrop tap in that time must not
-  // take the question away. The dialog closes with the fresh render instead.
+  // Hold the action's answer until this test releases it: an Escape in that
+  // time must not take the question away. The dialog closes with the fresh
+  // render instead. Releasing from the test, not a timer, leaves no timing
+  // margin that a slow CI run could exhaust.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   await page.route(/\/portal\/manage\/colours/, async (route) => {
     if (route.request().method() === "POST") {
-      await new Promise((resolve) => setTimeout(resolve, 800));
+      await held;
     }
     await route.continue();
   });
@@ -425,7 +432,12 @@ test("a confirm dialog cannot be dismissed while its action runs", async ({
   // Outlast the dialog's 100 ms exit animation: a panel on its way out is
   // still "visible" for a frame, which would prove nothing.
   await page.waitForTimeout(250);
-  await expect(dialog(page)).toBeVisible();
+  try {
+    await expect(dialog(page)).toBeVisible();
+  } finally {
+    // The action waited for the whole check: let its answer through.
+    release();
+  }
 
   await expect(
     toast(
