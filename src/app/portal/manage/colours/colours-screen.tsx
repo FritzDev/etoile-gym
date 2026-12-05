@@ -7,7 +7,7 @@ import {
   PlusIcon,
   RotateCcwIcon,
 } from "lucide-react";
-import { type FormEvent, startTransition, useId, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { ColourSwatch } from "@/components/colour-swatch";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldError, FormError } from "@/components/form-message";
@@ -249,14 +249,8 @@ function AddColour({ nextSortOrder }: { nextSortOrder: number }) {
       return;
     }
     if (result.status === "created") {
-      // The action refreshes the screen: closing the dialog in the same
-      // transition as that fresh render keeps them together, so a reader who
-      // starts typing in the filter below cannot have their text put back to
-      // the previous term by the render landing after the close.
-      startTransition(() => {
-        setPending(false);
-        close();
-      });
+      setPending(false);
+      close();
       toast.add({ title: colourCreatedMessage, type: "success" });
     } else if (result.status === "invalid-fields") {
       fail(result.errors, Object.values(result.errors)[0] ?? "");
@@ -407,12 +401,9 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
       if (leaveWithoutAccess(result.status)) {
         return;
       }
+      setPending(false);
       if (result.status === "updated") {
-        // As in the creation dialog: close with the action's fresh render.
-        startTransition(() => {
-          setPending(false);
-          setEditing(false);
-        });
+        setEditing(false);
         toast.add({ title: colourUpdatedMessage, type: "success" });
       } else if (result.status === "invalid-fields") {
         fail(result.errors, Object.values(result.errors)[0] ?? "");
