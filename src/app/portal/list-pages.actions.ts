@@ -10,12 +10,8 @@ import { checkAccess } from "@/lib/auth/session";
 import {
   type ModelSummary,
   parseModelFilters,
-  readArchivedModelsPages,
+  readModelPages,
 } from "@/lib/catalogue/catalogue";
-import {
-  type CatalogueListItem,
-  readCataloguePage,
-} from "@/lib/catalogue/catalogue-browse";
 import {
   type ColourSummary,
   parseColourFilters,
@@ -54,6 +50,7 @@ const cursorSchema = z.string().min(1).max(2048);
 const searchSchema = z.string().max(100);
 const roleSchema = z.enum(["all", "ADMIN", "COACH"]);
 const stateSchema = z.enum(["all", "active", "deactivated"]);
+const modelStateSchema = z.enum(["all", "active", "archived"]);
 const statusSchema = z.enum([
   "RESERVED",
   "CHECKED_OUT",
@@ -83,7 +80,11 @@ export async function loadAccountsPage(
   const parsed = z
     .object({
       cursor: cursorSchema,
-      filters: z.object({ search: searchSchema, role: roleSchema }),
+      filters: z.object({
+        search: searchSchema,
+        role: roleSchema,
+        state: stateSchema,
+      }),
     })
     .safeParse(input);
   if (!parsed.success) {
@@ -96,6 +97,7 @@ export async function loadAccountsPage(
   const filters = parseAccountFilters({
     q: parsed.data.filters.search,
     role: parsed.data.filters.role,
+    state: parsed.data.filters.state,
   });
   const page = await readAccountsPages(db, filters, 1, cursor);
   return { status: "ok", items: page.items, nextCursor: page.nextCursor };
@@ -184,47 +186,8 @@ export async function loadColoursPage(
   return { status: "ok", items: page.items, nextCursor: page.nextCursor };
 }
 
-// The active models of the admin catalogue, one page at a time. An admin only.
+// The models of the admin catalogue, one page at a time. An admin only.
 export async function loadModelsPage(
-  input: unknown,
-): Promise<ListPageResult<CatalogueListItem>> {
-  const access = await checkAccess("ADMIN");
-  if (!access.allowed) {
-    return { status: "refused" };
-  }
-  const parsed = z
-    .object({
-      cursor: cursorSchema,
-      filters: z.object({ search: searchSchema, category: categorySchema }),
-    })
-    .safeParse(input);
-  if (!parsed.success) {
-    return { status: "invalid" };
-  }
-  const cursor = cursorOf(parsed.data.cursor, nameKey);
-  if (cursor === null) {
-    return { status: "invalid" };
-  }
-  const filters = parseModelFilters({
-    q: parsed.data.filters.search,
-    category: parsed.data.filters.category ?? undefined,
-  });
-  const page = await readCataloguePage(
-    db,
-    {
-      ...filters,
-      size: null,
-      color: null,
-      availability: "all",
-    },
-    cursor,
-  );
-  return { status: "ok", items: page.items, nextCursor: page.nextCursor };
-}
-
-// The archived models of the admin catalogue, one page at a time. An admin
-// only.
-export async function loadArchivedModelsPage(
   input: unknown,
 ): Promise<ListPageResult<ModelSummary>> {
   const access = await checkAccess("ADMIN");
@@ -234,7 +197,11 @@ export async function loadArchivedModelsPage(
   const parsed = z
     .object({
       cursor: cursorSchema,
-      filters: z.object({ search: searchSchema, category: categorySchema }),
+      filters: z.object({
+        search: searchSchema,
+        category: categorySchema,
+        state: modelStateSchema,
+      }),
     })
     .safeParse(input);
   if (!parsed.success) {
@@ -247,8 +214,9 @@ export async function loadArchivedModelsPage(
   const filters = parseModelFilters({
     q: parsed.data.filters.search,
     category: parsed.data.filters.category ?? undefined,
+    state: parsed.data.filters.state,
   });
-  const page = await readArchivedModelsPages(db, filters, 1, cursor);
+  const page = await readModelPages(db, filters, 1, cursor);
   return { status: "ok", items: page.items, nextCursor: page.nextCursor };
 }
 

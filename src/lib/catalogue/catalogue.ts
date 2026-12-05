@@ -121,9 +121,12 @@ export async function listModels(client: Client) {
 
 // --- Reading a page -----------------------------------------------------------
 
+export type ModelStateFilter = "all" | "active" | "archived";
+
 export type ModelFilters = {
   search: string;
   category: Category | null;
+  state: ModelStateFilter;
 };
 
 export type ModelFiltersInput = {
@@ -134,25 +137,40 @@ export type ModelFiltersInput = {
 // category still opens the list.
 export function parseModelFilters(input: ModelFiltersInput): ModelFilters {
   const category = categorySchema.safeParse(firstListValue(input.category));
+  const state = firstListValue(input.state);
   return {
     search: parseListSearch(input.q),
     category: category.success ? category.data : null,
+    // Active models only unless the address asks otherwise
+    // (docs/DECISIONS.md, 049): an admin list never loads the archived ones by
+    // default.
+    state:
+      state === "all" || state === "archived" ? state : ("active" as const),
   };
 }
 
 export function hasActiveModelFilters(filters: ModelFilters) {
-  return filters.search !== "" || filters.category !== null;
+  return (
+    filters.search !== "" ||
+    filters.category !== null ||
+    filters.state !== "active"
+  );
 }
 
 type ModelIdRow = { id: string; sortKey: string };
 
-async function readArchivedModelIdRows(
+async function readModelIdRows(
   client: Client,
   filters: ModelFilters,
   cursor: PageCursor | null,
   take: number,
 ) {
-  const conditions: Prisma.Sql[] = [Prisma.sql`m."archivedAt" IS NOT NULL`];
+  const conditions: Prisma.Sql[] = [];
+  if (filters.state === "active") {
+    conditions.push(Prisma.sql`m."archivedAt" IS NULL`);
+  } else if (filters.state === "archived") {
+    conditions.push(Prisma.sql`m."archivedAt" IS NOT NULL`);
+  }
   if (filters.search !== "") {
     conditions.push(Prisma.sql`strpos(
       public."catalogue_name_key"(m."name"),
@@ -175,16 +193,16 @@ async function readArchivedModelIdRows(
   return client.$queryRaw<ModelIdRow[]>(Prisma.sql`
     SELECT m."id", public."catalogue_name_key"(m."name") AS "sortKey"
     FROM "CostumeModel" m
-    WHERE ${Prisma.join(conditions, " AND ")}
+    ${conditions.length === 0 ? Prisma.empty : Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`}
     ORDER BY public."catalogue_name_key"(m."name"), m."id"
     LIMIT ${take}
   `);
 }
 
-// The archived models, one page at a time. The active ones are the catalogue's
-// own list (src/lib/catalogue/catalogue-browse.ts, docs/DECISIONS.md, 044): the
-// admin screen shows the same models, with the category filter.
-export async function readArchivedModelsPages(
+// The admin catalogue, one page at a time: active models unless the address
+// asks for the archived ones or all of them, and applied by the query so an
+// unrequested state is never read (docs/DECISIONS.md, 049).
+export async function readModelPages(
   client: Client,
   filters: ModelFilters,
   pageCount = 1,
@@ -192,12 +210,7 @@ export async function readArchivedModelsPages(
   pageSize: number = defaultPageSize,
 ): Promise<PageBatch<ModelSummary>> {
   const take = pageSize * pageCount;
-  const ids = await readArchivedModelIdRows(
-    client,
-    filters,
-    cursor,
-    readLimit(take),
-  );
+  const ids = await readModelIdRows(client, filters, cursor, readLimit(take));
   const rows = await client.costumeModel.findMany({
     where: { id: { in: ids.map(({ id }) => id) } },
     select: modelFields,
@@ -214,15 +227,48 @@ export async function readArchivedModelsPages(
   };
 }
 
+export type VariantStateFilter = "all" | "active" | "archived";
+
+export function parseVariantState(
+  input: string | string[] | undefined,
+): VariantStateFilter {
+  const state = firstListValue(input);
+  // Active sizes only unless the address asks otherwise: an admin list never
+  // loads the archived ones by default (docs/DECISIONS.md, 049).
+  return state === "all" || state === "archived" ? state : "active";
+}
+
+// The order a new size starts at, read from every size of the model: the list
+// on screen may hide the archived ones.
+export async function nextVariantSortOrder(
+  client: Client,
+  costumeModelId: string,
+) {
+  const highest = await client.variant.aggregate({
+    where: { costumeModelId },
+    _max: { sortOrder: true },
+  });
+  return (highest._max.sortOrder ?? -1) + 1;
+}
+
 export async function findModel(
   client: Client,
   costumeModelId: string,
+  variantState: VariantStateFilter = "active",
 ): Promise<ModelDetails | null> {
   const model = await client.costumeModel.findUnique({
     where: { id: costumeModelId },
     select: {
       ...modelFields,
-      variants: { select: variantFields },
+      variants: {
+        where:
+          variantState === "all"
+            ? undefined
+            : variantState === "archived"
+              ? { archivedAt: { not: null } }
+              : { archivedAt: null },
+        select: variantFields,
+      },
     },
   });
   if (!model) {

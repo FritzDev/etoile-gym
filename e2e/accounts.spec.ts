@@ -653,19 +653,40 @@ test("deactivating signs the coach out, and reactivating needs a new link", asyn
   await expect(
     toast(coachPhone, "Adresse e-mail ou mot de passe incorrect."),
   ).toBeVisible();
-  // The list, reached inside the app, shows the new state.
+  // The list shows the active accounts by default: the deactivated row leaves
+  // it, and is read only when the status filter asks for it.
   await main(page).getByRole("link", { name: "Comptes" }).click();
+  await expect(row(page, coach.email)).toHaveCount(0);
+  await main(page)
+    .getByLabel("Statut")
+    .filter({ visible: true })
+    .selectOption("deactivated");
   await expect(await findAccount(page, coach.email)).toContainText("Désactivé");
-  await (await findAccount(page, coach.email)).getByRole("link").click();
 
-  await button(page, "Réactiver le compte").click();
-
+  // Reactivate it from the list, without losing the filter.
+  await row(page, coach.email)
+    .last()
+    .getByRole("button", { name: `Actions pour le compte ${coach.name}` })
+    .click();
+  await page.getByRole("menuitem", { name: "Réactiver" }).click();
   await expect(
     toast(
       page,
       "Compte réactivé. Créez un lien pour que la personne choisisse un mot de passe.",
     ),
   ).toBeVisible();
+  await expect(
+    main(page).getByText("Aucun compte ne correspond à cette recherche."),
+  ).toBeVisible();
+  await expect(
+    main(page).getByLabel("Statut").filter({ visible: true }),
+  ).toHaveValue("deactivated");
+  await main(page)
+    .getByLabel("Statut")
+    .filter({ visible: true })
+    .selectOption("active");
+  await (await findAccount(page, coach.email)).getByRole("link").click();
+
   await expect(onScreen(page, "En attente d’activation")).toBeVisible();
   await coachPhone.goto("/sign-in");
   await fillSignIn(coachPhone, coach.email, coach.password);

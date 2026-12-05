@@ -191,6 +191,14 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
       "Équipe désactivée. Elle n’est plus proposée dans le panier ; les réservations déjà faites la gardent.",
     ).last(),
   ).toBeVisible();
+  // The list shows the active teams by default: the deactivated row leaves it,
+  // and is read only when the status filter asks for it.
+  await expect(teamRow(page, renamed)).toHaveCount(0);
+  await main(page)
+    .getByLabel("Statut")
+    .filter({ visible: true })
+    .selectOption("deactivated");
+  await expect(await findTeam(page, renamed)).toContainText("Désactivée");
   await closeToasts(page);
   await teamMenu(page, renamed).click();
   await page.getByRole("menuitem", { name: "Réactiver" }).click();
@@ -200,8 +208,17 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
       "Équipe réactivée. Les comptes rattachés peuvent de nouveau la choisir.",
     ).last(),
   ).toBeVisible();
+  // Reactivating keeps the filter: the row leaves the deactivated list.
+  await expect(teamRow(page, renamed)).toHaveCount(0);
+  await expect(
+    main(page).getByLabel("Statut").filter({ visible: true }),
+  ).toHaveValue("deactivated");
   await expectNoSidewaysScroll(page);
   await closeToasts(page);
+  await main(page)
+    .getByLabel("Statut")
+    .filter({ visible: true })
+    .selectOption("active");
 
   // Link the renamed team to the coach, from the team's own screen.
   await (await findTeam(page, renamed))

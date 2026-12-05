@@ -71,13 +71,15 @@ export function parseColourFilters(input: ColourFiltersInput): ColourFilters {
   const state = firstListValue(input.state);
   return {
     search: parseListSearch(input.q),
+    // Active rows only unless the address asks otherwise (docs/DECISIONS.md,
+    // 049): an admin list never loads the archived rows by default.
     state:
-      state === "active" || state === "deactivated" ? state : ("all" as const),
+      state === "all" || state === "deactivated" ? state : ("active" as const),
   };
 }
 
 export function hasActiveColourFilters(filters: ColourFilters) {
-  return filters.search !== "" || filters.state !== "all";
+  return filters.search !== "" || filters.state !== "active";
 }
 
 type ColourIdRow = { id: string; sortOrder: number; nameKey: string };

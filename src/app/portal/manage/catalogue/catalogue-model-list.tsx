@@ -1,17 +1,27 @@
 "use client";
 
+import { MoreHorizontalIcon, RotateCcwIcon } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, type RefObject, useRef } from "react";
+import { type ReactNode, type RefObject, useState } from "react";
+import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import type { ModelFilters, ModelSummary } from "@/lib/catalogue/catalogue";
-import type { CatalogueListItem } from "@/lib/catalogue/catalogue-browse";
-import { categoryLabels } from "@/lib/catalogue/costume-labels";
-import { itemHref, siblingListHref } from "@/lib/core/list-url";
-import { ListMore, useListPages } from "../../list-pages";
 import {
-  loadArchivedModelsPage,
-  loadModelsPage,
-} from "../../list-pages.actions";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { toast } from "@/components/ui/toast";
+import { useHydrated } from "@/components/use-hydrated";
+import type { ModelFilters, ModelSummary } from "@/lib/catalogue/catalogue";
+import { categoryLabels } from "@/lib/catalogue/costume-labels";
+import { refusalMessage } from "@/lib/catalogue/messages";
+import { itemHref, listHref } from "@/lib/core/list-url";
+import { ListMore, useListPages } from "../../list-pages";
+import { loadModelsPage } from "../../list-pages.actions";
+import { restoreModel } from "./actions";
+import { runAction } from "./run-action";
 
 const base = "/portal/manage/catalogue";
 
@@ -19,112 +29,71 @@ function queryOf(filters: ModelFilters) {
   return {
     q: filters.search || undefined,
     category: filters.category ?? undefined,
+    state: filters.state,
   };
 }
 
-type ModelPage<T> = {
-  items: T[];
+type ModelPage = {
+  items: ModelSummary[];
   nextCursor: string | null;
   pages: number;
 };
 
-// The two sections share one component, so each one re-renders when the other
-// loads a page: a row's back link always carries both page counts, whichever
-// section was expanded last.
-export function CatalogueModelLists({
-  active,
-  archived,
+// The admin catalogue, one list with the status filter in the address
+// (docs/DECISIONS.md, 049). An archived row stays in the same list and page
+// count, marked and restorable from its menu.
+export function CatalogueModels({
+  page,
   filters,
   activeFilters,
 }: {
-  active: ModelPage<CatalogueListItem>;
-  archived: ModelPage<ModelSummary>;
+  page: ModelPage;
   filters: ModelFilters;
   activeFilters: boolean;
 }) {
   const query = queryOf(filters);
-  // What the loader callbacks see: they run after the render that updated it.
-  const counts = useRef({ active: active.pages, archived: archived.pages });
-  const activeList = useListPages<CatalogueListItem>({
-    initialItems: active.items,
-    initialNextCursor: active.nextCursor,
-    loadedPages: active.pages,
+  const href = (pageNumber: number) => listHref(base, query, pageNumber);
+  const list = useListPages<ModelSummary>({
+    initialItems: page.items,
+    initialNextCursor: page.nextCursor,
+    loadedPages: page.pages,
     loadPage: (cursor) => loadModelsPage({ cursor, filters }),
-    pageHref: (page) =>
-      siblingListHref(base, query, page, "p", "pa", counts.current.archived),
+    pageHref: href,
     storageKey: `models:${JSON.stringify(query)}`,
     failedMessage: "La suite du catalogue n’a pas pu se charger.",
   });
-  const archivedList = useListPages<ModelSummary>({
-    initialItems: archived.items,
-    initialNextCursor: archived.nextCursor,
-    loadedPages: archived.pages,
-    loadPage: (cursor) => loadArchivedModelsPage({ cursor, filters }),
-    pageHref: (page) =>
-      siblingListHref(base, query, page, "pa", "p", counts.current.active),
-    storageKey: `archived-models:${JSON.stringify(query)}`,
-    failedMessage: "La suite des costumes archivés n’a pas pu se charger.",
-  });
-  counts.current = { active: activeList.pages, archived: archivedList.pages };
-
-  const activeHref = (page: number) =>
-    siblingListHref(base, query, page, "p", "pa", archivedList.pages);
-  const archivedHref = (page: number) =>
-    siblingListHref(base, query, page, "pa", "p", activeList.pages);
 
   return (
-    <>
-      <Card>
-        <CardHeader>
-          <h2 className="font-heading text-base font-semibold text-primary">
-            Costumes actifs
-          </h2>
-        </CardHeader>
-        <CardContent className="grid gap-3">
-          <ModelRows
-            list={activeList}
-            href={activeHref}
-            empty={
-              <p className="text-muted-foreground">
-                {activeFilters
-                  ? "Aucun costume ne correspond à cette recherche."
-                  : "Aucun costume pour l’instant."}
-              </p>
-            }
-          />
-        </CardContent>
-      </Card>
-
-      {archived.items.length > 0 ? (
-        <Card>
-          <CardHeader>
-            <h2 className="font-heading text-base font-semibold text-primary">
-              Costumes archivés
-            </h2>
-          </CardHeader>
-          <CardContent className="grid gap-3">
-            <ModelRows list={archivedList} href={archivedHref} archived />
-          </CardContent>
-        </Card>
-      ) : null}
-    </>
+    <Card>
+      <CardHeader>
+        <h2 className="font-heading text-base font-semibold text-primary">
+          Costumes
+        </h2>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <ModelRows
+          list={list}
+          href={href}
+          empty={
+            <p className="text-muted-foreground">
+              {activeFilters
+                ? "Aucun costume ne correspond à cette recherche."
+                : "Aucun costume pour l’instant."}
+            </p>
+          }
+        />
+      </CardContent>
+    </Card>
   );
 }
 
-type ModelRowItem = {
-  id: string;
-  name: string;
-  category: ModelSummary["category"];
-};
-
-function ModelRows<T extends ModelRowItem>({
+function ModelRows({
   list,
   href,
-  archived = false,
-  empty = null,
+  empty,
 }: {
   list: {
-    items: T[];
+    items: ModelSummary[];
     pages: number;
     nextCursor: string | null;
     loading: boolean;
@@ -133,8 +102,7 @@ function ModelRows<T extends ModelRowItem>({
     sentinel: RefObject<HTMLDivElement | null>;
   };
   href: (page: number) => string;
-  archived?: boolean;
-  empty?: ReactNode;
+  empty: ReactNode;
 }) {
   if (list.items.length === 0) {
     return empty;
@@ -148,12 +116,7 @@ function ModelRows<T extends ModelRowItem>({
       </p>
       <ul className="grid gap-2">
         {list.items.map((model) => (
-          <ModelRow
-            key={model.id}
-            model={model}
-            from={href(list.pages)}
-            archived={archived}
-          />
+          <ModelRow key={model.id} model={model} from={href(list.pages)} />
         ))}
       </ul>
       <ListMore list={list} nextHref={href(list.pages + 1)} />
@@ -161,27 +124,67 @@ function ModelRows<T extends ModelRowItem>({
   );
 }
 
-function ModelRow({
-  model,
-  from,
-  archived,
-}: {
-  model: ModelRowItem;
-  from: string;
-  archived: boolean;
-}) {
+function ModelRow({ model, from }: { model: ModelSummary; from: string }) {
+  const hydrated = useHydrated();
+  const [pending, setPending] = useState(false);
+
+  function restore() {
+    setPending(true);
+    void runAction(
+      () => restoreModel({ costumeModelId: model.id }),
+      (result) => {
+        setPending(false);
+        if (result.status === "restored") {
+          toast.add({ title: "Costume restauré.", type: "success" });
+        } else if (result.status !== "archived") {
+          toast.add({ title: refusalMessage(result.status), type: "error" });
+        }
+      },
+      (message) => {
+        setPending(false);
+        toast.add({ title: message, type: "error" });
+      },
+    );
+  }
+
   return (
-    <li>
+    <li className="flex items-center gap-2 rounded-lg border p-3">
       <Link
         href={itemHref(base, model.id, from)}
-        className="grid gap-1 rounded-lg border p-3 hover:bg-muted"
+        className="grid min-w-0 flex-1 gap-1 hover:bg-muted"
       >
         <span className="font-medium break-words">{model.name}</span>
         <span className="text-muted-foreground">
           {categoryLabels[model.category]}
-          {archived ? " · Archivé" : null}
         </span>
+        {model.archived ? (
+          <StatusBadge tone="neutral">Archivé</StatusBadge>
+        ) : null}
       </Link>
+      {model.archived ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            disabled={!hydrated || pending}
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-lg"
+                className="size-11 shrink-0"
+              />
+            }
+          >
+            <MoreHorizontalIcon aria-hidden="true" />
+            <span className="sr-only">{`Actions pour le costume ${model.name}`}</span>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuItem className="h-11" onClick={restore}>
+              <RotateCcwIcon aria-hidden="true" />
+              Restaurer
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
     </li>
   );
 }

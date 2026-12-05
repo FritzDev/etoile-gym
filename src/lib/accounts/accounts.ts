@@ -114,10 +114,13 @@ export async function listAccounts(client: PrismaClient, now = new Date()) {
 
 // --- Reading a page -----------------------------------------------------------
 
+export type AccountStateFilter = "all" | "active" | "deactivated";
+
 export type AccountFilters = {
   search: string;
   // null is every role.
   role: Role | null;
+  state: AccountStateFilter;
 };
 
 export type AccountFiltersInput = {
@@ -128,14 +131,22 @@ export function parseAccountFilters(
   input: AccountFiltersInput,
 ): AccountFilters {
   const role = firstListValue(input.role);
+  const state = firstListValue(input.state);
   return {
     search: parseListSearch(input.q),
     role: role === "ADMIN" || role === "COACH" ? role : null,
+    // Active accounts only unless the address asks otherwise
+    // (docs/DECISIONS.md, 049): an admin list never loads the deactivated ones
+    // by default.
+    state:
+      state === "all" || state === "deactivated" ? state : ("active" as const),
   };
 }
 
 export function hasActiveAccountFilters(filters: AccountFilters) {
-  return filters.search !== "" || filters.role !== null;
+  return (
+    filters.search !== "" || filters.role !== null || filters.state !== "active"
+  );
 }
 
 type AccountIdRow = { id: string; sortKey: string };
@@ -161,6 +172,11 @@ async function readAccountIdRows(
   }
   if (filters.role !== null) {
     conditions.push(Prisma.sql`u."role"::text = ${filters.role}`);
+  }
+  if (filters.state === "active") {
+    conditions.push(Prisma.sql`u."deactivatedAt" IS NULL`);
+  } else if (filters.state === "deactivated") {
+    conditions.push(Prisma.sql`u."deactivatedAt" IS NOT NULL`);
   }
   if (cursor !== null) {
     const key = String(cursor.key[0] ?? "");

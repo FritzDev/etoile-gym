@@ -3,6 +3,7 @@
 import { type FormEvent, useState } from "react";
 import { FormError } from "@/components/form-message";
 import { Hint } from "@/components/hint";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
@@ -125,6 +126,9 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
         <p className="text-sm text-muted-foreground">
           {sizeTypeLabels[variant.sizeType]} · Ordre {variant.sortOrder}
         </p>
+        {variant.archived ? (
+          <StatusBadge tone="neutral">Archivée</StatusBadge>
+        ) : null}
       </div>
 
       <dl className="grid grid-cols-3 gap-2 text-sm">

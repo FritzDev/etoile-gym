@@ -128,6 +128,7 @@ damaged). A section is a disclosure: it can be folded away, and it is open when 
 | hint (`src/components/hint.tsx`) | Aucun libellé (icône seulement) | A short explanatory notice, always visible, with an icon and a tinted background. Tones: `info` and `warning`; no text label is rendered |
 | favicon (`src/app/icon.svg`) | Aucun libellé (icône d'onglet) | The blue star of the club's logo in the browser tab; its colour is the logo's own blue (`docs/DECISIONS.md` → 043) |
 | page (`p` in the address) | Page | One slice of a list, at most 20 rows. `p` counts the loaded pages; it is never shown |
+| status filter (`state` in the address) | Statut | The active, archived (or deactivated) or all rows of an admin list. Active by default; an archived row is never read unless chosen (`docs/DECISIONS.md` → 049) |
 | cursor (`PageCursor`) | — (never shown) | An opaque position in a list's order, used to read the next page without an offset |
 | load more | Voir plus | The visible link that opens the next page; the list also loads it when its sentinel nears the screen |
 | catalogue name key (`catalogue_name_key()`) | — (never shown) | A name compared without case, accents or repeated spaces; the lists' search and order use it for accounts, teams, costumes and losses |

@@ -12,6 +12,7 @@ import { ColourSwatch } from "@/components/colour-swatch";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldError, FormError } from "@/components/form-message";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -84,7 +85,7 @@ export function ColoursScreen({
 }) {
   const query = {
     q: filters.search || undefined,
-    state: filters.state !== "all" ? filters.state : undefined,
+    state: filters.state,
   };
   const href = (page: number) => listHref(base, query, page);
   const list = useListPages<ColourSummary>({
@@ -471,7 +472,7 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
           {modelCountLabel(colour.modelCount)}
         </p>
         {colour.deactivated ? (
-          <p className="text-sm text-muted-foreground">Désactivée</p>
+          <StatusBadge tone="neutral">Désactivée</StatusBadge>
         ) : null}
       </div>
       <DropdownMenu>

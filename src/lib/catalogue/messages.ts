@@ -124,7 +124,7 @@ export function labelTakenMessage({
 }
 
 // The edit form has no restore button: the archived size is restored from its
-// own card, listed under « Tailles archivées ».
+// own card, shown when the status filter lists the archived sizes.
 export function editLabelTakenMessage({
   archived,
   label,

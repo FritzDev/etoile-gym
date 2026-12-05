@@ -72,12 +72,12 @@ async function Teams({
           selects={[
             {
               name: "state",
-              label: "État",
+              label: "Statut",
               value: filters.state,
               options: [
-                { value: "all", label: "Toutes les équipes" },
                 { value: "active", label: "Actives" },
                 { value: "deactivated", label: "Désactivées" },
+                { value: "all", label: "Toutes" },
               ],
             },
           ]}

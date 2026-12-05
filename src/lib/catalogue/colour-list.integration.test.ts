@@ -394,15 +394,31 @@ describe("the colours list pages", () => {
       parseColourFilters({ q: token, state: "deactivated" }),
     );
     expect(deactivated.items.map(({ id }) => id)).toEqual([inactive.colourId]);
+
+    // Without a state, the list reads only the active colour.
+    const byDefault = await readColoursPages(
+      db,
+      parseColourFilters({ q: token }),
+    );
+    expect(byDefault.items.map(({ id }) => id)).toEqual([
+      active.status === "created" ? active.colourId : "",
+    ]);
     expect((await listColours(db)).length).toBeGreaterThanOrEqual(19);
   });
 });
 
 describe("the colours list without a search", () => {
-  test("reads every state, and starts a new colour after the highest order", async () => {
-    const all = await readColoursPages(db, parseColourFilters({}));
+  test("reads the active colours by default, and every state on request", async () => {
+    const byDefault = await readColoursPages(db, parseColourFilters({}));
+    expect(byDefault.items.length).toBeGreaterThanOrEqual(17);
+    expect(byDefault.items.every(({ deactivated }) => !deactivated)).toBe(true);
+    expect(byDefault.pages).toBe(1);
+
+    const all = await readColoursPages(
+      db,
+      parseColourFilters({ state: "all" }),
+    );
     expect(all.items.length).toBeGreaterThanOrEqual(17);
-    expect(all.pages).toBe(1);
 
     const active = await readColoursPages(
       db,

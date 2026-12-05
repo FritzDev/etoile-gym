@@ -71,12 +71,12 @@ async function Colours({
           selects={[
             {
               name: "state",
-              label: "État",
+              label: "Statut",
               value: filters.state,
               options: [
-                { value: "all", label: "Toutes les couleurs" },
                 { value: "active", label: "Actives" },
                 { value: "deactivated", label: "Désactivées" },
+                { value: "all", label: "Toutes" },
               ],
             },
           ]}

@@ -723,6 +723,13 @@ describe("the teams list pages", () => {
       parseTeamFilters({ state: "deactivated" }),
     );
     expect(deactivated.items.map(({ id }) => id)).toEqual([inactive.id]);
+
+    // Without a state, the list never reads the deactivated team.
+    const byDefault = await readTeamsPages(
+      db,
+      parseTeamFilters({ q: "arrêtés" }),
+    );
+    expect(byDefault.items).toEqual([]);
   });
 });
 

@@ -134,6 +134,21 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(winter.locator('[data-tone="danger"]')).toHaveText("Épuisé");
   await expect(main(page).getByText(catalogue.archived.name)).toHaveCount(0);
 
+  // A coach cannot reach an archived model by changing the address either.
+  await page.goto(`/portal/catalogue?q=${token}&state=all`);
+  await expect(
+    main(page).getByText("4 costumes", { exact: true }),
+  ).toBeVisible();
+  await expect(main(page).getByText(catalogue.archived.name)).toHaveCount(0);
+  await page.goto(`/portal/catalogue/${catalogue.archived.id}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Page introuvable" }),
+  ).toBeVisible();
+  await page.goto(`/portal/catalogue?q=${token}`);
+  await expect(
+    main(page).getByText("4 costumes", { exact: true }),
+  ).toBeVisible();
+
   // A category narrows the list without touching the other filters.
   await page.getByLabel("Catégorie").selectOption("TOP");
   await expect(winter).toBeVisible();

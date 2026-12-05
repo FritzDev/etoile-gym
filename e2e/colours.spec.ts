@@ -159,6 +159,13 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
       "Couleur désactivée. Elle n’est plus proposée, mais les costumes qui l’ont la gardent.",
     ).last(),
   ).toBeVisible();
+  // The list shows the active colours by default: the deactivated row leaves
+  // it, and is read only when the status filter asks for it.
+  await expect(colourRow(page, renamed)).toHaveCount(0);
+  await main(page)
+    .getByLabel("Statut")
+    .filter({ visible: true })
+    .selectOption("deactivated");
   await expect(await findColour(page, renamed)).toContainText("Désactivée");
   await closeToasts(page);
   await colourMenu(page, renamed).click();
@@ -169,6 +176,11 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
       "Couleur réactivée. Elle est de nouveau proposée dans les costumes et le filtre.",
     ).last(),
   ).toBeVisible();
+  // Reactivating keeps the filter: the row leaves the deactivated list.
+  await expect(colourRow(page, renamed)).toHaveCount(0);
+  await expect(
+    main(page).getByLabel("Statut").filter({ visible: true }),
+  ).toHaveValue("deactivated");
   await closeToasts(page);
 
   // A costume model that carries the colour shows its current name, and the
