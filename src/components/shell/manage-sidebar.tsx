@@ -16,7 +16,7 @@ import { usePathname } from "next/navigation";
 import { SignOutButton } from "@/components/sign-out-button";
 import type { Role } from "@/generated/prisma/enums";
 import {
-  currentNavItem,
+  currentManageItem,
   manageGroups,
   roleLabels,
 } from "@/lib/core/navigation";
@@ -55,7 +55,7 @@ export function ManageSidebar({
               {group.title}
             </span>
             {group.items.map((item) => {
-              const current = currentNavItem(pathname, item.href);
+              const current = currentManageItem(pathname, item.href);
               const Icon = icons[item.href] ?? CalendarDaysIcon;
               return (
                 <Link
@@ -82,7 +82,11 @@ export function ManageSidebar({
 
       <div className="mt-auto grid gap-3 rounded-xl bg-muted p-3">
         <div className="flex items-center gap-2.5">
-          <AccountMenu user={user} className="size-9 text-xs" />
+          <AccountMenu
+            user={user}
+            className="size-9 text-xs"
+            placement="sidebar"
+          />
           <span className="flex min-w-0 flex-col">
             <span className="truncate text-[13px] font-semibold">
               {user.name}

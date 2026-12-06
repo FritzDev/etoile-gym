@@ -144,6 +144,20 @@ export function currentNavItem(
     : null;
 }
 
+// How a Gestion side-menu entry relates to the page shown. The hub only
+// matches itself: on a sub-page its section would match too, and two entries
+// would look and be announced as current (docs/DECISIONS.md, 055).
+export function currentManageItem(
+  pathname: string,
+  href: string,
+): "page" | "section" | null {
+  return href === "/portal/manage"
+    ? pathname === href
+      ? "page"
+      : null
+    : currentNavItem(pathname, href);
+}
+
 // The trail a Gestion page shows under the side menu. The hub itself has none:
 // it is the root of the trail. A detail page keeps its list's entry.
 export function manageBreadcrumb(
@@ -154,9 +168,7 @@ export function manageBreadcrumb(
   }
   const items = manageGroups.flatMap((group) => group.items);
   const item = items.find(
-    (entry) =>
-      entry.href !== "/portal/manage" &&
-      currentNavItem(pathname, entry.href) !== null,
+    (entry) => currentManageItem(pathname, entry.href) !== null,
   );
   return [
     { href: "/portal/manage", label: "Gestion" },

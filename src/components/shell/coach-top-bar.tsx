@@ -29,7 +29,7 @@ export function CoachTopBar({ user }: { user: AccountUser & { role: Role } }) {
   return (
     <header className="border-b border-border bg-background">
       <div className="mx-auto flex h-[72px] max-w-6xl items-center gap-3 px-4 lg:gap-8 lg:px-10">
-        <ShellLogo className="shrink-0" />
+        <ShellLogo className="shrink-0" preload />
 
         <nav
           aria-label="Navigation principale"

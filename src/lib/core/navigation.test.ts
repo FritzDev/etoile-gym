@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   accountMenuItemsFor,
+  currentManageItem,
   currentNavItem,
   isManagePath,
   manageBreadcrumb,
@@ -93,6 +94,20 @@ test.each([
   "on %s, the entry %s is current: %s",
   (pathname, href, expected) => {
     expect(currentNavItem(pathname, href)).toBe(expected);
+  },
+);
+
+test.each([
+  ["/portal/manage", "/portal/manage", "page"],
+  ["/portal/manage", "/portal/manage/accounts", null],
+  ["/portal/manage/accounts", "/portal/manage", null],
+  ["/portal/manage/accounts", "/portal/manage/accounts", "page"],
+  ["/portal/manage/accounts/123", "/portal/manage/accounts", "section"],
+  ["/portal/manage/accounts/123", "/portal/manage", null],
+] as const)(
+  "on %s, the Gestion entry %s is current: %s",
+  (pathname, href, expected) => {
+    expect(currentManageItem(pathname, href)).toBe(expected);
   },
 );
 

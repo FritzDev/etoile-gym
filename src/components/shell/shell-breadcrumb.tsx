@@ -1,12 +1,11 @@
-"use client";
+import { getCurrentUser } from "@/lib/auth/session";
+import { BreadcrumbTrail } from "./breadcrumb-trail";
 
-import { usePathname } from "next/navigation";
-import { manageBreadcrumb } from "@/lib/core/navigation";
-import { ManageBreadcrumb } from "./manage-breadcrumb";
-
-// The Gestion trail on a computer. Its own small boundary: it reads the
-// address without holding the page's content (docs/DECISIONS.md, 055).
-export function ShellBreadcrumb() {
-  const pathname = usePathname();
-  return <ManageBreadcrumb crumbs={manageBreadcrumb(pathname)} />;
+// The Gestion trail on a computer. It only exists for the chrome that can show
+// it: a coach who types a Gestion address gets the refused page with no trail,
+// because the menu must not offer what the page refuses (docs/DECISIONS.md,
+// 055). The session read is inside its own boundary, so the page streams on.
+export async function ShellBreadcrumb() {
+  const user = await getCurrentUser();
+  return <BreadcrumbTrail role={user?.role ?? null} />;
 }

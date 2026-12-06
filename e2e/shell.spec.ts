@@ -254,6 +254,78 @@ test("the admin's account menu is a drop-down that leads to Gestion", async ({
   ]);
 });
 
+test("the Gestion side menu marks only the page shown and keeps its account menu beside the avatar", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(computer);
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openManage(page);
+
+  const sidebar = page.getByRole("navigation", { name: "Gestion" });
+  // The hub is the root of the trail: it does not stay current under a page.
+  await expect(
+    sidebar.getByRole("link", { name: "Tableau de bord" }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(sidebar.locator("[aria-current]")).toHaveCount(1);
+
+  await sidebar.getByRole("link", { name: "Comptes" }).click();
+  await expect(page).toHaveURL("/portal/manage/accounts");
+  await expect(heading(page, "Comptes")).toBeVisible();
+  // One current entry only, or a screen reader announces two.
+  await expect(sidebar.locator("[aria-current]")).toHaveCount(1);
+  await expect(sidebar.getByRole("link", { name: "Comptes" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(
+    sidebar.getByRole("link", { name: "Tableau de bord" }),
+  ).not.toHaveAttribute("aria-current", "page");
+
+  // The sidebar card's avatar is the compact one, and its menu opens beside it
+  // rather than at the top-right of the screen.
+  const trigger = page
+    .getByRole("button", { name: "Mon compte" })
+    .filter({ visible: true });
+  const triggerBox = await trigger.boundingBox();
+  expect(Math.round(triggerBox?.width ?? 0)).toBe(36);
+  expect(Math.round(triggerBox?.height ?? 0)).toBe(36);
+
+  await openAccountMenu(page);
+  const dialog = accountDialog(page);
+  await expect
+    .poll(async () => (await dialog.boundingBox())?.x ?? 0)
+    .toBeGreaterThan(200);
+  const box = await dialog.boundingBox();
+  expect(box?.x ?? 0).toBeLessThan(400);
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan(700);
+});
+
+test("the Gestion trail belongs to the admin's chrome", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(computer);
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await page.goto("/portal/manage/accounts");
+  const trail = page.getByRole("navigation", { name: "Fil d’Ariane" });
+  await expect(trail).toBeVisible();
+  await expect(trail.getByRole("link", { name: "Gestion" })).toBeVisible();
+  await expect(trail.getByText("Comptes", { exact: true })).toBeVisible();
+
+  await signOut(page);
+  const coach = await accounts.newUser({ role: "COACH" });
+  await signIn(page, coach);
+  await page.goto("/portal/manage/accounts");
+  await expect(heading(page, "Page introuvable")).toBeVisible();
+  // The menu must not reveal what the page refuses.
+  await expect(
+    page.getByRole("navigation", { name: "Fil d’Ariane" }),
+  ).toHaveCount(0);
+});
+
 test("Inter is served by the app, with no request to a font host", async ({
   page,
 }) => {

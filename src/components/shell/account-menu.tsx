@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { CalendarDaysIcon, SettingsIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -34,14 +35,18 @@ const icons: Record<string, typeof CalendarDaysIcon> = {
 };
 
 // The avatar that opens the account menu: a bottom sheet on a phone, a
-// drop-down under the avatar on a computer. Base UI's dialog traps the focus,
-// closes with Escape and returns it to the trigger (docs/DECISIONS.md, 055).
+// drop-down under the avatar on a computer. In the Gestion side menu the avatar
+// sits at the bottom-left, so the menu opens beside it there. Base UI's dialog
+// traps the focus, closes with Escape and returns it to the trigger
+// (docs/DECISIONS.md, 055).
 export function AccountMenu({
   user,
   className,
+  placement = "top-bar",
 }: {
   user: AccountUser;
   className?: string;
+  placement?: "top-bar" | "sidebar";
 }) {
   const entries: NavItem[] = [
     ...accountMenuItemsFor(user.role),
@@ -55,13 +60,21 @@ export function AccountMenu({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
         aria-label="Mon compte"
-        className={`flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-semibold text-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${className ?? ""}`}
+        className={cn(
+          "flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-semibold text-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          className,
+        )}
       >
         {initialsFor(user.name)}
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}
-        className="inset-x-0 bottom-0 top-auto left-0 w-full max-w-none translate-x-0 translate-y-0 gap-5 rounded-b-none rounded-t-3xl p-5 sm:inset-x-auto sm:right-10 sm:bottom-auto sm:top-20 sm:w-[320px] sm:max-w-[calc(100%-2rem)] sm:rounded-2xl sm:p-4"
+        className={cn(
+          "inset-x-0 bottom-0 top-auto left-0 w-full max-w-none translate-x-0 translate-y-0 gap-5 rounded-b-none rounded-t-3xl p-5 sm:rounded-2xl sm:p-4",
+          placement === "sidebar"
+            ? "lg:right-auto lg:left-64 lg:bottom-6 lg:top-auto lg:w-80"
+            : "sm:inset-x-auto sm:right-10 sm:bottom-auto sm:top-20 sm:w-[320px] sm:max-w-[calc(100%-2rem)]",
+        )}
       >
         <DialogTitle className="sr-only">Mon compte</DialogTitle>
         <DialogDescription className="sr-only">
