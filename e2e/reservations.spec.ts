@@ -135,14 +135,20 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
   });
   await removeShort.click();
   await dialog(page).getByRole("button", { name: "Garder" }).click();
+  await expect(dialog(page)).toBeHidden();
   await expect(removeShort).toBeVisible();
 
   // The line leaves, its stock comes back, and it stays in the history.
   await removeShort.click();
   await dialog(page).getByRole("button", { name: "Retirer la ligne" }).click();
+  await expect(dialog(page)).toBeHidden();
   await expect(
     toast(page, "Ligne retirée. La quantité redevient disponible.").last(),
   ).toBeVisible();
+  // A toast never leaves on its own in the test browser, and on a phone it now
+  // sits above the tab bar, over the cards' buttons: close it before the next
+  // click (docs/lessons-learned.md, L29).
+  await closeToasts(page);
   await expect(
     one.locator(`li[data-line]`).filter({ hasText: shortLabel }),
   ).toHaveAttribute("data-removed", "true");
@@ -162,9 +168,11 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
   await dialog(page)
     .getByRole("button", { name: "Annuler la réservation" })
     .click();
+  await expect(dialog(page)).toBeHidden();
   await expect(
     toast(page, "Réservation annulée. Le stock redevient disponible.").last(),
   ).toBeVisible();
+  await closeToasts(page);
   await expect(two).toHaveAttribute("data-status", "CANCELLED");
   await expect(two).toContainText("Réservée le");
 
