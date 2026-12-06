@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Nouveau costume desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 860px; box-sizing: border-box; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-wrap: wrap">
+  <dc-import name="AdminNav" active="costumes" hint-size="240px,860px"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; max-width: 1200px; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <nav aria-label="Fil d’Ariane" style="font-size: 13px; color: #47607a"><a href="CostumesList.dc.html" style="color: #47607a">Costumes</a> / Nouveau costume</nav>
+    <div style="display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap">
+      <div style="flex: 1; min-width: 260px">
+        <h1 style="margin: 0; font-size: 28px; font-weight: 700">Nouveau costume</h1>
+        <p style="margin: 6px 0 0; font-size: 15px; color: #47607a">Le costume apparaît dans le catalogue des coachs dès sa création.</p>
+      </div>
+      <a href="CostumesList.dc.html" style="height: 44px; padding: 0 18px; border-radius: 12px; border: 1px solid #cde7f5; background: #ffffff; display: flex; align-items: center; font-weight: 600; font-size: 14px">Annuler</a>
+      <button style="height: 44px; padding: 0 20px; border-radius: 12px; border: 0; background: #032038; color: #ffffff; font: 600 14px Inter, sans-serif">Créer le costume</button>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section style="flex: 2 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+        <div style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 16px">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 700">Informations</h2>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <label for="nm" style="font-size: 13px; font-weight: 600">Nom</label>
+            <input id="nm" placeholder="Par ex. Tutus bleus" style="height: 44px; border-radius: 10px; border: 1px solid #cde7f5; padding: 0 14px; font: 15px Inter, sans-serif; color: #032038">
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 13px; font-weight: 600">Catégorie</span>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap">
+              <sc-for list="{{ cats }}" as="c" hint-placeholder-count="3">
+                <button onClick="{{ c.pick }}" aria-pressed="{{ c.on }}" style="{{ c.style }}">{{ c.label }}</button>
+              </sc-for>
+            </div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 13px; font-weight: 600">Couleurs <span style="font-weight: 400; color: #47607a">· une ou plusieurs</span></span>
+            <div style="display: flex; flex-wrap: wrap; gap: 6px">
+              <sc-for list="{{ colours }}" as="c" hint-placeholder-count="10">
+                <button onClick="{{ c.toggle }}" aria-pressed="{{ c.on }}" style="{{ c.style }}"><span style="width: 14px; height: 14px; border-radius: 7px; border: 1px solid #b7c3cd; background: {{ c.hex }}"></span>{{ c.name }}</button>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+
+        <div style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+          <div style="display: flex; align-items: center; gap: 12px">
+            <h2 style="flex: 1; margin: 0; font-size: 17px; font-weight: 700">Tailles et stock</h2>
+            <span style="font-size: 13px; color: #47607a">{{ totalLabel }}</span>
+          </div>
+          <table style="width: 100%; border-collapse: collapse; font-size: 14px">
+            <thead><tr style="text-align: left; color: #47607a; font-size: 12px"><th style="padding: 8px 0; font-weight: 600">Taille</th><th style="padding: 8px 0; font-weight: 600">Type</th><th style="padding: 8px 0; font-weight: 600; width: 110px">Stock total</th><th style="width: 44px"></th></tr></thead>
+            <tbody>
+              <sc-for list="{{ sizes }}" as="v" hint-placeholder-count="3">
+                <tr style="border-top: 1px solid #eef8fd">
+                  <td style="padding: 10px 0; font-weight: 600">{{ v.label }}</td>
+                  <td style="padding: 10px 0; color: #47607a">{{ v.kind }}</td>
+                  <td style="padding: 10px 0"><span style="display: inline-flex; width: 72px; height: 36px; border-radius: 8px; border: 1px solid #cde7f5; align-items: center; justify-content: center; font-weight: 600">{{ v.total }}</span></td>
+                  <td><button onClick="{{ v.remove }}" aria-label="Retirer la taille" style="width: 36px; height: 36px; border-radius: 8px; border: 0; background: transparent; color: #8a1f1f; font-size: 18px">×</button></td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; padding: 12px; border-radius: 12px; background: #f5fbfe; border: 1px dashed #8fc9e3">
+            <select aria-label="Type de taille" style="height: 40px; border-radius: 8px; border: 1px solid #cde7f5; padding: 0 10px; font: 14px Inter, sans-serif; color: #032038; background: #ffffff"><option>Âge</option><option>Lettre</option><option>Numéro</option><option>Taille unique (TU)</option><option>Sur mesure</option></select>
+            <select aria-label="Taille" style="flex: 1; min-width: 120px; height: 40px; border-radius: 8px; border: 1px solid #cde7f5; padding: 0 10px; font: 14px Inter, sans-serif; color: #032038; background: #ffffff"><option>12 ans</option></select>
+            <input aria-label="Stock total" value="4" style="width: 72px; height: 40px; border-radius: 8px; border: 1px solid #cde7f5; text-align: center; font: 600 14px Inter, sans-serif; color: #032038">
+            <button onClick="{{ add }}" style="height: 40px; padding: 0 16px; border-radius: 8px; border: 0; background: #e3f3fb; color: #0b4c66; font: 600 14px Inter, sans-serif">+ Ajouter</button>
+          </div>
+          <p style="margin: 0; font-size: 13px; color: #47607a">Une taille ne peut apparaître qu’une fois par costume.</p>
+        </div>
+      </section>
+
+      <aside style="flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+        <div style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 700">Photos</h2>
+          <div style="height: 200px; border-radius: 14px; border: 2px dashed #8fc9e3; background: #eef8fd; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #0b4c66; text-align: center; padding: 0 16px">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+            <span style="font-size: 14px; font-weight: 600">Déposer des photos ici</span>
+            <span style="font-size: 13px; color: #47607a">ou parcourir · JPEG, PNG ou WebP</span>
+          </div>
+          <span style="font-size: 13px; color: #47607a">Facultatif. La première photo sert de vignette.</span>
+        </div>
+        <div style="background: #eef8fd; border: 1px solid #cde7f5; border-radius: 18px; padding: 18px 20px; display: flex; flex-direction: column; gap: 8px">
+          <span style="font-size: 13px; font-weight: 600; color: #47607a">Aperçu dans le catalogue</span>
+          <span style="font-size: 16px; font-weight: 700">{{ previewName }}</span>
+          <span style="font-size: 13px; color: #47607a">{{ previewMeta }}</span>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { cat: 'Hauts', picked: ['Bleu', 'Blanc'], sizes: [['8 ans', 'Âge', 8], ['9 ans', 'Âge', 6], ['10 ans', 'Âge', 6]] };
+  }
+  renderVals() {
+    const { cat, picked, sizes } = this.state;
+    const chip = (on) => 'height: 38px; padding: 0 14px; border-radius: 999px; font-family: Inter, sans-serif; font-size: 13px; display: flex; align-items: center; gap: 6px; color: #032038; cursor: pointer; ' + (on ? 'background: #e3f3fb; border: 2px solid #032038; font-weight: 600;' : 'background: #ffffff; border: 1px solid #cde7f5; font-weight: 500;');
+    const palette = [['Noir', '#1f1f1f'], ['Blanc', '#ffffff'], ['Doré', '#d4a93c'], ['Argenté', '#c0c6cc'], ['Rouge', '#c62f2f'], ['Rose', '#e88fb4'], ['Jaune', '#f1cf3b'], ['Bleu', '#2f6fd6'], ['Violet', '#7a4bb3'], ['Multicolore', '#b7c3cd']];
+    const total = sizes.reduce((n, s) => n + s[2], 0);
+    return {
+      cats: ['Hauts', 'Bas', 'Robes & combis'].map((label) => ({ label, on: label === cat, style: chip(label === cat), pick: () => this.setState({ cat: label }) })),
+      colours: palette.map(([name, hex]) => {
+        const on = picked.includes(name);
+        return { name, hex, on, style: chip(on), toggle: () => this.setState({ picked: on ? picked.filter((p) => p !== name) : [...picked, name] }) };
+      }),
+      sizes: sizes.map(([label, kind, t], i) => ({ label, kind, total: t, remove: () => this.setState({ sizes: sizes.filter((_, j) => j !== i) }) })),
+      add: () => { if (!sizes.some((s) => s[0] === '12 ans')) this.setState({ sizes: [...sizes, ['12 ans', 'Âge', 4]] }); },
+      totalLabel: sizes.length + ' taille' + (sizes.length > 1 ? 's' : '') + ' · ' + total + ' pièce' + (total > 1 ? 's' : ''),
+      previewName: 'Nouveau costume',
+      previewMeta: cat + ' · ' + (picked.join(', ') || 'aucune couleur') + ' · ' + sizes.length + ' taille' + (sizes.length > 1 ? 's' : ''),
+    };
+  }
+}
+</script>
+</body>
+</html>

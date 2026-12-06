@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Comptes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="min-height: 860px; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-wrap: wrap">
+  <dc-import name="AdminNav" active="accounts" hint-size="240px,860px"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; max-width: 1200px; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: flex-end">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em">Comptes</h1>
+        <span style="font-size: 14px; color: #47607a">Les gestionnaires et les coaches, et l’état de leur accès.</span>
+      </div>
+      <button onClick="{{ openNew }}" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 0; background: #032038; color: #ffffff; font: 600 14px Inter, sans-serif; display: flex; align-items: center; gap: 8px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter un compte</button>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <section style="flex: 999 1 480px; min-width: 0; background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; overflow: hidden">
+        <div style="display: flex; gap: 12px; padding: 14px 16px; border-bottom: 1px solid #cde7f5; flex-wrap: wrap">
+          <label style="flex: 1 1 200px; display: flex; align-items: center; gap: 8px; border: 1px solid #cde7f5; border-radius: 10px; padding: 0 12px; height: 40px">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#47607a" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input aria-label="Rechercher" placeholder="Nom ou e-mail" style="flex: 1; min-width: 0; border: 0; outline: 0; font: 14px Inter, sans-serif; color: #032038">
+          </label>
+          <select aria-label="Rôle" style="height: 40px; border: 1px solid #cde7f5; border-radius: 10px; padding: 0 10px; font: 500 13px Inter, sans-serif; color: #032038; background: #ffffff"><option>Tous les rôles</option><option>Gestionnaire</option><option>Coach</option></select>
+          <select aria-label="Statut" style="height: 40px; border: 1px solid #cde7f5; border-radius: 10px; padding: 0 10px; font: 500 13px Inter, sans-serif; color: #032038; background: #ffffff"><option>Actifs</option><option>Désactivés</option><option>Tous</option></select>
+        </div>
+        <sc-for list="{{ people }}" as="p" hint-placeholder-count="4">
+          <div style="display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-bottom: 1px solid #eef8fd; flex-wrap: wrap">
+            <span style="width: 40px; height: 40px; border-radius: 20px; background: #e3f3fb; color: #0b4c66; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none">{{ p.initials }}</span>
+            <div style="flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+              <a href="AccountDetailDesktop.dc.html" style="font-size: 14px; font-weight: 600; color: #032038">{{ p.name }} <span style="font-weight: 500; color: #47607a">· {{ p.role }}</span></a>
+              <span style="font-size: 13px; color: #47607a">{{ p.email }}</span>
+            </div>
+            <div style="display: flex; gap: 4px; flex-wrap: wrap">
+              <sc-for list="{{ p.teams }}" as="t" hint-placeholder-count="1">
+                <span style="font-size: 12px; padding: 3px 8px; border-radius: 8px; background: #f5fbfe; border: 1px solid #cde7f5">{{ t }}</span>
+              </sc-for>
+            </div>
+            <span style="font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: {{ p.bg }}; color: {{ p.fg }}; border: 1px solid {{ p.border }}; white-space: nowrap">{{ p.status }}</span>
+            <button aria-label="Actions" style="width: 36px; height: 36px; border-radius: 10px; border: 0; background: transparent; color: #47607a; display: flex; align-items: center; justify-content: center">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+            </button>
+          </div>
+        </sc-for>
+      </section>
+
+      <sc-if value="{{ showNew }}" hint-placeholder-val="{{ true }}">
+        <section aria-label="Ajouter un compte" style="flex: 1 1 320px; min-width: 0; background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; justify-content: space-between; align-items: center">
+            <h2 style="margin: 0; font-size: 17px; font-weight: 600">Nouveau compte</h2>
+            <button onClick="{{ closeNew }}" aria-label="Fermer" style="width: 36px; height: 36px; border-radius: 18px; border: 0; background: #eef8fd; color: #032038; display: flex; align-items: center; justify-content: center">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <label for="n" style="font-size: 13px; font-weight: 600">Nom</label>
+            <input id="n" placeholder="Prénom Nom" style="height: 44px; border-radius: 12px; border: 1px solid #cde7f5; padding: 0 14px; font: 15px Inter, sans-serif; color: #032038">
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <label for="e" style="font-size: 13px; font-weight: 600">Adresse e-mail</label>
+            <input id="e" placeholder="prenom@example.com" style="height: 44px; border-radius: 12px; border: 1px solid #cde7f5; padding: 0 14px; font: 15px Inter, sans-serif; color: #032038">
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="font-size: 13px; font-weight: 600">Rôle</span>
+            <sc-for list="{{ roles }}" as="r" hint-placeholder-count="2">
+              <button onClick="{{ r.pick }}" style="{{ r.style }}">
+                <span style="font-size: 14px; font-weight: 600">{{ r.label }}</span>
+                <span style="font-size: 12px; color: #47607a">{{ r.hint }}</span>
+              </button>
+            </sc-for>
+          </div>
+          <div style="display: flex; gap: 10px; padding: 12px; border-radius: 12px; background: #e3f3fb; border: 1px solid #8fc9e3; color: #0b4c66; font-size: 13px; line-height: 1.45">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex: none; margin-top: 1px" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>
+            <span>Un lien d’activation sera créé : envoyez-le à la personne pour qu’elle choisisse son mot de passe.</span>
+          </div>
+          <button style="height: 48px; border-radius: 12px; border: 0; background: #032038; color: #ffffff; font: 600 15px Inter, sans-serif">Créer le compte</button>
+        </section>
+      </sc-if>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { showNew: true, role: 'coach' }; }
+  renderVals() {
+    const ok = { status: 'Actif', bg: '#e6f4e8', fg: '#1c5a2b', border: '#8fc79b' };
+    const wait = { status: 'En attente d’activation', bg: '#fff3d1', fg: '#6a4a00', border: '#e0bf68' };
+    const people = [
+      { name: 'Dominique Exemple (vous)', initials: 'DE', role: 'Gestionnaire', email: 'admin.demo@example.com', teams: [], ...ok },
+      { name: 'Alex Exemple', initials: 'AE', role: 'Coach', email: 'coach.alex@example.com', teams: ['Minimes'], ...ok },
+      { name: 'Camille Exemple', initials: 'CE', role: 'Coach', email: 'coach.camille@example.com', teams: ['Benjamins', 'Poussines'], ...ok },
+      { name: 'Noa Exemple', initials: 'NE', role: 'Coach', email: 'coach.noa@example.com', teams: ['Poussines'], ...wait },
+    ];
+    const base = 'display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border-radius: 12px; text-align: left; font-family: Inter, sans-serif; color: #032038; ';
+    const roles = [['coach', 'Coach', 'Réserve des costumes.'], ['admin', 'Gestionnaire', 'Gère aussi les comptes et les costumes.']].map(([k, label, hint]) => ({
+      label, hint,
+      style: base + (k === this.state.role ? 'background: #f5fbfe; border: 2px solid #032038;' : 'background: #ffffff; border: 1px solid #cde7f5;'),
+      pick: () => this.setState({ role: k }),
+    }));
+    return {
+      people, roles, showNew: this.state.showNew,
+      openNew: () => this.setState({ showNew: true }),
+      closeNew: () => this.setState({ showNew: false }),
+    };
+  }
+}
+</script>
+</body>
+</html>

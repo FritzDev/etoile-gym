@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Connexion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0b4c66;text-decoration:none}a:hover{color:#032038}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #032038; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-direction: column; overflow: hidden; position: relative">
+  <div style="position: absolute; right: -80px; top: -60px; width: 280px; height: 280px; border-radius: 140px; background: #0497dd; opacity: 0.22"></div>
+  <div style="position: absolute; left: -60px; top: 180px; width: 160px; height: 160px; border-radius: 80px; border: 2px solid #0497dd; opacity: 0.35"></div>
+
+  <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 40px 24px; position: relative">
+    <img src="/_blob/93f07e59a83688c5c01fd08d6d533632" alt="Etoile Gym Calais" style="width: 104px; height: 104px; border-radius: 28px; background: #ffffff; padding: 8px; box-sizing: border-box">
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 4px">
+      <span style="font-size: 26px; font-weight: 700; color: #ffffff; letter-spacing: -0.01em">Etoile Gym</span>
+      <span style="font-size: 14px; color: #cde7f5">Espace comité</span>
+    </div>
+  </div>
+
+  <form style="background: #ffffff; border-radius: 28px 28px 0 0; padding: 28px 24px 36px; display: flex; flex-direction: column; gap: 18px; position: relative">
+    <h1 style="margin: 0; font-size: 22px; font-weight: 700">Connexion</h1>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <label for="email" style="font-size: 14px; font-weight: 500">Adresse e-mail</label>
+      <input id="email" type="email" placeholder="prenom@example.com" style="height: 52px; border-radius: 14px; border: 1px solid #cde7f5; padding: 0 16px; font: 16px Inter, sans-serif; color: #032038; background: #f5fbfe">
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <label for="password" style="font-size: 14px; font-weight: 500">Mot de passe</label>
+      <div style="display: flex; align-items: center; height: 52px; border-radius: 14px; border: 2px solid #0497dd; background: #ffffff; padding: 0 4px 0 16px">
+        <input id="password" type="password" value="motdepasse" style="flex: 1; border: 0; outline: 0; font: 16px Inter, sans-serif; color: #032038; background: transparent; min-width: 0">
+        <button type="button" aria-label="Afficher le mot de passe" style="width: 44px; height: 44px; border: 0; background: transparent; color: #47607a; display: flex; align-items: center; justify-content: center">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+    </div>
+    <a href="Main.dc.html" style="height: 54px; border-radius: 14px; background: #032038; color: #ffffff; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; margin-top: 4px">Se connecter</a>
+    <p style="margin: 0; font-size: 13px; color: #47607a; text-align: center; line-height: 1.5">Mot de passe oublié ? Demandez un nouveau lien à un gestionnaire du club.</p>
+  </form>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

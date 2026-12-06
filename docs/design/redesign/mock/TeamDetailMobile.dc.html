@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Équipe mobile</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-direction: column; overflow: hidden">
+  <header style="padding: 16px 20px 8px; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <a href="TeamsMobile.dc.html" aria-label="Retour aux équipes" style="width: 44px; height: 44px; border-radius: 22px; border: 1px solid #cde7f5; background: #ffffff; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
+      <span style="font-size: 13px; color: #47607a">Équipes</span>
+    </div>
+    <sc-if value="{{ viewing }}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <h1 style="flex: 1; margin: 0; font-size: 26px; font-weight: 700">Poussines</h1>
+        <button onClick="{{ edit }}" style="height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 600 13px Inter, sans-serif">Renommer</button>
+      </div>
+    </sc-if>
+    <sc-if value="{{ editing }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; gap: 8px">
+        <input aria-label="Nom de l’équipe" value="Poussines" style="flex: 1; height: 44px; border-radius: 10px; border: 2px solid #0497dd; padding: 0 12px; font: 600 16px Inter, sans-serif; color: #032038">
+        <button onClick="{{ save }}" style="height: 44px; padding: 0 14px; border-radius: 10px; border: 0; background: #032038; color: #ffffff; font: 600 14px Inter, sans-serif">Enregistrer</button>
+      </div>
+    </sc-if>
+    <div style="display: flex; gap: 8px">
+      <span style="padding: 4px 10px; border-radius: 999px; background: #e6f4e8; color: #1c5a2b; border: 1px solid #8fc79b; font-size: 12px; font-weight: 600">Active</span>
+      <span style="padding: 4px 10px; border-radius: 999px; background: #edf1f4; color: #3f4c58; font-size: 12px; font-weight: 600">2 comptes · 3 réservations</span>
+    </div>
+  </header>
+
+  <main style="flex: 1; overflow: hidden; padding: 6px 20px 0; display: flex; flex-direction: column; gap: 16px">
+    <section style="display: flex; flex-direction: column; gap: 8px">
+      <h2 style="margin: 0; font-size: 15px; font-weight: 700">Comptes rattachés</h2>
+      <sc-for list="{{ coaches }}" as="c" hint-placeholder-count="2">
+        <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: #ffffff; border: 1px solid #cde7f5">
+          <span style="width: 36px; height: 36px; border-radius: 18px; background: #e3f3fb; color: #0b4c66; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{ c.i }}</span>
+          <a href="AccountDetailMobile.dc.html" style="flex: 1; display: flex; flex-direction: column; gap: 1px"><span style="font-size: 15px; font-weight: 600">{{ c.n }}</span><span style="font-size: 12px; color: #47607a">{{ c.e }}</span></a>
+          <button onClick="{{ c.detach }}" aria-label="Détacher le compte" style="width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; color: #47607a; font-size: 20px">×</button>
+        </div>
+      </sc-for>
+      <div style="display: flex; gap: 8px">
+        <select aria-label="Compte à rattacher" style="flex: 1; height: 44px; border: 1px solid #cde7f5; border-radius: 10px; padding: 0 8px; font: 14px Inter, sans-serif; color: #032038; background: #ffffff"><option>Rattacher un compte…</option><option>Alex Exemple</option></select>
+        <button style="height: 44px; padding: 0 14px; border-radius: 10px; border: 0; background: #032038; color: #ffffff; font: 600 13px Inter, sans-serif">Rattacher</button>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 8px">
+      <h2 style="margin: 0; font-size: 15px; font-weight: 700">Réservations de l’équipe</h2>
+      <sc-for list="{{ resas }}" as="r" hint-placeholder-count="3">
+        <a href="ReservationDetailMobile.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 14px; background: #ffffff; border: 1px solid #cde7f5">
+          <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; font-weight: 600">{{ r.t }}</span><span style="font-size: 12px; color: #47607a">{{ r.m }}</span></span>
+          <span style="{{ r.badge }}">{{ r.s }}</span>
+        </a>
+      </sc-for>
+    </section>
+
+    <button onClick="{{ ask }}" style="height: 46px; border-radius: 12px; border: 1px solid #e79b93; background: #ffffff; color: #8a1f1f; font: 600 14px Inter, sans-serif">Désactiver l’équipe</button>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { editing: false, coaches: [['CE', 'Camille Exemple', 'coach.camille@example.com'], ['NE', 'Noa Exemple', 'coach.noa@example.com']] }; }
+  renderVals() {
+    const tone = { info: 'background: #e3f3fb; color: #0b4c66; border: 1px solid #8fc9e3', warn: 'background: #fff3d1; color: #6a4a00; border: 1px solid #e0bf68', ok: 'background: #e6f4e8; color: #1c5a2b; border: 1px solid #8fc79b' };
+    const pill = (t) => tone[t] + '; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap';
+    const cs = this.state.coaches;
+    return {
+      viewing: !this.state.editing, editing: this.state.editing,
+      edit: () => this.setState({ editing: true }), save: () => this.setState({ editing: false }),
+      ask: () => {},
+      coaches: cs.map(([i, n, e], k) => ({ i, n, e, detach: () => this.setState({ coaches: cs.filter((_, j) => j !== k) }) })),
+      resas: [
+        { t: 'Tutus bleus · 8 pièces', m: 'Camille Exemple · retrait le 12 juin', s: 'Réservé', badge: pill('info') },
+        { t: 'Justaucorps argentés · 6 pièces', m: 'Noa Exemple · sorti le 2 juin', s: 'Sorti', badge: pill('warn') },
+        { t: 'Jupes dorées · 5 pièces', m: 'Camille Exemple · rendu le 20 mai', s: 'Rendu', badge: pill('ok') },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Manquants ou abîmés</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0b4c66;text-decoration:none}a:hover{color:#032038}
+</style>
+</helmet>
+<div style="min-height: 860px; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-wrap: wrap">
+  <dc-import name="AdminNav" active="losses" hint-size="240px,860px"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; max-width: 1200px; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em">Manquants ou abîmés</h1>
+      <span style="font-size: 14px; color: #47607a">Ce qui n’est pas revenu d’une réservation rendue, et a quitté le stock.</span>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+      <label style="flex: 1 1 260px; display: flex; align-items: center; gap: 8px; background: #ffffff; border: 1px solid #cde7f5; border-radius: 12px; padding: 0 12px; height: 44px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#47607a" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input aria-label="Rechercher" placeholder="Costume, équipe ou coach" style="flex: 1; min-width: 0; border: 0; outline: 0; font: 14px Inter, sans-serif; color: #032038">
+      </label>
+      <div role="tablist" style="display: flex; gap: 4px; padding: 4px; background: #e3f3fb; border-radius: 12px">
+        <sc-for list="{{ views }}" as="v" hint-placeholder-count="2">
+          <button role="tab" onClick="{{ v.pick }}" style="{{ v.style }}">{{ v.label }}</button>
+        </sc-for>
+      </div>
+    </div>
+
+    <sc-if value="{{ byCostume }}" hint-placeholder-val="{{ true }}">
+      <section style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px">
+        <sc-for list="{{ costumes }}" as="c" hint-placeholder-count="3">
+          <article style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+            <div style="display: flex; gap: 12px; align-items: center">
+              <span style="width: 48px; height: 48px; border-radius: 12px; background: {{ c.tint }}; flex: none"></span>
+              <div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+                <span style="font-size: 15px; font-weight: 600">{{ c.name }}</span>
+                <span style="font-size: 12px; color: #47607a">{{ c.sizes }}</span>
+              </div>
+              <span style="font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #fdecea; color: #8a1f1f; border: 1px solid #e79b93; white-space: nowrap">{{ c.lost }}</span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 6px">
+              <sc-for list="{{ c.events }}" as="e" hint-placeholder-count="1">
+                <div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: #f5fbfe">
+                  <span>{{ e.team }} <span style="color: #47607a">· {{ e.size }}</span></span>
+                  <span style="color: #3f4c58">{{ e.qty }} · [DATE]</span>
+                </div>
+              </sc-for>
+            </div>
+            <a href="ReservationDetail.dc.html" style="font-size: 13px; font-weight: 600">Voir la réservation</a>
+          </article>
+        </sc-for>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{ byTeam }}" hint-placeholder-val="{{ false }}">
+      <section style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; overflow: hidden">
+        <sc-for list="{{ teams }}" as="t" hint-placeholder-count="3">
+          <div style="display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-bottom: 1px solid #eef8fd; flex-wrap: wrap">
+            <span style="flex: 1 1 160px; font-size: 15px; font-weight: 600">{{ t.team }}</span>
+            <span style="flex: 2 1 260px; font-size: 13px; color: #3f4c58">{{ t.detail }}</span>
+            <span style="font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #fdecea; color: #8a1f1f; border: 1px solid #e79b93">{{ t.lost }}</span>
+          </div>
+        </sc-for>
+      </section>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { view: 'costume' }; }
+  renderVals() {
+    const base = 'height: 36px; padding: 0 12px; border: 0; border-radius: 9px; font-family: Inter, sans-serif; font-size: 13px; ';
+    const views = [['costume', 'Par costume'], ['team', 'Par équipe']].map(([k, label]) => ({
+      label,
+      style: base + (k === this.state.view ? 'background: #ffffff; color: #032038; font-weight: 600; box-shadow: 0 1px 3px rgba(3, 32, 56, 0.12);' : 'background: transparent; color: #3f4c58; font-weight: 500;'),
+      pick: () => this.setState({ view: k }),
+    }));
+    return {
+      views,
+      byCostume: this.state.view === 'costume',
+      byTeam: this.state.view === 'team',
+      costumes: [
+        { name: 'Chemises léopard', sizes: 'Taille S', lost: '1 pièce', tint: '#fbf5e8',
+          events: [{ team: 'Minimes', size: 'S', qty: '1 non rendue' }] },
+        { name: 'Tutus rouges', sizes: 'Tailles 6 ans, 8 ans', lost: '3 pièces', tint: '#fdf1ef',
+          events: [{ team: 'Poussines', size: '8 ans', qty: '2 non rendues' }, { team: 'Benjamins', size: '6 ans', qty: '1 non rendue' }] },
+        { name: 'Jupes dorées', sizes: 'Taille XS', lost: '1 pièce', tint: '#fbf6e6',
+          events: [{ team: 'Poussines', size: 'XS', qty: '1 non rendue' }] },
+      ],
+      teams: [
+        { team: 'Poussines', detail: 'Tutus rouges · 8 ans (2), Jupes dorées · XS (1)', lost: '3 pièces' },
+        { team: 'Minimes', detail: 'Chemises léopard · S (1)', lost: '1 pièce' },
+        { team: 'Benjamins', detail: 'Tutus rouges · 6 ans (1)', lost: '1 pièce' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

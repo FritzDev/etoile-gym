@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Période de réservation</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="min-height: 860px; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-wrap: wrap">
+  <dc-import name="AdminNav" active="booking" hint-size="240px,860px"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; max-width: 960px; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em">Période de réservation</h1>
+      <span style="font-size: 14px; color: #47607a">Quand les coaches peuvent réserver de nouveaux costumes.</span>
+    </div>
+
+    <section style="{{ heroStyle }}">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <span style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 4px; background: {{ dot }}"></span>Maintenant</span>
+          <span style="font-size: 26px; font-weight: 700">{{ headline }}</span>
+          <span style="font-size: 14px; opacity: 0.85">{{ sub }}</span>
+        </div>
+        <button onClick="{{ toggle }}" style="{{ toggleStyle }}">{{ toggleLabel }}</button>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="position: relative; height: 10px; border-radius: 5px; background: rgba(205, 231, 245, 0.35)">
+          <div style="position: absolute; left: 0; top: 0; height: 10px; width: 60%; border-radius: 5px; background: #0497dd"></div>
+          <div style="position: absolute; left: 60%; top: -5px; width: 4px; height: 20px; border-radius: 2px; background: {{ marker }}"></div>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 12px; opacity: 0.85">
+          <span>Ouverture · [DATE]</span><span>Aujourd’hui</span><span>Fermeture · [DATE]</span>
+        </div>
+      </div>
+    </section>
+
+    <section style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <h2 style="margin: 0; font-size: 16px; font-weight: 600">Dates</h2>
+        <span style="font-size: 13px; color: #47607a">Heures de Paris. Les réservations sont ouvertes de l’ouverture à la fermeture, sauf si un gestionnaire les ferme.</span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <label for="open" style="font-size: 13px; font-weight: 600">Ouverture</label>
+          <input id="open" type="datetime-local" style="height: 44px; border-radius: 12px; border: 1px solid #cde7f5; padding: 0 12px; font: 15px Inter, sans-serif; color: #032038">
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <label for="close" style="font-size: 13px; font-weight: 600">Fermeture</label>
+          <input id="close" type="datetime-local" style="height: 44px; border-radius: 12px; border: 1px solid #cde7f5; padding: 0 12px; font: 15px Inter, sans-serif; color: #032038">
+        </div>
+      </div>
+      <div style="display: flex; justify-content: flex-end">
+        <button style="height: 44px; padding: 0 18px; border-radius: 12px; border: 0; background: #032038; color: #ffffff; font: 600 14px Inter, sans-serif">Enregistrer la période</button>
+      </div>
+    </section>
+
+    <section style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 18px 20px; display: flex; gap: 12px; align-items: flex-start">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0b4c66" stroke-width="2" stroke-linecap="round" style="flex: none; margin-top: 2px" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+      <span style="font-size: 13px; color: #3f4c58; line-height: 1.5">Fermer maintenant n’annule aucune réservation : les coaches ne peuvent simplement plus en créer. Les remises et les retours continuent.</span>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { open: true }; }
+  renderVals() {
+    const open = this.state.open;
+    const hero = 'border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 20px; ';
+    return {
+      heroStyle: hero + (open ? 'background: #032038; color: #ffffff;' : 'background: #ffffff; color: #032038; border: 1px solid #cde7f5;'),
+      dot: open ? '#8fc79b' : '#b7c3cd',
+      marker: open ? '#ffffff' : '#032038',
+      headline: open ? 'Réservations ouvertes' : 'Réservations fermées',
+      sub: open ? 'Fermeture prévue le [DATE] · encore 12 jours' : 'Fermées à la main par Dominique Exemple. Rouvrez-les quand vous voulez.',
+      toggleLabel: open ? 'Fermer maintenant' : 'Rouvrir',
+      toggleStyle: 'height: 44px; padding: 0 16px; border-radius: 12px; font: 600 14px Inter, sans-serif; ' +
+        (open ? 'background: #ffffff; color: #8a1f1f; border: 1px solid #e79b93;' : 'background: #032038; color: #ffffff; border: 0;'),
+      toggle: () => this.setState({ open: !open }),
+    };
+  }
+}
+</script>
+</body>
+</html>

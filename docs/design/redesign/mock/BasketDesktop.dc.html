@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Panier desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0b4c66;text-decoration:none}a:hover{color:#032038}
+</style>
+</helmet>
+<div style="min-height: 900px; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038">
+  <dc-import name="CoachTopBar" active="catalogue" hint-size="100%,72px"></dc-import>
+  <main style="max-width: 1200px; margin: 0 auto; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
+    <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em">Panier</h1>
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <section style="flex: 999 1 520px; min-width: 0; background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; overflow: hidden">
+        <sc-for list="{{ lines }}" as="l" hint-placeholder-count="3">
+          <div style="display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-bottom: 1px solid #eef8fd; flex-wrap: wrap">
+            <span style="width: 64px; height: 64px; border-radius: 14px; background: {{ l.tint }}; flex: none"></span>
+            <div style="flex: 1 1 200px; display: flex; flex-direction: column; gap: 4px">
+              <span style="font-size: 15px; font-weight: 600">{{ l.name }}</span>
+              <span style="font-size: 13px; color: #47607a">Taille {{ l.size }} · {{ l.left }}</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid #cde7f5; border-radius: 12px">
+              <button aria-label="Retirer un" style="width: 36px; height: 36px; border-radius: 9px; border: 0; background: #eef8fd; color: #032038; font: 600 18px Inter, sans-serif">−</button>
+              <span style="width: 36px; text-align: center; font-size: 15px; font-weight: 600">{{ l.qty }}</span>
+              <button aria-label="Ajouter un" style="width: 36px; height: 36px; border-radius: 9px; border: 0; background: #eef8fd; color: #032038; font: 600 18px Inter, sans-serif">+</button>
+            </div>
+            <button style="height: 36px; padding: 0 10px; border-radius: 10px; border: 0; background: transparent; color: #47607a; font: 500 13px Inter, sans-serif">Retirer</button>
+          </div>
+        </sc-for>
+        <a href="CatalogueDesktop.dc.html" style="display: flex; align-items: center; gap: 8px; padding: 16px 20px; font-size: 14px; font-weight: 600">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter d’autres costumes</a>
+      </section>
+
+      <aside style="flex: 1 1 300px; min-width: 0; background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+        <h2 style="margin: 0; font-size: 16px; font-weight: 600">Pour quelle équipe ?</h2>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <sc-for list="{{ teams }}" as="t" hint-placeholder-count="3">
+            <button onClick="{{ t.pick }}" style="{{ t.style }}"><span style="{{ t.dot }}"></span>{{ t.name }}</button>
+          </sc-for>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 14px; padding-top: 12px; border-top: 1px solid #cde7f5">
+          <span style="color: #47607a">Total</span><span style="font-weight: 600">18 costumes · 3 lignes</span>
+        </div>
+        <a href="ConfirmationDesktop.dc.html" style="height: 52px; border-radius: 14px; background: #032038; color: #ffffff; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center">Confirmer la réservation</a>
+        <span style="font-size: 12px; color: #47607a; line-height: 1.5">Le stock n’est retiré qu’à la confirmation. Si une taille est épuisée entre-temps, vous verrez ligne par ligne ce qui a été réservé.</span>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { team: 'Poussines' }; }
+  renderVals() {
+    const base = 'display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border-radius: 12px; font-family: Inter, sans-serif; font-size: 14px; text-align: left; color: #032038; ';
+    return {
+      lines: [
+        { name: 'Combinaisons léopard', size: '8 ans', left: '9 restants', qty: 8, tint: '#fbf5e8' },
+        { name: 'Tutus rouges', size: '8 ans', left: '12 restants', qty: 8, tint: '#fdf1ef' },
+        { name: 'Jupes dorées', size: 'XS', left: '4 restants', qty: 2, tint: '#fbf6e6' },
+      ],
+      teams: ['Poussines', 'Benjamins'].map((name) => {
+        const on = name === this.state.team;
+        return { name,
+          style: base + (on ? 'background: #f5fbfe; border: 2px solid #032038; font-weight: 600;' : 'background: #ffffff; border: 1px solid #cde7f5; font-weight: 500;'),
+          dot: 'width: 16px; height: 16px; border-radius: 8px; box-sizing: border-box; ' + (on ? 'border: 5px solid #032038;' : 'border: 2px solid #b7c3cd;'),
+          pick: () => this.setState({ team: name }) };
+      }),
+    };
+  }
+}
+</script>
+</body>
+</html>

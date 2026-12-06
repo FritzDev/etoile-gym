@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Catalogue coach</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-direction: column; overflow: hidden; position: relative">
+  <header style="padding: 20px 20px 12px; display: flex; flex-direction: column; gap: 14px; background: #f5fbfe">
+    <div style="display: flex; justify-content: space-between; align-items: baseline">
+      <h1 style="margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.01em">Catalogue</h1>
+      <span style="font-size: 13px; color: #47607a">15 costumes</span>
+    </div>
+    <div style="display: flex; gap: 8px">
+      <label style="flex: 1; display: flex; align-items: center; gap: 8px; background: #ffffff; border: 1px solid #cde7f5; border-radius: 14px; padding: 0 14px; height: 48px">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#47607a" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Nom du costume</span>
+        <input placeholder="Rechercher un costume" style="flex: 1; border: 0; outline: 0; font: 15px Inter, sans-serif; color: #032038; background: transparent; min-width: 0">
+      </label>
+      <a href="Filters.dc.html" aria-label="Filtres" style="flex: none; box-sizing: border-box; width: 48px; height: 48px; border-radius: 14px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; display: flex; align-items: center; justify-content: center; position: relative">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+        <span style="position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 4px; background: #0497dd"></span>
+      </a>
+    </div>
+    <div style="display: flex; gap: 8px; overflow: hidden">
+      <button style="flex: none; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid #032038; background: #032038; color: #ffffff; font: 600 13px Inter, sans-serif">Tous</button>
+      <button style="flex: none; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 13px Inter, sans-serif">Hauts</button>
+      <button style="flex: none; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 13px Inter, sans-serif">Bas</button>
+      <button style="flex: none; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 13px Inter, sans-serif">Robes &amp; combis</button>
+      <button style="flex: none; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 13px Inter, sans-serif">8 ans</button>
+    </div>
+  </header>
+
+  <main style="flex: 1; overflow: hidden; padding: 4px 20px 0">
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+      <sc-for list="{{ items }}" as="item" hint-placeholder-count="6">
+        <a href="Costume.dc.html" style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 18px; overflow: hidden; display: flex; flex-direction: column">
+          <div style="height: 132px; background: {{ item.tint }}; display: flex; align-items: center; justify-content: center; position: relative">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#47607a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3 4 6l2 5 2-1v11h8V10l2 1 2-5-5-3a3 3 0 0 1-6 0z"/></svg>
+            <span style="position: absolute; left: 8px; bottom: 8px; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: {{ item.pillBg }}; color: {{ item.pillFg }}; border: 1px solid {{ item.pillBorder }}">{{ item.stock }}</span>
+          </div>
+          <div style="padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 2px">
+            <span style="font-size: 14px; font-weight: 600; line-height: 1.3">{{ item.name }}</span>
+            <span style="font-size: 12px; color: #47607a">{{ item.category }}</span>
+          </div>
+        </a>
+      </sc-for>
+    </div>
+  </main>
+
+  <a href="Basket.dc.html" style="position: absolute; left: 20px; right: 20px; bottom: 100px; height: 56px; border-radius: 16px; background: #032038; color: #ffffff; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; box-shadow: 0 10px 30px rgba(3, 32, 56, 0.25)">
+    <span style="display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600">
+      <span style="min-width: 26px; height: 26px; border-radius: 13px; background: #ffffff; color: #032038; font-size: 13px; display: flex; align-items: center; justify-content: center">3</span>Voir le panier</span>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+  </a>
+  <dc-import name="CoachTabBar" active="catalogue" hint-size="390px,86px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const ok = { pillBg: '#e6f4e8', pillFg: '#1c5a2b', pillBorder: '#8fc79b' };
+    const low = { pillBg: '#fff3d1', pillFg: '#6a4a00', pillBorder: '#e0bf68' };
+    const out = { pillBg: '#fdecea', pillFg: '#8a1f1f', pillBorder: '#e79b93' };
+    return {
+      items: [
+        { name: 'Cache-cœur noir paillettes', category: 'Hauts', stock: '11 disponibles', tint: '#eef8fd', ...ok },
+        { name: 'Costume velours rouge', category: 'Robes & combis', stock: '1 disponible', tint: '#fdf1ef', ...low },
+        { name: 'Combinaisons léopard', category: 'Robes & combis', stock: '13 disponibles', tint: '#fbf5e8', ...ok },
+        { name: 'Crop top rose froufrou', category: 'Hauts', stock: '26 disponibles', tint: '#fcf0f5', ...ok },
+        { name: 'Jupes dorées', category: 'Bas', stock: '25 disponibles', tint: '#fbf6e6', ...ok },
+        { name: 'T-shirt or', category: 'Hauts', stock: 'Épuisé', tint: '#eef1f4', ...out },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>
