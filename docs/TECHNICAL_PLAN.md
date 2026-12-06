@@ -286,9 +286,8 @@ The repository is public so that GitHub Actions is free. The rules for contribut
 ## Design
 
 - Mobile first, clean and sporty, friendly to non-technical users.
-- The UX reference is `docs/design/costumes/costumes-mock.html`: catalogue, size filter,
-  reservation sheet and admin status flow. It books one model at a time and has no sign-in; this
-  plan wins where they differ.
+- The first UX mock, `docs/design/costumes/costumes-mock.html`, stays as the source of the
+  development seed. For the look and the navigation, `docs/design/redesign/` replaces it (below).
 - The theme uses the club's colours, white and blue, taken from its logo (`docs/DECISIONS.md` →
   022). They replace the purple of the mock and live as tokens in `src/app/globals.css`. The font
   is Inter, served by the app (`docs/DECISIONS.md` → 055).

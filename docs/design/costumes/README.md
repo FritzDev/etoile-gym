@@ -1,5 +1,8 @@
 # Costume app: UX mock
 
+> The portal's look and navigation now follow `docs/design/redesign/` (`docs/DECISIONS.md` → 055).
+> This mock stays as the source of the development seed.
+
 `costumes-mock.html` is a single-file HTML and JavaScript mock. Open it in a browser. It shows the
 intended UX: catalogue, size filter, reservation sheet and the admin status flow. Its seed data (15
 models) comes from the club's inventory PDFs and is the source for the development seed.
