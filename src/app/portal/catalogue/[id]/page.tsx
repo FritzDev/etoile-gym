@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { ColourSwatch } from "@/components/colour-swatch";
 import { Hint } from "@/components/hint";
+import { ModelPhoto } from "@/components/model-photo";
 import { StatusBadge } from "@/components/status-badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,7 +24,6 @@ import {
 } from "@/lib/catalogue/messages";
 import { db } from "@/lib/core/db";
 import { safeCatalogueHref } from "../catalogue-url";
-import { ModelPhoto } from "../model-photo";
 import { AddToBasket } from "./add-to-basket";
 
 // Without the name: titles stay in the history of a shared phone.
@@ -75,7 +75,12 @@ async function Model({
 
       <Card>
         <CardContent className="flex gap-3">
-          <ModelPhoto className="size-24 shrink-0" />
+          <ModelPhoto
+            photoKey={model.photoKey}
+            size="full"
+            alt={`Photo du costume ${model.name}`}
+            className="size-24 shrink-0"
+          />
           <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
             <h1 className="font-heading text-xl font-semibold break-words text-primary">
               {model.name}

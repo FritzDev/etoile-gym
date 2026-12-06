@@ -23,6 +23,8 @@
     "db:up": "docker compose up -d --wait && sh scripts/mark-local-database.sh",
     "db:seed": "node scripts/seed.ts",
     "db:down": "docker compose down",
+    "storage:up": "docker compose up -d --wait storage && node scripts/create-storage-buckets.ts",
+    "storage:buckets": "node scripts/create-storage-buckets.ts",
     "db:migrate": "prisma migrate dev",
     "db:check": "node scripts/check-migrations.ts",
     "db:deploy": "prisma migrate deploy",
@@ -30,6 +32,7 @@
     "admin:create": "node scripts/create-admin.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1185.0",
     "@base-ui/react": "1.9.0",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
@@ -42,6 +45,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "shadcn": "4.23.1",
+    "sharp": "0.35.6",
     "tw-animate-css": "1.4.0",
     "zod": "4.6.7"
   },

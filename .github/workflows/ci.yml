@@ -52,6 +52,14 @@ jobs:
       # Not a secret: it only signs the sessions of this throwaway run.
       BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
       BETTER_AUTH_URL: http://localhost:3100
+      # Dummy local storage settings: these checks never reach the server.
+      # The credentials must be the ones in docker/seaweedfs/s3.json: a
+      # mismatch makes the server answer 403 and the test setup aborts.
+      STORAGE_ENDPOINT: http://127.0.0.1:8333
+      STORAGE_REGION: us-east-1
+      STORAGE_BUCKET: etoile-gym-dev
+      STORAGE_ACCESS_KEY_ID: etoile-gym-local-access
+      STORAGE_SECRET_ACCESS_KEY: etoile-gym-local-secret
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,6 +100,13 @@ jobs:
       # Not a secret: it only signs the sessions of this throwaway job.
       BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
       BETTER_AUTH_URL: http://localhost:3100
+      # Must match docker/seaweedfs/s3.json, which the storage container mounts.
+      STORAGE_ENDPOINT: http://127.0.0.1:8333
+      STORAGE_REGION: us-east-1
+      STORAGE_BUCKET: etoile-gym-dev
+      STORAGE_ACCESS_KEY_ID: etoile-gym-local-access
+      STORAGE_SECRET_ACCESS_KEY: etoile-gym-local-secret
+      TEST_STORAGE_BUCKET: etoile-gym-test
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -108,6 +123,21 @@ jobs:
       # differs from what they produce.
       - name: Migrations match the schema
         run: pnpm db:check
+      # The same S3 API as production, only reachable from this machine. The
+      # tests create the test bucket themselves (docs/DECISIONS.md, 032).
+      - name: Start object storage
+        run: |
+          docker run -d --name storage \
+            -p 127.0.0.1:8333:8333 \
+            -v "$GITHUB_WORKSPACE/docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro" \
+            chrislusf/seaweedfs:4.54@sha256:4b42c212543a0acd4c0e675215ecdcaf62a186ef98def76c7e12701871222d15 \
+            server -s3 -s3.config=/etc/seaweedfs/s3.json -dir=/data
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8333/status >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs storage
+          exit 1
       # The integration setup creates the test database and applies its migrations.
       - run: pnpm test:coverage
 
@@ -140,6 +170,13 @@ jobs:
       # Not a secret: it only signs the sessions of this throwaway job.
       BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
       BETTER_AUTH_URL: http://localhost:3100
+      # Must match docker/seaweedfs/s3.json, which the storage container mounts.
+      STORAGE_ENDPOINT: http://127.0.0.1:8333
+      STORAGE_REGION: us-east-1
+      STORAGE_BUCKET: etoile-gym-dev
+      STORAGE_ACCESS_KEY_ID: etoile-gym-local-access
+      STORAGE_SECRET_ACCESS_KEY: etoile-gym-local-secret
+      TEST_STORAGE_BUCKET: etoile-gym-test
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -170,6 +207,19 @@ jobs:
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
             next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      - name: Start object storage
+        run: |
+          docker run -d --name storage \
+            -p 127.0.0.1:8333:8333 \
+            -v "$GITHUB_WORKSPACE/docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro" \
+            chrislusf/seaweedfs:4.54@sha256:4b42c212543a0acd4c0e675215ecdcaf62a186ef98def76c7e12701871222d15 \
+            server -s3 -s3.config=/etc/seaweedfs/s3.json -dir=/data
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8333/status >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs storage
+          exit 1
       - run: pnpm db:deploy
       - run: pnpm build
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

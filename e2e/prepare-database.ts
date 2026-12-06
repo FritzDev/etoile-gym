@@ -4,8 +4,13 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { Client } from "pg";
+import { ensureBucket } from "../scripts/create-storage-buckets.ts";
 import { resetSchema } from "../src/lib/core/database-reset.ts";
-import { parseE2eEnv } from "../src/lib/core/env.ts";
+import {
+  parseE2eEnv,
+  parseStorageEnv,
+  parseTestStorageEnv,
+} from "../src/lib/core/env.ts";
 import {
   createDatabaseIfMissing,
   databaseName,
@@ -55,3 +60,17 @@ execFileSync("pnpm", ["exec", "prisma", "migrate", "deploy"], {
 const prisma = createClient(E2E_DATABASE_URL);
 await emptyDatabase(prisma);
 await prisma.$disconnect();
+
+// End-to-end tests upload photos too: use the test bucket, created if needed.
+const storage = parseStorageEnv(process.env);
+const { TEST_STORAGE_BUCKET } = parseTestStorageEnv(process.env);
+await ensureBucket(
+  {
+    endpoint: storage.STORAGE_ENDPOINT,
+    region: storage.STORAGE_REGION,
+    bucket: storage.STORAGE_BUCKET,
+    accessKeyId: storage.STORAGE_ACCESS_KEY_ID,
+    secretAccessKey: storage.STORAGE_SECRET_ACCESS_KEY,
+  },
+  TEST_STORAGE_BUCKET,
+);

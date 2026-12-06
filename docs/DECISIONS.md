@@ -261,6 +261,7 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
   - A browser keeps cached photos after sign-out. This is acceptable because they show no one.
   - Neon may still hold a deleted file. Neon Object Storage has been generally available only since September 2026.
   - The local server can behave differently from Neon, for example with credentials, headers or deletion. Adding, replacing and removing a photo are also checked on the deployment.
+  - The larger Server Action body limit is app-wide: every action, including public sign-in and activation, now buffers up to 4 MiB before its own checks, up from 1 MiB. The photo upload itself is refused above 3.75 MiB, so its French message is reachable instead of the framework's generic failure.
 
 ## 033 — Colours are a fixed list on the variant
 

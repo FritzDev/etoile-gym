@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
-import { parseE2eEnv } from "./src/lib/core/env.ts";
+import { parseE2eEnv, parseTestStorageEnv } from "./src/lib/core/env.ts";
 
 if (existsSync(".env")) {
   process.loadEnvFile(".env");
@@ -11,6 +11,7 @@ const port = 3100;
 const baseURL = `http://localhost:${port}`;
 const isCI = Boolean(process.env.CI);
 const { E2E_DATABASE_URL } = parseE2eEnv(process.env);
+const { TEST_STORAGE_BUCKET } = parseTestStorageEnv(process.env);
 
 export default defineConfig({
   testDir: "./e2e",
@@ -40,6 +41,10 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 180_000,
     // These win over .env, so the tested app never touches the development data.
-    env: { DATABASE_URL: E2E_DATABASE_URL, BETTER_AUTH_URL: baseURL },
+    env: {
+      DATABASE_URL: E2E_DATABASE_URL,
+      BETTER_AUTH_URL: baseURL,
+      STORAGE_BUCKET: TEST_STORAGE_BUCKET,
+    },
   },
 });

@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ModelPhoto } from "@/components/model-photo";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,7 +18,6 @@ import { categoryLabels } from "@/lib/catalogue/costume-labels";
 import { availableCountLabel } from "@/lib/catalogue/messages";
 import { loadCataloguePage } from "./actions";
 import { catalogueHref, catalogueQuery } from "./catalogue-url";
-import { ModelPhoto } from "./model-photo";
 
 const loadMoreLabel = "Voir plus";
 const loadFailedMessage = "La suite du catalogue n’a pas pu se charger.";
@@ -260,6 +260,7 @@ function ModelCard({
         )}
       >
         <ModelPhoto
+          photoKey={model.photoKey}
           className={cn("size-20 shrink-0", model.soldOut && "opacity-60")}
         />
         <span className="flex min-w-0 flex-1 flex-col justify-center gap-1">

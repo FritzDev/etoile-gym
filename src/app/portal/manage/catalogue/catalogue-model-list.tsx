@@ -3,6 +3,7 @@
 import { MoreHorizontalIcon, RotateCcwIcon } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { ModelPhoto } from "@/components/model-photo";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -160,15 +161,18 @@ function ModelRow({ model, from }: { model: ModelSummary; from: string }) {
     <li className="flex items-center gap-2 rounded-lg border p-3">
       <Link
         href={itemHref(base, model.id, from)}
-        className="grid min-w-0 flex-1 gap-1 hover:bg-muted"
+        className="flex min-w-0 flex-1 items-center gap-3 hover:bg-muted"
       >
-        <span className="font-medium break-words">{model.name}</span>
-        <span className="text-muted-foreground">
-          {categoryLabels[model.category]}
+        <ModelPhoto photoKey={model.photoKey} className="size-14 shrink-0" />
+        <span className="grid min-w-0 gap-1">
+          <span className="font-medium break-words">{model.name}</span>
+          <span className="text-muted-foreground">
+            {categoryLabels[model.category]}
+          </span>
+          {model.archived ? (
+            <StatusBadge tone="neutral">Archivé</StatusBadge>
+          ) : null}
         </span>
-        {model.archived ? (
-          <StatusBadge tone="neutral">Archivé</StatusBadge>
-        ) : null}
       </Link>
       {model.archived ? (
         <DropdownMenu>
