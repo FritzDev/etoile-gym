@@ -7,6 +7,14 @@ parseEnv(process.env);
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    serverActions: {
+      // The browser shrinks a phone photo under 3.5 MB before it posts it, and
+      // the server refuses anything above 4 MB. The host's own limit is about
+      // 4.5 MB (docs/DECISIONS.md, 032).
+      bodySizeLimit: "4mb",
+    },
+  },
   // Development logs would otherwise print the arguments of every Server Action,
   // including passwords and activation tokens.
   logging: { serverFunctions: false },

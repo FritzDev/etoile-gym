@@ -51,11 +51,64 @@ const authSecret = z
 const databaseEnvSchema = z.object({ DATABASE_URL: postgresUrl });
 const appUrlEnvSchema = z.object({ BETTER_AUTH_URL: appUrl });
 
+// The S3 API settings. Their names do not name a provider, so another S3 host
+// needs only new values (docs/DECISIONS.md, 032). None starts with a prefix the
+// host reserves (AWS_, VERCEL_) or uses for the browser (NEXT_PUBLIC_).
+const storageEndpoint = z
+  .url({
+    protocol: /^https?$/,
+    hostname: /.+/,
+    error: missing("must be an http:// or https:// URL"),
+    abort: true,
+  })
+  .refine(
+    (value) => {
+      const url = new URL(value);
+      return url.protocol === "https:" || localHosts.has(url.hostname);
+    },
+    { error: "must use https:// except on localhost" },
+  )
+  .refine(
+    (value) => {
+      const url = new URL(value);
+      return url.href === `${url.origin}/` && !url.username && !url.password;
+    },
+    { error: "must be an origin, such as https://storage.example.com" },
+  )
+  .transform((value) => new URL(value).origin);
+
+// S3 bucket naming: lowercase letters, digits, dots and hyphens, 3 to 63
+// characters, not starting or ending with a dot or a hyphen.
+const storageBucket = z
+  .string({ error: missing("must be a bucket name") })
+  .regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, {
+    error: "must be a valid S3 bucket name",
+  });
+
+const storageEnvSchema = z.object({
+  STORAGE_ENDPOINT: storageEndpoint,
+  STORAGE_REGION: z
+    .string({ error: missing("must be a region") })
+    .regex(/^[a-z0-9-]+$/, { error: "must be an S3 region" }),
+  STORAGE_BUCKET: storageBucket,
+  STORAGE_ACCESS_KEY_ID: z
+    .string({ error: missing("must be an access key id") })
+    .min(1, { error: "must be an access key id" }),
+  STORAGE_SECRET_ACCESS_KEY: z
+    .string({ error: missing("must be a secret access key") })
+    .min(1, { error: "must be a secret access key" }),
+});
+
+// Tests use their own bucket, never the development one (docs/DECISIONS.md,
+// 032). The setup gives its name to STORAGE_BUCKET for the run.
+const testStorageEnvSchema = z.object({ TEST_STORAGE_BUCKET: storageBucket });
+
 // Everything the app needs at run time.
 const envSchema = z.object({
   ...databaseEnvSchema.shape,
   ...appUrlEnvSchema.shape,
   BETTER_AUTH_SECRET: authSecret,
+  ...storageEnvSchema.shape,
 });
 
 // Production builds on Vercel only: the direct (unpooled) connection that
@@ -102,8 +155,16 @@ export function parseMigrationEnv(source: Source) {
   return parse(migrationEnvSchema, source);
 }
 
+export function parseStorageEnv(source: Source) {
+  return parse(storageEnvSchema, source);
+}
+
 export function parseTestEnv(source: Source) {
   return parse(testEnvSchema, source);
+}
+
+export function parseTestStorageEnv(source: Source) {
+  return parse(testStorageEnvSchema, source);
 }
 
 export function parseE2eEnv(source: Source) {

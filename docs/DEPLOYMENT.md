@@ -165,7 +165,9 @@ Renaming a job means updating both files and re-importing them. No one can bypas
 ## Photo storage (from T007)
 
 Photos live in a private Neon Object Storage bucket, reached through the S3 API
-(`docs/DECISIONS.md` → 032). T007 adds the code and the local server; this is the production side.
+(`docs/DECISIONS.md` → 032). Development and CI use SeaweedFS, pinned in `compose.yaml` and in
+`.github/workflows/ci.yml`: its S3 API runs the same code as production, and its community edition
+is still maintained, unlike MinIO's. Both only listen on `127.0.0.1`.
 
 1. In the Neon project, on the `production` branch, create one bucket (Neon CLI:
    `neon buckets create <name>`). Keep it private.
@@ -184,9 +186,13 @@ Photos live in a private Neon Object Storage bucket, reached through the S3 API
 | `STORAGE_ACCESS_KEY_ID`     | The credential's key ID                                                   |
 | `STORAGE_SECRET_ACCESS_KEY` | The credential's secret                                                   |
 
-These are the names T007 is expected to use; if it settles on others, it updates this table. They do
-not name Neon, so another S3 provider needs only new values, and they avoid Vercel's reserved names
-and the `AWS_*` variables Vercel itself sets in functions. Neon requires path-style addressing.
+These are the names the app validates and `.env.example` lists with the local server's fake values.
+They do not name Neon, so another S3 provider needs only new values, and they avoid Vercel's reserved
+names and the `AWS_*` variables Vercel itself sets in functions. Neon requires path-style addressing.
+A missing setting stops the build and the app instead of falling back to local files.
+
+On a development computer, `pnpm storage:up` starts the local server and creates the development and
+test buckets. The test setup creates its own test bucket if it is absent.
 
 Previews do not exist, and the Preview environment never gets these variables.
 

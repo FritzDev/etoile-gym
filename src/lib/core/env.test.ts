@@ -4,16 +4,27 @@ import {
   parseDatabaseEnv,
   parseE2eEnv,
   parseEnv,
+  parseStorageEnv,
   parseTestEnv,
+  parseTestStorageEnv,
 } from "@/lib/core/env";
 
 const url = "postgresql://user:password@localhost:5433/app";
 const secret = "unit-test-secret-unit-test-secret";
 
+const storage = {
+  STORAGE_ENDPOINT: "http://127.0.0.1:8333",
+  STORAGE_REGION: "us-east-1",
+  STORAGE_BUCKET: "etoile-gym-dev",
+  STORAGE_ACCESS_KEY_ID: "local-access-key",
+  STORAGE_SECRET_ACCESS_KEY: "local-secret-key",
+};
+
 const valid = {
   DATABASE_URL: url,
   BETTER_AUTH_SECRET: secret,
   BETTER_AUTH_URL: "http://localhost:3000",
+  ...storage,
 };
 
 function errorMessage(run: () => unknown) {
@@ -118,6 +129,105 @@ describe("parseAppUrlEnv", () => {
   });
 });
 
+describe("parseStorageEnv", () => {
+  test("accepts the local server", () => {
+    expect(
+      parseStorageEnv({
+        ...storage,
+        STORAGE_ENDPOINT: "http://127.0.0.1:8333/",
+      }),
+    ).toEqual({ ...storage, STORAGE_ENDPOINT: "http://127.0.0.1:8333" });
+  });
+
+  test.each(["https://storage.example.com", "https://storage.example.com/"])(
+    "accepts an https endpoint: %s",
+    (endpoint) => {
+      expect(
+        parseStorageEnv({ ...storage, STORAGE_ENDPOINT: endpoint }),
+      ).toMatchObject({ STORAGE_ENDPOINT: "https://storage.example.com" });
+    },
+  );
+
+  test("refuses plain HTTP away from this computer", () => {
+    expect(() =>
+      parseStorageEnv({
+        ...storage,
+        STORAGE_ENDPOINT: "http://storage.example.com",
+      }),
+    ).toThrow("STORAGE_ENDPOINT: must use https:// except on localhost");
+  });
+
+  test.each([
+    "https://storage.example.com/bucket",
+    "https://storage.example.com/?x=1",
+    "https://user:password@storage.example.com",
+  ])("refuses anything but an origin: %s", (endpoint) => {
+    expect(() =>
+      parseStorageEnv({ ...storage, STORAGE_ENDPOINT: endpoint }),
+    ).toThrow("STORAGE_ENDPOINT: must be an origin");
+  });
+
+  test.each([
+    ["STORAGE_BUCKET", "Etoile-Gym"],
+    ["STORAGE_BUCKET", "ab"],
+    ["STORAGE_BUCKET", "-bucket"],
+    ["STORAGE_REGION", "EU Central"],
+    ["STORAGE_ACCESS_KEY_ID", ""],
+    ["STORAGE_SECRET_ACCESS_KEY", ""],
+  ])("refuses an invalid %s: %j", (name, value) => {
+    expect(() => parseStorageEnv({ ...storage, [name]: value })).toThrow(name);
+  });
+
+  test("lists every missing storage variable", () => {
+    const message = errorMessage(() => parseStorageEnv({}));
+
+    for (const name of Object.keys(storage)) {
+      expect(message).toContain(`${name}: is missing`);
+    }
+  });
+
+  test("never puts a credential in the error message", () => {
+    const message = errorMessage(() =>
+      parseStorageEnv({ ...storage, STORAGE_SECRET_ACCESS_KEY: "" }),
+    );
+
+    expect(message).not.toContain(storage.STORAGE_SECRET_ACCESS_KEY);
+  });
+
+  // Vercel reserves some prefixes and sets AWS_* itself; a name it owns would
+  // collide with the host. None names a provider either (decision 032).
+  test("uses no reserved or provider-specific name", () => {
+    const reserved = ["AWS_", "VERCEL_", "NEXT_PUBLIC_", "NODE_"];
+    for (const name of Object.keys(storage)) {
+      expect(
+        reserved.some((prefix) => name.startsWith(prefix)),
+        name,
+      ).toBe(false);
+      expect(name.toUpperCase()).not.toContain("NEON");
+    }
+  });
+});
+
+describe("parseTestStorageEnv", () => {
+  test("accepts a test bucket", () => {
+    expect(
+      parseTestStorageEnv({ TEST_STORAGE_BUCKET: "etoile-gym-test" }),
+    ).toEqual({ TEST_STORAGE_BUCKET: "etoile-gym-test" });
+  });
+
+  test("says that the variable is missing", () => {
+    expect(() => parseTestStorageEnv({})).toThrow(
+      "TEST_STORAGE_BUCKET: is missing",
+    );
+  });
+
+  test("refuses an invalid bucket name", () => {
+    expect(() =>
+      parseTestStorageEnv({ TEST_STORAGE_BUCKET: "Not A Bucket" }),
+    ).toThrow("TEST_STORAGE_BUCKET: must be a valid S3 bucket name");
+  });
+});
+
 describe("parseEnv", () => {
   test("keeps only the declared variables", () => {
     expect(parseEnv({ ...valid, OTHER: "value" })).toEqual(valid);
@@ -129,6 +239,9 @@ describe("parseEnv", () => {
     expect(message).toContain("DATABASE_URL: is missing");
     expect(message).toContain("BETTER_AUTH_SECRET: is missing");
     expect(message).toContain("BETTER_AUTH_URL: is missing");
+    expect(message).toContain("STORAGE_ENDPOINT: is missing");
+    expect(message).toContain("STORAGE_BUCKET: is missing");
+    expect(message).toContain("STORAGE_ACCESS_KEY_ID: is missing");
   });
 
   test.each(["", "too-short-to-be-a-secret"])(

@@ -1,7 +1,8 @@
 // Managing the catalogue from an admin's phone: models, sizes, quantities,
 // archiving, and the label of an archived size.
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
+import sharp from "sharp";
 import {
   type Accounts,
   closeToasts,
@@ -35,6 +36,32 @@ const quantity = (card: Locator, kind: "total" | "available" | "out") =>
   card.locator(`[data-quantity="${kind}"]`);
 // Next.js keeps earlier toasts too: the newest one is the interesting one.
 const shown = (page: Page, text: string) => toast(page, text).last();
+
+// An invented costume photo: a plain gradient, never a person.
+async function costumeJpeg(colour: { r: number; g: number; b: number }) {
+  return sharp({
+    create: {
+      width: 1200,
+      height: 900,
+      channels: 3,
+      background: colour,
+    },
+  })
+    .jpeg()
+    .toBuffer();
+}
+
+// A phone photo larger than the host's request limit: the browser must shrink
+// it before sending it.
+async function largePhonePhoto() {
+  const width = 3000;
+  const height = 2250;
+  return sharp(randomBytes(width * height * 3), {
+    raw: { width, height, channels: 3 },
+  })
+    .jpeg({ quality: 92 })
+    .toBuffer();
+}
 
 async function signedInAdmin(page: Page, accounts: Accounts) {
   const admin = await accounts.newUser({ role: "ADMIN" });
@@ -214,6 +241,75 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await expect(
     shown(page, "Cette taille existe déjà pour ce costume."),
   ).toBeVisible();
+
+  // A photo can be added, replaced and removed from a phone. The screen says
+  // that no photo may show a person.
+  await expect(
+    main(page).getByText(
+      "Aucune photo ne doit montrer une personne. Cadrez le costume seul.",
+    ),
+  ).toBeVisible();
+  const photoInput = main(page).locator('input[type="file"]');
+  const largePhoto = await largePhonePhoto();
+  // The host refuses a request above about 4.5 MB; the browser shrinks this one.
+  expect(largePhoto.byteLength).toBeGreaterThan(4 * 1024 * 1024);
+  await photoInput.setInputFiles({
+    name: "costume.jpg",
+    mimeType: "image/jpeg",
+    buffer: largePhoto,
+  });
+  await button(page, "Enregistrer la photo").click();
+  await expect(shown(page, "Photo enregistrée.")).toBeVisible();
+  const preview = main(page).getByTestId("photo-preview");
+  const fullPhoto = preview.locator('img[data-photo="full"]');
+  await expect(fullPhoto).toBeVisible();
+  const firstSrc = await fullPhoto.getAttribute("src");
+  expect(firstSrc).toMatch(/^\/api\/photos\/[0-9a-f-]{36}\/full$/);
+  await expect
+    .poll(() =>
+      fullPhoto.evaluate((image) => (image as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  const firstPhotoKey = (
+    await accounts.client.costumeModel.findUniqueOrThrow({
+      where: { id: modelId },
+    })
+  ).photoKey;
+  expect(firstPhotoKey).not.toBeNull();
+  await closeToasts(page);
+
+  await photoInput.setInputFiles({
+    name: "costume-remplace.jpg",
+    mimeType: "image/jpeg",
+    buffer: await costumeJpeg({ r: 200, g: 120, b: 30 }),
+  });
+  await button(page, "Enregistrer la photo").click();
+  await expect(shown(page, "Photo enregistrée.")).toBeVisible();
+  await expect
+    .poll(() => preview.locator('img[data-photo="full"]').getAttribute("src"))
+    .not.toBe(firstSrc);
+  const secondPhotoKey = (
+    await accounts.client.costumeModel.findUniqueOrThrow({
+      where: { id: modelId },
+    })
+  ).photoKey;
+  expect(secondPhotoKey).not.toBe(firstPhotoKey);
+  await closeToasts(page);
+
+  await button(page, "Supprimer la photo").click();
+  const dialog = page.locator("[data-slot='dialog-content']");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Confirmer" }).click();
+  await expect(shown(page, "Photo supprimée.")).toBeVisible();
+  await expect(preview.locator('[data-photo="placeholder"]')).toBeVisible();
+  expect(
+    (
+      await accounts.client.costumeModel.findUniqueOrThrow({
+        where: { id: modelId },
+      })
+    ).photoKey,
+  ).toBeNull();
+  await closeToasts(page);
 
   // Archiving a model leaves its sizes alone, and the model can be restored.
   await button(page, "Archiver le costume").click();

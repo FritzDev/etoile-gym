@@ -23,6 +23,7 @@ import { safeListHref } from "@/lib/core/list-url";
 import { AddVariantForm } from "./add-variant-form";
 import { EditModelForm } from "./edit-model-form";
 import { ModelArchiveButton } from "./model-archive-button";
+import { ModelPhotoForm } from "./photo-form";
 import { VariantCard } from "./variant-card";
 
 // Without the name: titles stay in the history of a shared phone.
@@ -107,6 +108,14 @@ async function Model({
           category={model.category}
           defaultColors={defaultColors}
           colours={modelColours}
+        />
+      </Section>
+
+      <Section title="Photo">
+        <ModelPhotoForm
+          costumeModelId={model.id}
+          photoKey={model.photoKey}
+          name={model.name}
         />
       </Section>
 
