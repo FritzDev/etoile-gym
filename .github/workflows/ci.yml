@@ -53,11 +53,13 @@ jobs:
       BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
       BETTER_AUTH_URL: http://localhost:3100
       # Dummy local storage settings: these checks never reach the server.
+      # The credentials must be the ones in docker/seaweedfs/s3.json: a
+      # mismatch makes the server answer 403 and the test setup aborts.
       STORAGE_ENDPOINT: http://127.0.0.1:8333
       STORAGE_REGION: us-east-1
       STORAGE_BUCKET: etoile-gym-dev
-      STORAGE_ACCESS_KEY_ID: ci-local-access
-      STORAGE_SECRET_ACCESS_KEY: ci-local-secret
+      STORAGE_ACCESS_KEY_ID: etoile-gym-local-access
+      STORAGE_SECRET_ACCESS_KEY: etoile-gym-local-secret
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -98,11 +100,12 @@ jobs:
       # Not a secret: it only signs the sessions of this throwaway job.
       BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
       BETTER_AUTH_URL: http://localhost:3100
+      # Must match docker/seaweedfs/s3.json, which the storage container mounts.
       STORAGE_ENDPOINT: http://127.0.0.1:8333
       STORAGE_REGION: us-east-1
       STORAGE_BUCKET: etoile-gym-dev
-      STORAGE_ACCESS_KEY_ID: ci-local-access
-      STORAGE_SECRET_ACCESS_KEY: ci-local-secret
+      STORAGE_ACCESS_KEY_ID: etoile-gym-local-access
+      STORAGE_SECRET_ACCESS_KEY: etoile-gym-local-secret
       TEST_STORAGE_BUCKET: etoile-gym-test
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
@@ -167,11 +170,12 @@ jobs:
       # Not a secret: it only signs the sessions of this throwaway job.
       BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
       BETTER_AUTH_URL: http://localhost:3100
+      # Must match docker/seaweedfs/s3.json, which the storage container mounts.
       STORAGE_ENDPOINT: http://127.0.0.1:8333
       STORAGE_REGION: us-east-1
       STORAGE_BUCKET: etoile-gym-dev
-      STORAGE_ACCESS_KEY_ID: ci-local-access
-      STORAGE_SECRET_ACCESS_KEY: ci-local-secret
+      STORAGE_ACCESS_KEY_ID: etoile-gym-local-access
+      STORAGE_SECRET_ACCESS_KEY: etoile-gym-local-secret
       TEST_STORAGE_BUCKET: etoile-gym-test
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
