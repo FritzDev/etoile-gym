@@ -3,7 +3,7 @@
 import { LinkIcon } from "lucide-react";
 import { useState } from "react";
 import { closeInTransition } from "@/components/close-in-transition";
-import { ConfirmStep } from "@/components/confirm-step";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormError } from "@/components/form-message";
 import { Hint } from "@/components/hint";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
@@ -102,23 +102,26 @@ export function LinkSection({
     <div className="grid gap-3">
       <Hint>{explanations[kind]}</Hint>
       <FormError message={error} />
-      {confirming ? (
-        <ConfirmStep
-          message={replaceMessage}
-          pending={pending}
-          onConfirm={create}
-          onCancel={() => setConfirming(false)}
-        />
-      ) : (
-        <Button
-          className="h-11 w-full"
-          disabled={!hydrated || pending}
-          onClick={replacesLink ? () => setConfirming(true) : create}
-        >
-          <LinkIcon aria-hidden="true" />
-          {pending ? "Création…" : `Créer un ${linkNames[kind].toLowerCase()}`}
-        </Button>
-      )}
+      <Button
+        className="h-11 w-full"
+        disabled={!hydrated || pending}
+        onClick={replacesLink ? () => setConfirming(true) : create}
+      >
+        <LinkIcon aria-hidden="true" />
+        {pending ? "Création…" : `Créer un ${linkNames[kind].toLowerCase()}`}
+      </Button>
+
+      <ConfirmDialog
+        open={confirming}
+        title="Remplacer le lien en attente ?"
+        message={replaceMessage}
+        subject={name}
+        detail={linkNames[kind]}
+        confirmLabel="Créer le lien"
+        pending={pending}
+        onConfirm={create}
+        onCancel={() => setConfirming(false)}
+      />
     </div>
   );
 }

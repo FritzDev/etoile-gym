@@ -581,8 +581,12 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
 
       <ConfirmDialog
         open={confirming}
-        title={`Désactiver la couleur « ${colour.name} » ?`}
-        message="Elle ne sera plus proposée ; les costumes qui l’ont la gardent."
+        title="Désactiver cette couleur ?"
+        message="Elle ne sera plus proposée. Les costumes qui l’ont la gardent."
+        subject={colour.name}
+        detail={modelCountLabel(colour.modelCount)}
+        confirmLabel="Désactiver la couleur"
+        tone="danger"
         pending={pending}
         onConfirm={() => void changeState(false)}
         onCancel={() => setConfirming(false)}

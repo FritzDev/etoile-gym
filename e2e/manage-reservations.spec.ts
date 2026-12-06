@@ -27,6 +27,7 @@ const rowOf = (page: Page, teamName: string) =>
 // The badge's words and its pastel tone must agree with the status.
 const statusTone = (page: Page) =>
   main(page).locator("[data-tone]").filter({ visible: true }).first();
+const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
 // A reservation holding stock, as a confirmation leaves it.
 async function bookFor(
@@ -194,10 +195,11 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expectNoSidewaysScroll(page);
 
   // Checking out asks first; leaving the question changes nothing.
-  await page.getByRole("button", { name: "Marquer sorti" }).click();
-  await page.getByRole("button", { name: "Annuler" }).click();
+  await main(page).getByRole("button", { name: "Marquer sorti" }).click();
+  await dialog(page).getByRole("button", { name: "Garder" }).click();
+  await expect(dialog(page)).toBeHidden();
   await expect(
-    page.getByRole("button", { name: "Marquer sorti" }),
+    main(page).getByRole("button", { name: "Marquer sorti" }),
   ).toBeVisible();
   expect(
     (
@@ -207,8 +209,8 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
     ).status,
   ).toBe("RESERVED");
 
-  await page.getByRole("button", { name: "Marquer sorti" }).click();
-  await page.getByRole("button", { name: "Confirmer" }).click();
+  await main(page).getByRole("button", { name: "Marquer sorti" }).click();
+  await dialog(page).getByRole("button", { name: "Marquer sorti" }).click();
   await expect(toast(page, "Réservation marquée sortie.").last()).toBeVisible();
   await expect(main(page).locator("[data-status]").first()).toHaveAttribute(
     "data-status",
@@ -257,8 +259,12 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expect(
     page.getByRole("heading", { level: 1, name: teamTwo }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Annuler la réservation" }).click();
-  await page.getByRole("button", { name: "Confirmer" }).click();
+  await main(page)
+    .getByRole("button", { name: "Annuler la réservation" })
+    .click();
+  await dialog(page)
+    .getByRole("button", { name: "Annuler la réservation" })
+    .click();
   await expect(
     toast(page, "Réservation annulée. Le stock redevient disponible.").last(),
   ).toBeVisible();
@@ -315,8 +321,12 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
     where: { id: raced.id },
     data: { status: "CANCELLED", cancelledAt: new Date() },
   });
-  await page.getByRole("button", { name: "Annuler la réservation" }).click();
-  await page.getByRole("button", { name: "Confirmer" }).click();
+  await main(page)
+    .getByRole("button", { name: "Annuler la réservation" })
+    .click();
+  await dialog(page)
+    .getByRole("button", { name: "Annuler la réservation" })
+    .click();
   await expect(
     toast(
       page,
@@ -328,7 +338,7 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
     "CANCELLED",
   );
   await expect(
-    page.getByRole("button", { name: "Annuler la réservation" }),
+    main(page).getByRole("button", { name: "Annuler la réservation" }),
   ).toHaveCount(0);
 
   // A coach cannot open the admin screen, not even by typing its address.

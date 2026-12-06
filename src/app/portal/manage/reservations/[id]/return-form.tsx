@@ -2,7 +2,7 @@
 
 import { type FormEvent, useId, useState } from "react";
 import { closeInTransition } from "@/components/close-in-transition";
-import { ConfirmStep } from "@/components/confirm-step";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -167,64 +167,70 @@ export function ReturnForm({
     }
   }
 
-  if (reviewed) {
-    return (
-      <ConfirmStep
-        message={summaryOf(reviewed)}
+  return (
+    <>
+      <form method="post" noValidate onSubmit={review} className="grid gap-3">
+        <ul className="grid gap-2">
+          {lines.map((line) => (
+            <li
+              key={line.lineId}
+              data-return-line={line.lineId}
+              className="grid gap-1 rounded-lg border p-3"
+            >
+              <span className="font-medium break-words">
+                {line.costumeModelName} — taille {line.label}
+              </span>
+              <span className="text-sm text-muted-foreground">
+                {pieceCount(line.quantity)} réservée
+                {line.quantity > 1 ? "s" : ""}.
+              </span>
+              <div className="flex items-center gap-2">
+                <Label htmlFor={`${id}${line.lineId}`} className="shrink-0">
+                  Quantité rendue
+                </Label>
+                <Input
+                  id={`${id}${line.lineId}`}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={line.quantity}
+                  value={values[line.lineId] ?? ""}
+                  onChange={(event) => {
+                    // Kept now: React clears currentTarget once this handler
+                    // returns, and the updater below runs during the next
+                    // render, not here.
+                    const value = event.currentTarget.value;
+                    setValues((current) => ({
+                      ...current,
+                      [line.lineId]: value,
+                    }));
+                  }}
+                  disabled={pending}
+                  className="h-11 w-24"
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+        <Button type="submit" className="h-11 w-full" disabled={pending}>
+          Enregistrer le retour
+        </Button>
+      </form>
+
+      <ConfirmDialog
+        open={reviewed !== null}
+        title="Enregistrer le retour ?"
+        message={reviewed ? summaryOf(reviewed) : ""}
+        subject={teamName}
+        confirmLabel="Enregistrer le retour"
         pending={pending}
-        onConfirm={() => void record(reviewed)}
+        onConfirm={() => {
+          if (reviewed) {
+            void record(reviewed);
+          }
+        }}
         onCancel={() => setReviewed(null)}
       />
-    );
-  }
-
-  return (
-    <form method="post" noValidate onSubmit={review} className="grid gap-3">
-      <ul className="grid gap-2">
-        {lines.map((line) => (
-          <li
-            key={line.lineId}
-            data-return-line={line.lineId}
-            className="grid gap-1 rounded-lg border p-3"
-          >
-            <span className="font-medium break-words">
-              {line.costumeModelName} — taille {line.label}
-            </span>
-            <span className="text-sm text-muted-foreground">
-              {pieceCount(line.quantity)} réservée
-              {line.quantity > 1 ? "s" : ""}.
-            </span>
-            <div className="flex items-center gap-2">
-              <Label htmlFor={`${id}${line.lineId}`} className="shrink-0">
-                Quantité rendue
-              </Label>
-              <Input
-                id={`${id}${line.lineId}`}
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={line.quantity}
-                value={values[line.lineId] ?? ""}
-                onChange={(event) => {
-                  // Kept now: React clears currentTarget once this handler
-                  // returns, and the updater below runs during the next
-                  // render, not here.
-                  const value = event.currentTarget.value;
-                  setValues((current) => ({
-                    ...current,
-                    [line.lineId]: value,
-                  }));
-                }}
-                disabled={pending}
-                className="h-11 w-24"
-              />
-            </div>
-          </li>
-        ))}
-      </ul>
-      <Button type="submit" className="h-11 w-full" disabled={pending}>
-        Enregistrer le retour
-      </Button>
-    </form>
+    </>
   );
 }

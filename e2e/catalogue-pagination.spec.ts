@@ -3,7 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { type Accounts, expect, signIn, test } from "./support/test.ts";
+import { type Accounts, expect, signIn, test, toast } from "./support/test.ts";
 
 const main = (page: Page) => page.getByRole("main");
 const cards = (page: Page) => main(page).getByRole("listitem");
@@ -70,6 +70,46 @@ test("the catalogue reads pages and scrolls without a duplicate or a gap", async
     await expect(main(page).getByText(name, { exact: true })).toHaveCount(1);
   }
   await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
+});
+
+test("a failed page offers « Réessayer » in its toast", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  await createModels(accounts, token, "Reprise", 25);
+  await signIn(page, await accounts.newUser({ role: "COACH" }));
+  await openCatalogue(page, token);
+
+  let failed = false;
+  await page.route(
+    (url) => url.pathname === "/portal/catalogue",
+    async (route) => {
+      if (route.request().method() === "POST" && !failed) {
+        failed = true;
+        await route.fulfill({ status: 500 });
+        return;
+      }
+      await route.continue();
+    },
+  );
+
+  await main(page)
+    .getByRole("link", { name: "Voir plus" })
+    .scrollIntoViewIfNeeded();
+  const message = "La suite du catalogue n’a pas pu se charger.";
+  await expect(toast(page, message)).toBeVisible();
+  expect(failed).toBe(true);
+  expect(new URL(page.url()).searchParams.get("p")).toBeNull();
+
+  // The toast's own action asks again, without looking for the link below.
+  await page
+    .getByRole("region", { name: "Notifications" })
+    .getByRole("button", { name: "Réessayer" })
+    .click();
+  await expect(cards(page)).toHaveCount(25);
+  await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
+  await expect(toast(page, message)).toHaveCount(0);
 });
 
 test("applying the same filters again reads the first page again", async ({

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { closeInTransition } from "@/components/close-in-transition";
-import { ConfirmStep } from "@/components/confirm-step";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormError } from "@/components/form-message";
 import { Hint } from "@/components/hint";
 import {
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
+import type { Role } from "@/generated/prisma/enums";
 import {
   accountReactivatedMessage,
   allLinksNotice,
@@ -20,6 +21,7 @@ import {
   allLinksWarning,
   refusalMessage,
 } from "@/lib/accounts/messages";
+import { roleLabels } from "@/lib/core/navigation";
 import { deactivateAccount, reactivateAccount } from "../actions";
 
 const deactivatedMessage = "Compte désactivé.";
@@ -30,12 +32,16 @@ const ownDeactivationMessage =
 export function AccessSection({
   userId,
   name,
+  email,
+  role,
   deactivated,
   isSelf,
   isActiveAdmin,
 }: {
   userId: string;
   name: string;
+  email: string;
+  role: Role;
   deactivated: boolean;
   isSelf: boolean;
   isActiveAdmin: boolean;
@@ -130,24 +136,28 @@ export function AccessSection({
         Un compte désactivé ne peut plus se connecter. Il n’est pas supprimé.
       </Hint>
       <FormError message={error} />
-      {confirming ? (
-        <ConfirmStep
-          message={isActiveAdmin ? `${warning} ${allLinksWarning}` : warning}
-          pending={pending}
-          onConfirm={() => run(deactivateAccount)}
-          onCancel={() => setConfirming(false)}
-        />
-      ) : (
-        // Red text on white: the pale red fill is too light for small text.
-        <Button
-          variant="outline"
-          className="h-11 w-full border-destructive/40 text-destructive hover:text-destructive"
-          disabled={!hydrated || pending}
-          onClick={() => setConfirming(true)}
-        >
-          Désactiver le compte
-        </Button>
-      )}
+      {/* Red text on white: the pale red fill is too light for small text. */}
+      <Button
+        variant="outline"
+        className="h-11 w-full border-destructive/40 text-destructive hover:text-destructive"
+        disabled={!hydrated || pending}
+        onClick={() => setConfirming(true)}
+      >
+        Désactiver le compte
+      </Button>
+
+      <ConfirmDialog
+        open={confirming}
+        title="Désactiver ce compte ?"
+        message={isActiveAdmin ? `${warning} ${allLinksWarning}` : warning}
+        subject={name}
+        detail={`${email} · ${roleLabels[role]}`}
+        confirmLabel="Désactiver le compte"
+        tone="danger"
+        pending={pending}
+        onConfirm={() => run(deactivateAccount)}
+        onCancel={() => setConfirming(false)}
+      />
     </div>
   );
 }

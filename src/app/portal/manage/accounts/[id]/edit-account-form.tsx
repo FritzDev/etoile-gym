@@ -2,7 +2,7 @@
 
 import { type FormEvent, useRef, useState } from "react";
 import { closeInTransition } from "@/components/close-in-transition";
-import { ConfirmStep } from "@/components/confirm-step";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormError } from "@/components/form-message";
 import { Hint } from "@/components/hint";
 import {
@@ -174,18 +174,26 @@ export function EditAccountForm({
           </Button>
         )}
       </form>
-      {confirming ? (
-        <ConfirmStep
-          message={
-            isActiveAdmin && confirming.role !== "ADMIN"
-              ? `${ownChangeMessage} ${allLinksWarning}`
-              : ownChangeMessage
+      <ConfirmDialog
+        open={confirming !== undefined}
+        title="Enregistrer ce compte ?"
+        message={
+          isActiveAdmin && confirming?.role !== "ADMIN"
+            ? `${ownChangeMessage} ${allLinksWarning}`
+            : ownChangeMessage
+        }
+        subject={account.name}
+        detail={confirming?.email}
+        confirmLabel="Enregistrer"
+        tone="danger"
+        pending={pending}
+        onConfirm={() => {
+          if (confirming) {
+            save(confirming);
           }
-          pending={pending}
-          onConfirm={() => save(confirming)}
-          onCancel={() => setConfirming(undefined)}
-        />
-      ) : null}
+        }}
+        onCancel={() => setConfirming(undefined)}
+      />
     </div>
   );
 }

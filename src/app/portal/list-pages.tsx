@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { retryToast } from "@/components/retry-toast";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { toast } from "@/components/ui/toast";
 import { largestPageNumber } from "@/lib/core/pagination";
 
 export type ListPageResult<T> =
@@ -80,7 +80,7 @@ export function useListPages<T extends { id: string }>({
       }
       if (result.status !== "ok") {
         setFailed(true);
-        toast.add({ title: failedMessage, type: "error" });
+        retryToast(failedMessage, () => void loadMore());
         return;
       }
       setItems((current) => {
@@ -99,7 +99,7 @@ export function useListPages<T extends { id: string }>({
       }
       // The error itself is never shown: it could hold private details.
       setFailed(true);
-      toast.add({ title: failedMessage, type: "error" });
+      retryToast(failedMessage, () => void loadMore());
     } finally {
       if (alive.current) {
         loadingRef.current = false;

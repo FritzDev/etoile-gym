@@ -19,6 +19,7 @@ import {
 } from "./support/test.ts";
 
 const main = (page: Page) => page.getByRole("main");
+const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
 async function openBookingWindow(accounts: Accounts) {
   const now = Date.now();
@@ -107,7 +108,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
   await page.getByRole("button", { name: "Marquer sorti" }).click();
-  await page.getByRole("button", { name: "Confirmer" }).click();
+  await dialog(page).getByRole("button", { name: "Marquer sorti" }).click();
   await expect(toast(page, "Réservation marquée sortie.").last()).toBeVisible();
   await expect(page.getByText(`par ${admin.name}`)).toBeVisible();
   // The stack (this toast and the ones before it) covers the buttons below.
@@ -143,7 +144,8 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
       `Manquant ou abîmé dans « ${teamName} » : ${modelName} — taille ${sizeLabel} : 1 sur 2.`,
     ),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Annuler" }).click();
+  await dialog(page).getByRole("button", { name: "Garder" }).click();
+  await expect(dialog(page)).toBeHidden();
   await expect(answerInput).toBeVisible();
   expect(
     (
@@ -171,7 +173,9 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   // leaves the stock.
   await answerInput.fill("1");
   await page.getByRole("button", { name: "Enregistrer le retour" }).click();
-  await page.getByRole("button", { name: "Confirmer" }).click();
+  await dialog(page)
+    .getByRole("button", { name: "Enregistrer le retour" })
+    .click();
   await expect(
     toast(page, "Retour enregistré. 1 pièce retirée du stock.").last(),
   ).toBeVisible();

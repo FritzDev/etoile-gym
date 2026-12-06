@@ -5,10 +5,10 @@ import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ModelPhoto } from "@/components/model-photo";
+import { retryToast } from "@/components/retry-toast";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { toast } from "@/components/ui/toast";
 import type {
   CatalogueFilters,
   CatalogueListItem,
@@ -81,7 +81,7 @@ export function CatalogueList({
       }
       if (result.status !== "ok") {
         setFailed(true);
-        toast.add({ title: loadFailedMessage, type: "error" });
+        retryToast(loadFailedMessage, () => void loadMore());
         return;
       }
       setItems((current) => {
@@ -106,7 +106,7 @@ export function CatalogueList({
       }
       // The error itself is never shown: it could hold private details.
       setFailed(true);
-      toast.add({ title: loadFailedMessage, type: "error" });
+      retryToast(loadFailedMessage, () => void loadMore());
     } finally {
       if (alive.current) {
         loadingRef.current = false;

@@ -487,6 +487,8 @@ test("a coach cannot open the catalogue", async ({ page, accounts }) => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Page introuvable" }),
     ).toBeVisible();
-    await expect(main(page).getByText("Catalogue")).toHaveCount(0);
+    await expect(
+      main(page).getByRole("heading", { level: 1, name: "Catalogue" }),
+    ).toHaveCount(0);
   }
 });

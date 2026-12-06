@@ -30,7 +30,7 @@ export function Hint({
       data-slot="hint"
       data-tone={tone}
       className={cn(
-        "flex items-start gap-3 rounded-lg border p-3 text-sm text-foreground",
+        "flex items-start gap-3 rounded-xl border p-3.5 text-[15px] leading-relaxed text-foreground",
         tone === "warning"
           ? "border-warning/40 bg-warning/5"
           : "border-border bg-secondary",
@@ -45,7 +45,7 @@ export function Hint({
         )}
       />
       <div className="grid min-w-0 gap-0.5">
-        {title ? <p className="font-medium">{title}</p> : null}
+        {title ? <p className="font-semibold">{title}</p> : null}
         <div className="break-words">{children}</div>
       </div>
     </div>

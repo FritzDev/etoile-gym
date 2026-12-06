@@ -28,7 +28,10 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
       className={cn(
-        "pointer-events-none fixed inset-x-4 bottom-4 z-50 mx-auto w-auto max-w-sm outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
+        // On a phone the tab bar owns the bottom of the screen: a toast sits
+        // above it, clear of the last button of a form (docs/lessons-learned.md,
+        // L7).
+        "pointer-events-none fixed inset-x-4 bottom-28 z-50 mx-auto w-auto max-w-sm outline-none lg:right-8 lg:bottom-8 lg:left-auto lg:mx-0 lg:w-full",
         className,
       )}
       {...props}
@@ -53,8 +56,13 @@ function Toast({
       // biome-ignore lint/a11y/useValidAriaValues: undefined drops base-ui's aria-modal, which a status does not take.
       aria-modal={undefined}
       data-slot="toast"
+      data-type={toastItem.type}
       className={cn(
         "group/toast pointer-events-auto absolute right-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-2xl border bg-popover text-popover-foreground shadow-lg will-change-transform outline-none select-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        // A failure is the one toast with a tinted frame: its text and its
+        // « Réessayer » action stay readable without leaving the status tones.
+        toastItem.type === "error" &&
+          "border-status-danger-border bg-status-danger text-status-danger-foreground",
         "[--gap:0.75rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-offset-y)*-1+calc(var(--toast-index)*var(--gap)*-1)+var(--toast-swipe-movement-y))] [--peek:0.75rem] [--scale:calc(max(0,1-(var(--toast-index)*0.1)))] [--shrink:calc(1-var(--scale))]",
         "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_500ms_cubic-bezier(0.22,1,0.36,1),opacity_500ms,height_150ms]",
         "after:absolute after:top-full after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-['']",
@@ -93,7 +101,7 @@ function ToastTitle({ className, ...props }: ToastPrimitive.Title.Props) {
   return (
     <ToastPrimitive.Title
       data-slot="toast-title"
-      className={cn("text-sm font-medium", className)}
+      className={cn("text-[15px] leading-snug font-medium", className)}
       {...props}
     />
   );
@@ -114,7 +122,7 @@ function ToastDescription({
 
 function ToastAction({
   className,
-  render = <Button variant="outline" size="sm" />,
+  render = <Button variant="outline" className="h-11 px-3" />,
   ...props
 }: ToastPrimitive.Action.Props) {
   return (
@@ -130,7 +138,7 @@ function ToastAction({
 function ToastClose({
   className,
   children,
-  render = <Button variant="ghost" size="icon-sm" />,
+  render = <Button variant="ghost" size="icon-lg" className="size-11" />,
   ...props
 }: ToastPrimitive.Close.Props) {
   return (

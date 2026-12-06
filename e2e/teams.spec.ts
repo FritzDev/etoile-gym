@@ -178,7 +178,9 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
 
   await teamMenu(page, renamed).click();
   await page.getByRole("menuitem", { name: "Désactiver" }).click();
-  await dialog(page).getByRole("button", { name: "Confirmer" }).click();
+  await dialog(page)
+    .getByRole("button", { name: "Désactiver l’équipe" })
+    .click();
   await expect(
     toast(
       page,
@@ -267,7 +269,7 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
     .locator(`[data-team-account="${coach.id}"]`)
     .getByRole("button", { name: `Retirer ${coach.name} de l’équipe` })
     .click();
-  await dialog(page).getByRole("button", { name: "Confirmer" }).click();
+  await dialog(page).getByRole("button", { name: "Retirer le compte" }).click();
   await expect(
     toast(
       page,
