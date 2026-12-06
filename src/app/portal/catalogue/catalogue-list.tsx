@@ -9,6 +9,7 @@ import { retryToast } from "@/components/retry-toast";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/toast";
 import type {
   CatalogueFilters,
   CatalogueListItem,
@@ -55,6 +56,9 @@ export function CatalogueList({
   // answer that arrives after that has no list to append to and must not move
   // the address.
   const alive = useRef(true);
+  // The toaster outlives this list. Close its retry toast when the list goes,
+  // or its stale `loadMore` would run on an unmounted component.
+  const retryToastId = useRef<string | null>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
   const storageKey = `${scrollStorageKey}:${JSON.stringify(catalogueQuery(filters))}`;
@@ -63,6 +67,10 @@ export function CatalogueList({
     alive.current = true;
     return () => {
       alive.current = false;
+      if (retryToastId.current) {
+        toast.close(retryToastId.current);
+        retryToastId.current = null;
+      }
     };
   }, []);
 
@@ -81,7 +89,10 @@ export function CatalogueList({
       }
       if (result.status !== "ok") {
         setFailed(true);
-        retryToast(loadFailedMessage, () => void loadMore());
+        retryToastId.current = retryToast(
+          loadFailedMessage,
+          () => void loadMore(),
+        );
         return;
       }
       setItems((current) => {
@@ -106,7 +117,10 @@ export function CatalogueList({
       }
       // The error itself is never shown: it could hold private details.
       setFailed(true);
-      retryToast(loadFailedMessage, () => void loadMore());
+      retryToastId.current = retryToast(
+        loadFailedMessage,
+        () => void loadMore(),
+      );
     } finally {
       if (alive.current) {
         loadingRef.current = false;

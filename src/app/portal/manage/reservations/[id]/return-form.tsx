@@ -124,7 +124,12 @@ export function ReturnForm({
   }
 
   function fail(message: string) {
-    setPending(false);
+    // Close the question as well as the action's state: a failure toast under
+    // an open modal is inert, and the toast names what to try again.
+    closeInTransition(() => {
+      setPending(false);
+      setReviewed(null);
+    });
     toast.add({ title: message, type: "error" });
   }
 
@@ -163,7 +168,8 @@ export function ReturnForm({
         type: "success",
       });
     } else {
-      fail(refusalMessage(result.status));
+      // The question is already closing; only say why it was refused.
+      toast.add({ title: refusalMessage(result.status), type: "error" });
     }
   }
 
@@ -223,6 +229,7 @@ export function ReturnForm({
         message={reviewed ? summaryOf(reviewed) : ""}
         subject={teamName}
         confirmLabel="Enregistrer le retour"
+        cancelLabel="Annuler"
         pending={pending}
         onConfirm={() => {
           if (reviewed) {

@@ -3,16 +3,20 @@ import Link from "next/link";
 import clubLogo from "@/assets/club-logo-small.svg";
 import { buttonVariants } from "@/components/ui/button";
 
-// A page that does not exist. The home screen and the catalogue are the two
-// ways back, on a phone as on a computer. The logo is shown only where the
-// portal's chrome is not already around the screen.
+// A page that does not exist. The home screen is the way back; the catalogue
+// is offered only where the visitor can use it. The logo is shown only where
+// the portal's chrome is not already around the screen.
 export function NotFoundScreen({
   homeHref,
   catalogueHref,
+  message = "Cette page n’existe pas. Le lien est peut-être ancien. Si vous pensez que c’est une erreur, prévenez un gestionnaire.",
   logo = false,
 }: {
   homeHref: string;
-  catalogueHref: string;
+  catalogueHref?: string;
+  // What may have happened, for the screen that knows: a costume can be
+  // archived, an unknown public address cannot.
+  message?: string;
   logo?: boolean;
 }) {
   return (
@@ -41,9 +45,7 @@ export function NotFoundScreen({
           Page introuvable
         </h1>
         <p className="text-[15px] leading-relaxed text-muted-foreground">
-          Cette page n’existe pas. Le lien est peut-être ancien, ou le costume a
-          été archivé. Si vous pensez que c’est une erreur, prévenez un
-          gestionnaire.
+          {message}
         </p>
       </div>
       <div className="mt-2 flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:justify-center">
@@ -53,15 +55,17 @@ export function NotFoundScreen({
         >
           Retour à l’accueil
         </Link>
-        <Link
-          href={catalogueHref}
-          className={buttonVariants({
-            variant: "outline",
-            className: "h-12 px-6 text-base",
-          })}
-        >
-          Voir le catalogue
-        </Link>
+        {catalogueHref ? (
+          <Link
+            href={catalogueHref}
+            className={buttonVariants({
+              variant: "outline",
+              className: "h-12 px-6 text-base",
+            })}
+          >
+            Voir le catalogue
+          </Link>
+        ) : null}
       </div>
     </div>
   );

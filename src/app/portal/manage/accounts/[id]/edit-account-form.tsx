@@ -185,7 +185,7 @@ export function EditAccountForm({
         subject={account.name}
         detail={confirming?.email}
         confirmLabel="Enregistrer"
-        tone="danger"
+        cancelLabel="Annuler"
         pending={pending}
         onConfirm={() => {
           if (confirming) {

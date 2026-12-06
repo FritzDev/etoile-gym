@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 export default function NotFound() {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-muted p-4">
-      <NotFoundScreen homeHref="/" catalogueHref="/portal/catalogue" logo />
+      <NotFoundScreen homeHref="/" logo />
     </main>
   );
 }

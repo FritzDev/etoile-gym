@@ -9,6 +9,10 @@ export const metadata: Metadata = {
 
 export default function PortalNotFound() {
   return (
-    <NotFoundScreen homeHref="/portal" catalogueHref="/portal/catalogue" />
+    <NotFoundScreen
+      homeHref="/portal"
+      catalogueHref="/portal/catalogue"
+      message="Cette page n’existe pas. Le lien est peut-être ancien, ou le costume a été archivé. Si vous pensez que c’est une erreur, prévenez un gestionnaire."
+    />
   );
 }

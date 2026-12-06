@@ -118,6 +118,7 @@ export function LinkSection({
         subject={name}
         detail={linkNames[kind]}
         confirmLabel="Créer le lien"
+        cancelLabel="Annuler"
         pending={pending}
         onConfirm={create}
         onCancel={() => setConfirming(false)}

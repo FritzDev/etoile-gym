@@ -18,4 +18,5 @@ export function retryToast(title: string, retry: () => void) {
       },
     },
   });
+  return id;
 }

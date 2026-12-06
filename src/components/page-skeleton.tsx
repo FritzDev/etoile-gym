@@ -1,9 +1,9 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
-// The page while it loads: its title, its search and filters, then cards
-// shaped like the catalogue and the lists' rows (docs/DECISIONS.md, 055). The
-// blocks take their sizes from the content they stand in for, so the page does
-// not move when it arrives.
+// The page while it loads: a title, a search and filters, then cards shaped
+// like the catalogue and the lists' rows (docs/DECISIONS.md, 055). It is the
+// shared placeholder for every route: a list page keeps its shape when the
+// content arrives, while a form or detail page may reflow.
 export function PageSkeleton() {
   return (
     <div className="grid gap-4" role="status" aria-busy="true">

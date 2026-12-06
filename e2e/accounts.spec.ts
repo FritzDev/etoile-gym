@@ -562,7 +562,7 @@ test("a new link replaces the earlier one, after asking", async ({
   await expect(
     page.getByText("Le lien en attente ne fonctionnera plus."),
   ).toBeVisible();
-  await button(page, "Garder").click();
+  await button(page, "Annuler").click();
   expect(await linksShown(page)).toBe(0);
   await button(page, "Créer un lien d’activation").click();
   await button(page, "Créer le lien").click();
@@ -1007,7 +1007,7 @@ test.describe("an admin who changes their own account", () => {
     await expect(panel.getByText(warning)).toContainText(
       "Les liens en attente de tous les comptes seront aussi annulés.",
     );
-    await panel.getByRole("button", { name: "Garder" }).click();
+    await panel.getByRole("button", { name: "Annuler" }).click();
     await expect(panel).toBeHidden();
     const save = main(page).getByRole("button", { name: "Enregistrer" });
     await expect(save).toBeEnabled();
@@ -1213,4 +1213,36 @@ test("a label still reaches its field after moving between account forms", async
   await expect(
     page.getByRole("radio", { name: "Coach" }),
   ).toHaveAccessibleDescription("Réserve des costumes.");
+});
+
+// A second tap in the same place must not confirm what the first one asked
+// for: the sheet's action stays unavailable while the trigger's tap settles.
+test("a second tap in the same place confirms nothing", async ({
+  page,
+  accounts,
+}) => {
+  await signedInAdmin(page, accounts);
+  const waiting = await accounts.newUser({ activated: false });
+  await openAccount(page, waiting);
+
+  const trigger = button(page, "Désactiver le compte");
+  await trigger.scrollIntoViewIfNeeded();
+  const asked = await trigger.boundingBox();
+  expect(asked).not.toBeNull();
+  // Both taps of a finger, before the sheet has settled.
+  await page.mouse.dblclick(
+    (asked?.x ?? 0) + (asked?.width ?? 0) / 2,
+    (asked?.y ?? 0) + (asked?.height ?? 0) / 2,
+  );
+
+  // The second tap may land on the sheet's backdrop and dismiss it; either
+  // way it must not confirm. No dismissal is needed: a test's page closes.
+  await expect(toast(page, "Compte désactivé.")).toHaveCount(0);
+  expect(
+    (
+      await accounts.client.user.findUniqueOrThrow({
+        where: { id: waiting.id },
+      })
+    ).deactivatedAt,
+  ).toBeNull();
 });

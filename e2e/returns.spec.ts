@@ -144,7 +144,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
       `Manquant ou abîmé dans « ${teamName} » : ${modelName} — taille ${sizeLabel} : 1 sur 2.`,
     ),
   ).toBeVisible();
-  await dialog(page).getByRole("button", { name: "Garder" }).click();
+  await dialog(page).getByRole("button", { name: "Annuler" }).click();
   await expect(dialog(page)).toBeHidden();
   await expect(answerInput).toBeVisible();
   expect(
@@ -168,6 +168,24 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
       })
     ).totalQty,
   ).toBe(6);
+
+  // A failure closes the question too, so the toast is not left inert under
+  // the open modal and can be closed.
+  const returnRoute = "**/portal/manage/reservations/*";
+  await page.route(returnRoute, (route) =>
+    route.request().method() === "POST" ? route.abort() : route.continue(),
+  );
+  await answerInput.fill("1");
+  await page.getByRole("button", { name: "Enregistrer le retour" }).click();
+  await dialog(page)
+    .getByRole("button", { name: "Enregistrer le retour" })
+    .click();
+  await expect(dialog(page)).toBeHidden();
+  await expect(
+    toast(page, "L’opération a échoué. Réessayez.").last(),
+  ).toBeVisible();
+  await closeToasts(page);
+  await page.unroute(returnRoute);
 
   // Confirmed, the return closes the reservation and the missing piece
   // leaves the stock.

@@ -196,7 +196,7 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
 
   // Checking out asks first; leaving the question changes nothing.
   await main(page).getByRole("button", { name: "Marquer sorti" }).click();
-  await dialog(page).getByRole("button", { name: "Garder" }).click();
+  await dialog(page).getByRole("button", { name: "Annuler" }).click();
   await expect(dialog(page)).toBeHidden();
   await expect(
     main(page).getByRole("button", { name: "Marquer sorti" }),

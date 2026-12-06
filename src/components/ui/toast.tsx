@@ -173,7 +173,7 @@ function ToastIcon({ type }: { type: string | undefined }) {
   }
 
   if (type === "error") {
-    icon = <OctagonXIcon className="text-destructive" aria-hidden="true" />;
+    icon = <OctagonXIcon aria-hidden="true" />;
   }
 
   if (type === "loading") {
@@ -197,19 +197,31 @@ function ToastIcon({ type }: { type: string | undefined }) {
 function ToastList() {
   const { toasts } = ToastPrimitive.useToastManager();
 
-  return toasts.map((toastItem) => (
-    <Toast key={toastItem.id} toast={toastItem}>
-      <ToastContent>
-        <ToastIcon type={toastItem.type} />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <ToastTitle />
-          <ToastDescription />
-        </div>
-        <ToastAction />
-        <ToastClose />
-      </ToastContent>
-    </Toast>
-  ));
+  return toasts.map((toastItem) => {
+    // On the tinted error fill every word and control takes the status
+    // foreground, not the muted one meant for the plain card.
+    const danger =
+      toastItem.type === "error" ? "text-status-danger-foreground" : undefined;
+    return (
+      <Toast key={toastItem.id} toast={toastItem}>
+        <ToastContent>
+          <ToastIcon type={toastItem.type} />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <ToastTitle />
+            <ToastDescription className={danger} />
+          </div>
+          <ToastAction />
+          <ToastClose
+            className={
+              danger
+                ? `${danger} hover:text-status-danger-foreground hover:opacity-80`
+                : undefined
+            }
+          />
+        </ToastContent>
+      </Toast>
+    );
+  });
 }
 
 function Toaster({

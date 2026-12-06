@@ -118,6 +118,7 @@ export function AdminReservationActions({
         subject={teamName}
         detail={coachName}
         confirmLabel="Marquer sorti"
+        cancelLabel="Annuler"
         pending={pending}
         onConfirm={() => void runCheckOut()}
         onCancel={() => setConfirming(null)}

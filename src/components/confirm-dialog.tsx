@@ -2,6 +2,7 @@
 
 import { cn } from "cn";
 import { CheckIcon, XIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -10,6 +11,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+
+// How long the action stays unavailable after the sheet opens. The tap that
+// opened it, and a second tap of the same finger, must not also confirm: on a
+// phone the sheet rises from the bottom, where the trigger was.
+const armDelayMs = 400;
 
 // Asks before an action that is hard to take back. A phone gets a bottom
 // sheet, a computer a centred dialog (docs/DECISIONS.md, 055). The icon and the
@@ -23,6 +29,7 @@ export function ConfirmDialog({
   subject,
   detail,
   confirmLabel,
+  cancelLabel = "Garder",
   tone = "primary",
   pending,
   onConfirm,
@@ -38,12 +45,52 @@ export function ConfirmDialog({
   detail?: string;
   // The action itself, as the button names it.
   confirmLabel: string;
+  // What dismissing the question does: « Garder » where the action removes
+  // something, « Annuler » where it only saves.
+  cancelLabel?: string;
   tone?: "danger" | "primary";
   pending: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const Icon = tone === "danger" ? XIcon : CheckIcon;
+  // The caller clears the question's details as it closes. Keep the last ones
+  // shown so the sheet does not shrink and lose its text while it animates out.
+  const lastShown = useRef({
+    title,
+    message,
+    subject,
+    detail,
+    confirmLabel,
+    cancelLabel,
+    tone,
+  });
+  if (open) {
+    lastShown.current = {
+      title,
+      message,
+      subject,
+      detail,
+      confirmLabel,
+      cancelLabel,
+      tone,
+    };
+  }
+  const shown = open
+    ? { title, message, subject, detail, confirmLabel, cancelLabel, tone }
+    : lastShown.current;
+  const Icon = shown.tone === "danger" ? XIcon : CheckIcon;
+
+  // A second tap in the same place, the way a finger sends a double tap, must
+  // not confirm the action that the first one opened.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!open) {
+      setArmed(false);
+      return;
+    }
+    const timer = setTimeout(() => setArmed(true), armDelayMs);
+    return () => clearTimeout(timer);
+  }, [open]);
 
   return (
     <Dialog
@@ -74,7 +121,7 @@ export function ConfirmDialog({
               aria-hidden="true"
               className={cn(
                 "flex size-12 shrink-0 items-center justify-center rounded-full lg:size-11",
-                tone === "danger"
+                shown.tone === "danger"
                   ? "bg-status-danger text-status-danger-foreground"
                   : "bg-status-success text-status-success-foreground",
               )}
@@ -83,25 +130,25 @@ export function ConfirmDialog({
             </span>
             <div className="grid min-w-0 gap-2">
               <DialogTitle className="font-heading text-xl font-bold break-words text-primary">
-                {title}
+                {shown.title}
               </DialogTitle>
               <DialogDescription className="text-[15px] leading-relaxed break-words text-muted-foreground">
-                {message}
+                {shown.message}
               </DialogDescription>
             </div>
           </div>
         </DialogHeader>
 
-        {subject || detail ? (
+        {shown.subject || shown.detail ? (
           <div className="grid gap-0.5 rounded-xl border border-border bg-muted px-3.5 py-3">
-            {subject ? (
+            {shown.subject ? (
               <span className="text-sm font-semibold break-words">
-                {subject}
+                {shown.subject}
               </span>
             ) : null}
-            {detail ? (
+            {shown.detail ? (
               <span className="text-[13px] text-muted-foreground break-words">
-                {detail}
+                {shown.detail}
               </span>
             ) : null}
           </div>
@@ -111,14 +158,14 @@ export function ConfirmDialog({
           <Button
             className={cn(
               "h-12 lg:h-11",
-              tone === "danger"
+              shown.tone === "danger"
                 ? "bg-status-danger-foreground text-primary-foreground hover:bg-status-danger-foreground/90"
                 : undefined,
             )}
-            disabled={pending}
+            disabled={pending || !armed}
             onClick={onConfirm}
           >
-            {pending ? "Un instant…" : confirmLabel}
+            {pending ? "Un instant…" : shown.confirmLabel}
           </Button>
           <Button
             variant="outline"
@@ -126,7 +173,7 @@ export function ConfirmDialog({
             disabled={pending}
             onClick={onCancel}
           >
-            Garder
+            {shown.cancelLabel}
           </Button>
         </div>
       </DialogContent>
