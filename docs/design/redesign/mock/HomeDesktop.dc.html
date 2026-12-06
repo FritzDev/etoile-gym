@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Accueil coach desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="min-height: 900px; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038">
+  <dc-import name="CoachTopBar" active="home" hint-size="100%,72px"></dc-import>
+  <main style="max-width: 1200px; margin: 0 auto; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+    <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em">Bonjour Camille</h1>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px">
+      <section style="flex: 2 1 420px; background: #032038; color: #ffffff; border-radius: 20px; padding: 28px; display: flex; flex-direction: column; gap: 16px; position: relative; overflow: hidden">
+        <div style="position: absolute; right: -40px; top: -40px; width: 220px; height: 220px; border-radius: 110px; background: #0497dd; opacity: 0.25"></div>
+        <span style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 4px; background: #8fc79b"></span>Réservations ouvertes</span>
+        <span style="font-size: 30px; font-weight: 700">Gala de juin</span>
+        <span style="font-size: 15px; color: #cde7f5">Jusqu’au [DATE DE FERMETURE] · encore 12 jours</span>
+        <a href="CatalogueDesktop.dc.html" style="align-self: flex-start; background: #ffffff; color: #032038; border-radius: 12px; padding: 0 20px; height: 48px; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px">Parcourir le catalogue
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </section>
+      <div style="flex: 1 1 260px; display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 20px">
+        <a href="BasketDesktop.dc.html" style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 18px 20px; display: flex; align-items: center; gap: 16px">
+          <span style="font-size: 34px; font-weight: 700">3</span>
+          <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Dans le panier</span><span style="font-size: 13px; color: #47607a">Pas encore réservés</span></span>
+        </a>
+        <a href="ReservationsDesktop.dc.html" style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 18px 20px; display: flex; align-items: center; gap: 16px">
+          <span style="font-size: 34px; font-weight: 700">2</span>
+          <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Réservations en cours</span><span style="font-size: 13px; color: #47607a">Poussines, Minimes</span></span>
+        </a>
+      </div>
+    </div>
+
+    <section style="display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: space-between; align-items: baseline">
+        <h2 style="margin: 0; font-size: 18px; font-weight: 600">Mes réservations</h2>
+        <a href="ReservationsDesktop.dc.html" style="font-size: 14px; font-weight: 600; color: #0b4c66">Tout voir</a>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px">
+        <article style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 16px; font-weight: 600">Poussines</span><span style="font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #e3f3fb; color: #0b4c66; border: 1px solid #8fc9e3">Réservé</span></div>
+          <span style="font-size: 14px; color: #47607a">Tutus rouges ×8 · Débardeurs rouges ×8</span>
+        </article>
+        <article style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 16px; font-weight: 600">Minimes</span><span style="font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #fff3d1; color: #6a4a00; border: 1px solid #e0bf68">Sorti</span></div>
+          <span style="font-size: 14px; color: #47607a">Combinaisons léopard ×10 · À rendre après le gala</span>
+        </article>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 12px">
+      <h2 style="margin: 0; font-size: 18px; font-weight: 600">Par catégorie</h2>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px">
+        <a href="CatalogueDesktop.dc.html" style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 18px; display: flex; justify-content: space-between; align-items: center"><span style="font-size: 15px; font-weight: 600">Hauts</span><span style="font-size: 13px; color: #47607a">5 costumes</span></a>
+        <a href="CatalogueDesktop.dc.html" style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 18px; display: flex; justify-content: space-between; align-items: center"><span style="font-size: 15px; font-weight: 600">Bas</span><span style="font-size: 13px; color: #47607a">7 costumes</span></a>
+        <a href="CatalogueDesktop.dc.html" style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 18px; display: flex; justify-content: space-between; align-items: center"><span style="font-size: 15px; font-weight: 600">Robes &amp; combis</span><span style="font-size: 13px; color: #47607a">3 costumes</span></a>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

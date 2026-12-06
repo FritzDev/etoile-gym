@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Barre d’onglets mobile</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<nav aria-label="Navigation principale" style="width: 100%; box-sizing: border-box; display: flex; background: #ffffff; border-top: 1px solid #cde7f5; padding: 8px 8px 24px; font-family: Inter, system-ui, sans-serif">
+  <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4">
+    <a href="{{ t.href }}" aria-current="{{ t.current }}" style="{{ t.style }}">
+      <span style="{{ t.pill }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ t.d }}"/></svg><sc-if value="{{ t.badge }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; top: 0; right: 8px; min-width: 16px; height: 16px; border-radius: 8px; background: #032038; color: #ffffff; font-size: 10px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{ t.count }}</span></sc-if></span>{{ t.label }}</a>
+  </sc-for>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"enum","options":["home","catalogue","basket","reservations","none"],"default":"home"},"basket":{"editor":"number","default":3},"$preview":{"width":390,"height":86}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const active = this.props.active ?? 'home';
+    const count = this.props.basket ?? 3;
+    const all = [
+      ['home', 'Accueil', 'Main.dc.html', 'M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'],
+      ['catalogue', 'Catalogue', 'Catalogue.dc.html', 'M9 3 4 6l2 5 2-1v11h8V10l2 1 2-5-5-3a3 3 0 0 1-6 0z'],
+      ['basket', 'Panier', 'Basket.dc.html', 'M6 6h15l-1.5 9h-12zM6 6 5 3H2M9 20h.01M18 20h.01'],
+      ['reservations', 'Réservations', 'Reservations.dc.html', 'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM8 2v4M16 2v4M4 10h16'],
+    ];
+    const tabs = all.map(([k, label, href, d]) => {
+      const on = k === active;
+      return {
+        label, href, d, current: on ? 'page' : 'false',
+        badge: k === 'basket' && count > 0, count,
+        style: 'flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; min-height: 44px; font-size: 11px; text-decoration: none; ' + (on ? 'color: #032038; font-weight: 600;' : 'color: #47607a; font-weight: 500;'),
+        pill: 'position: relative; display: flex; padding: 4px 16px; border-radius: 999px; ' + (on ? 'background: #e3f3fb;' : ''),
+      };
+    });
+    return { tabs };
+  }
+}
+</script>
+</body>
+</html>

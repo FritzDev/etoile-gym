@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Période de réservation mobile</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-direction: column; overflow: hidden">
+  <header style="padding: 16px 20px 10px; display: flex; align-items: center; gap: 10px">
+    <a href="ManageHubMobile.dc.html" aria-label="Retour à la gestion" style="width: 44px; height: 44px; border-radius: 22px; border: 1px solid #cde7f5; background: #ffffff; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
+    <h1 style="margin: 0; font-size: 20px; font-weight: 700">Période de réservation</h1>
+  </header>
+  <main style="flex: 1; overflow: hidden; padding: 6px 20px 0; display: flex; flex-direction: column; gap: 16px">
+    <section style="{{ heroStyle }}">
+      <span style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 4px; background: {{ dot }}"></span>Maintenant</span>
+      <span style="font-size: 24px; font-weight: 700">{{ headline }}</span>
+      <span style="font-size: 14px; opacity: 0.85; line-height: 1.4">{{ sub }}</span>
+      <button onClick="{{ toggle }}" style="{{ toggleStyle }}">{{ toggleLabel }}</button>
+    </section>
+    <section style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <h2 style="margin: 0; font-size: 15px; font-weight: 600">Dates</h2>
+        <span style="font-size: 12px; color: #47607a">Heures de Paris.</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <label for="o" style="font-size: 13px; font-weight: 600">Ouverture</label>
+        <input id="o" type="datetime-local" style="height: 48px; border-radius: 12px; border: 1px solid #cde7f5; padding: 0 12px; font: 16px Inter, sans-serif; color: #032038; background: #ffffff">
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <label for="c" style="font-size: 13px; font-weight: 600">Fermeture</label>
+        <input id="c" type="datetime-local" style="height: 48px; border-radius: 12px; border: 1px solid #cde7f5; padding: 0 12px; font: 16px Inter, sans-serif; color: #032038; background: #ffffff">
+      </div>
+      <button style="height: 48px; border-radius: 12px; border: 0; background: #032038; color: #ffffff; font: 600 15px Inter, sans-serif">Enregistrer la période</button>
+    </section>
+    <span style="font-size: 12px; color: #47607a; line-height: 1.5; padding: 0 4px">Fermer maintenant n’annule aucune réservation. Les remises et les retours continuent.</span>
+  </main>
+  <dc-import name="CoachTabBar" active="none" hint-size="390px,86px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { open: true }; }
+  renderVals() {
+    const open = this.state.open;
+    return {
+      heroStyle: 'border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 10px; ' + (open ? 'background: #032038; color: #ffffff;' : 'background: #ffffff; color: #032038; border: 1px solid #cde7f5;'),
+      dot: open ? '#8fc79b' : '#b7c3cd',
+      headline: open ? 'Réservations ouvertes' : 'Réservations fermées',
+      sub: open ? 'Fermeture prévue le [DATE] · encore 12 jours' : 'Fermées à la main. Rouvrez-les quand vous voulez.',
+      toggleLabel: open ? 'Fermer maintenant' : 'Rouvrir',
+      toggleStyle: 'margin-top: 6px; height: 48px; border-radius: 12px; font: 600 15px Inter, sans-serif; ' + (open ? 'background: #ffffff; color: #8a1f1f; border: 1px solid #e79b93;' : 'background: #032038; color: #ffffff; border: 0;'),
+      toggle: () => this.setState({ open: !open }),
+    };
+  }
+}
+</script>
+</body>
+</html>

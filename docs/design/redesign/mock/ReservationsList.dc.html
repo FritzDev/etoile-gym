@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Réservations</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="min-height: 860px; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-wrap: wrap">
+  <dc-import name="AdminNav" active="reservations" hint-size="240px,860px"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; max-width: 1200px; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em">Réservations</h1>
+      <span style="font-size: 14px; color: #47607a">Trouver une équipe à la remise, marquer la sortie ou annuler.</span>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+      <div role="tablist" style="display: flex; gap: 4px; padding: 4px; background: #e3f3fb; border-radius: 12px; flex-wrap: wrap">
+        <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="5">
+          <button role="tab" onClick="{{ t.pick }}" style="{{ t.style }}">{{ t.label }} <span style="opacity: 0.75">{{ t.n }}</span></button>
+        </sc-for>
+      </div>
+      <label style="flex: 1 1 220px; display: flex; align-items: center; gap: 8px; background: #ffffff; border: 1px solid #cde7f5; border-radius: 12px; padding: 0 12px; height: 44px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#47607a" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input aria-label="Rechercher" placeholder="Équipe ou coach" style="flex: 1; min-width: 0; border: 0; outline: 0; font: 14px Inter, sans-serif; color: #032038">
+      </label>
+      <label style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border: 1px solid #cde7f5; border-radius: 12px; background: #ffffff; font-size: 14px">
+        <span style="color: #47607a">Équipe</span>
+        <select style="border: 0; outline: 0; font: 600 14px Inter, sans-serif; color: #032038; background: transparent"><option>Toutes</option><option>Benjamins</option><option>Minimes</option><option>Poussines</option></select>
+      </label>
+    </div>
+
+    <section style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; overflow: hidden">
+      <div style="overflow-x: auto">
+        <table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 720px">
+          <thead>
+            <tr style="text-align: left; color: #47607a; font-size: 12px; background: #f5fbfe">
+              <th style="padding: 12px 20px; font-weight: 600">Équipe</th>
+              <th style="padding: 12px; font-weight: 600">Coach</th>
+              <th style="padding: 12px; font-weight: 600">Costumes</th>
+              <th style="padding: 12px; font-weight: 600">Date</th>
+              <th style="padding: 12px; font-weight: 600">Statut</th>
+              <th style="padding: 12px 20px; font-weight: 600; text-align: right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{ rows }}" as="r" hint-placeholder-count="6">
+              <tr style="border-top: 1px solid #eef8fd">
+                <td style="padding: 14px 20px; font-weight: 600">{{ r.team }}</td>
+                <td style="padding: 14px 12px; color: #3f4c58">{{ r.coach }}</td>
+                <td style="padding: 14px 12px; color: #3f4c58">{{ r.items }}</td>
+                <td style="padding: 14px 12px; color: #3f4c58">{{ r.date }}</td>
+                <td style="padding: 14px 12px"><span style="font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: {{ r.bg }}; color: {{ r.fg }}; border: 1px solid {{ r.border }}; white-space: nowrap">{{ r.status }}</span></td>
+                <td style="padding: 8px 20px; text-align: right"><a href="ReservationDetail.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid #cde7f5; font-size: 13px; font-weight: 500; white-space: nowrap; box-sizing: border-box">{{ r.action }}</a></td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; border-top: 1px solid #cde7f5; font-size: 13px; color: #47607a">
+        <span>{{ countLabel }}</span>
+        <span>Les plus récentes d’abord</span>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'all' }; }
+  renderVals() {
+    const T = {
+      RESERVED: { status: 'Réservé', action: 'Marquer sorti', bg: '#e3f3fb', fg: '#0b4c66', border: '#8fc9e3' },
+      CHECKED_OUT: { status: 'Sorti', action: 'Enregistrer le retour', bg: '#fff3d1', fg: '#6a4a00', border: '#e0bf68' },
+      RETURNED: { status: 'Rendu', action: 'Voir', bg: '#e6f4e8', fg: '#1c5a2b', border: '#8fc79b' },
+      CANCELLED: { status: 'Annulé', action: 'Voir', bg: '#edf1f4', fg: '#3f4c58', border: '#b7c3cd' },
+    };
+    const all = [
+      ['Poussines', 'Camille Exemple', '16 costumes · 2 modèles', '[DATE]', 'RESERVED'],
+      ['Benjamins', 'Camille Exemple', '12 costumes · 3 modèles', '[DATE]', 'RESERVED'],
+      ['Minimes', 'Alex Exemple', '16 costumes · 3 modèles', '[DATE]', 'CHECKED_OUT'],
+      ['Poussines', 'Noa Exemple', '8 costumes · 1 modèle', '[DATE]', 'CHECKED_OUT'],
+      ['Benjamins', 'Camille Exemple', '12 costumes · 2 modèles', '[DATE]', 'RETURNED'],
+      ['Poussines', 'Camille Exemple', '4 costumes · 1 modèle', '[DATE]', 'CANCELLED'],
+    ].map(([team, coach, items, date, s]) => ({ team, coach, items, date, key: s, ...T[s] }));
+    const tabs = [['all', 'Toutes'], ['RESERVED', 'À remettre'], ['CHECKED_OUT', 'Sorties'], ['RETURNED', 'Rendues'], ['CANCELLED', 'Annulées']];
+    const base = 'height: 36px; padding: 0 12px; border: 0; border-radius: 9px; font-family: Inter, sans-serif; font-size: 13px; ';
+    const rows = this.state.tab === 'all' ? all : all.filter((r) => r.key === this.state.tab);
+    return {
+      rows,
+      countLabel: rows.length + ' réservation' + (rows.length > 1 ? 's' : ''),
+      tabs: tabs.map(([k, label]) => ({
+        label, n: k === 'all' ? all.length : all.filter((r) => r.key === k).length,
+        style: base + (k === this.state.tab ? 'background: #ffffff; color: #032038; font-weight: 600; box-shadow: 0 1px 3px rgba(3, 32, 56, 0.12);' : 'background: transparent; color: #3f4c58; font-weight: 500;'),
+        pick: () => this.setState({ tab: k }),
+      })),
+    };
+  }
+}
+</script>
+</body>
+</html>

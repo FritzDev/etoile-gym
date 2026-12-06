@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Fiche costume</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #ffffff; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-direction: column; overflow: hidden">
+  <div style="height: 300px; background: #fbf5e8; position: relative; display: flex; align-items: center; justify-content: center; flex: none">
+    <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="#47607a" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3 4 6l2 5 2-1v11h8V10l2 1 2-5-5-3a3 3 0 0 1-6 0z"/></svg>
+    <span style="position: absolute; bottom: 40px; font-size: 12px; color: #47607a">[PHOTO DU COSTUME]</span>
+    <a href="Catalogue.dc.html" aria-label="Retour au catalogue" style="position: absolute; left: 16px; top: 16px; width: 44px; height: 44px; border-radius: 22px; background: #ffffff; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 10px rgba(3, 32, 56, 0.12)">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+    </a>
+    <div style="position: absolute; bottom: 16px; display: flex; gap: 6px">
+      <span style="width: 18px; height: 6px; border-radius: 3px; background: #032038"></span>
+      <span style="width: 6px; height: 6px; border-radius: 3px; background: #b7c3cd"></span>
+      <span style="width: 6px; height: 6px; border-radius: 3px; background: #b7c3cd"></span>
+    </div>
+  </div>
+
+  <div style="flex: 1; margin-top: -20px; background: #ffffff; border-radius: 24px 24px 0 0; padding: 24px 20px 0; display: flex; flex-direction: column; gap: 18px; position: relative">
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 13px; font-weight: 500; color: #47607a">Robes &amp; combis</span>
+      <h1 style="margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em">Combinaisons léopard</h1>
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+        <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 4px 10px; border-radius: 999px; background: #eef8fd; border: 1px solid #cde7f5"><span style="width: 10px; height: 10px; border-radius: 5px; background: #c58b3a"></span>Marron</span>
+        <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 4px 10px; border-radius: 999px; background: #eef8fd; border: 1px solid #cde7f5"><span style="width: 10px; height: 10px; border-radius: 5px; background: #1f1f1f"></span>Noir</span>
+        <span style="font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #e6f4e8; color: #1c5a2b; border: 1px solid #8fc79b">13 disponibles</span>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; justify-content: space-between; align-items: baseline">
+        <h2 style="margin: 0; font-size: 15px; font-weight: 600">Taille</h2>
+        <span style="font-size: 12px; color: #47607a">Restant / total</span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+        <sc-for list="{{ sizes }}" as="s" hint-placeholder-count="8">
+          <button onClick="{{ s.pick }}" disabled="{{ s.out }}" style="{{ s.style }}">
+            <span style="font-size: 15px; font-weight: 600">{{ s.label }}</span>
+            <span style="font-size: 11px">{{ s.stock }}</span>
+          </button>
+        </sc-for>
+      </div>
+    </div>
+
+    <div style="display: flex; align-items: center; justify-content: space-between; background: #eef8fd; border-radius: 14px; padding: 10px 12px 10px 16px">
+      <span style="font-size: 14px; font-weight: 500">Quantité</span>
+      <div style="display: flex; align-items: center; gap: 4px">
+        <button aria-label="Retirer un" onClick="{{ dec }}" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 600 20px Inter, sans-serif">−</button>
+        <span style="width: 40px; text-align: center; font-size: 17px; font-weight: 600">{{ qty }}</span>
+        <button aria-label="Ajouter un" onClick="{{ inc }}" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 600 20px Inter, sans-serif">+</button>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: #0b4c66; line-height: 1.45">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex: none; margin-top: 1px" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+      <span>Le panier ne réserve rien : le stock n’est retiré qu’à la confirmation.</span>
+    </div>
+  </div>
+
+  <div style="padding: 12px 20px 28px; border-top: 1px solid #cde7f5; display: flex; gap: 12px; align-items: center">
+    <div style="display: flex; flex-direction: column">
+      <span style="font-size: 12px; color: #47607a">Taille {{ picked }}</span>
+      <span style="font-size: 15px; font-weight: 600">{{ qty }} costume(s)</span>
+    </div>
+    <a href="Basket.dc.html" style="flex: 1; height: 52px; border-radius: 14px; background: #032038; color: #ffffff; font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center">Ajouter au panier</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { picked: '8 ans', qty: 8 }; }
+  renderVals() {
+    const data = [['6 ans','2/4'],['7 ans','0/3'],['8 ans','9/10'],['10 ans','2/2'],['XS','0/2'],['S','0/1'],['M','0/0'],['TU enfant','0/1']];
+    const base = 'height: 60px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-family: Inter, sans-serif; ';
+    const sizes = data.map(([label, stock]) => {
+      const out = stock.startsWith('0/');
+      const sel = label === this.state.picked;
+      const style = base + (sel ? 'background: #032038; color: #ffffff; border: 1px solid #032038;'
+        : out ? 'background: #f5f7f9; color: #5e6c78; border: 1px dashed #b7c3cd; text-decoration: line-through;'
+        : 'background: #ffffff; color: #032038; border: 1px solid #cde7f5;');
+      return { label, stock: out ? 'Épuisé' : stock, out, style, pick: () => this.setState({ picked: label }) };
+    });
+    return {
+      sizes, picked: this.state.picked, qty: this.state.qty,
+      inc: () => this.setState({ qty: this.state.qty + 1 }),
+      dec: () => this.setState({ qty: Math.max(1, this.state.qty - 1) }),
+    };
+  }
+}
+</script>
+</body>
+</html>

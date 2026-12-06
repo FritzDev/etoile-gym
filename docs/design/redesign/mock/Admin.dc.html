@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Tableau de bord gestionnaire</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="min-height: 860px; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-wrap: wrap">
+  <aside style="flex: 1 1 240px; max-width: 100%; background: #ffffff; border-right: 1px solid #cde7f5; padding: 24px 16px; display: flex; flex-direction: column; gap: 24px; box-sizing: border-box">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 8px">
+      <img src="/_blob/93f07e59a83688c5c01fd08d6d533632" alt="Etoile Gym" style="width: 40px; height: 40px">
+      <div style="display: flex; flex-direction: column">
+        <span style="font-size: 16px; font-weight: 700">Etoile Gym</span>
+        <span style="font-size: 12px; color: #47607a">Espace comité</span>
+      </div>
+    </div>
+    <nav aria-label="Gestion" style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 12px; font-weight: 600; color: #47607a; padding: 8px 12px 4px">Pilotage</span>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #e3f3fb; font-size: 14px; font-weight: 600"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Tableau de bord</a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; font-size: 14px; color: #3f4c58"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2v4M16 2v4M4 10h16"/></svg>Réservations</a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; font-size: 14px; color: #3f4c58"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>Période de réservation</a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; font-size: 14px; color: #3f4c58"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></svg>Manquants ou abîmés</a>
+      <span style="font-size: 12px; font-weight: 600; color: #47607a; padding: 16px 12px 4px">Catalogue</span>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; font-size: 14px; color: #3f4c58"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3 4 6l2 5 2-1v11h8V10l2 1 2-5-5-3a3 3 0 0 1-6 0z"/></svg>Costumes</a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; font-size: 14px; color: #3f4c58"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16" cy="10" r="1"/></svg>Couleurs</a>
+      <span style="font-size: 12px; font-weight: 600; color: #47607a; padding: 16px 12px 4px">Club</span>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; font-size: 14px; color: #3f4c58"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6"/></svg>Comptes</a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; font-size: 14px; color: #3f4c58"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6L3 9l6-1z"/></svg>Équipes</a>
+    </nav>
+  </aside>
+
+  <main style="flex: 999 1 560px; min-width: 0; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px; max-width: 1200px">
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: flex-end">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em">Tableau de bord</h1>
+        <span style="font-size: 14px; color: #47607a">Gala de juin · réservations ouvertes jusqu’au [DATE DE FERMETURE]</span>
+      </div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap">
+        <button style="height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 14px Inter, sans-serif">Fermer les réservations</button>
+        <a href="NewCostumeDesktop.dc.html" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 0; background: #032038; color: #ffffff; font: 600 14px Inter, sans-serif; display: flex; align-items: center">Ajouter un costume</a>
+      </div>
+    </div>
+
+    <section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
+      <sc-for list="{{ kpis }}" as="k" hint-placeholder-count="4">
+        <div style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 8px">
+          <span style="font-size: 13px; color: #47607a">{{ k.label }}</span>
+          <span style="font-size: 30px; font-weight: 700">{{ k.value }}</span>
+          <span style="align-self: flex-start; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: {{ k.bg }}; color: {{ k.fg }}; border: 1px solid {{ k.border }}">{{ k.tag }}</span>
+        </div>
+      </sc-for>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <section style="flex: 999 1 480px; min-width: 0; background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; overflow: hidden">
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid #cde7f5; gap: 12px; flex-wrap: wrap">
+          <h2 style="margin: 0; font-size: 16px; font-weight: 600">Réservations récentes</h2>
+          <label style="display: flex; align-items: center; gap: 8px; border: 1px solid #cde7f5; border-radius: 10px; padding: 0 12px; height: 40px">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#47607a" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input aria-label="Rechercher une équipe" placeholder="Équipe ou coach" style="border: 0; outline: 0; font: 14px Inter, sans-serif; width: 160px; color: #032038">
+          </label>
+        </div>
+        <div style="overflow-x: auto">
+          <table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 560px">
+            <thead>
+              <tr style="text-align: left; color: #47607a; font-size: 12px">
+                <th style="padding: 10px 20px; font-weight: 600">Équipe</th>
+                <th style="padding: 10px 12px; font-weight: 600">Coach</th>
+                <th style="padding: 10px 12px; font-weight: 600">Costumes</th>
+                <th style="padding: 10px 12px; font-weight: 600">Statut</th>
+                <th style="padding: 10px 20px; font-weight: 600; text-align: right">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <sc-for list="{{ rows }}" as="r" hint-placeholder-count="5">
+                <tr style="border-top: 1px solid #eef8fd">
+                  <td style="padding: 12px 20px; font-weight: 600">{{ r.team }}</td>
+                  <td style="padding: 12px; color: #3f4c58">{{ r.coach }}</td>
+                  <td style="padding: 12px; color: #3f4c58">{{ r.items }}</td>
+                  <td style="padding: 12px"><span style="font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: {{ r.bg }}; color: {{ r.fg }}; border: 1px solid {{ r.border }}">{{ r.status }}</span></td>
+                  <td style="padding: 8px 20px; text-align: right"><button style="height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 13px Inter, sans-serif">{{ r.action }}</button></td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section style="flex: 1 1 280px; min-width: 0; background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px">
+        <h2 style="margin: 0; font-size: 16px; font-weight: 600">Stock bas</h2>
+        <sc-for list="{{ low }}" as="s" hint-placeholder-count="4">
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; justify-content: space-between; font-size: 13px">
+              <span style="font-weight: 500">{{ s.name }}</span>
+              <span style="color: #47607a">{{ s.left }}</span>
+            </div>
+            <div style="height: 6px; border-radius: 3px; background: #eef8fd; overflow: hidden">
+              <div style="height: 6px; border-radius: 3px; background: #0497dd; width: {{ s.pct }}"></div>
+            </div>
+          </div>
+        </sc-for>
+        <a href="#" style="font-size: 13px; font-weight: 600; color: #0b4c66; padding-top: 4px">Voir le catalogue</a>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const tone = {
+      info: { bg: '#e3f3fb', fg: '#0b4c66', border: '#8fc9e3' },
+      warn: { bg: '#fff3d1', fg: '#6a4a00', border: '#e0bf68' },
+      ok: { bg: '#e6f4e8', fg: '#1c5a2b', border: '#8fc79b' },
+      danger: { bg: '#fdecea', fg: '#8a1f1f', border: '#e79b93' },
+      neutral: { bg: '#edf1f4', fg: '#3f4c58', border: '#b7c3cd' },
+    };
+    return {
+      kpis: [
+        { label: 'À remettre', value: '6', tag: 'Réservé', ...tone.info },
+        { label: 'Chez les équipes', value: '4', tag: 'Sorti', ...tone.warn },
+        { label: 'Rendus', value: '11', tag: 'Rendu', ...tone.ok },
+        { label: 'Manquants ou abîmés', value: '2', tag: 'À suivre', ...tone.danger },
+      ],
+      rows: [
+        { team: 'Poussines', coach: 'Camille Exemple', items: '16 costumes · 2 modèles', status: 'Réservé', action: 'Marquer sorti', ...tone.info },
+        { team: 'Minimes', coach: 'Alex Exemple', items: '10 costumes · 1 modèle', status: 'Sorti', action: 'Enregistrer le retour', ...tone.warn },
+        { team: 'Benjamins', coach: 'Noa Exemple', items: '12 costumes · 2 modèles', status: 'Rendu', action: 'Voir', ...tone.ok },
+        { team: 'Poussines', coach: 'Camille Exemple', items: '4 costumes · 1 modèle', status: 'Annulé', action: 'Voir', ...tone.neutral },
+      ],
+      low: [
+        { name: 'T-shirt or · 10 ans', left: '1 restant sur 6', pct: '17%' },
+        { name: 'Chemises léopard · S', left: '2 restants sur 8', pct: '25%' },
+        { name: 'Tutus rouges · 6 ans', left: '2 restants sur 6', pct: '33%' },
+        { name: 'Pantalons kaki · M', left: '3 restants sur 7', pct: '43%' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>
