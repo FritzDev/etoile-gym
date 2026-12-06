@@ -1,6 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { Client } from "pg";
+import { ensureBucket } from "../../scripts/create-storage-buckets.ts";
 import { resetSchema } from "../../src/lib/core/database-reset.ts";
+import {
+  parseStorageEnv,
+  parseTestStorageEnv,
+} from "../../src/lib/core/env.ts";
 import {
   createDatabaseIfMissing,
   databaseName,
@@ -43,4 +48,19 @@ export default async function setup() {
     env: { ...process.env, DATABASE_URL: databaseUrl },
     stdio: "inherit",
   });
+
+  // The test bucket is created automatically, so a fresh computer needs no
+  // manual storage step before the tests.
+  const storage = parseStorageEnv(process.env);
+  const { TEST_STORAGE_BUCKET } = parseTestStorageEnv(process.env);
+  await ensureBucket(
+    {
+      endpoint: storage.STORAGE_ENDPOINT,
+      region: storage.STORAGE_REGION,
+      bucket: storage.STORAGE_BUCKET,
+      accessKeyId: storage.STORAGE_ACCESS_KEY_ID,
+      secretAccessKey: storage.STORAGE_SECRET_ACCESS_KEY,
+    },
+    TEST_STORAGE_BUCKET,
+  );
 }

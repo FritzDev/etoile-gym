@@ -52,6 +52,8 @@ export type CatalogueModel = {
   id: string;
   name: string;
   category: Category;
+  // The key of the model's photo, or null when it has none.
+  photoKey: string | null;
   // The model's colours in the list's order, deactivated ones included.
   colours: ColourRef[];
   variants: CatalogueVariant[];
@@ -63,6 +65,8 @@ export type CatalogueListItem = {
   id: string;
   name: string;
   category: Category;
+  // The list shows the thumbnail at this key; null means no photo.
+  photoKey: string | null;
   // The matching variants' availability: those of the chosen size, or every
   // active variant when no size is selected; a selected colour only requires
   // the model to have it.
@@ -116,6 +120,7 @@ const modelSelect = {
   id: true,
   name: true,
   category: true,
+  photoKey: true,
   colours: { select: { colour: { select: colourFields } } },
   variants: {
     where: { archivedAt: null },
@@ -154,6 +159,7 @@ function toModel(model: StoredModel): CatalogueModel {
     id: model.id,
     name: model.name,
     category: model.category,
+    photoKey: model.photoKey,
     colours: toColourRefs(model.colours),
     variants,
   };
@@ -177,6 +183,7 @@ export async function readCatalogueModel(
     id: model.id,
     name: model.name,
     category: model.category,
+    photoKey: model.photoKey,
     colours: model.colours,
     variants: model.variants,
   });
@@ -186,6 +193,7 @@ type ListingRow = {
   id: string;
   name: string;
   category: Category;
+  photoKey: string | null;
   // The same expression the order and the cursor use.
   sortKey: string;
   availableQty: number;
@@ -206,6 +214,7 @@ function toListItem({
   id,
   name,
   category,
+  photoKey,
   availableQty,
   matchedVariants,
 }: ListingRow): CatalogueListItem {
@@ -213,6 +222,7 @@ function toListItem({
     id,
     name,
     category,
+    photoKey,
     availableQty,
     soldOut: matchedVariants > 0 && availableQty === 0,
   };
@@ -296,6 +306,7 @@ async function readListingRows(
       m."id",
       m."name",
       m."category",
+      m."photoKey",
       public.catalogue_name_key(m."name") AS "sortKey",
       COALESCE(SUM(v."availableQty"), 0)::int AS "availableQty",
       COUNT(v."id")::int AS "matchedVariants"

@@ -30,6 +30,8 @@ export type ModelSummary = {
   id: string;
   name: string;
   category: Category;
+  // The key of the model's photo, or null when it has none.
+  photoKey: string | null;
   // The model's colours in the list's order, deactivated ones included.
   colours: ColourRef[];
   archived: boolean;
@@ -56,6 +58,7 @@ const modelFields = {
   id: true,
   name: true,
   category: true,
+  photoKey: true,
   archivedAt: true,
   colours: { select: { colour: { select: colourFields } } },
 } satisfies Prisma.CostumeModelSelect;
@@ -75,11 +78,12 @@ type StoredModel = Prisma.CostumeModelGetPayload<{
 type StoredVariant = Prisma.VariantGetPayload<{ select: typeof variantFields }>;
 
 function toModel(model: StoredModel): ModelSummary {
-  const { id, name, category, archivedAt, colours } = model;
+  const { id, name, category, photoKey, archivedAt, colours } = model;
   return {
     id,
     name,
     category,
+    photoKey,
     colours: toColourRefs(colours),
     archived: archivedAt !== null,
   };
