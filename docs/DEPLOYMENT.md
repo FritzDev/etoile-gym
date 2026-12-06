@@ -130,8 +130,10 @@ They say:
 - `dev`: require a pull request and the CI checks; allowed merge method **Squash** only, as task
   pull requests have always been merged; block force pushes and deletion.
 
-The CI checks are the four job names of `.github/workflows/ci.yml`, from the GitHub Actions app.
-Renaming a job means updating both files and re-importing them. No one can bypass the rules.
+The CI checks are the four required job names of `.github/workflows/ci.yml`, from the GitHub Actions
+app: the end-to-end shards report to a gate job named `Build and end-to-end tests`, which keeps that
+required name. Renaming a job means updating both files and re-importing them. No one can bypass the
+rules.
 
 ## Migrations
 
