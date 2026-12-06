@@ -16,12 +16,20 @@ async function deletePhoto(storage: PhotoStorage, photoKey: string) {
   );
 }
 
+async function deleteNewPhoto(storage: PhotoStorage, photoKey: string) {
+  await deletePhoto(storage, photoKey).catch((cleanupError: unknown) => {
+    logError("New photo cleanup failed", cleanupError);
+  });
+}
+
 async function putPhoto(
   storage: PhotoStorage,
   photoKey: string,
   photo: PreparedPhoto,
 ) {
-  await Promise.all([
+  // Both uploads must finish before a failure can clean either one up: one may
+  // succeed while the other fails, and its key is never written to the row.
+  const outcomes = await Promise.allSettled([
     storage.put(
       storageKey(photoKey, "thumb"),
       photo.thumbnail,
@@ -29,6 +37,11 @@ async function putPhoto(
     ),
     storage.put(storageKey(photoKey, "full"), photo.full, photoContentType),
   ]);
+  for (const outcome of outcomes) {
+    if (outcome.status === "rejected") {
+      throw outcome.reason;
+    }
+  }
 }
 
 // Reads the key under the model's row lock, so two replacements cannot both
@@ -55,37 +68,34 @@ async function swapPhotoKey(
 }
 
 // A replacement uploads both new sizes first, then changes the row, then
-// removes the old sizes. A database failure removes the new objects, so a
-// failed replacement leaves the model as it was.
+// removes the old sizes. A failed upload or database write removes the new
+// objects, so a failed replacement leaves the model as it was.
 export async function saveModelPhoto(
   client: PrismaClient,
   storage: PhotoStorage,
   { costumeModelId, photo }: { costumeModelId: string; photo: PreparedPhoto },
 ) {
   const photoKey = randomUUID();
-  await putPhoto(storage, photoKey, photo);
 
   let result: Awaited<ReturnType<typeof swapPhotoKey>>;
   try {
+    await putPhoto(storage, photoKey, photo);
     result = await swapPhotoKey(client, costumeModelId, photoKey);
   } catch (error) {
-    await deletePhoto(storage, photoKey).catch((cleanupError: unknown) => {
-      logError("New photo cleanup failed", cleanupError);
-    });
+    await deleteNewPhoto(storage, photoKey);
     throw error;
   }
 
   if (result.status === "not-found") {
-    await deletePhoto(storage, photoKey).catch((cleanupError: unknown) => {
-      logError("New photo cleanup failed", cleanupError);
-    });
+    await deleteNewPhoto(storage, photoKey);
     return { status: "not-found" as const };
   }
 
   if (result.previousKey) {
     await deletePhoto(storage, result.previousKey).catch((error: unknown) => {
       // The row already points at the new photo: the visitor's action worked.
-      // Only a stale object stays behind, and the next replacement retries.
+      // The unreferenced old objects stay in the bucket, and no later write
+      // can find them again, so this log is their only trace.
       logError("Old photo deletion failed", error);
     });
   }

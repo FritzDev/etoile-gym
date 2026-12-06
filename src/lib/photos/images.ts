@@ -97,6 +97,20 @@ async function readMetadata(input: Uint8Array) {
   }
 }
 
+// sharp reports AVIF as "heif", like HEIC: only AV1 compression is AVIF.
+// HEIC uses HEVC and stays refused, because the app does not advertise it.
+function acceptedFormat(metadata: { format?: string; compression?: string }) {
+  if (metadata.format === "heif") {
+    return metadata.compression === "av1";
+  }
+  return (
+    metadata.format !== undefined &&
+    acceptedImageFormats.includes(
+      metadata.format as (typeof acceptedImageFormats)[number],
+    )
+  );
+}
+
 export async function preparePhoto(
   input: Uint8Array,
 ): Promise<PreparePhotoResult> {
@@ -111,12 +125,7 @@ export async function preparePhoto(
   if (!metadata) {
     return { status: "invalid-image" };
   }
-  if (
-    !metadata.format ||
-    !acceptedImageFormats.includes(
-      metadata.format as (typeof acceptedImageFormats)[number],
-    )
-  ) {
+  if (!acceptedFormat(metadata)) {
     return { status: "unsupported-image" };
   }
 

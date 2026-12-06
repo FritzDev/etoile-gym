@@ -2,12 +2,13 @@
 // storage address reaches the browser: this app route is the only one
 // (docs/DECISIONS.md, 032).
 import { checkAccess } from "@/lib/auth/session";
+import { logError } from "@/lib/core/log";
 import {
   photoKeySchema,
   photoSizeSchema,
   storageKey,
 } from "@/lib/photos/photo-url";
-import { getPhotoStorage } from "@/lib/photos/storage";
+import { getPhotoStorage, type StoredObject } from "@/lib/photos/storage";
 
 // A successful answer is immutable at its new key, so a second visit uses the
 // browser's copy. An error is never cached.
@@ -17,6 +18,13 @@ const noStore = "no-store";
 function notFound() {
   return new Response(null, {
     status: 404,
+    headers: { "Cache-Control": noStore },
+  });
+}
+
+function storageFailed() {
+  return new Response(null, {
+    status: 502,
     headers: { "Cache-Control": noStore },
   });
 }
@@ -38,9 +46,17 @@ export async function GET(
     return notFound();
   }
 
-  const object = await getPhotoStorage().get(
-    storageKey(photoKey.data, photoSize.data),
-  );
+  let object: StoredObject | null;
+  try {
+    object = await getPhotoStorage().get(
+      storageKey(photoKey.data, photoSize.data),
+    );
+  } catch (error) {
+    // Only the error's kind: its message, stack or fields can carry a bucket
+    // address or a credential (CLAUDE.md, "This repository is public").
+    logError("Photo read failed", error);
+    return storageFailed();
+  }
   if (!object) {
     return notFound();
   }

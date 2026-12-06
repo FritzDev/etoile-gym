@@ -2,9 +2,11 @@
 // so the client screens can import them (lessons learned, L41).
 
 // The server refuses anything larger. The browser shrinks a phone photo below
-// this before sending it, so the host's request size limit is not reached
-// (serverActions.bodySizeLimit in next.config.ts).
-export const maxUploadBytes = 4 * 1024 * 1024;
+// 3.5 MiB before sending it. This stays below serverActions.bodySizeLimit
+// ("4mb"), which counts the whole multipart body: a file near 4 MiB would be
+// cut off before this check and the admin would get the generic failure
+// instead of the French message (next.config.ts).
+export const maxUploadBytes = 3.75 * 1024 * 1024;
 
 // A thumbnail is about 30 KB: the lists send many of them.
 export const maxThumbnailBytes = 32 * 1024;

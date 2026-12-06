@@ -9,9 +9,10 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   experimental: {
     serverActions: {
-      // The browser shrinks a phone photo under 3.5 MB before it posts it, and
-      // the server refuses anything above 4 MB. The host's own limit is about
-      // 4.5 MB (docs/DECISIONS.md, 032).
+      // The browser shrinks a phone photo under 3.5 MiB before it posts it, and
+      // the server refuses anything above 3.75 MiB. This limit counts the whole
+      // multipart body and applies to every Server Action, public ones
+      // included (docs/DECISIONS.md, 032).
       bodySizeLimit: "4mb",
     },
   },

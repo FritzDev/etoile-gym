@@ -101,6 +101,26 @@ describe("preparePhoto", () => {
     expect(full.width).toBeLessThan(full.height ?? 0);
   });
 
+  test("accepts an AVIF photo, which sharp reports as heif", async () => {
+    const input = await sharp({
+      create: {
+        width: 640,
+        height: 480,
+        channels: 3,
+        background: { r: 20, g: 120, b: 200 },
+      },
+    })
+      .avif()
+      .toBuffer();
+    const source = await sharp(input).metadata();
+    expect(source.format).toBe("heif");
+    expect(source.compression).toBe("av1");
+
+    const result = await preparePhoto(input);
+
+    expect(result.status).toBe("ok");
+  });
+
   test("keeps even a busy photo under both size limits", async () => {
     const input = await busyPhoto();
 

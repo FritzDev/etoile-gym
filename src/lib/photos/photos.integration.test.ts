@@ -148,7 +148,8 @@ describe("model photos", () => {
     expect(
       await db.costumeModel.findUniqueOrThrow({ where: { id: model.id } }),
     ).toMatchObject({ photoKey: second.photoKey });
-    // The failed deletion left the old objects: a later removal still tries.
+    // The failed deletion left the old objects behind, but the new photo is
+    // still the row's key and can be removed.
     expect(await removeModelPhoto(db, failing, model.id)).toEqual({
       status: "removed",
     });
@@ -185,5 +186,41 @@ describe("model photos", () => {
       null,
       null,
     ]);
+  });
+
+  test("removes the size that did upload when the other one fails", async () => {
+    const real = createPhotoStorage(config());
+    const model = await createCostumeModel(db);
+    const stored: string[] = [];
+    const storage: PhotoStorage = {
+      put: async (key, body, contentType) => {
+        if (key.endsWith("-full.webp")) {
+          throw new Error("storage unavailable");
+        }
+        stored.push(key);
+        await real.put(key, body, contentType);
+      },
+      get: real.get,
+      delete: async (key) => {
+        await real.delete(key);
+      },
+    };
+
+    await expect(
+      saveModelPhoto(db, storage, {
+        costumeModelId: model.id,
+        photo,
+      }),
+    ).rejects.toThrow("storage unavailable");
+    // The thumbnail had uploaded, and its key was never stored on the row.
+    expect(stored).toHaveLength(1);
+    const [thumbnailKey] = stored;
+    if (!thumbnailKey) {
+      throw new Error("the thumbnail was not uploaded");
+    }
+    expect(await real.get(thumbnailKey)).toBeNull();
+    expect(
+      await db.costumeModel.findUniqueOrThrow({ where: { id: model.id } }),
+    ).toMatchObject({ photoKey: null });
   });
 });
