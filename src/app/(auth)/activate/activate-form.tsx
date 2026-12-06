@@ -22,8 +22,9 @@ import { activateAccount } from "./actions";
 const failedMessage = "Le mot de passe n’a pas été enregistré. Réessayez.";
 const sessionOpenMessage =
   "Mot de passe enregistré, mais la session ouverte sur cet appareil n’a pas pu être fermée. Si un autre compte est connecté, déconnectez-le.";
-const expiryMessage =
-  "Ce lien ne sert qu’une fois et expire dans 7 jours. S’il ne marche plus, demandez-en un nouveau à un gestionnaire.";
+function expiryMessage(days: number) {
+  return `Ce lien ne sert qu’une fois et expire dans ${days} jour${days > 1 ? "s" : ""}. S’il ne marche plus, demandez-en un nouveau à un gestionnaire.`;
+}
 
 const errorClassName = `${statusToneClasses.danger} rounded-xl`;
 const actionClassName = "h-[54px] w-full rounded-xl text-base font-semibold";
@@ -35,7 +36,7 @@ type State = {
   sessionStillOpen?: boolean;
 };
 
-export function ActivateForm() {
+export function ActivateForm({ expiryDays }: { expiryDays: number }) {
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
   const [state, setState] = useState<State>({});
@@ -174,7 +175,7 @@ export function ActivateForm() {
         >
           {pending ? "Enregistrement…" : "Enregistrer le mot de passe"}
         </Button>
-        <Hint tone="warning">{expiryMessage}</Hint>
+        <Hint tone="warning">{expiryMessage(expiryDays)}</Hint>
       </form>
     </div>
   );

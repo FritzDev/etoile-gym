@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ACTIVATION_LINK_DAYS } from "@/lib/auth/activation-link";
 import { AuthScreen } from "../auth-screen";
 import { ActivateForm } from "./activate-form";
 
@@ -17,7 +18,7 @@ export default function ActivatePage() {
       mobileTitle="Bienvenue"
       mobileText="Choisissez votre mot de passe pour accéder à l’espace comité."
     >
-      <ActivateForm />
+      <ActivateForm expiryDays={ACTIVATION_LINK_DAYS} />
     </AuthScreen>
   );
 }

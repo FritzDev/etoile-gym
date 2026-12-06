@@ -1,3 +1,4 @@
+import { ACTIVATION_LINK_DAYS } from "../src/lib/auth/activation-link.ts";
 import { expect, expectNoSidewaysScroll, test } from "./support/test.ts";
 
 // The two layouts of the first screens (docs/design/redesign/, shared screens).
@@ -28,6 +29,14 @@ test("sign-in follows the phone and the computer boards", async ({ page }) => {
   await expect(
     page.getByText("Les costumes du gala, réservés en quelques gestes."),
   ).toBeVisible();
+  // The navy cover keeps its own background once main turns white (L48).
+  await expect(page.locator("main > section").first()).toHaveCSS(
+    "background-color",
+    "rgb(3, 32, 56)",
+  );
+  await expect(
+    page.getByText("Les costumes du gala, réservés en quelques gestes."),
+  ).toHaveCSS("color", "rgb(255, 255, 255)");
   await expect(
     page.getByRole("button", { name: "Se connecter" }),
   ).toBeVisible();
@@ -44,12 +53,25 @@ test("activation follows the phone and the computer boards and states the link's
     page.getByRole("heading", { level: 1, name: "Choisir un mot de passe" }),
   ).toBeVisible();
   await expect(page.getByText("Bienvenue", { exact: true })).toBeVisible();
-  await expect(page.getByText(/expire dans 7 jours/)).toBeVisible();
+  await expect(
+    page.getByText(new RegExp(`expire dans ${ACTIVATION_LINK_DAYS} jours`)),
+  ).toBeVisible();
   await expect(page.getByLabel("Nouveau mot de passe")).toBeVisible();
   await expectNoSidewaysScroll(page);
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(page.getByText("Bienvenue.", { exact: true })).toBeVisible();
-  await expect(page.getByText(/expire dans 7 jours/)).toBeVisible();
+  // The navy cover keeps its own background once main turns white (L48).
+  await expect(page.locator("main > section").first()).toHaveCSS(
+    "background-color",
+    "rgb(3, 32, 56)",
+  );
+  await expect(page.getByText("Bienvenue.", { exact: true })).toHaveCSS(
+    "color",
+    "rgb(255, 255, 255)",
+  );
+  await expect(
+    page.getByText(new RegExp(`expire dans ${ACTIVATION_LINK_DAYS} jours`)),
+  ).toBeVisible();
   await expectNoSidewaysScroll(page);
 });
