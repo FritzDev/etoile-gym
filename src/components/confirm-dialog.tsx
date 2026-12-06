@@ -15,7 +15,7 @@ import {
 // How long the action stays unavailable after the sheet opens. The tap that
 // opened it, and a second tap of the same finger, must not also confirm: on a
 // phone the sheet rises from the bottom, where the trigger was.
-const armDelayMs = 400;
+const armDelayMs = 500;
 
 // Asks before an action that is hard to take back. A phone gets a bottom
 // sheet, a computer a centred dialog (docs/DECISIONS.md, 055). The icon and the

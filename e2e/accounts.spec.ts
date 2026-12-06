@@ -1215,9 +1215,9 @@ test("a label still reaches its field after moving between account forms", async
   ).toHaveAccessibleDescription("Réserve des costumes.");
 });
 
-// A second tap in the same place must not confirm what the first one asked
-// for: the sheet's action stays unavailable while the trigger's tap settles.
-test("a second tap in the same place confirms nothing", async ({
+// The tap that opens the question must not also confirm it: the sheet's action
+// stays unavailable for a moment after it opens.
+test("a tap that opens the question cannot also confirm it", async ({
   page,
   accounts,
 }) => {
@@ -1225,19 +1225,33 @@ test("a second tap in the same place confirms nothing", async ({
   const waiting = await accounts.newUser({ activated: false });
   await openAccount(page, waiting);
 
-  const trigger = button(page, "Désactiver le compte");
-  await trigger.scrollIntoViewIfNeeded();
-  const asked = await trigger.boundingBox();
-  expect(asked).not.toBeNull();
-  // Both taps of a finger, before the sheet has settled.
+  // Only a POST to this account would deactivate it.
+  const posts: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url().includes(`/portal/manage/accounts/${waiting.id}`)
+    ) {
+      posts.push(request.url());
+    }
+  });
+
+  await button(page, "Désactiver le compte").click();
+  const panel = page.locator("[data-slot='dialog-content']");
+  const confirm = panel.getByRole("button", { name: "Désactiver le compte" });
+  // The action is disabled right away, then arms itself; no timer is used to
+  // read either state.
+  await expect(confirm).toBeDisabled();
+  const box = await confirm.boundingBox();
+  expect(box).not.toBeNull();
+  // A finger's second tap lands where the action now sits.
   await page.mouse.dblclick(
-    (asked?.x ?? 0) + (asked?.width ?? 0) / 2,
-    (asked?.y ?? 0) + (asked?.height ?? 0) / 2,
+    (box?.x ?? 0) + (box?.width ?? 0) / 2,
+    (box?.y ?? 0) + (box?.height ?? 0) / 2,
   );
 
-  // The second tap may land on the sheet's backdrop and dismiss it; either
-  // way it must not confirm. No dismissal is needed: a test's page closes.
-  await expect(toast(page, "Compte désactivé.")).toHaveCount(0);
+  await expect(confirm).toBeEnabled();
+  expect(posts).toHaveLength(0);
   expect(
     (
       await accounts.client.user.findUniqueOrThrow({
@@ -1245,4 +1259,8 @@ test("a second tap in the same place confirms nothing", async ({
       })
     ).deactivatedAt,
   ).toBeNull();
+
+  // Armed, the same action works.
+  await confirm.click();
+  await expect(toast(page, "Compte désactivé.")).toBeVisible();
 });
