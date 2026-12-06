@@ -131,7 +131,7 @@ test("toasts expose a status or alert role, never a dialog", async ({
     toastRoot("Saisissez une adresse e-mail valide."),
   ).toHaveAttribute("role", "alert");
 
-  await signIn(page, await accounts.newUser());
+  await signIn(page, await accounts.newUser(), { keepToasts: true });
   await expect(toastRoot("Connexion réussie.")).toHaveAttribute(
     "role",
     "status",
