@@ -1,5 +1,4 @@
-# Lessons learned
-Mistakes already made here and the rule each one gave. Read the rule in bold, then what happened and where. No secrets: the repository is public. Keep this file under 100 lines.
+# Lessons learned — mistakes already made here and the rule each one gave. Read the rule in bold, then what happened and where. No secrets: the repository is public. Keep this file under 100 lines.
 
 **L1 — Before pushing, check the author and committer of every new commit: both must be a GitHub `users.noreply.github.com` address.** On T001 Git had no identity and built one from the computer's names: check `git log --format='%ae %ce' origin/dev..HEAD` (`origin/main` before 054, and for a hotfix).
 
@@ -7,9 +6,7 @@ Mistakes already made here and the rule each one gave. Read the rule in bold, th
 
 **L3 — In every new clone or worktree, run `git hook run pre-commit` before the first commit: installing the hooks does not prove Git finds them.** On T002 the worktree's `core.hooksPath` pointed at nothing: unset it per worktree, or pass `-c core.hooksPath=.husky/_`.
 
-**L4 — When a test guards a protection, remove the protection and watch the test fail.** On T002 the no-secret-logged test still passed without `onAPIError: { throw: true }`: it failed before the code that setting protects (`src/lib/auth/auth-logs.integration.test.ts`).
-
-**L5 — Check what a security library relaxes in test mode, and force the protection on.** On T002 Better Auth skipped its origin check under `NODE_ENV=test` and any `TEST` variable, so cross-site sign-ins got 200; `src/lib/auth/auth.ts` sets `disableOriginCheck: false`.
+**L4 — When a test guards a protection, remove the protection and watch the test fail.** On T002 the no-secret-logged test still passed without `onAPIError: { throw: true }`: it failed before the code that setting protects (`src/lib/auth/auth-logs.integration.test.ts`). **L5 — Check what a security library relaxes in test mode, and force the protection on.** On T002 Better Auth skipped its origin check under `NODE_ENV=test` and any `TEST` variable, so cross-site sign-ins got 200; `src/lib/auth/auth.ts` sets `disableOriginCheck: false`.
 
 **L6 — In end-to-end tests, look only at what is on screen, and run the whole suite: Next.js keeps earlier pages in the document, hidden.** On T003 lookups matched the hidden list: use `getByRole` (`e2e/accounts.spec.ts`). A one-letter size also sits inside the words of a card or a hidden select: filter a card by its exact title, not `hasText` (`e2e/catalogue.spec.ts`). An accessible-name string is a substring match: a new « Enregistrer la photo » button also matched `{ name: "Enregistrer" }` and broke strict mode on #135, so pass `exact: true`.
 
@@ -97,3 +94,5 @@ type that the actions and the map share, so a status without a message fails to 
 **L47 — Build a component's class list with cn(), the caller's className last: a template string cannot replace one of the component's own conflicting utilities.** On #119 the sidebar's compact avatar kept `size-11` beside its `size-9` and rendered at 44 px, and `ShellLogo` carried the same template: Tailwind resolves conflicts by stylesheet order, not class order.
 
 **L48 — A CI service started from a container config must receive that config's credentials: wrong keys answer 403, and a setup that reads only 404 as "bucket missing" aborts every test.** On #135 the workflow's invented `ci-local-access` did not match `docker/seaweedfs/s3.json`, so `ensureBucket` threw on HeadBucket and Vitest ran "no tests" with 0% coverage; keep CI's values equal to the mounted file's (`.github/workflows/ci.yml`).
+
+**L49 — When a breakpoint changes a parent's background, give the section that keeps its colour its own background class: an end-to-end visibility check passes on pale text over white.** On #131 the phone's navy cover came from `main`; at 1024 px `main` turned white for the two-panel layout, so the cover's white and pale-blue text sat on white and only the screenshots caught it. Keep the background on the section, not only on the layout wrapper.

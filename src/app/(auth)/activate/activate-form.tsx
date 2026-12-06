@@ -4,9 +4,9 @@ import Link from "next/link";
 import { type FormEvent, useEffect, useState } from "react";
 import { flashOnNextPage } from "@/components/flash-toast";
 import { FormError } from "@/components/form-message";
+import { Hint } from "@/components/hint";
 import { PasswordField } from "@/components/password-field";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { CardContent, CardHeader } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { authClient } from "@/lib/auth/auth-client";
@@ -15,11 +15,18 @@ import {
   PASSWORD_MIN_LENGTH,
 } from "@/lib/auth/auth-schemas";
 import { invalidLinkMessage } from "@/lib/auth/messages";
+import { statusToneClasses } from "@/lib/core/status-tones";
+import { authFieldClassName } from "../auth-field";
 import { activateAccount } from "./actions";
 
 const failedMessage = "Le mot de passe n’a pas été enregistré. Réessayez.";
 const sessionOpenMessage =
   "Mot de passe enregistré, mais la session ouverte sur cet appareil n’a pas pu être fermée. Si un autre compte est connecté, déconnectez-le.";
+const expiryMessage =
+  "Ce lien ne sert qu’une fois et expire dans 7 jours. S’il ne marche plus, demandez-en un nouveau à un gestionnaire.";
+
+const errorClassName = `${statusToneClasses.danger} rounded-xl`;
+const actionClassName = "h-[54px] w-full rounded-xl text-base font-semibold";
 
 type State = {
   passwordError?: string;
@@ -107,78 +114,68 @@ export function ActivateForm() {
 
   if (state.sessionStillOpen) {
     return (
-      <>
-        <CardHeader>
-          <h1 className="text-center font-heading text-lg font-semibold">
-            Mot de passe enregistré
-          </h1>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          <FormError message={sessionOpenMessage} />
-          {/* A full load: it shows whoever is still signed in. */}
-          <a href="/" className={buttonVariants({ className: "h-11 w-full" })}>
-            Continuer
-          </a>
-        </CardContent>
-      </>
+      <div className="grid gap-5">
+        <h1 className="font-heading text-[22px] font-bold text-primary lg:text-[28px]">
+          Mot de passe enregistré
+        </h1>
+        <FormError message={sessionOpenMessage} className={errorClassName} />
+        {/* A full load: it shows whoever is still signed in. */}
+        <a href="/" className={buttonVariants({ className: actionClassName })}>
+          Continuer
+        </a>
+      </div>
     );
   }
 
   if (state.linkRefused) {
     return (
-      <>
-        <CardHeader>
-          <h1 className="text-center font-heading text-lg font-semibold">
-            Lien non valable
-          </h1>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          <FormError message={invalidLinkMessage} />
-          <Link
-            href="/sign-in"
-            className={buttonVariants({ className: "h-11 w-full" })}
-          >
-            Aller à la connexion
-          </Link>
-        </CardContent>
-      </>
+      <div className="grid gap-5">
+        <h1 className="font-heading text-[22px] font-bold text-primary lg:text-[28px]">
+          Lien non valable
+        </h1>
+        <FormError message={invalidLinkMessage} className={errorClassName} />
+        <Link
+          href="/sign-in"
+          className={buttonVariants({ className: actionClassName })}
+        >
+          Aller à la connexion
+        </Link>
+      </div>
     );
   }
 
   return (
-    <>
-      <CardHeader>
-        <h1 className="text-center font-heading text-lg font-semibold">
-          Choisir un mot de passe
-        </h1>
-      </CardHeader>
-      <CardContent>
-        <form
-          // A new form for each link, with nothing typed or shown in it.
-          key={linksOpened}
-          method="post"
-          noValidate
-          onSubmit={activate}
-          className="grid gap-4"
+    <div className="grid gap-5">
+      <h1 className="font-heading text-[22px] font-bold text-primary lg:text-[28px]">
+        Choisir un mot de passe
+      </h1>
+      <form
+        // A new form for each link, with nothing typed or shown in it.
+        key={linksOpened}
+        method="post"
+        noValidate
+        onSubmit={activate}
+        className="grid gap-4"
+      >
+        <FormError message={state.formError} className={errorClassName} />
+        <PasswordField
+          id="password"
+          name="password"
+          label="Nouveau mot de passe"
+          autoComplete="new-password"
+          className={authFieldClassName}
+          hint={`Au moins ${PASSWORD_MIN_LENGTH} caractères.`}
+          error={state.passwordError}
+        />
+        <Button
+          type="submit"
+          className={actionClassName}
+          disabled={!hydrated || pending}
         >
-          <FormError message={state.formError} />
-          <PasswordField
-            id="password"
-            name="password"
-            label="Nouveau mot de passe"
-            autoComplete="new-password"
-            hint={`Au moins ${PASSWORD_MIN_LENGTH} caractères.`}
-            error={state.passwordError}
-          />
-          <Button
-            type="submit"
-            className="h-11 w-full"
-            disabled={!hydrated || pending}
-          >
-            {pending ? "Enregistrement…" : "Enregistrer le mot de passe"}
-          </Button>
-        </form>
-      </CardContent>
-    </>
+          {pending ? "Enregistrement…" : "Enregistrer le mot de passe"}
+        </Button>
+        <Hint tone="warning">{expiryMessage}</Hint>
+      </form>
+    </div>
   );
 }
