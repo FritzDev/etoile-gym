@@ -348,7 +348,8 @@ test("a deactivated colour stays on its costume but is no longer offered", async
   });
   await expect(kept).toBeChecked();
   await kept.uncheck();
-  await page.getByRole("button", { name: "Enregistrer" }).click();
+  // The page also holds « Enregistrer la photo »: match this form's button only.
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
   await expect(toast(page, "Costume enregistré.").last()).toBeVisible();
   await expect(
     main(page).getByText(`Couleurs : ${colourName}`, { exact: true }),

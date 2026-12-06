@@ -118,6 +118,12 @@ export async function signIn(page: Page, user: TestUser) {
   await expect(
     page.getByRole("heading", { level: 1, name: `Bonjour ${user.name}` }),
   ).toBeVisible();
+  // Signing in flashes a success toast on arrival. It never times out in the
+  // test browser and covers the phone's tab bar, so wait for it and clear the
+  // stack before a test clicks a control underneath
+  // (docs/lessons-learned.md, L29).
+  await expect(toast(page, "Connexion réussie.").last()).toBeVisible();
+  await closeToasts(page);
 }
 
 // A toast, as opposed to the same words elsewhere on the page.
