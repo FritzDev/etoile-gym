@@ -12,11 +12,16 @@ import {
 } from "./support/links.ts";
 import {
   type Accounts,
+  accountDialog,
   appUrl,
   expect,
   expectNoSidewaysScroll,
   fillSignIn,
+  homeLink,
+  openAccountMenu,
+  openManage,
   signIn,
+  signOut,
   type TestUser,
   test,
   toast,
@@ -34,10 +39,6 @@ const heading = (page: Page, name: string | RegExp) =>
   page.getByRole("heading", { level: 1, name });
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
-const menu = (page: Page, name: string) =>
-  page
-    .getByRole("navigation", { name: "Menu principal" })
-    .getByRole("link", { name, exact: true });
 const main = (page: Page) => page.getByRole("main");
 // Next.js keeps the pages left behind, hidden: only what is on screen counts.
 const onScreen = (
@@ -134,7 +135,7 @@ test("an admin adds an account, shares its link, and the person activates it", a
   await signedInAdmin(page, accounts);
   const carriesToken = watchRequests(page);
   const person = invented();
-  await menu(page, "Gestion").click();
+  await openManage(page);
   await main(page)
     .getByRole("link", { name: /Comptes/ })
     .click();
@@ -169,7 +170,6 @@ test("an admin adds an account, shares its link, and the person activates it", a
   ).toBeVisible();
   expect(await linksShown(page)).toBe(0);
   await expectBrowserForgets(page, link);
-  await expect(menu(page, "Gestion")).toHaveAttribute("aria-current", "true");
   await expectNoSidewaysScroll(page);
 
   await main(page).getByRole("link", { name: "Comptes" }).click();
@@ -204,7 +204,7 @@ test.describe("a new link is gone", () => {
     expect(await linksShown(page)).toBe(1);
     expect(await browserHolds(page, link)).toBe(true);
 
-    await menu(page, "Accueil").click();
+    await homeLink(page).click();
     await expect(heading(page, /^Bonjour /)).toBeVisible();
 
     await expect(
@@ -220,7 +220,7 @@ test.describe("a new link is gone", () => {
     accounts,
   }) => {
     await signedInAdmin(page, accounts);
-    await menu(page, "Gestion").click();
+    await openManage(page);
     await main(page)
       .getByRole("link", { name: /Comptes/ })
       .click();
@@ -228,7 +228,7 @@ test.describe("a new link is gone", () => {
     await fillNewAccount(page, invented());
     const link = await readNewLink(page, appUrl);
 
-    await menu(page, "Accueil").click();
+    await homeLink(page).click();
     await expect(heading(page, /^Bonjour /)).toBeVisible();
     await expectBrowserForgets(page, link);
 
@@ -289,7 +289,7 @@ test.describe("a new link is gone", () => {
     await button(page, "Créer un lien de réinitialisation").click();
     await expect.poll(() => answer.includes("/activate#")).toBe(true);
 
-    await menu(page, "Accueil").click();
+    await homeLink(page).click();
     await expect(heading(page, /^Bonjour /)).toBeVisible();
     const delivered = page.waitForEvent(
       "requestfinished",
@@ -355,8 +355,7 @@ test.describe("a new link is gone", () => {
     const carriesToken = watchRequests(page);
     const { link, email } = await addAccount(page);
 
-    await button(page, "Se déconnecter").click();
-    await expect(page).toHaveURL("/sign-in");
+    await signOut(page);
     await expectBrowserForgets(page, link);
     await page.goBack();
 
@@ -1014,7 +1013,10 @@ test.describe("an admin who changes their own account", () => {
     ).toBeVisible();
     await fillSignIn(page, me.email, me.password);
     await expect(page).toHaveURL("/portal");
-    await expect(menu(page, "Gestion")).toHaveCount(0);
+    await openAccountMenu(page);
+    await expect(
+      accountDialog(page).getByRole("link", { name: "Gestion du club" }),
+    ).toHaveCount(0);
   });
 
   test("is asked before deactivating it", async ({ page, accounts }) => {

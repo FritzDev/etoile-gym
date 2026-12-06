@@ -13,6 +13,7 @@ import {
 import type { Metadata } from "next";
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
+import { BackLink } from "@/components/back-link";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { requireAccess } from "@/lib/auth/session";
@@ -31,65 +32,68 @@ async function Manage() {
   await requireAccess("ADMIN");
 
   return (
-    <Card>
-      <CardHeader>
-        <h1 className="font-heading text-xl font-semibold text-primary">
-          Gestion
-        </h1>
-      </CardHeader>
-      <CardContent className="grid gap-3">
-        <ManageGroup title="Comptes et équipes">
-          <ManageLink
-            href="/portal/manage/accounts"
-            icon={UsersIcon}
-            title="Comptes"
-            description="Coachs et gestionnaires : ajout, liens et désactivation."
-          />
-          <ManageLink
-            href="/portal/manage/teams"
-            icon={UsersRoundIcon}
-            title="Équipes"
-            description="Les équipes des coaches : création, renommage et désactivation."
-          />
-        </ManageGroup>
+    <div className="grid gap-3">
+      <BackLink href="/portal" label="Accueil" />
+      <Card>
+        <CardHeader>
+          <h1 className="font-heading text-xl font-semibold text-primary">
+            Gestion
+          </h1>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          <ManageGroup title="Comptes et équipes">
+            <ManageLink
+              href="/portal/manage/accounts"
+              icon={UsersIcon}
+              title="Comptes"
+              description="Coachs et gestionnaires : ajout, liens et désactivation."
+            />
+            <ManageLink
+              href="/portal/manage/teams"
+              icon={UsersRoundIcon}
+              title="Équipes"
+              description="Les équipes des coaches : création, renommage et désactivation."
+            />
+          </ManageGroup>
 
-        <ManageGroup title="Catalogue et couleurs">
-          <ManageLink
-            href="/portal/manage/catalogue"
-            icon={ShirtIcon}
-            title="Catalogue"
-            description="Costumes, tailles et quantités : ajout, modification et archivage."
-          />
-          <ManageLink
-            href="/portal/manage/colours"
-            icon={PaletteIcon}
-            title="Couleurs"
-            description="Les couleurs et leurs nuances : création, renommage et désactivation."
-          />
-        </ManageGroup>
+          <ManageGroup title="Catalogue et couleurs">
+            <ManageLink
+              href="/portal/manage/catalogue"
+              icon={ShirtIcon}
+              title="Catalogue"
+              description="Costumes, tailles et quantités : ajout, modification et archivage."
+            />
+            <ManageLink
+              href="/portal/manage/colours"
+              icon={PaletteIcon}
+              title="Couleurs"
+              description="Les couleurs et leurs nuances : création, renommage et désactivation."
+            />
+          </ManageGroup>
 
-        <ManageGroup title="Réservations">
-          <ManageLink
-            href="/portal/manage/booking-window"
-            icon={CalendarClockIcon}
-            title="Période de réservation"
-            description="Quand les coaches peuvent réserver, et la fermeture immédiate."
-          />
-          <ManageLink
-            href="/portal/manage/reservations"
-            icon={ClipboardListIcon}
-            title="Réservations"
-            description="Trouver une équipe à la remise, marquer la sortie ou annuler."
-          />
-          <ManageLink
-            href="/portal/manage/losses"
-            icon={PackageXIcon}
-            title="Manquants ou abîmés"
-            description="Ce qui n’est pas revenu d’un retour, et a quitté le stock."
-          />
-        </ManageGroup>
-      </CardContent>
-    </Card>
+          <ManageGroup title="Réservations">
+            <ManageLink
+              href="/portal/manage/booking-window"
+              icon={CalendarClockIcon}
+              title="Période de réservation"
+              description="Quand les coaches peuvent réserver, et la fermeture immédiate."
+            />
+            <ManageLink
+              href="/portal/manage/reservations"
+              icon={ClipboardListIcon}
+              title="Réservations"
+              description="Trouver une équipe à la remise, marquer la sortie ou annuler."
+            />
+            <ManageLink
+              href="/portal/manage/losses"
+              icon={PackageXIcon}
+              title="Manquants ou abîmés"
+              description="Ce qui n’est pas revenu d’un retour, et a quitté le stock."
+            />
+          </ManageGroup>
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 

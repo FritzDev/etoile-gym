@@ -10,8 +10,10 @@ import {
 } from "../src/lib/catalogue/colors.ts";
 import {
   type Accounts,
+  closeToasts,
   expect,
   expectNoSidewaysScroll,
+  mainNavLink,
   signIn,
   test,
 } from "./support/test.ts";
@@ -97,11 +99,9 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   const token = randomUUID().slice(0, 8);
   const catalogue = await createCatalogue(accounts, token);
   await signIn(page, await accounts.newUser({ role: "COACH" }));
+  await closeToasts(page);
 
-  await page
-    .getByRole("navigation", { name: "Menu principal" })
-    .getByRole("link", { name: "Catalogue" })
-    .click();
+  await mainNavLink(page, "Catalogue").click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Catalogue" }),
   ).toBeVisible();

@@ -9,6 +9,7 @@ import {
   closeToasts,
   expect,
   expectNoSidewaysScroll,
+  openManage,
   signIn,
   test,
   toast,
@@ -17,10 +18,6 @@ import {
 const main = (page: Page) => page.getByRole("main");
 const heading = (page: Page, name: string | RegExp) =>
   page.getByRole("heading", { level: 1, name });
-const menu = (page: Page, name: string) =>
-  page
-    .getByRole("navigation", { name: "Menu principal" })
-    .getByRole("link", { name, exact: true });
 const colourRow = (page: Page, name: string) =>
   main(page)
     .locator("[data-colour]")
@@ -49,7 +46,7 @@ async function findColour(page: Page, name: string) {
 }
 
 async function openColours(page: Page) {
-  await menu(page, "Gestion").click();
+  await openManage(page);
   await main(page)
     .getByRole("link", { name: /^Couleurs/ })
     .click();

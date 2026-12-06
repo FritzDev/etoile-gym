@@ -1,19 +1,17 @@
-// The management screen groups its tools into three titled sections, and the
-// menu keeps only Gestion (docs/DECISIONS.md, 046).
+// The management screen groups its tools into three titled sections. Gestion
+// is reached from the account menu, not from a tab (docs/DECISIONS.md, 046,
+// 055).
 import type { Page } from "@playwright/test";
 import {
   type Accounts,
   expect,
   expectNoSidewaysScroll,
+  openManage,
   signIn,
   test,
 } from "./support/test.ts";
 
 const main = (page: Page) => page.getByRole("main");
-const menu = (page: Page, name: string) =>
-  page
-    .getByRole("navigation", { name: "Menu principal" })
-    .getByRole("link", { name, exact: true });
 const heading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1, name });
 // Next.js keeps the pages left behind in the document, hidden.
@@ -22,22 +20,22 @@ const manageLink = (page: Page, name: string) =>
     .getByRole("link", { name: new RegExp(`^${name}`) })
     .filter({ visible: true });
 
-async function openManage(page: Page, accounts: Accounts) {
+async function readyManage(page: Page, accounts: Accounts) {
   await signIn(page, await accounts.newUser({ role: "ADMIN" }));
-  await menu(page, "Gestion").click();
+  await openManage(page);
   await expect(heading(page, "Gestion")).toBeVisible();
 }
 
-test("Gestion groups its pages into three sections and keeps the menu short", async ({
+test("Gestion groups its pages into three sections and keeps the tabs short", async ({
   page,
   accounts,
 }) => {
-  await openManage(page, accounts);
+  await readyManage(page, accounts);
 
+  // Gestion is in the account menu, never a tab or a top-bar link.
   await expect(
-    page.getByRole("navigation", { name: "Menu principal" }).getByRole("link"),
-  ).toHaveText(["Accueil", "Catalogue", "Panier", "Réservations", "Gestion"]);
-  await expect(menu(page, "Gestion")).toHaveAttribute("aria-current", "page");
+    page.getByRole("link", { name: "Gestion", exact: true }),
+  ).toHaveCount(0);
 
   const groups = main(page).locator("details").filter({ visible: true });
   await expect(groups).toHaveCount(3);
@@ -66,7 +64,7 @@ test("each section is a disclosure that works from the keyboard", async ({
   page,
   accounts,
 }) => {
-  await openManage(page, accounts);
+  await readyManage(page, accounts);
 
   const group = main(page)
     .locator("details")
@@ -85,7 +83,7 @@ test("each section is a disclosure that works from the keyboard", async ({
 });
 
 test("every section leads to its pages", async ({ page, accounts }) => {
-  await openManage(page, accounts);
+  await readyManage(page, accounts);
 
   const pages = [
     ["Comptes", "Comptes"],
@@ -97,10 +95,9 @@ test("every section leads to its pages", async ({ page, accounts }) => {
     ["Manquants ou abîmés", "Manquants ou abîmés"],
   ] as const;
   for (const [linkName, title] of pages) {
-    await menu(page, "Gestion").click();
+    await openManage(page);
     await manageLink(page, linkName).click();
     await expect(heading(page, title)).toBeVisible();
-    await expect(menu(page, "Gestion")).toHaveAttribute("aria-current", "true");
     await expectNoSidewaysScroll(page);
   }
 });

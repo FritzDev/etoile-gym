@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { LogOutIcon } from "lucide-react";
 import { useState } from "react";
 import { flashOnNextPage } from "@/components/flash-toast";
@@ -7,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { authClient } from "@/lib/auth/auth-client";
 
-export function SignOutButton() {
+export function SignOutButton({ className }: { className?: string }) {
   const [pending, setPending] = useState(false);
 
   async function signOut() {
@@ -34,7 +35,7 @@ export function SignOutButton() {
   return (
     <Button
       variant="outline"
-      className="h-11 shrink-0"
+      className={cn("h-11 shrink-0", className)}
       disabled={pending}
       onClick={signOut}
     >

@@ -56,7 +56,12 @@ describe("a visitor", () => {
 describe("a coach", () => {
   test("has coach access", async () => {
     const user = await signedIn("COACH");
-    const expected = { id: user.id, name: "Camille Exemple", role: "COACH" };
+    const expected = {
+      id: user.id,
+      name: "Camille Exemple",
+      email: user.email,
+      role: "COACH",
+    };
 
     expect(await checkAccess("COACH")).toEqual({
       allowed: true,

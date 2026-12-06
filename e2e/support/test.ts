@@ -156,3 +156,69 @@ export async function expectNoSidewaysScroll(page: Page) {
   );
   expect(overflow).toBeLessThanOrEqual(0);
 }
+
+// The shell's navigation: the four tabs on a phone, the coach links at the top
+// of a computer. Both use the same accessible name (docs/DECISIONS.md, 055).
+export function mainNav(page: Page) {
+  return page.getByRole("navigation", { name: "Navigation principale" });
+}
+
+export function mainNavLink(page: Page, name: string | RegExp) {
+  return mainNav(page).getByRole("link", { name, exact: true });
+}
+
+export function accountDialog(page: Page) {
+  return page.getByRole("dialog", { name: "Mon compte" });
+}
+
+export async function openAccountMenu(page: Page) {
+  await page
+    .getByRole("button", { name: "Mon compte" })
+    .filter({ visible: true })
+    .click();
+  await expect(accountDialog(page)).toBeVisible();
+}
+
+// Gestion is reached from the account menu, for an admin only. The page's own
+// links then lead to each Gestion screen.
+export async function openManage(page: Page) {
+  // A toast from the page just left can cover the hub's lower links on a phone.
+  await closeToasts(page);
+  await openAccountMenu(page);
+  await accountDialog(page)
+    .getByRole("link", { name: "Gestion du club" })
+    .click();
+  await expect(page).toHaveURL("/portal/manage");
+}
+
+export async function signOut(page: Page) {
+  await closeToasts(page);
+  await openAccountMenu(page);
+  await accountDialog(page)
+    .getByRole("button", { name: "Se déconnecter" })
+    .click();
+  await expect(page).toHaveURL("/sign-in");
+}
+
+// The basket's link differs between the tab bar and the top bar, and its
+// accessible name carries the line count once the basket has one.
+export function basketLink(page: Page) {
+  return page
+    .getByRole("link", { name: /^Panier/ })
+    .filter({ visible: true })
+    .first();
+}
+
+// The logo leads home from every screen, including a focused one that has no
+// tab bar (docs/DECISIONS.md, 055).
+export function homeLink(page: Page) {
+  return page.locator('a[href="/portal"]').filter({ visible: true }).first();
+}
+
+// « Mes réservations » on a computer, « Réservations » in the phone's tab bar.
+export function reservationsLink(page: Page) {
+  return page
+    .getByRole("link", { name: /^(Réservations|Mes réservations)$/ })
+    .filter({ visible: true })
+    .first();
+}

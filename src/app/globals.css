@@ -5,6 +5,7 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --font-sans: var(--font-inter);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -149,5 +150,30 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/*
+ * The portal frame: a coach screen is a centred column; a Gestion screen leaves
+ * room for the fixed side menu on a computer. Looking for the side menu itself
+ * keeps the layout on the server: a client hook that reads the address would
+ * hold the page's content behind it (docs/DECISIONS.md, 055).
+ */
+.portal-frame > .portal-main {
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+  padding: 1rem 1rem 11rem;
+}
+
+@media (min-width: 1024px) {
+  .portal-frame > .portal-main {
+    padding: 2rem 1.5rem 2.5rem;
+  }
+  .portal-frame:has(> aside) > .portal-main {
+    max-width: 72rem;
+    margin-inline: 0;
+    padding-left: 17.5rem;
+    padding-right: 2.5rem;
   }
 }

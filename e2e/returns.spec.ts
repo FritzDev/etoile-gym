@@ -10,7 +10,10 @@ import {
   closeToasts,
   expect,
   expectNoSidewaysScroll,
+  openManage,
+  reservationsLink,
   signIn,
+  signOut,
   test,
   toast,
 } from "./support/test.ts";
@@ -32,11 +35,6 @@ async function openBookingWindow(accounts: Accounts) {
       closesAt: new Date(now + 86_400_000),
     },
   });
-}
-
-async function signOut(page: Page) {
-  await page.getByRole("button", { name: "Se déconnecter" }).click();
-  await expect(page).toHaveURL("/sign-in");
 }
 
 test("a booked, checked-out reservation is returned with one piece missing", async ({
@@ -84,10 +82,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   await expect(
     toast(page, `Ajouté au panier : ${sizeLabel} × 2.`).last(),
   ).toBeVisible();
-  await page
-    .getByRole("navigation", { name: "Menu principal" })
-    .getByRole("link", { name: "Panier" })
-    .click();
+  await page.getByRole("link", { name: "Voir le panier" }).click();
   await expect(
     main(page).getByRole("heading", { level: 1, name: "Panier" }),
   ).toBeVisible();
@@ -102,8 +97,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
 
   // The handout: the admin finds the team and checks the reservation out.
   await signIn(page, admin);
-  const menu = page.getByRole("navigation", { name: "Menu principal" });
-  await menu.getByRole("link", { name: "Gestion" }).click();
+  await openManage(page);
   await main(page).getByRole("link", { name: "Réservations" }).click();
   await page.getByLabel("Rechercher").fill(teamName);
   await page.getByRole("button", { name: "Rechercher" }).click();
@@ -222,8 +216,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   // The losses list names what did not come back. It may hold other tests'
   // losses too: every project of the run shares one database
   // (docs/lessons-learned.md, L21), so the token tells them apart.
-  await main(page).getByRole("link", { name: "Réservations" }).click();
-  await menu.getByRole("link", { name: "Gestion" }).click();
+  await openManage(page);
   await main(page).getByRole("link", { name: "Manquants ou abîmés" }).click();
   await expect(
     main(page).getByRole("heading", { level: 1, name: "Manquants ou abîmés" }),
@@ -253,7 +246,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   // The coach sees the same history on their own reservations.
   await signOut(page);
   await signIn(page, { ...coach, name: coachName });
-  await menu.getByRole("link", { name: "Réservations" }).click();
+  await reservationsLink(page).click();
   const card = main(page).locator(`[data-reservation="${reservation.id}"]`);
   await expect(card).toHaveAttribute("data-status", "RETURNED");
   await expect(card).toContainText(/, rendue le/);

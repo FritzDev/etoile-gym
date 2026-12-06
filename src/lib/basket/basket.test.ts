@@ -1,8 +1,9 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   addBasketLine,
   applyConfirmation,
   applyConfirmationToStoredBasket,
+  BASKET_CHANGED_EVENT,
   type Basket,
   basketLineSchema,
   basketStorageKey,
@@ -307,5 +308,18 @@ describe("the basket on the phone", () => {
     };
     expect(readBasket(blocked, "coach-1")).toEqual(emptyBasket());
     expect(() => writeBasket(blocked, "coach-1", basket())).not.toThrow();
+  });
+
+  test("tells the shell when a basket is written", () => {
+    const dispatchEvent = vi.fn();
+    vi.stubGlobal("window", { dispatchEvent });
+
+    writeBasket(fakeStorage(), "coach-1", basket());
+
+    expect(dispatchEvent).toHaveBeenCalledTimes(1);
+    const event = dispatchEvent.mock.calls[0]?.[0] as Event | undefined;
+    expect(event).toBeInstanceOf(Event);
+    expect(event?.type).toBe(BASKET_CHANGED_EVENT);
+    vi.unstubAllGlobals();
   });
 });

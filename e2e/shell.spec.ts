@@ -1,0 +1,349 @@
+// The portal's shell: the phone's four tabs, the computer's top bar and Gestion
+// side menu, the account menu and the font it serves (docs/DECISIONS.md, 055).
+import type { Page } from "@playwright/test";
+import {
+  type Accounts,
+  accountDialog,
+  closeToasts,
+  expect,
+  mainNav,
+  mainNavLink,
+  openAccountMenu,
+  openManage,
+  signIn,
+  signOut,
+  test,
+} from "./support/test.ts";
+
+const phone = { width: 390, height: 844 };
+const computer = { width: 1280, height: 900 };
+
+const heading = (page: Page, name: string | RegExp) =>
+  page.getByRole("heading", { level: 1, name });
+
+async function createModel(accounts: Accounts, name: string) {
+  const model = await accounts.client.costumeModel.create({
+    data: { name, category: "TOP" },
+  });
+  await accounts.client.variant.create({
+    data: {
+      costumeModelId: model.id,
+      sizeType: "AGE",
+      sizeValue: "7",
+      sortOrder: 0,
+      totalQty: 5,
+      availableQty: 5,
+    },
+  });
+  return model;
+}
+
+test("the phone's tabs mark the current screen and no tab is active under Gestion", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(phone);
+  const coach = await accounts.newUser({ role: "COACH" });
+  await signIn(page, coach);
+  await closeToasts(page);
+
+  await expect(mainNav(page).getByRole("link")).toHaveText([
+    "Accueil",
+    "Catalogue",
+    "Panier",
+    "Réservations",
+  ]);
+  await expect(mainNavLink(page, "Accueil")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+
+  await mainNavLink(page, "Catalogue").click();
+  await expect(mainNavLink(page, "Catalogue")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.goto("/portal/basket");
+  await expect(mainNavLink(page, "Panier")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.goto("/portal/reservations");
+  await expect(mainNavLink(page, "Réservations")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+
+  // A focused screen has no tab bar at all: its back button goes up instead.
+  const model = await createModel(accounts, "Justaucorps fuschia");
+  await page.goto(`/portal/catalogue/${model.id}`);
+  await expect(heading(page, "Justaucorps fuschia")).toBeVisible();
+  await expect(mainNav(page)).toBeHidden();
+
+  // Gestion keeps the tab bar on its hub and lists, with no tab active.
+  await signOut(page);
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await closeToasts(page);
+  await openManage(page);
+  await expect(mainNav(page).getByRole("link")).toHaveCount(4);
+  expect(await mainNav(page).locator("[aria-current]").count()).toBe(0);
+  await page.getByRole("link", { name: /^Comptes/ }).click();
+  await expect(heading(page, "Comptes")).toBeVisible();
+  await expect(mainNav(page)).toBeVisible();
+  expect(await mainNav(page).locator("[aria-current]").count()).toBe(0);
+
+  // A focused Gestion screen hides it too.
+  await page.goto("/portal/manage/accounts/new");
+  await expect(heading(page, "Ajouter un compte")).toBeVisible();
+  await expect(mainNav(page)).toBeHidden();
+});
+
+test("the tab bar's basket count follows the phone without a reload", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(phone);
+  const token = crypto.randomUUID().slice(0, 8);
+  const modelName = `Tutus du défilé ${token}`;
+  const model = await createModel(accounts, modelName);
+  await signIn(page, await accounts.newUser({ role: "COACH" }));
+
+  await page.goto(`/portal/catalogue/${model.id}`);
+  await page.getByRole("button", { name: "Ajouter 7 ans au panier" }).click();
+  await page.getByRole("link", { name: "Voir le panier" }).click();
+  await expect(heading(page, "Panier")).toBeVisible();
+  await expect(mainNavLink(page, /^Panier, 1 ligne$/)).toBeVisible();
+
+  // Removing the line writes the phone's basket, and the tab bar follows
+  // without a navigation.
+  await page.getByRole("button", { name: /^Retirer / }).click();
+  await expect(mainNavLink(page, "Panier")).toBeVisible();
+  await expect(mainNav(page).locator("[data-basket-count]")).toHaveCount(0);
+});
+
+test("the computer's top bar carries the coach links and the basket's count", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(computer);
+  const token = crypto.randomUUID().slice(0, 8);
+  const modelName = `Chemises du gala ${token}`;
+  const model = await createModel(accounts, modelName);
+  await signIn(page, await accounts.newUser({ role: "COACH" }));
+
+  await expect(mainNav(page).getByRole("link")).toHaveText([
+    "Accueil",
+    "Catalogue",
+    "Mes réservations",
+  ]);
+  await expect(
+    page.getByRole("link", { name: "Panier", exact: true }),
+  ).toHaveAttribute("data-basket-count", "0");
+
+  await page.goto(`/portal/catalogue/${model.id}`);
+  await page.getByRole("button", { name: "Ajouter 7 ans au panier" }).click();
+  await page.getByRole("link", { name: "Voir le panier" }).click();
+  await expect(heading(page, "Panier")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Panier, 1 ligne", exact: true }),
+  ).toHaveAttribute("data-basket-count", "1");
+});
+
+test("the account menu is a bottom sheet on a phone, traps focus, closes and returns it", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(phone);
+  const coach = await accounts.newUser({ role: "COACH" });
+  const team = await accounts.newTeam({
+    name: `Benjamins ${crypto.randomUUID().slice(0, 8)}`,
+    coachIds: [coach.id],
+  });
+  await signIn(page, coach);
+  await closeToasts(page);
+
+  await openAccountMenu(page);
+  const dialog = accountDialog(page);
+  // Wait for the open animation to settle before reading where it sits.
+  await expect
+    .poll(async () => (await dialog.boundingBox())?.x ?? 999)
+    .toBeLessThan(2);
+  const box = await dialog.boundingBox();
+  // A bottom sheet: it reaches the bottom of the phone, edge to edge.
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan(800);
+  expect(box?.x ?? 1).toBeLessThan(2);
+
+  // The account's own information, and the note about who changes it.
+  await expect(dialog.getByText(coach.name)).toBeVisible();
+  await expect(dialog.getByText(coach.email)).toBeVisible();
+  await expect(dialog.getByText("Coach", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(team.name)).toBeVisible();
+  await expect(
+    dialog.getByRole("link", { name: "Mes réservations" }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(/demandez à un gestionnaire du club/),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("link", { name: "Gestion du club" }),
+  ).toHaveCount(0);
+
+  // Focus never reaches a control of the page behind the sheet, however many
+  // times Tab is pressed. Base UI moves it through its own focus guards, which
+  // are not page controls.
+  await dialog.getByRole("link", { name: "Mes réservations" }).focus();
+  for (let press = 0; press < 12; press += 1) {
+    await page.keyboard.press("Tab");
+    // Base UI sends the focus back from its guard on the next animation frame:
+    // wait for that instead of reading the frame it is leaving.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () => document.activeElement?.closest("header, main") === null,
+          ),
+        { timeout: 2_000 },
+      )
+      .toBe(true);
+  }
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Mon compte" })).toBeFocused();
+
+  // The close button does the same and returns the focus to the avatar.
+  await openAccountMenu(page);
+  await dialog.getByRole("button", { name: "Fermer" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Mon compte" })).toBeFocused();
+});
+
+test("the admin's account menu is a drop-down that leads to Gestion", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(computer);
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+
+  await openAccountMenu(page);
+  const dialog = accountDialog(page);
+  const box = await dialog.boundingBox();
+  expect(box?.y ?? 999).toBeLessThan(200);
+  expect(box?.x ?? 0).toBeGreaterThan(800);
+  await expect(dialog.getByRole("link")).toHaveText([
+    "Gestion du club",
+    "Mes réservations",
+  ]);
+
+  await dialog.getByRole("link", { name: "Gestion du club" }).click();
+  await expect(page).toHaveURL("/portal/manage");
+  await expect(heading(page, "Gestion")).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Gestion" }).getByRole("link"),
+  ).toHaveText([
+    "Tableau de bord",
+    "Réservations",
+    "Période de réservation",
+    "Manquants ou abîmés",
+    "Costumes",
+    "Couleurs",
+    "Comptes",
+    "Équipes",
+  ]);
+});
+
+test("the Gestion side menu marks only the page shown and keeps its account menu beside the avatar", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(computer);
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openManage(page);
+
+  const sidebar = page.getByRole("navigation", { name: "Gestion" });
+  // The hub is the root of the trail: it does not stay current under a page.
+  await expect(
+    sidebar.getByRole("link", { name: "Tableau de bord" }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(sidebar.locator("[aria-current]")).toHaveCount(1);
+
+  await sidebar.getByRole("link", { name: "Comptes" }).click();
+  await expect(page).toHaveURL("/portal/manage/accounts");
+  await expect(heading(page, "Comptes")).toBeVisible();
+  // One current entry only, or a screen reader announces two.
+  await expect(sidebar.locator("[aria-current]")).toHaveCount(1);
+  await expect(sidebar.getByRole("link", { name: "Comptes" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(
+    sidebar.getByRole("link", { name: "Tableau de bord" }),
+  ).not.toHaveAttribute("aria-current", "page");
+
+  // The sidebar card's avatar is the compact one, and its menu opens beside it
+  // rather than at the top-right of the screen.
+  const trigger = page
+    .getByRole("button", { name: "Mon compte" })
+    .filter({ visible: true });
+  const triggerBox = await trigger.boundingBox();
+  expect(Math.round(triggerBox?.width ?? 0)).toBe(36);
+  expect(Math.round(triggerBox?.height ?? 0)).toBe(36);
+
+  await openAccountMenu(page);
+  const dialog = accountDialog(page);
+  await expect
+    .poll(async () => (await dialog.boundingBox())?.x ?? 0)
+    .toBeGreaterThan(200);
+  const box = await dialog.boundingBox();
+  expect(box?.x ?? 0).toBeLessThan(400);
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan(700);
+});
+
+test("the Gestion trail belongs to the admin's chrome", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(computer);
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await page.goto("/portal/manage/accounts");
+  const trail = page.getByRole("navigation", { name: "Fil d’Ariane" });
+  await expect(trail).toBeVisible();
+  await expect(trail.getByRole("link", { name: "Gestion" })).toBeVisible();
+  await expect(trail.getByText("Comptes", { exact: true })).toBeVisible();
+
+  await signOut(page);
+  const coach = await accounts.newUser({ role: "COACH" });
+  await signIn(page, coach);
+  await page.goto("/portal/manage/accounts");
+  await expect(heading(page, "Page introuvable")).toBeVisible();
+  // The menu must not reveal what the page refuses.
+  await expect(
+    page.getByRole("navigation", { name: "Fil d’Ariane" }),
+  ).toHaveCount(0);
+});
+
+test("Inter is served by the app, with no request to a font host", async ({
+  page,
+}) => {
+  const external: string[] = [];
+  page.on("request", (request) => {
+    const host = new URL(request.url()).host;
+    if (host.endsWith("googleapis.com") || host.endsWith("gstatic.com")) {
+      external.push(request.url());
+    }
+  });
+
+  await page.goto("/sign-in");
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Connexion" }),
+  ).toBeVisible();
+  expect(external).toEqual([]);
+  expect(
+    await page.evaluate(() => getComputedStyle(document.body).fontFamily),
+  ).toContain("Inter");
+});

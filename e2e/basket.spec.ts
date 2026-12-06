@@ -7,9 +7,12 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
   type Accounts,
+  basketLink,
+  closeToasts,
   expect,
   expectNoSidewaysScroll,
   signIn,
+  signOut,
   test,
   toast,
 } from "./support/test.ts";
@@ -85,16 +88,17 @@ async function addFromModel(
 }
 
 async function openBasket(page: Page) {
-  await page
-    .getByRole("navigation", { name: "Menu principal" })
-    .getByRole("link", { name: "Panier" })
-    .click();
+  // From a costume's focused screen the tab bar is hidden: its own link is the
+  // way to the basket (docs/DECISIONS.md, 055). From a tab screen, the tab bar
+  // or the top bar's basket button does it.
+  const fromModel = page.getByRole("link", { name: "Voir le panier" });
+  if (await fromModel.isVisible()) {
+    await fromModel.click();
+  } else {
+    await closeToasts(page);
+    await basketLink(page).click();
+  }
   await expect(heading(page, "Panier")).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await page.getByRole("button", { name: "Se déconnecter" }).click();
-  await expect(page).toHaveURL("/sign-in");
 }
 
 test("a basket with a short line books the rest and keeps what is left", async ({
@@ -352,6 +356,9 @@ test("a lost answer is retried with the same submission, even after an edit", as
   await expect(
     page.getByRole("button", { name: "Confirmer le panier" }),
   ).toBeEnabled();
+  // The toast stack covers the last button on a phone (docs/lessons-learned.md,
+  // L29): clear it before editing and confirming again.
+  await closeToasts(page);
 
   // The coach edits the basket while the first request is in doubt, then
   // retries: the first result is shown, no second booking is made, and the
