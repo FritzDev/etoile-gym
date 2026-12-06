@@ -1,6 +1,13 @@
 // What must not be left behind for the next person holding the same phone.
 import { openLink } from "./support/links.ts";
-import { expect, fillSignIn, signIn, test, toast } from "./support/test.ts";
+import {
+  closeToasts,
+  expect,
+  fillSignIn,
+  signIn,
+  test,
+  toast,
+} from "./support/test.ts";
 
 // A browser can bring the sign-in page back from its memory when Back is
 // pressed, with everything that was typed in it.
@@ -98,6 +105,10 @@ test("a session that could not be closed after activating is announced", async (
   // It stays on screen, and the next screen shows who is still signed in.
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(warning);
   expect(new URL(page.url()).pathname).toBe("/activate");
+  // The warning toast sits over the bottom of the card on a phone and would
+  // intercept the only action; the same message stays inline
+  // (docs/lessons-learned.md, L29).
+  await closeToasts(page);
   await page.getByRole("link", { name: "Continuer" }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: `Bonjour ${first.name}` }),

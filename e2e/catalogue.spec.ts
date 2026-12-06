@@ -178,6 +178,10 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   // The total cannot drop under what is reserved, and the message says why.
   await card.getByRole("button", { name: "Modifier la taille" }).click();
   await card.getByLabel("Stock total").fill("1");
+  // The earlier saves left a stack of toasts over the form on a phone; clear
+  // it so the refusal's own toast is the one on screen
+  // (docs/lessons-learned.md, L29).
+  await closeToasts(page);
   await card.getByRole("button", { name: "Enregistrer" }).click();
   await expect(
     toast(
