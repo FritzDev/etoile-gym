@@ -10,13 +10,18 @@ import { maxUploadBytes } from "@/lib/photos/limits";
 export const personNotice =
   "Aucune photo ne doit montrer une personne. Cadrez le costume seul.";
 
-export const photoFormatsNotice = `JPEG, PNG, WebP ou AVIF, ${Math.round(
-  maxUploadBytes / (1024 * 1024),
-)} Mo maximum.`;
+// The screens state the size in Mo, with a French comma and only the decimals
+// that matter. Rounding up would promise more than the server accepts.
+function uploadLimitInMo() {
+  return (maxUploadBytes / (1024 * 1024))
+    .toFixed(2)
+    .replace(/\.?0+$/, "")
+    .replace(".", ",");
+}
 
-export const photoTooLargeMessage = `La photo doit faire ${Math.round(
-  maxUploadBytes / (1024 * 1024),
-)} Mo maximum.`;
+export const photoFormatsNotice = `JPEG, PNG, WebP ou AVIF, ${uploadLimitInMo()} Mo maximum.`;
+
+export const photoTooLargeMessage = `La photo doit faire ${uploadLimitInMo()} Mo maximum.`;
 
 export const photoInvalidMessage = "Ce fichier n’est pas une image valide.";
 
