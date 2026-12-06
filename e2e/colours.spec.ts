@@ -30,19 +30,31 @@ const colourMenu = (page: Page, name: string) =>
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
 // The list reads one page at a time, so a test finds its colour by searching
-// for it, as an admin would.
+// for it, as an admin would. Creating or renaming a colour refreshes the
+// screen; that refresh can replace the filter form just after the term is
+// typed, so a submit may carry an empty search. Apply it again in that case
+// rather than failing on a race with the refresh.
 async function findColour(page: Page, name: string) {
-  await main(page)
-    .getByPlaceholder("Nom de la couleur")
-    .filter({ visible: true })
-    .fill(name);
-  await main(page)
-    .getByRole("button", { name: "Rechercher" })
-    .filter({ visible: true })
-    .click();
   const found = colourRow(page, name);
-  await expect(found).toBeVisible();
-  return found;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await main(page)
+      .getByPlaceholder("Nom de la couleur")
+      .filter({ visible: true })
+      .fill(name);
+    await main(page)
+      .getByRole("button", { name: "Rechercher" })
+      .filter({ visible: true })
+      .click();
+    try {
+      await expect(found).toBeVisible();
+      return found;
+    } catch (error) {
+      if (attempt === 1) {
+        throw error;
+      }
+    }
+  }
+  throw new Error("the colour search never applied");
 }
 
 async function openColours(page: Page) {
