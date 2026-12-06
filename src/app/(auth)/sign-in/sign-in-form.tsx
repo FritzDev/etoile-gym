@@ -3,10 +3,8 @@
 import { type FormEvent, useState } from "react";
 import { flashOnNextPage } from "@/components/flash-toast";
 import { FieldError, FormError } from "@/components/form-message";
-import { Hint } from "@/components/hint";
 import { PasswordField } from "@/components/password-field";
 import { Button } from "@/components/ui/button";
-import { CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
@@ -14,8 +12,12 @@ import { useHydrated } from "@/components/use-hydrated";
 import { authClient } from "@/lib/auth/auth-client";
 import { signInSchema } from "@/lib/auth/auth-schemas";
 import { signInErrorMessage } from "@/lib/auth/messages";
+import { statusToneClasses } from "@/lib/core/status-tones";
+import { authFieldClassName } from "../auth-field";
 
 type Errors = { email?: string; password?: string; form?: string };
+
+const errorClassName = `${statusToneClasses.danger} rounded-xl`;
 
 export function SignInForm() {
   const hydrated = useHydrated();
@@ -71,50 +73,54 @@ export function SignInForm() {
   }
 
   return (
-    <>
-      <CardHeader>
-        <h1 className="text-center font-heading text-lg font-semibold">
-          Connexion
-        </h1>
-      </CardHeader>
-      <CardContent>
-        {/* method="post": if the browser ever sends this form itself, the
-            password must not end up in the address and in server logs. */}
-        <form method="post" noValidate onSubmit={signIn} className="grid gap-4">
-          <FormError message={errors.form} />
-          <div className="grid gap-2">
-            <Label htmlFor="email">Adresse e-mail</Label>
-            <Input
-              id="email"
-              name="email"
-              type="email"
-              autoComplete="username"
-              autoCapitalize="none"
-              className="h-11"
-              aria-invalid={errors.email ? true : undefined}
-              aria-describedby={errors.email ? "email-error" : undefined}
-            />
-            <FieldError id="email-error" message={errors.email} />
-          </div>
-          <PasswordField
-            id="password"
-            name="password"
-            label="Mot de passe"
-            autoComplete="current-password"
-            error={errors.password}
+    <div className="grid gap-5">
+      <h1 className="font-heading text-[22px] font-bold text-primary lg:text-[28px]">
+        Connexion
+      </h1>
+      {/* method="post": if the browser ever sends this form itself, the
+          password must not end up in the address and in server logs. */}
+      <form method="post" noValidate onSubmit={signIn} className="grid gap-4">
+        <div className="grid gap-2">
+          <Label htmlFor="email">Adresse e-mail</Label>
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            placeholder="prenom@example.com"
+            className={authFieldClassName}
+            aria-invalid={errors.email ? true : undefined}
+            aria-describedby={errors.email ? "email-error" : undefined}
           />
-          <Button
-            type="submit"
-            className="h-11 w-full"
-            disabled={!hydrated || pending}
-          >
-            {pending ? "Connexion…" : "Se connecter"}
-          </Button>
-          <Hint>
-            Mot de passe oublié ? Demandez un nouveau lien à un gestionnaire.
-          </Hint>
-        </form>
-      </CardContent>
-    </>
+          <FieldError id="email-error" message={errors.email} />
+        </div>
+        <PasswordField
+          id="password"
+          name="password"
+          label="Mot de passe"
+          autoComplete="current-password"
+          className={authFieldClassName}
+          error={errors.password}
+        />
+        <FormError message={errors.form} className={errorClassName} />
+        <Button
+          type="submit"
+          className="mt-1 h-[54px] w-full rounded-xl text-base font-semibold"
+          disabled={!hydrated || pending}
+        >
+          {pending ? "Connexion…" : "Se connecter"}
+        </Button>
+        <p className="text-center text-[13px] leading-relaxed text-muted-foreground lg:text-left">
+          Mot de passe oublié ? Demandez un nouveau lien à un gestionnaire du
+          club.
+          <span className="hidden lg:inline">
+            {" "}
+            Il n’y a pas d’inscription libre : seul un gestionnaire crée les
+            comptes.
+          </span>
+        </p>
+      </form>
+    </div>
   );
 }

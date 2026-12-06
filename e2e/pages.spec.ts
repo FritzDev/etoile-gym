@@ -52,7 +52,9 @@ test.describe("the club's identity", () => {
         await expect(
           page.getByText("Etoile Gym", { exact: true }),
         ).toBeVisible();
-        await expect(page.getByText("Espace comité")).toBeVisible();
+        await expect(
+          page.getByText("Espace comité", { exact: true }),
+        ).toBeVisible();
         await expectNoSidewaysScroll(page);
       }
     });
