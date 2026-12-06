@@ -153,11 +153,13 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-    # A shard's tests took 3.4 to 5.2 minutes when the suite was split here (the
-    # whole suite took 18m23s). The cap covers those, the build, and Playwright's
-    # system dependencies, which apt installs on every run even when the browser
-    # cache hits. A normal install takes about 30 seconds, but on a slow mirror it
-    # has taken 25 minutes: leave room for both.
+    # In the run that split the suite here, a shard's `pnpm test:e2e` took 4m33s
+    # to 5m47s and the whole shard job 6m02s to 7m21s; the run's wall clock was
+    # 7m28s, against 18m23s of tests in the single job before. The cap covers
+    # those, the build, and Playwright's system dependencies, which apt installs
+    # on every run even when the browser cache hits. A normal install takes about
+    # 30 seconds, but on a slow mirror it has taken 25 minutes: leave room for
+    # both.
     timeout-minutes: 45
     services:
       postgres:
@@ -206,6 +208,7 @@ jobs:
       # Every shard restores them; only shard 1 saves, so the shards never race
       # for the same key.
       - name: Restore Playwright browsers
+        id: playwright-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
@@ -246,7 +249,7 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium webkit
       - name: Save Playwright browsers
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/dev' && matrix.shard == 1
+        if: github.ref == 'refs/heads/dev' && matrix.shard == 1 && steps.playwright-cache.outputs.cache-hit != 'true'
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
