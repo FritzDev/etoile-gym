@@ -54,7 +54,7 @@ test("activation follows the phone and the computer boards and states the link's
   ).toBeVisible();
   await expect(page.getByText("Bienvenue", { exact: true })).toBeVisible();
   await expect(
-    page.getByText(new RegExp(`expire dans ${ACTIVATION_LINK_DAYS} jours`)),
+    page.getByText(new RegExp(`expire dans ${ACTIVATION_LINK_DAYS} jours?`)),
   ).toBeVisible();
   await expect(page.getByLabel("Nouveau mot de passe")).toBeVisible();
   await expectNoSidewaysScroll(page);
@@ -71,7 +71,7 @@ test("activation follows the phone and the computer boards and states the link's
     "rgb(255, 255, 255)",
   );
   await expect(
-    page.getByText(new RegExp(`expire dans ${ACTIVATION_LINK_DAYS} jours`)),
+    page.getByText(new RegExp(`expire dans ${ACTIVATION_LINK_DAYS} jours?`)),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
 });
