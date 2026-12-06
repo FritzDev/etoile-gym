@@ -2,6 +2,7 @@
 
 import { LinkIcon } from "lucide-react";
 import { useState } from "react";
+import { closeInTransition } from "@/components/close-in-transition";
 import { ConfirmStep } from "@/components/confirm-step";
 import { FormError } from "@/components/form-message";
 import { Hint } from "@/components/hint";
@@ -67,7 +68,7 @@ export function LinkSection({
       result = await createLink({ userId });
     } catch {
       setPending(false);
-      setConfirming(false);
+      closeInTransition(() => setConfirming(false));
       fail(refusalMessage("failed"));
       return;
     }
@@ -75,8 +76,10 @@ export function LinkSection({
       return;
     }
 
-    setPending(false);
-    setConfirming(false);
+    closeInTransition(() => {
+      setPending(false);
+      setConfirming(false);
+    });
     if (result.status === "issued") {
       const shown = showLink(result.link);
       toast.add({

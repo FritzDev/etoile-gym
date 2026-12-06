@@ -535,3 +535,31 @@ test("a team's coach search keeps the teams list it came from", async ({
     main(page).locator("[data-team]").filter({ visible: true }),
   ).toHaveCount(25);
 });
+
+test("a filter typed right after a creation keeps its text", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Filtre équipe ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openTeams(page);
+
+  // Creating a team and typing in the filter at once: a smoke check that the
+  // typed term and the new row survive the save, not a test of the
+  // close-in-transition gap, which is one React frame too short to step into.
+  await expect(dialog(page)).toBeHidden();
+  await main(page).getByRole("button", { name: "Ajouter une équipe" }).click();
+  await dialog(page).getByLabel("Nom de l’équipe").fill(name);
+  await dialog(page).getByRole("button", { name: "Créer l’équipe" }).click();
+
+  await expect(dialog(page)).toBeHidden();
+  const filter = main(page)
+    .getByPlaceholder("Nom de l’équipe")
+    .filter({ visible: true });
+  await filter.fill(token);
+  await filter.press("Enter");
+  await expect(filter).toHaveValue(token);
+  await expect(teamRow(page, name)).toBeVisible();
+});

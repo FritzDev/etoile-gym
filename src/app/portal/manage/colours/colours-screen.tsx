@@ -8,6 +8,7 @@ import {
   RotateCcwIcon,
 } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
+import { closeInTransition } from "@/components/close-in-transition";
 import { ColourSwatch } from "@/components/colour-swatch";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldError, FormError } from "@/components/form-message";
@@ -249,8 +250,12 @@ function AddColour({ nextSortOrder }: { nextSortOrder: number }) {
       return;
     }
     if (result.status === "created") {
-      setPending(false);
-      close();
+      // The action refreshes the screen: close with that fresh render, so a
+      // reader cannot type in the filter below while it is still pending.
+      closeInTransition(() => {
+        setPending(false);
+        close();
+      });
       toast.add({ title: colourCreatedMessage, type: "success" });
     } else if (result.status === "invalid-fields") {
       fail(result.errors, Object.values(result.errors)[0] ?? "");
@@ -401,9 +406,11 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
       if (leaveWithoutAccess(result.status)) {
         return;
       }
-      setPending(false);
       if (result.status === "updated") {
-        setEditing(false);
+        closeInTransition(() => {
+          setPending(false);
+          setEditing(false);
+        });
         toast.add({ title: colourUpdatedMessage, type: "success" });
       } else if (result.status === "invalid-fields") {
         fail(result.errors, Object.values(result.errors)[0] ?? "");
@@ -426,7 +433,6 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
   async function changeState(reactivate: boolean) {
     setPending(true);
     setErrors({});
-    setConfirming(false);
     try {
       const result = reactivate
         ? await reactivateColour({ colourId: colour.id })
@@ -434,10 +440,17 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
       if (leaveWithoutAccess(result.status)) {
         return;
       }
-      setPending(false);
       if (result.status === "deactivated") {
+        closeInTransition(() => {
+          setPending(false);
+          setConfirming(false);
+        });
         toast.add({ title: colourDeactivatedMessage, type: "warning" });
       } else if (result.status === "reactivated") {
+        closeInTransition(() => {
+          setPending(false);
+          setConfirming(false);
+        });
         toast.add({ title: colourReactivatedMessage, type: "success" });
       } else if (
         result.status === "invalid" ||
@@ -451,10 +464,12 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
             ? refusalMessage(result.status)
             : colourRefusalMessage(result.status);
         fail({ form: message }, message);
+        closeInTransition(() => setConfirming(false));
       }
     } catch {
       const message = refusalMessage("failed");
       fail({ form: message }, message);
+      closeInTransition(() => setConfirming(false));
     }
   }
 

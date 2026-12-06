@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useId, useState } from "react";
+import { closeInTransition } from "@/components/close-in-transition";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldError, FormError } from "@/components/form-message";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
@@ -168,8 +169,12 @@ function AddTeam() {
       return;
     }
     if (result.status === "created") {
-      setPending(false);
-      close();
+      // The action refreshes the screen: close with that fresh render, so a
+      // reader cannot type in the filter below while it is still pending.
+      closeInTransition(() => {
+        setPending(false);
+        close();
+      });
       toast.add({ title: "Équipe créée.", type: "success" });
     } else if (result.status === "invalid-fields") {
       fail(result.errors, Object.values(result.errors)[0] ?? "");
@@ -331,9 +336,11 @@ function TeamRow({ team, from }: { team: TeamSummary; from: string }) {
       if (leaveWithoutAccess(result.status)) {
         return;
       }
-      setPending(false);
       if (result.status === "renamed") {
-        setEditing(false);
+        closeInTransition(() => {
+          setPending(false);
+          setEditing(false);
+        });
         toast.add({ title: "Équipe enregistrée.", type: "success" });
       } else if (result.status === "invalid-fields") {
         fail(result.errors, Object.values(result.errors)[0] ?? "");
@@ -356,7 +363,6 @@ function TeamRow({ team, from }: { team: TeamSummary; from: string }) {
   async function changeState(reactivate: boolean) {
     setPending(true);
     setErrors({});
-    setConfirming(false);
     try {
       const result = reactivate
         ? await reactivateTeam({ teamId: team.id })
@@ -364,10 +370,17 @@ function TeamRow({ team, from }: { team: TeamSummary; from: string }) {
       if (leaveWithoutAccess(result.status)) {
         return;
       }
-      setPending(false);
       if (result.status === "deactivated") {
+        closeInTransition(() => {
+          setPending(false);
+          setConfirming(false);
+        });
         toast.add({ title: teamDeactivatedMessage, type: "warning" });
       } else if (result.status === "reactivated") {
+        closeInTransition(() => {
+          setPending(false);
+          setConfirming(false);
+        });
         toast.add({ title: teamReactivatedMessage, type: "success" });
       } else if (
         result.status === "invalid" ||
@@ -381,10 +394,12 @@ function TeamRow({ team, from }: { team: TeamSummary; from: string }) {
             ? refusalMessage(result.status)
             : teamRefusalMessage(result.status);
         fail({ form: message }, message);
+        closeInTransition(() => setConfirming(false));
       }
     } catch {
       const message = refusalMessage("failed");
       fail({ form: message }, message);
+      closeInTransition(() => setConfirming(false));
     }
   }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useRef, useState } from "react";
+import { closeInTransition } from "@/components/close-in-transition";
 import { ConfirmStep } from "@/components/confirm-step";
 import { FormError } from "@/components/form-message";
 import { Hint } from "@/components/hint";
@@ -97,7 +98,7 @@ export function EditAccountForm({
       });
     } catch {
       setPending(false);
-      setConfirming(undefined);
+      closeInTransition(() => setConfirming(undefined));
       const message = refusalMessage("failed");
       fail({ form: message }, message);
       return;
@@ -110,8 +111,10 @@ export function EditAccountForm({
       return;
     }
 
-    setPending(false);
-    setConfirming(undefined);
+    closeInTransition(() => {
+      setPending(false);
+      setConfirming(undefined);
+    });
     if (result.status === "updated") {
       const ended = result.accessEnded ? accessEndedMessage : savedMessage;
       toast.add({

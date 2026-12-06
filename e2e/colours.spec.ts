@@ -366,6 +366,89 @@ test("a deactivated colour stays on its costume but is no longer offered", async
   await page.keyboard.press("Escape");
 });
 
+test("a filter typed right after a save keeps its text", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Filtre ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openColours(page);
+
+  // Creating a colour and typing in the filter at once: a smoke check that the
+  // typed term and the new row survive the save. It does not discriminate the
+  // close-in-transition fix, whose gap is one React frame; the pending guard in
+  // ConfirmDialog is the behaviour that has a test failing without its fix.
+  const form = await openNewColour(page);
+  await form.getByLabel("Nom de la couleur").fill(name);
+  await form.getByLabel("Ordre").fill("30");
+  await form.getByRole("button", { name: "Créer la couleur" }).click();
+
+  await expect(dialog(page)).toBeHidden();
+  const filter = main(page)
+    .getByPlaceholder("Nom de la couleur")
+    .filter({ visible: true });
+  await filter.fill(token);
+  await filter.press("Enter");
+  await expect(filter).toHaveValue(token);
+  await expect(colourRow(page, name)).toBeVisible();
+});
+
+test("a confirm dialog cannot be dismissed while its action runs", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Maintien ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openColours(page);
+  await createColour(page, name, "#556b2f");
+  await closeToasts(page);
+
+  // Hold the action's answer until this test releases it: an Escape in that
+  // time must not take the question away. The dialog closes with the fresh
+  // render instead. Releasing from the test, not a timer, leaves no timing
+  // margin that a slow CI run could exhaust.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/portal\/manage\/colours/, async (route) => {
+    if (route.request().method() === "POST") {
+      await held;
+    }
+    await route.continue();
+  });
+
+  await colourMenu(page, name).click();
+  await page.getByRole("menuitem", { name: "Désactiver" }).click();
+  await dialog(page).getByRole("button", { name: "Confirmer" }).click();
+  // The button is disabled while the action runs: put focus back on the panel,
+  // as a reader would before pressing Escape.
+  await dialog(page).focus();
+  await page.keyboard.press("Escape");
+  // Outlast the dialog's 100 ms exit animation: a panel on its way out is
+  // still "visible" for a frame, which would prove nothing.
+  await page.waitForTimeout(250);
+  try {
+    await expect(dialog(page)).toBeVisible();
+  } finally {
+    // The action waited for the whole check: let its answer through.
+    release();
+  }
+
+  await expect(
+    toast(
+      page,
+      "Couleur désactivée. Elle n’est plus proposée, mais les costumes qui l’ont la gardent.",
+    ).last(),
+  ).toBeVisible();
+  await expect(dialog(page)).toBeHidden();
+  await page.unroute(/\/portal\/manage\/colours/);
+});
+
 test("a coach cannot open the colour admin", async ({ page, accounts }) => {
   const coach = await accounts.newUser({ role: "COACH" });
   await signIn(page, coach);

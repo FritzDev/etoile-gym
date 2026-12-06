@@ -29,7 +29,9 @@ export function ConfirmDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) {
+        // An action is running: the dialog closes with its fresh render, and a
+        // stray Escape or overlay tap must not take the question away first.
+        if (!next && !pending) {
           onCancel();
         }
       }}

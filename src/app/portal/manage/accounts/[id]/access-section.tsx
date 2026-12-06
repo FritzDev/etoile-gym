@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { closeInTransition } from "@/components/close-in-transition";
 import { ConfirmStep } from "@/components/confirm-step";
 import { FormError } from "@/components/form-message";
 import { Hint } from "@/components/hint";
@@ -64,7 +65,7 @@ export function AccessSection({
       result = await action({ userId });
     } catch {
       setPending(false);
-      setConfirming(false);
+      closeInTransition(() => setConfirming(false));
       fail(refusalMessage("failed"));
       return;
     }
@@ -76,8 +77,10 @@ export function AccessSection({
       return;
     }
 
-    setPending(false);
-    setConfirming(false);
+    closeInTransition(() => {
+      setPending(false);
+      setConfirming(false);
+    });
     if (result.status === "deactivated") {
       toast.add(
         result.allLinksCancelled

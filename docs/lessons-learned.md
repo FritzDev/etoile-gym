@@ -15,18 +15,15 @@ Mistakes already made here and the rule each one gave. Read the rule in bold, th
 
 **L7 — Leave room below the last button of a screen for a toast, and let the page scroll there.** On T003 the « Compte créé. » toast covered « Terminé » on a 360 px screen, on a page that could not scroll further (`src/app/portal/layout.tsx`).
 
-**L8 — When you take someone's access away, also revoke what they could have kept to get back
-in.** On T003 deactivating an admin cancelled only their own links; a reset link they had made for another admin still worked (`src/lib/accounts/accounts.ts`).
+**L8 — When you take someone's access away, also revoke what they could have kept to get back in.** On T003 deactivating an admin cancelled only their own links; a reset link they had made for another admin still worked (`src/lib/accounts/accounts.ts`).
 
-**L9 — To keep a secret out of test output, make tests fail on purpose and search what they
-print: Playwright also quotes addresses a test never handed to it.** On T003 a failing address assertion could print an activation token a page kept in its address: `expectAddress()` (`e2e/support/links.ts`) hides what follows `?` or `#`.
+**L9 — To keep a secret out of test output, make tests fail on purpose and search what they print: Playwright also quotes addresses a test never handed to it.** On T003 a failing address assertion could print an activation token a page kept in its address: `expectAddress()` (`e2e/support/links.ts`) hides what follows `?` or `#`.
 
 **L10 — In a new worktree, check that `.husky/_` and `src/generated/prisma` exist.** On T005 `pnpm install` skipped its scripts and the worktree's hooks pointed at the main checkout: `pnpm run prepare` and `pnpm run postinstall` fixed it.
 
 **L11 — To say where a connection goes, ask the driver that connects: reading the address a second way can give another answer.** On T003 `pnpm admin:create` could show one server while changing another: the PostgreSQL driver also reads `host` and `port` from the query string (`src/lib/accounts/admin-cli.ts`).
 
-**L12 — Check the column type in the migration before casting a raw SQL parameter.** A Prisma
-`String @id @default(uuid(7))` column is `TEXT` in PostgreSQL, not `uuid`. On T006 `AND "id" <> ${exceptId}::uuid` failed with `operator does not exist: text <> uuid`.
+**L12 — Check the column type in the migration before casting a raw SQL parameter.** A Prisma `String @id @default(uuid(7))` column is `TEXT` in PostgreSQL, not `uuid`. On T006 `AND "id" <> ${exceptId}::uuid` failed with `operator does not exist: text <> uuid`.
 
 **L13 — After a client-side navigation, wait for something only the new screen shows; an element that was already visible proves nothing.** On T009 the test changed a filter while Next.js still showed the old form, so the address kept the old search (`e2e/catalogue-browse.spec.ts`).
 
@@ -44,19 +41,15 @@ print: Playwright also quotes addresses a test never handed to it.** On T003 a f
 
 **L20 — A deadline checked in the statement that takes its lock is read before the wait: take the clock from its own statement, once the lock is held.** On #18 the window was decided by the SELECT that locked its row FOR SHARE, so a confirmation held past `closesAt` still booked (`src/lib/booking/booking-window.ts`).
 
-**L21 — End-to-end tests share one database, so a test's invented records must not use a size or
-name another test asserts.** On #19 a basket test left an active « 8 ans » variant: the catalogue test then found it in the hidden previous page. Put a token in every invented label.
+**L21 — End-to-end tests share one database, so a test's invented records must not use a size or name another test asserts.** On #19 a basket test left an active « 8 ans » variant: the catalogue test then found it in the hidden previous page. Put a token in every invented label.
 
-**L22 — A test that drops "the first POST" to a Server Action's address drops the wrong action:
-name it by its payload.** On #52 the basket screen also posts its stock read there, so the stock read got the 500 and the confirmation succeeded: filter on the team name the confirmation carries (`e2e/basket.spec.ts`).
+**L22 — A test that drops "the first POST" to a Server Action's address drops the wrong action: name it by its payload.** On #52 the basket screen also posts its stock read there, so the stock read got the 500 and the confirmation succeeded: filter on the team name the confirmation carries (`e2e/basket.spec.ts`).
 
 **L23 — A delayed answer applies to the state held now, not to the snapshot taken before its request, and must leave whatever it did not consume.** On #19 the basket wrote back its pre-request copy after a confirmation, losing a size added in another page: re-read storage and keep `current - booked` (`src/lib/basket/basket.ts`). On #79 a catalogue page requested before the list was read again appended its rows to the replacement list: tag each load with the render it belongs to and drop an answer whose token changed (`src/app/portal/catalogue/catalogue-list.tsx`).
 
-**L24 — Record an async read as done only when it succeeds, and drop cached values when what they
-describe changed.** On #19 round 2 a failed stock read had already been marked read, so removing a line accepted stale availability: set the revision next to the successful answer, and start from empty when the revision changes (`src/app/portal/basket/basket-screen.tsx`).
+**L24 — Record an async read as done only when it succeeds, and drop cached values when what they describe changed.** On #19 round 2 a failed stock read had already been marked read, so removing a line accepted stale availability: set the revision next to the successful answer, and start from empty when the revision changes (`src/app/portal/basket/basket-screen.tsx`).
 
-**L25 — Order a screen's lines the way the screen next to it orders them, and never by a size
-label: as text « 10 ans » sorts before « 8 ans ».** On #20 the reservations list ordered lines by variant label while the catalogue orders by model and `Variant.sortOrder`, so the same costume read differently on the two screens (`src/lib/reservations/my-reservations.ts`): order by the columns that carry the meaning, label last.
+**L25 — Order a screen's lines the way the screen next to it orders them, and never by a size label: as text « 10 ans » sorts before « 8 ans ».** On #20 the reservations list ordered lines by variant label while the catalogue orders by model and `Variant.sortOrder`, so the same costume read differently on the two screens (`src/lib/reservations/my-reservations.ts`): order by the columns that carry the meaning, label last.
 
 **L26 — Type a refusal-message map over the actions' refusal statuses, derived from a `src/lib` result
 type that the actions and the map share, so a status without a message fails to compile instead of falling back silently.** On #20 `refusalMessage(status: string)` showed the generic failure for any unknown key (`src/lib/reservations/messages.ts`); #60 retyped the booking and catalogue maps the same way, with their result types moved into `src/lib/`, because `src/lib` must not import from `src/app`.
@@ -67,12 +60,9 @@ type that the actions and the map share, so a status without a message fails to 
 
 **L29 — In the test browser a toast never times out, so close the stack before clicking a form's last button — by slot, because the role engine cannot see the portal's buttons.** On #22 the phone and WebKit runs timed out under the stack; a `getByRole("Fermer")` loop closed nothing: address `[data-slot='toast-close']` (`e2e/returns.spec.ts`). On #64 CI a pointer click on that button waited forever while the stacking toasts moved and covered it: dispatch the button's own click (`dispatchEvent("click")`), give it a short timeout so a toast that leaves on its own cannot hold the test, and let the stack's count decide. Address a modal panel by `[data-slot='dialog-content']`, not by its role alone.
 
-**L30 — Read a multi-value form field from the `FormData` object, never from the form element.** On
-#63 `event.currentTarget.getAll("teamIds")` threw in the browser and the save sent nothing: it is
-`new FormData(form).getAll(...)`. A client exception leaves no server log; a missing toast is the sign.
+**L30 — Read a multi-value form field from the `FormData` object, never from the form element.** On #63 `event.currentTarget.getAll("teamIds")` threw in the browser and the save sent nothing: it is `new FormData(form).getAll(...)`. A client exception leaves no server log; a missing toast is the sign.
 
-**L31 — A form that shows a subset of a set must not replace the whole set: keep what it cannot
-show, and never give that field a default in the update schema.** On #63 saving an account detached a coach from a deactivated team the form hid, and an omitted `teamIds` became « remove every team ».
+**L31 — A form that shows a subset of a set must not replace the whole set: keep what it cannot show, and never give that field a default in the update schema.** On #63 saving an account detached a coach from a deactivated team the form hid, and an omitted `teamIds` became « remove every team ».
 
 **L32 — Coverage is checked per file, so a new catch or fallback needs a test for each side: all tests green can still fail CI on branches.** On #63 the race tests covered only the « name taken » path of `nameTakenByRace`, and `pnpm test:coverage` refused `src/lib/teams/teams.ts` at 77.5% branches while 1185 tests passed. A comparator shared by several screens needs a test in each screen's own file too: on #64 round 2 only my-reservations covered the new tiebreaker.
 
@@ -99,3 +89,5 @@ show, and never give that field a default in the update schema.** On #63 saving 
 **L43 — A list's default filter must leave the address out: give its option the empty value, and write the parameter only when the choice differs from the default.** On #81 the five status filters wrote `state=active` into every list address, load-more link and back link, so one view had two addresses; the active option now carries `""` and the query omits it, while a missing `state` still parses as active.
 
 **L44 — A host that caches `node_modules` can skip install scripts: generate what `postinstall` makes in the build command itself.** On #11 the first Vercel build installed in 38 ms from its cache, never ran `prisma generate`, and `next build` failed on every import of `@/generated/prisma/client`, which is untracked: `scripts/vercel-build.ts` now generates the client before building.
+
+**L45 — A dialog that is closing stays "visible" through its exit animation, so wait past it before asserting it stayed open.** On #109 round 1 the new confirm test passed without its guard because `toBeVisible` read the panel during the 100 ms close, and the disabled Confirm button had dropped focus out of the dialog: hold the action with `page.route` on a promise the test releases after its assertion (never a timer, whose margin a slow CI run can exhaust), put focus back on `[data-slot='dialog-content']`, then wait longer than the animation. A Server Action's POST carries the page's query string, so match its route with a RegExp rather than a queryless glob.
