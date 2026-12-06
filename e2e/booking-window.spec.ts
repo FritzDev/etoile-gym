@@ -6,7 +6,9 @@ import {
   type Accounts,
   expect,
   expectNoSidewaysScroll,
+  openManage,
   signIn,
+  signOut,
   test,
   toast,
 } from "./support/test.ts";
@@ -29,10 +31,7 @@ const parisInput = (date: Date) => formatParisDateTimeInput(date);
 async function openBookingWindow(page: Page, accounts: Accounts) {
   const admin = await accounts.newUser({ role: "ADMIN" });
   await signIn(page, admin);
-  await page
-    .getByRole("navigation", { name: "Menu principal" })
-    .getByRole("link", { name: "Gestion" })
-    .click();
+  await openManage(page);
   await main(page)
     .getByRole("link", { name: /Période de réservation/ })
     .click();
@@ -108,8 +107,7 @@ test("an admin sets the window, closes and reopens it, and a coach sees it", asy
   await expect(status(page, /^Les réservations ouvrent le /)).toBeVisible();
 
   // A coach reads it on the home page.
-  await button(page, "Se déconnecter").click();
-  await expect(page).toHaveURL("/sign-in");
+  await signOut(page);
   await signIn(page, await accounts.newUser({ role: "COACH" }));
   await expect(
     main(page)

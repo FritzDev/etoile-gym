@@ -2,10 +2,14 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
   type Accounts,
+  accountDialog,
   appUrl,
   expect,
   expectNoSidewaysScroll,
   fillSignIn,
+  mainNav,
+  openAccountMenu,
+  openManage,
   signIn,
   test,
   toast,
@@ -83,20 +87,28 @@ test.describe("a visitor", () => {
   }
 });
 
-test("a coach sees their menu only and cannot open the admin area", async ({
+test("a coach sees their tabs only and cannot open the admin area", async ({
   page,
   accounts,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const coach = await accounts.newUser({ role: "COACH" });
   await signIn(page, coach);
-  const menu = page.getByRole("navigation", { name: "Menu principal" });
-  await expect(menu.getByRole("link")).toHaveText([
+  await expect(mainNav(page).getByRole("link")).toHaveText([
     "Accueil",
     "Catalogue",
     "Panier",
     "Réservations",
   ]);
-  await expect(page.getByText("Coach", { exact: true })).toBeVisible();
+  // Gestion is in the account menu, and a coach does not get it there either.
+  await openAccountMenu(page);
+  await expect(
+    accountDialog(page).getByRole("link", { name: "Gestion du club" }),
+  ).toHaveCount(0);
+  await expect(
+    accountDialog(page).getByText("Coach", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await page.goto("/portal/manage");
 
@@ -130,29 +142,30 @@ test("a coach sees their menu only and cannot open the admin area", async ({
   }
 });
 
-test("an admin reaches the admin area from the menu", async ({
+test("an admin reaches the admin area from the account menu", async ({
   page,
   accounts,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   const admin = await accounts.newUser({ role: "ADMIN" });
   await signIn(page, admin);
-  const menu = page.getByRole("navigation", { name: "Menu principal" });
-  await expect(menu.getByRole("link")).toHaveText([
+  // The computer's bar has the three coach links; Gestion is not one of them.
+  await expect(mainNav(page).getByRole("link")).toHaveText([
     "Accueil",
     "Catalogue",
-    "Panier",
-    "Réservations",
-    "Gestion",
+    "Mes réservations",
   ]);
 
-  await menu.getByRole("link", { name: "Gestion" }).click();
+  await openManage(page);
 
   await expect(page).toHaveURL("/portal/manage");
   await expect(page.getByText(manageText)).toBeVisible();
-  await expect(menu.getByRole("link", { name: "Gestion" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  // The Gestion side menu marks the hub, and no tab is active.
+  await expect(
+    page
+      .getByRole("navigation", { name: "Gestion" })
+      .getByRole("link", { name: "Tableau de bord" }),
+  ).toHaveAttribute("aria-current", "page");
   await expectNoSidewaysScroll(page);
   // The same requests as a visitor's and a coach's, below and above: they do
   // carry the text for an admin, so its absence for others means something.
@@ -179,9 +192,9 @@ test.describe("a deactivated account", () => {
       data: { deactivatedAt: new Date() },
     });
 
-    await page
-      .getByRole("navigation", { name: "Menu principal" })
-      .getByRole("link", { name: "Gestion" })
+    await openAccountMenu(page);
+    await accountDialog(page)
+      .getByRole("link", { name: "Gestion du club" })
       .click();
 
     await expect(page).toHaveURL("/sign-in");

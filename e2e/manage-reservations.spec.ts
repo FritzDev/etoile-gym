@@ -9,7 +9,9 @@ import {
   type Accounts,
   expect,
   expectNoSidewaysScroll,
+  openManage,
   signIn,
+  signOut,
   test,
   toast,
 } from "./support/test.ts";
@@ -54,8 +56,7 @@ async function bookFor(
 }
 
 async function openFromManage(page: Page) {
-  const menu = page.getByRole("navigation", { name: "Menu principal" });
-  await menu.getByRole("link", { name: "Gestion" }).click();
+  await openManage(page);
   await main(page)
     .getByRole("link", { name: /Réservations/ })
     .click();
@@ -331,8 +332,7 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   ).toHaveCount(0);
 
   // A coach cannot open the admin screen, not even by typing its address.
-  await page.getByRole("button", { name: "Se déconnecter" }).click();
-  await expect(page).toHaveURL("/sign-in");
+  await signOut(page);
   await signIn(page, { ...coachOne, name: coachOneName });
   for (const path of [
     "/portal/manage/reservations",

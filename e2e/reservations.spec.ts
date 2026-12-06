@@ -6,9 +6,12 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
   type Accounts,
+  closeToasts,
   expect,
   expectNoSidewaysScroll,
+  reservationsLink,
   signIn,
+  signOut,
   test,
   toast,
 } from "./support/test.ts";
@@ -66,10 +69,8 @@ async function bookFor(
 }
 
 async function openReservations(page: Page) {
-  await page
-    .getByRole("navigation", { name: "Menu principal" })
-    .getByRole("link", { name: "Réservations" })
-    .click();
+  await closeToasts(page);
+  await reservationsLink(page).click();
   await expect(heading(page)).toBeVisible();
 }
 
@@ -249,8 +250,7 @@ test("a coach sees only their own reservations", async ({ page, accounts }) => {
   await expectNoSidewaysScroll(page);
 
   // An admin who booked nothing sees the empty list, not another coach's.
-  await page.getByRole("button", { name: "Se déconnecter" }).click();
-  await expect(page).toHaveURL("/sign-in");
+  await signOut(page);
   await signIn(page, admin);
   await openReservations(page);
   await expect(cards(page)).toHaveCount(0);

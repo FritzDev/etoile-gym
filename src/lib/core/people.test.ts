@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { activeTeams, byTeamName, type PersonTeam } from "./people";
+import {
+  activeTeams,
+  byTeamName,
+  initialsFor,
+  type PersonTeam,
+} from "./people";
 
 const team = (name: string, deactivated = false): PersonTeam => ({
   id: name,
@@ -35,5 +40,18 @@ describe("activeTeams", () => {
   test("has nothing to show for no active team", () => {
     expect(activeTeams([])).toEqual([]);
     expect(activeTeams([team("Minimes", true)])).toEqual([]);
+  });
+});
+
+describe("initialsFor", () => {
+  test("takes the first letter of the first two words", () => {
+    expect(initialsFor("Camille Exemple")).toBe("CE");
+    expect(initialsFor("  dominique   exemple ")).toBe("DE");
+  });
+
+  test("handles one word, accents and repeated spaces", () => {
+    expect(initialsFor("Élodie")).toBe("É");
+    expect(initialsFor("Noa")).toBe("N");
+    expect(initialsFor("")).toBe("");
   });
 });

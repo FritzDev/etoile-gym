@@ -11,7 +11,12 @@ import type { Role } from "@/generated/prisma/enums";
 import { auth } from "@/lib/auth/auth";
 import { describeError } from "@/lib/core/log";
 
-export type CurrentUser = { id: string; name: string; role: Role };
+export type CurrentUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+};
 
 export async function readCurrentUser(
   requestHeaders: Headers,
@@ -28,12 +33,12 @@ export async function readCurrentUser(
   if (!result || result.user.deactivatedAt) {
     return null;
   }
-  const { id, name, role } = result.user;
+  const { id, name, email, role } = result.user;
   // Anything but a known role gets no access.
   if (role !== "ADMIN" && role !== "COACH") {
     return null;
   }
-  return { id, name, role };
+  return { id, name, email, role };
 }
 
 // cache() only avoids a second lookup while one request is rendered. Nothing is

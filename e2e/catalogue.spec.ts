@@ -4,8 +4,10 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import {
   type Accounts,
+  closeToasts,
   expect,
   expectNoSidewaysScroll,
+  openManage,
   signIn,
   test,
   toast,
@@ -41,10 +43,7 @@ async function signedInAdmin(page: Page, accounts: Accounts) {
 }
 
 async function openCatalogue(page: Page) {
-  await page
-    .getByRole("navigation", { name: "Menu principal" })
-    .getByRole("link", { name: "Gestion" })
-    .click();
+  await openManage(page);
   await main(page)
     .getByRole("link", { name: /Catalogue/ })
     .click();
@@ -63,6 +62,8 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await expect(heading(page, "Ajouter un costume")).toBeVisible();
   await button(page, "Créer le costume").click();
   await expect(shown(page, "Saisissez un nom.")).toBeVisible();
+  // The toast covers the colour list on a phone (docs/lessons-learned.md, L29).
+  await closeToasts(page);
 
   // Invisible characters and a no-break space disappear from the name.
   await field(page, "Nom").fill("  Tutus\u200B d’essai ");

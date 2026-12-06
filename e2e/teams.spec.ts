@@ -9,7 +9,10 @@ import {
   closeToasts,
   expect,
   expectNoSidewaysScroll,
+  openManage,
+  reservationsLink,
   signIn,
+  signOut,
   test,
   toast,
 } from "./support/test.ts";
@@ -17,10 +20,6 @@ import {
 const main = (page: Page) => page.getByRole("main");
 const heading = (page: Page, name: string | RegExp) =>
   page.getByRole("heading", { level: 1, name });
-const menu = (page: Page, name: string) =>
-  page
-    .getByRole("navigation", { name: "Menu principal" })
-    .getByRole("link", { name, exact: true });
 const teamRow = (page: Page, name: string) =>
   main(page)
     .locator("[data-team]")
@@ -56,7 +55,7 @@ const manageLink = (page: Page, name: string) =>
     .filter({ visible: true });
 
 async function openTeams(page: Page) {
-  await menu(page, "Gestion").click();
+  await openManage(page);
   await expect(heading(page, "Gestion")).toBeVisible();
   await manageLink(page, "Équipes").click();
   await expect(heading(page, "Équipes")).toBeVisible();
@@ -140,13 +139,8 @@ async function addToBasket(
 }
 
 async function openBasket(page: Page) {
-  await menu(page, "Panier").click();
+  await page.getByRole("link", { name: "Voir le panier" }).click();
   await expect(heading(page, "Panier")).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await page.getByRole("button", { name: "Se déconnecter" }).click();
-  await expect(page).toHaveURL("/sign-in");
 }
 
 test("an admin keeps teams, links a coach, and the coach books for it", async ({
@@ -338,7 +332,7 @@ test("an admin linked to a team books for it like a coach", async ({
   });
   expect(reservation.teamId).toBe(team.id);
   expect(reservation.teamName).toBe(teamName);
-  await menu(page, "Réservations").click();
+  await reservationsLink(page).click();
   await expect(heading(page, "Mes réservations")).toBeVisible();
   await expect(
     main(page).locator("[data-reservation]").filter({ hasText: teamName }),

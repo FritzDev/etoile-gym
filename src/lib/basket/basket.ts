@@ -249,6 +249,10 @@ export function basketStorageKey(userId: string) {
   return `basket:v1:${userId}`;
 }
 
+// The shell listens to this event to keep the tab bar's count current without a
+// reload. A write in the same tab does not fire the browser's "storage" event.
+export const BASKET_CHANGED_EVENT = "basket:changed";
+
 export function readBasket(storage: BasketStorage, userId: string): Basket {
   try {
     const stored = storage.getItem(basketStorageKey(userId));
@@ -266,6 +270,9 @@ export function writeBasket(
 ) {
   try {
     storage.setItem(basketStorageKey(userId), JSON.stringify(basket));
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(BASKET_CHANGED_EVENT));
+    }
   } catch {
     // Storage can be blocked or full: only persistence is lost.
   }

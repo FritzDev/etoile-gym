@@ -8,9 +8,12 @@ import {
 } from "./support/links.ts";
 import {
   type Accounts,
+  accountDialog,
+  closeToasts,
   expect,
   expectNoSidewaysScroll,
   fillSignIn,
+  openAccountMenu,
   signIn,
   test,
   toast,
@@ -59,7 +62,11 @@ test("a coach activates their account, signs in and signs out", async ({
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
 
-  await page.getByRole("button", { name: "Se déconnecter" }).click();
+  await closeToasts(page);
+  await openAccountMenu(page);
+  await accountDialog(page)
+    .getByRole("button", { name: "Se déconnecter" })
+    .click();
 
   await expectAddress(page, "/sign-in");
   await expect(toast(page, "Déconnexion réussie.")).toBeVisible();
