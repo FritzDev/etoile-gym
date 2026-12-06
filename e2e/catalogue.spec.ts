@@ -303,7 +303,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await button(page, "Supprimer la photo").click();
   const dialog = page.locator("[data-slot='dialog-content']");
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Confirmer" }).click();
+  await dialog.getByRole("button", { name: "Supprimer la photo" }).click();
   await expect(shown(page, "Photo supprimée.")).toBeVisible();
   await expect(preview.locator('[data-photo="placeholder"]')).toBeVisible();
   expect(
