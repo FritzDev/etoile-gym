@@ -120,17 +120,97 @@ const row = (page: Page, email: string): Locator =>
 // The list reads one page at a time, so a test finds its account by searching
 // for it, as an admin would.
 async function findAccount(page: Page, email: string) {
-  await main(page)
+  const field = main(page)
     .getByPlaceholder("Nom ou adresse e-mail")
-    .filter({ visible: true })
-    .fill(email);
-  await main(page)
-    .getByRole("button", { name: "Rechercher" })
-    .filter({ visible: true })
-    .click();
+    .filter({ visible: true });
+  await field.fill(email);
+  // The field is the form's only control that submits: Enter is the search.
+  await field.press("Enter");
   const found = row(page, email);
   await expect(found).toBeVisible();
   return found;
+}
+
+// The state filter is a select on a computer and a choice on a phone, as the
+// boards draw them (docs/design/redesign/mock/Accounts.dc.html).
+// The filters stream with the list: wait for the layout's own controls before
+// asking which one it drew.
+async function waitForAccountFilters(page: Page) {
+  await expect
+    .poll(async () => {
+      const select = main(page).getByLabel("Statut").filter({ visible: true });
+      if ((await select.count()) > 0) {
+        return true;
+      }
+      return (
+        (await main(page)
+          .getByRole("navigation", { name: "Filtres des comptes" })
+          .count()) > 0
+      );
+    })
+    .toBe(true);
+}
+
+async function setAccountState(
+  page: Page,
+  state: "active" | "deactivated" | "all",
+) {
+  await waitForAccountFilters(page);
+  const select = main(page).getByLabel("Statut").filter({ visible: true });
+  if ((await select.count()) > 0) {
+    await select.selectOption(state === "active" ? "" : state);
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("state"))
+      .toBe(state === "active" ? null : state);
+    return;
+  }
+  const label = state === "deactivated" ? "Désactivés" : "Tous";
+  await main(page)
+    .getByRole("link", { name: label, exact: true })
+    .filter({ visible: true })
+    .click();
+  // The same choice is a hidden field of the search form: wait for the page
+  // that carries it, or the next search would submit the previous state.
+  await expectAccountState(page, state);
+}
+
+async function expectAccountState(
+  page: Page,
+  state: "active" | "deactivated" | "all",
+) {
+  const select = main(page).getByLabel("Statut").filter({ visible: true });
+  if ((await select.count()) > 0) {
+    await expect(select).toHaveValue(state === "active" ? "" : state);
+    return;
+  }
+  const label = state === "deactivated" ? "Désactivés" : "Tous";
+  await expect(
+    main(page)
+      .getByRole("link", { name: label, exact: true })
+      .filter({ visible: true }),
+  ).toHaveAttribute("aria-current", "page");
+}
+
+// The role filter is the second select on a computer; on a phone it is one of
+// the choices above the list.
+async function setAccountRole(page: Page, role: "all" | "ADMIN" | "COACH") {
+  await waitForAccountFilters(page);
+  const select = main(page).getByLabel("Rôle").filter({ visible: true });
+  if ((await select.count()) > 0) {
+    await select.selectOption(role === "all" ? "" : role);
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("role"))
+      .toBe(role === "all" ? null : role);
+    return;
+  }
+  const label =
+    role === "COACH" ? "Coachs" : role === "ADMIN" ? "Gestionnaires" : "Tous";
+  const choice = main(page)
+    .getByRole("link", { name: label, exact: true })
+    .filter({ visible: true });
+  await choice.click();
+  // The role is a hidden field of the phone's search form too.
+  await expect(choice).toHaveAttribute("aria-current", "page");
 }
 
 test("an admin adds an account, shares its link, and the person activates it", async ({
@@ -178,7 +258,7 @@ test("an admin adds an account, shares its link, and the person activates it", a
   await expectBrowserForgets(page, link);
   await expectNoSidewaysScroll(page);
 
-  await main(page).getByRole("link", { name: "Comptes" }).click();
+  await main(page).getByRole("link", { name: "Retour aux comptes" }).click();
   await expect(await findAccount(page, person.email)).toContainText(
     "En attente d’activation",
   );
@@ -194,6 +274,50 @@ test("an admin adds an account, shares its link, and the person activates it", a
   await page.reload();
   await expect(await findAccount(page, person.email)).toContainText("Actif");
   expect(carriesToken(link)).toBe(false);
+});
+
+// The search, the role and the state stay in the address, each screen with the
+// controls its board draws (docs/design/redesign/mock/Accounts*.dc.html).
+test("the search, role and state filters narrow the list and keep each other", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const coach = await accounts.newUser();
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  const coachName = `Camille Coach ${token}`;
+  const adminName = `Alex Gestion ${token}`;
+  await accounts.client.user.update({
+    where: { id: coach.id },
+    data: { name: coachName, deactivatedAt: new Date() },
+  });
+  await accounts.client.user.update({
+    where: { id: admin.id },
+    data: { name: adminName },
+  });
+
+  await signedInAdmin(page, accounts);
+  await page.goto(`${accountsPath}?q=${token}`);
+  // Active accounts only: the deactivated coach is not read by default.
+  await expect(row(page, admin.email)).toBeVisible();
+  await expect(row(page, coach.email)).toHaveCount(0);
+
+  await setAccountRole(page, "COACH");
+  await expect(
+    main(page).getByText("Aucun compte ne correspond à cette recherche."),
+  ).toBeVisible();
+
+  await setAccountRole(page, "all");
+  await expect(row(page, admin.email)).toBeVisible();
+
+  await setAccountState(page, "deactivated");
+  await expect(row(page, coach.email)).toBeVisible();
+  await expect(row(page, admin.email)).toHaveCount(0);
+  // The last search and the chosen state are still in the address.
+  const address = new URL(page.url());
+  expect(address.searchParams.get("q")).toBe(token);
+  expect(address.searchParams.get("state")).toBe("deactivated");
+  await expectNoSidewaysScroll(page);
 });
 
 // Next.js keeps the pages left behind, hidden and with their state. Without
@@ -257,7 +381,7 @@ test.describe("a new link is gone", () => {
     await button(page, "Créer un lien de réinitialisation").click();
     const link = await readNewLink(page, appUrl);
 
-    await main(page).getByRole("link", { name: "Comptes" }).click();
+    await main(page).getByRole("link", { name: "Retour aux comptes" }).click();
     await expect(heading(page, "Comptes")).toBeVisible();
     await expectBrowserForgets(page, link);
     await page.goBack();
@@ -450,11 +574,11 @@ test.describe("copying and sharing the link", () => {
     await expect(toast(page, copied)).toBeVisible();
     expect(await handedOver(page, "copy")).toBe(true);
 
-    await button(page, "Partager").click();
+    await button(page, "Partager le lien").click();
     await expect(toast(page, shared)).toBeVisible();
     expect(await handedOver(page, "share")).toBe(true);
     // Both buttons are big enough for a thumb.
-    for (const name of ["Copier le lien", "Partager"]) {
+    for (const name of ["Copier le lien", "Partager le lien"]) {
       const box = await button(page, name).boundingBox();
       expect(box?.height).toBeGreaterThanOrEqual(44);
     }
@@ -470,7 +594,7 @@ test.describe("copying and sharing the link", () => {
     await addAccount(page);
 
     await expect(button(page, "Copier le lien")).toBeVisible();
-    await expect(button(page, "Partager")).toHaveCount(0);
+    await expect(button(page, "Partager le lien")).toHaveCount(0);
   });
 
   for (const copy of ["fails", "missing"] as const) {
@@ -509,7 +633,7 @@ test.describe("copying and sharing the link", () => {
     await signedInAdmin(page, accounts);
     await addAccount(page);
 
-    await button(page, "Partager").click();
+    await button(page, "Partager le lien").click();
     // The copy toast comes after: by then a share toast would be there too.
     await button(page, "Copier le lien").click();
 
@@ -523,7 +647,7 @@ test.describe("copying and sharing the link", () => {
     await signedInAdmin(page, accounts);
     await addAccount(page);
 
-    await button(page, "Partager").click();
+    await button(page, "Partager le lien").click();
 
     await expect(toast(page, shareFailed)).toBeVisible();
     await expect(main(page).getByRole("alert")).toHaveText(shareFailed);
@@ -660,12 +784,9 @@ test("deactivating signs the coach out, and reactivating needs a new link", asyn
   ).toBeVisible();
   // The list shows the active accounts by default: the deactivated row leaves
   // it, and is read only when the status filter asks for it.
-  await main(page).getByRole("link", { name: "Comptes" }).click();
+  await main(page).getByRole("link", { name: "Retour aux comptes" }).click();
   await expect(row(page, coach.email)).toHaveCount(0);
-  await main(page)
-    .getByLabel("Statut")
-    .filter({ visible: true })
-    .selectOption("deactivated");
+  await setAccountState(page, "deactivated");
   await expect(await findAccount(page, coach.email)).toContainText("Désactivé");
 
   // Reactivate it from the list, without losing the filter.
@@ -683,13 +804,8 @@ test("deactivating signs the coach out, and reactivating needs a new link", asyn
   await expect(
     main(page).getByText("Aucun compte ne correspond à cette recherche."),
   ).toBeVisible();
-  await expect(
-    main(page).getByLabel("Statut").filter({ visible: true }),
-  ).toHaveValue("deactivated");
-  await main(page)
-    .getByLabel("Statut")
-    .filter({ visible: true })
-    .selectOption("");
+  await expectAccountState(page, "deactivated");
+  await setAccountState(page, "active");
   await (await findAccount(page, coach.email)).getByRole("link").click();
 
   await expect(onScreen(page, "En attente d’activation")).toBeVisible();
@@ -787,7 +903,7 @@ test.describe("editing an account", () => {
     await expect(toast(page, saved)).toBeVisible();
     await expect(heading(page, name)).toBeVisible();
     await expect(page.getByLabel("Nom", { exact: true })).toHaveValue(name);
-    await main(page).getByRole("link", { name: "Comptes" }).click();
+    await main(page).getByRole("link", { name: "Retour aux comptes" }).click();
     await expect(await findAccount(page, coach.email)).toContainText(name);
   });
 
@@ -1185,7 +1301,7 @@ test("long names and emails fit a narrow phone", async ({ page, accounts }) => {
   await button(page, "Désactiver le compte").click();
   await expectNoSidewaysScroll(page);
   await button(page, "Garder").click();
-  await main(page).getByRole("link", { name: "Comptes" }).click();
+  await main(page).getByRole("link", { name: "Retour aux comptes" }).click();
   await expect(await findAccount(page, person.email)).toBeVisible();
   await expectNoSidewaysScroll(page);
 });
@@ -1201,7 +1317,7 @@ test("a label still reaches its field after moving between account forms", async
   await page.goto(accountsPath);
   await main(page).getByRole("link", { name: "Ajouter un compte" }).click();
   await expect(heading(page, "Ajouter un compte")).toBeVisible();
-  await main(page).getByRole("link", { name: "Comptes" }).click();
+  await main(page).getByRole("link", { name: "Retour aux comptes" }).click();
   await (await findAccount(page, coach.email)).getByRole("link").click();
   await expect(heading(page, coach.name)).toBeVisible();
 

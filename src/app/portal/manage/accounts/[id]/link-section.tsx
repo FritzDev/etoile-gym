@@ -1,7 +1,7 @@
 "use client";
 
 import { LinkIcon } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { closeInTransition } from "@/components/close-in-transition";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormError } from "@/components/form-message";
@@ -35,14 +35,18 @@ export function LinkSection({
   userId,
   name,
   kind,
+  status,
   replacesLink,
 }: {
   userId: string;
   name: string;
   kind: LinkKind;
+  // The unused link already there, if any, and when it expires.
+  status: string | null;
   // Whether a link that still works would be cancelled.
   replacesLink: boolean;
 }) {
+  const titleId = useId();
   const hydrated = useHydrated();
   const { link, awaitLink, forget } = useNewLink();
   const [pending, setPending] = useState(false);
@@ -99,11 +103,25 @@ export function LinkSection({
   }
 
   return (
-    <div className="grid gap-3">
+    <section
+      aria-labelledby={titleId}
+      className="grid gap-3 rounded-2xl border-2 border-brand bg-card p-4 lg:p-5"
+    >
+      <h2
+        id={titleId}
+        className="font-heading text-[15px] font-semibold text-primary lg:text-base"
+      >
+        Lien pour le mot de passe
+      </h2>
       <Hint>{explanations[kind]}</Hint>
+      {status ? (
+        <p className="text-[13px] leading-relaxed text-muted-foreground">
+          {status}
+        </p>
+      ) : null}
       <FormError message={error} />
       <Button
-        className="h-11 w-full"
+        className="h-12 w-full"
         disabled={!hydrated || pending}
         onClick={replacesLink ? () => setConfirming(true) : create}
       >
@@ -123,6 +141,6 @@ export function LinkSection({
         onConfirm={create}
         onCancel={() => setConfirming(false)}
       />
-    </div>
+    </section>
   );
 }

@@ -1,6 +1,10 @@
 "use client";
 
-import { MoreHorizontalIcon, RotateCcwIcon } from "lucide-react";
+import {
+  ChevronRightIcon,
+  MoreHorizontalIcon,
+  RotateCcwIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
@@ -24,6 +28,7 @@ import {
 import { itemHref, listHref } from "@/lib/core/list-url";
 import { ListMore, useListPages } from "../../list-pages";
 import { loadAccountsPage } from "../../list-pages.actions";
+import { AccountAvatar } from "./account-avatar";
 import { StateBadge } from "./account-badges";
 import { reactivateAccount } from "./actions";
 
@@ -67,12 +72,12 @@ export function AccountsList({
   });
 
   return (
-    <>
-      <p className="text-sm text-muted-foreground" aria-live="polite">
+    <div>
+      <p className="px-4 pt-3 text-sm text-muted-foreground" aria-live="polite">
         {list.items.length} compte{list.items.length > 1 ? "s" : ""}
         {list.nextCursor === null ? "" : " affichés"}
       </p>
-      <ul className="grid gap-2">
+      <ul className="divide-y divide-border">
         {list.items.map((account) => (
           <AccountRow
             key={account.id}
@@ -82,8 +87,10 @@ export function AccountsList({
           />
         ))}
       </ul>
-      <ListMore list={list} nextHref={href(list.pages + 1)} />
-    </>
+      <div className="grid gap-2 p-4">
+        <ListMore list={list} nextHref={href(list.pages + 1)} />
+      </div>
+    </div>
   );
 }
 
@@ -128,25 +135,35 @@ function AccountRow({
   }
 
   return (
-    <li className="rounded-lg border">
-      <div className="flex items-center gap-2">
+    <li>
+      <div className="flex items-center gap-1 pr-2">
         <Link
           href={itemHref(base, account.id, from)}
-          className="grid min-w-0 flex-1 gap-1 p-3 hover:bg-muted"
+          className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-3 hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50"
         >
-          <PersonSummary
-            name={account.name}
-            personRole={account.role}
-            teams={account.teams}
-            suffix={account.id === currentUserId ? " (vous)" : null}
-          />
-          <span className="break-all text-muted-foreground">
-            {account.email}
+          <AccountAvatar name={account.name} />
+          <span className="grid min-w-0 flex-1 gap-1">
+            <PersonSummary
+              name={account.name}
+              personRole={account.role}
+              teams={account.teams}
+              suffix={account.id === currentUserId ? " (vous)" : null}
+              className="text-[14px]"
+            />
+            <span className="break-all text-[13px] text-muted-foreground">
+              {account.email}
+            </span>
+            {account.link ? (
+              <span className="text-[13px] text-muted-foreground">
+                {linkStatus(account)}
+              </span>
+            ) : null}
+            <StateBadge state={account.state} className="justify-self-start" />
           </span>
-          <StateBadge state={account.state} />
-          {account.link ? (
-            <span className="text-muted-foreground">{linkStatus(account)}</span>
-          ) : null}
+          <ChevronRightIcon
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground"
+          />
         </Link>
         {account.state === "deactivated" ? (
           <DropdownMenu>
@@ -157,7 +174,7 @@ function AccountRow({
                   type="button"
                   variant="ghost"
                   size="icon-lg"
-                  className="mr-2 size-11 shrink-0"
+                  className="size-11 shrink-0"
                 />
               }
             >
@@ -178,7 +195,7 @@ function AccountRow({
         ) : null}
       </div>
       {error ? (
-        <p role="alert" className="px-3 pb-3 text-sm text-destructive">
+        <p role="alert" className="px-4 pb-3 text-sm text-destructive">
           {error}
         </p>
       ) : null}

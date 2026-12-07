@@ -167,7 +167,7 @@ export function EditAccountForm({
         {confirming ? null : (
           <Button
             type="submit"
-            className="h-11 w-full"
+            className="h-12 w-full lg:w-fit lg:min-w-40 lg:justify-self-end"
             disabled={!hydrated || pending}
           >
             {pending ? "Enregistrement…" : "Enregistrer"}
