@@ -17,12 +17,16 @@ import { availableCountLabel } from "@/lib/catalogue/messages";
 export function BasketLineRow({
   line,
   known,
+  loading,
   pending,
   onQuantity,
   onRemove,
 }: {
   line: BasketLine;
   known?: BasketAvailabilityLine;
+  // A read is running: a line it has not answered for yet is being read, not
+  // unknown.
+  loading: boolean;
   pending: boolean;
   onQuantity: (quantity: number) => void;
   onRemove: () => void;
@@ -81,7 +85,7 @@ export function BasketLineRow({
           </span>
         ) : known === undefined ? (
           <span className="text-right text-sm text-muted-foreground">
-            Stock inconnu
+            {loading ? "Lecture du stock…" : "Stock inconnu"}
           </span>
         ) : null}
       </div>

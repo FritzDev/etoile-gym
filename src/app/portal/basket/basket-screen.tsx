@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { PlusIcon, ShoppingBasketIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -115,6 +116,18 @@ export function BasketScreen({
   // removing a line does not read every remaining line again.
   const lastStockRevision = useRef<number | null>(null);
   const readVariantIds = useRef<Set<string>>(new Set());
+  // The result replaces the form, and « Vérifier le panier » replaces the
+  // result: focus has to go somewhere on both swaps instead of the document.
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  const linesHeading = useRef<HTMLHeadingElement>(null);
+
+  // The heading only exists once the result is rendered: focus it there. The
+  // verify button moves focus back itself, before it unmounts.
+  useEffect(() => {
+    if (result) {
+      resultHeading.current?.focus();
+    }
+  }, [result]);
 
   useLeaveScreen(() => {
     setErrors({});
@@ -458,9 +471,15 @@ export function BasketScreen({
   );
   const windowId = `${id}window`;
   const noTeam = loaded && teams.length === 0;
-  const showForm =
-    loaded && basket.lines.length > 0 && teams.length > 0 && result === null;
+  const hasPicker = teams.length > 0;
+  const showHint = loaded && basket.lines.length > 0;
+  const showForm = showHint && hasPicker && result === null;
+  const hasSideBottom = showForm || showHint;
 
+  // On a phone the lines come before the form in the DOM, so the tab order is
+  // the order of what is confirmed; the form is fixed at the bottom anyway.
+  // On a computer the picker and the form share one side panel, split around
+  // the lines section, which stays in the first column.
   return (
     <div className="grid gap-4 pb-24 lg:pb-0">
       {noTeam ? (
@@ -470,70 +489,41 @@ export function BasketScreen({
       ) : null}
 
       {result ? (
-        <ConfirmationResult result={result} onVerify={() => setResult(null)} />
+        <ConfirmationResult
+          result={result}
+          onVerify={() => {
+            setResult(null);
+            linesHeading.current?.focus();
+          }}
+          headingRef={resultHeading}
+        />
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start lg:gap-6">
-        <div className="contents lg:col-start-2 lg:row-start-1 lg:grid lg:gap-4 lg:rounded-2xl lg:border lg:border-border lg:bg-card lg:p-5">
-          {teams.length > 0 ? (
-            <div className="order-1 lg:order-none">
-              <TeamPicker
-                teams={teams}
-                teamId={basket.teamId}
-                pending={pending}
-                error={errors.teamId}
-                notice={teamNotice}
-                onChange={changeTeam}
-              />
-            </div>
-          ) : null}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start lg:gap-x-6 lg:gap-y-0">
+        {hasPicker ? (
+          <div
+            className={cn(
+              "order-1 lg:order-none lg:col-start-2 lg:row-start-1 lg:border lg:border-border lg:bg-card lg:p-5",
+              hasSideBottom
+                ? "lg:rounded-t-2xl lg:border-b-0"
+                : "lg:rounded-2xl",
+            )}
+          >
+            <TeamPicker
+              teams={teams}
+              teamId={basket.teamId}
+              pending={pending}
+              error={errors.teamId}
+              notice={teamNotice}
+              onChange={changeTeam}
+            />
+          </div>
+        ) : null}
 
-          {showForm ? (
-            <form
-              method="post"
-              noValidate
-              onSubmit={submit}
-              className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 order-2 grid gap-2.5 border-t border-border bg-card px-4 pt-3 pb-3 lg:static lg:z-auto lg:order-none lg:border-0 lg:bg-transparent lg:p-0"
-            >
-              <div className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="text-muted-foreground">
-                  {pieceCount(linePieces)} pour
-                </span>
-                <span className="min-w-0 truncate font-semibold">
-                  {selectedTeam?.name ?? "Choisissez une équipe"}
-                </span>
-              </div>
-
-              <FormError message={errors.form ?? errors.basket} />
-
-              <Hint
-                tone={bookingWindow.state === "open" ? "info" : "warning"}
-                className="p-2.5 text-[13px]"
-              >
-                <span id={windowId}>
-                  {bookingWindowStatusMessage(bookingWindow)}
-                </span>
-              </Hint>
-
-              <Button
-                type="submit"
-                className="h-12 w-full text-base"
-                disabled={!canConfirm}
-                aria-describedby={windowId}
-              >
-                {pending ? "Confirmation…" : "Confirmer la réservation"}
-              </Button>
-            </form>
-          ) : null}
-
-          {loaded && basket.lines.length > 0 ? (
-            <div className="order-3 lg:order-none">
-              <Hint className="text-[13px]">{basketHoldsNoStockMessage}</Hint>
-            </div>
-          ) : null}
-        </div>
-
-        <section className="order-2 min-w-0 lg:order-none lg:col-start-1 lg:row-span-3 lg:row-start-1">
+        <section className="order-2 min-w-0 lg:order-none lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <h2 ref={linesHeading} tabIndex={-1} className="sr-only outline-none">
+            Lignes du panier
+          </h2>
           {!loaded ? (
             <BasketSkeleton />
           ) : basket.lines.length === 0 ? (
@@ -552,6 +542,7 @@ export function BasketScreen({
                       key={line.variantId}
                       line={line}
                       known={availability.byId[line.variantId]}
+                      loading={availability.status === "loading"}
                       pending={pending}
                       onQuantity={(quantity) =>
                         changeQuantity(line.variantId, quantity)
@@ -571,6 +562,57 @@ export function BasketScreen({
             </Card>
           )}
         </section>
+
+        {hasSideBottom ? (
+          <div
+            className={cn(
+              "order-3 lg:order-none lg:col-start-2 lg:row-start-2 lg:grid lg:gap-4 lg:border lg:border-border lg:bg-card lg:px-5 lg:py-5",
+              hasPicker ? "lg:rounded-b-2xl lg:border-t-0" : "lg:rounded-2xl",
+            )}
+          >
+            {showForm ? (
+              <form
+                method="post"
+                noValidate
+                onSubmit={submit}
+                className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 grid gap-2.5 border-t border-border bg-card px-4 pt-3 pb-3 lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0"
+              >
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="text-muted-foreground">
+                    {pieceCount(linePieces)} pour
+                  </span>
+                  <span className="min-w-0 truncate font-semibold">
+                    {selectedTeam?.name ?? "Choisissez une équipe"}
+                  </span>
+                </div>
+
+                <FormError message={errors.form ?? errors.basket} />
+
+                <Hint
+                  tone={bookingWindow.state === "open" ? "info" : "warning"}
+                  className="p-2.5 text-[13px]"
+                >
+                  <span id={windowId}>
+                    {bookingWindowStatusMessage(bookingWindow)}
+                  </span>
+                </Hint>
+
+                <Button
+                  type="submit"
+                  className="h-12 w-full text-base"
+                  disabled={!canConfirm}
+                  aria-describedby={windowId}
+                >
+                  {pending ? "Confirmation…" : "Confirmer la réservation"}
+                </Button>
+              </form>
+            ) : null}
+
+            {showHint ? (
+              <Hint className="text-[13px]">{basketHoldsNoStockMessage}</Hint>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </div>
   );

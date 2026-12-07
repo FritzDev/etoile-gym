@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { CheckIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
+import type { Ref } from "react";
 import { StatusBadge } from "@/components/status-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -44,9 +45,12 @@ const outcomeLabels: Record<LineOutcome["status"], string> = {
 export function ConfirmationResult({
   result,
   onVerify,
+  headingRef,
 }: {
   result: ResultView;
   onVerify: () => void;
+  // Focus lands on the heading when the result replaces the form.
+  headingRef?: Ref<HTMLHeadingElement>;
 }) {
   const bookedPieces = result.lines.reduce(
     (total, { outcome }) =>
@@ -72,7 +76,11 @@ export function ConfirmationResult({
             <Icon className="size-7" />
           </span>
           <div className="grid gap-1">
-            <h2 className="font-heading text-[22px] font-bold tracking-tight text-primary lg:text-2xl">
+            <h2
+              ref={headingRef}
+              tabIndex={-1}
+              className="font-heading text-[22px] font-bold tracking-tight text-primary outline-none lg:text-2xl"
+            >
               {nothingBooked
                 ? "Aucune ligne réservée"
                 : `${pieceCount(bookedPieces)} ${
@@ -150,12 +158,16 @@ export function ConfirmationResult({
 }
 
 function subtitle(result: ResultView) {
-  const team = result.teamName === "" ? "" : `Pour ${result.teamName}. `;
   switch (result.status) {
-    case "booked":
+    case "booked": {
+      const team = result.teamName === "" ? "" : `Pour ${result.teamName}. `;
       return `${team}Voici ce qui a été réservé.`;
+    }
     case "already-booked":
-      return `${team}Cette demande avait déjà été réservée. Voici le premier résultat.`;
+      // The stored reservation's team is not in the answer: the team picked in
+      // the basket now may differ from the one that was booked, so no team is
+      // named here.
+      return "Cette demande avait déjà été réservée. Voici le premier résultat.";
     case "nothing-booked":
       return "Aucune ligne n’a été réservée. Vérifiez le panier.";
   }

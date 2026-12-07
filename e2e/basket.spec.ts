@@ -87,6 +87,14 @@ async function addFromModel(
   ).toBeVisible();
 }
 
+// The radio itself is sr-only: the coach taps the chip around it, so the test
+// clicks that label rather than the clipped input.
+async function chooseTeam(page: Page, name: string) {
+  const radio = main(page).getByRole("radio", { name, exact: true });
+  await radio.locator("..").click();
+  await expect(radio).toBeChecked();
+}
+
 async function openBasket(page: Page) {
   // From a costume's focused screen the tab bar is hidden: its own link is the
   // way to the basket (docs/DECISIONS.md, 055). From a tab screen, the tab bar
@@ -126,7 +134,29 @@ test("a basket with a short line books the rest and keeps what is left", async (
   await addFromModel(page, model.id, modelName, shortLabel, 3);
   await addFromModel(page, model.id, modelName, enoughLabel, 2);
 
+  // Hold the stock read: while it runs, the lines say they are being read, not
+  // that the stock is unknown.
+  let releaseStock!: () => void;
+  const heldStock = new Promise<void>((resolve) => {
+    releaseStock = resolve;
+  });
+  await page.route("**/portal/basket", async (route) => {
+    const request = route.request();
+    const body = request.postDataBuffer()?.toString("utf8") ?? "";
+    if (request.method() === "POST" && body.includes("variantIds")) {
+      await heldStock;
+    }
+    await route.continue();
+  });
   await openBasket(page);
+  await expect(basketLines(page).getByText("Lecture du stock…")).toHaveCount(2);
+  releaseStock();
+  await expect(
+    basketLines(page)
+      .filter({ hasText: shortLabel })
+      .getByText("2 disponibles"),
+  ).toBeVisible();
+  await page.unroute("**/portal/basket");
   await expect(
     main(page)
       .getByRole("note")
@@ -169,11 +199,13 @@ test("a basket with a short line books the rest and keeps what is left", async (
       .getByText("2 disponibles"),
   ).toBeVisible();
 
-  await main(page).getByRole("radio", { name: teamName, exact: true }).check();
+  await chooseTeam(page, teamName);
   await page.getByRole("button", { name: "Confirmer la réservation" }).click();
 
   const result = main(page).locator('[data-result="booked"]');
   await expect(result).toBeVisible();
+  // The result replaces the form: focus must not stay on the document.
+  await expect(result.getByRole("heading", { level: 2 })).toBeFocused();
   await expect(result.locator('[data-outcome="booked"]')).toContainText(
     "Réservé : 2 pièces.",
   );
@@ -192,6 +224,14 @@ test("a basket with a short line books the rest and keeps what is left", async (
   );
   await expect(remaining).not.toContainText(enoughLabel);
   await expectNoSidewaysScroll(page);
+
+  // « Vérifier le panier » brings the form back: focus returns to the lines
+  // instead of the document.
+  await page.getByRole("button", { name: "Vérifier le panier" }).click();
+  await expect(result).toBeHidden();
+  await expect(
+    main(page).getByRole("heading", { level: 2, name: "Lignes du panier" }),
+  ).toBeFocused();
 
   const reservations = await accounts.client.reservation.findMany({
     where: { coachId: coach.id },
@@ -306,7 +346,7 @@ test("a failed stock read after a confirmation is retried when a line is removed
     await route.continue();
   });
 
-  await main(page).getByRole("radio", { name: teamName, exact: true }).check();
+  await chooseTeam(page, teamName);
   await page.getByRole("button", { name: "Confirmer la réservation" }).click();
 
   // One line was booked; the two short lines stay and need a fresh read.
@@ -336,6 +376,10 @@ test("a lost answer is retried with the same submission, even after an edit", as
   const teamName = `Robes ${token}`;
   const coach = await accounts.newUser({ role: "COACH" });
   const team = await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
+  // The coach may pick another team before retrying: the stored booking is
+  // still the first team's, and the result must not claim otherwise.
+  const otherTeamName = `Robes bis ${token}`;
+  await accounts.newTeam({ name: otherTeamName, coachIds: [coach.id] });
   await openBookingWindow(accounts);
   const { model, variants } = await createModel(accounts, modelName, [
     { label, sizeValue: "7", totalQty: 5, availableQty: 5 },
@@ -374,7 +418,7 @@ test("a lost answer is retried with the same submission, even after an edit", as
     await route.continue();
   });
 
-  await main(page).getByRole("radio", { name: teamName, exact: true }).check();
+  await chooseTeam(page, teamName);
   await page.getByRole("button", { name: "Confirmer la réservation" }).click();
   const lost =
     "Pas de réponse du serveur. Réessayez : la même demande ne peut pas être réservée deux fois.";
@@ -386,9 +430,10 @@ test("a lost answer is retried with the same submission, even after an edit", as
   // L29): clear it before editing and confirming again.
   await closeToasts(page);
 
-  // The coach edits the basket while the first request is in doubt, then
-  // retries: the first result is shown, no second booking is made, and the
-  // quantity added after the lost request stays in the basket.
+  // The coach edits the basket while the first request is in doubt, picks the
+  // other team, then retries: the first result is shown, no second booking is
+  // made, and the quantity added after the lost request stays in the basket.
+  await chooseTeam(page, otherTeamName);
   await basketLines(page)
     .first()
     .getByLabel("Quantité", { exact: true })
@@ -400,6 +445,10 @@ test("a lost answer is retried with the same submission, even after an edit", as
 
   const result = main(page).locator('[data-result="already-booked"]');
   await expect(result).toBeVisible();
+  // The replayed result belongs to the first team, which the answer does not
+  // carry: the card must not name the team now picked.
+  await expect(result).not.toContainText(otherTeamName);
+  await expect(result).not.toContainText("Pour ");
   await expect(result.locator('[data-outcome="booked"]')).toContainText(
     "Réservé : 2 pièces.",
   );
