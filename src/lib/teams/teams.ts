@@ -209,13 +209,10 @@ export async function findTeamSummary(
       updatedAt: true,
       // What the header says at a glance, beside the sections it introduces:
       // every linked account, as the accounts section lists them, and every
-      // reservation the team ever made.
-      _count: {
-        select: {
-          coaches: true,
-          reservations: true,
-        },
-      },
+      // reservation the team ever made. The deactivated links need naming, so
+      // they are read too (docs/DECISIONS.md, 047).
+      coaches: { select: { deactivatedAt: true } },
+      _count: { select: { reservations: true } },
     },
   });
   if (!team) {
@@ -226,7 +223,10 @@ export async function findTeamSummary(
     name: team.name,
     deactivated: team.deactivatedAt !== null,
     version: team.updatedAt.toISOString(),
-    accountCount: team._count.coaches,
+    accountCount: team.coaches.length,
+    deactivatedAccountCount: team.coaches.filter(
+      ({ deactivatedAt }) => deactivatedAt !== null,
+    ).length,
     reservationCount: team._count.reservations,
   };
 }
@@ -330,6 +330,9 @@ export type TeamDetail = {
   // Every linked account, as the accounts section lists them, deactivated ones
   // included, and every reservation the team ever made: what the header shows.
   accountCount: number;
+  // How many of those links are deactivated. The header names them, since the
+  // teams list only counts the ones that can still book (docs/DECISIONS.md, 047).
+  deactivatedAccountCount: number;
   reservationCount: number;
   accounts: TeamAccount[];
 };
@@ -380,7 +383,7 @@ export async function findTeam(
       deactivatedAt: true,
       updatedAt: true,
       coaches: { select: accountFields },
-      _count: { select: { coaches: true, reservations: true } },
+      _count: { select: { reservations: true } },
     },
   });
   if (!team) {
@@ -391,7 +394,10 @@ export async function findTeam(
     name: team.name,
     deactivated: team.deactivatedAt !== null,
     version: team.updatedAt.toISOString(),
-    accountCount: team._count.coaches,
+    accountCount: team.coaches.length,
+    deactivatedAccountCount: team.coaches.filter(
+      ({ deactivatedAt }) => deactivatedAt !== null,
+    ).length,
     reservationCount: team._count.reservations,
     accounts: team.coaches
       .map(toTeamAccount)

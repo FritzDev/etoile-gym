@@ -748,14 +748,17 @@ describe("the teams list pages", () => {
         accounts: [{ id: active.id, name: active.name }],
       },
     ]);
-    // The header counts every linked account, as the section lists them, and
-    // every reservation the team made (docs/DECISIONS.md, 047).
+    // The header counts every linked account, as the section lists them, names
+    // how many are deactivated, and counts every reservation the team made
+    // (docs/DECISIONS.md, 047).
     expect(await findTeamSummary(db, team.id)).toMatchObject({
       accountCount: 2,
+      deactivatedAccountCount: 1,
       reservationCount: 1,
     });
     expect(await findTeam(db, team.id)).toMatchObject({
       accountCount: 2,
+      deactivatedAccountCount: 1,
       reservationCount: 1,
     });
   });

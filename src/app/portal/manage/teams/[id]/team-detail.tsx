@@ -435,6 +435,12 @@ function TeamHeaderBlock({ team }: { team: TeamHeader }) {
   const nameErrorId = `${nameId}-error`;
   const countLabel = `${team.accountCount} compte${
     team.accountCount > 1 ? "s" : ""
+  }${
+    team.deactivatedAccountCount > 0
+      ? ` dont ${team.deactivatedAccountCount} désactivé${
+          team.deactivatedAccountCount > 1 ? "s" : ""
+        }`
+      : ""
   } · ${team.reservationCount} réservation${
     team.reservationCount > 1 ? "s" : ""
   }`;

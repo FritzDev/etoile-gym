@@ -714,13 +714,24 @@ test("an admin renames, deactivates and reactivates a team from its own screen",
   });
 
   await signIn(page, admin);
-  await page.goto(`/portal/manage/teams/${team.id}`);
+  await openTeams(page);
+
+  // The teams list counts only the accounts that can still book, so its card
+  // says one (docs/DECISIONS.md, 047); the team screen names the deactivated
+  // link explicitly, so the two numbers one click apart cannot mislead.
+  const card = await findTeam(page, name);
+  await expect(
+    card.getByText("1 compte rattaché.", { exact: true }),
+  ).toBeVisible();
+  await card.getByRole("link", { name }).click();
   await expect(heading(page, name)).toBeVisible();
 
   // The header names the team's state and counts what the two sections list.
   await expect(main(page).getByText("Active", { exact: true })).toBeVisible();
   await expect(
-    main(page).getByText("2 comptes · 1 réservation", { exact: true }),
+    main(page).getByText("2 comptes dont 1 désactivé · 1 réservation", {
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
     main(page).getByRole("heading", { name: "Comptes rattachés" }),
@@ -776,7 +787,9 @@ test("an admin renames, deactivates and reactivates a team from its own screen",
     page.getByRole("combobox", { name: "Rattacher un compte" }),
   ).toHaveCount(0);
   await expect(
-    main(page).getByText("2 comptes · 1 réservation", { exact: true }),
+    main(page).getByText("2 comptes dont 1 désactivé · 1 réservation", {
+      exact: true,
+    }),
   ).toBeVisible();
   await closeToasts(page);
 
