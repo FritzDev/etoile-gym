@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { SearchIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useTransition } from "react";
+import { type FormEvent, useEffect, useState, useTransition } from "react";
 import type { CatalogueFilters } from "@/lib/catalogue/catalogue-browse";
 import { categories, categoryLabels } from "@/lib/catalogue/costume-labels";
 import { catalogueHref, catalogueQuery } from "./catalogue-url";
@@ -15,6 +15,14 @@ import { catalogueHref, catalogueQuery } from "./catalogue-url";
 export function CatalogueSearch({ filters }: { filters: CatalogueFilters }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  // The field shows what is typed, but follows the address: a new search, or a
+  // link that drops the term (« Effacer la recherche », « Tout effacer », back),
+  // sets it again instead of leaving a term the list no longer has.
+  const [term, setTerm] = useState(filters.search);
+
+  useEffect(() => {
+    setTerm(filters.search);
+  }, [filters.search]);
 
   // The same search reloads the stock instead of doing nothing: a page count
   // added by the list is invisible to the router (docs/lessons-learned.md, L36).
@@ -75,7 +83,8 @@ export function CatalogueSearch({ filters }: { filters: CatalogueFilters }) {
         id="catalogue-search"
         name="q"
         type="search"
-        defaultValue={filters.search}
+        value={term}
+        onChange={(event) => setTerm(event.currentTarget.value)}
         placeholder="Rechercher un costume"
         autoComplete="off"
         enterKeyHint="search"

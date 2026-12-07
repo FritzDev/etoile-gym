@@ -33,11 +33,17 @@ export function CatalogueList({
   initialNextCursor,
   loadedPages,
   filters,
+  sizeLabel,
+  colourName,
 }: {
   initialItems: CatalogueListItem[];
   initialNextCursor: string | null;
   loadedPages: number;
   filters: CatalogueFilters;
+  // What the chosen size and colour are called: the card says what its count is
+  // about, so it can never look like the model's total.
+  sizeLabel: string | null;
+  colourName: string | null;
 }) {
   const [items, setItems] = useState(initialItems);
   const [nextCursor, setNextCursor] = useState(initialNextCursor);
@@ -187,11 +193,18 @@ export function CatalogueList({
     <>
       <p className="px-1 text-sm text-muted-foreground" aria-live="polite">
         {items.length} costume{items.length > 1 ? "s" : ""}
+        {nextCursor === null ? "" : " affichés"}
       </p>
 
       <ul className="grid grid-cols-2 gap-3 lg:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
         {items.map((model) => (
-          <ModelCard key={model.id} model={model} from={returnHref} />
+          <ModelCard
+            key={model.id}
+            model={model}
+            from={returnHref}
+            sizeLabel={sizeLabel}
+            colourName={colourName}
+          />
         ))}
       </ul>
 
@@ -245,14 +258,18 @@ export function CatalogueList({
 function ModelCard({
   model,
   from,
+  sizeLabel,
+  colourName,
 }: {
   model: CatalogueListItem;
   // The catalogue address this card came from, encoded for the detail's link.
   from: string;
+  sizeLabel: string | null;
+  colourName: string | null;
 }) {
   const stock = model.soldOut
     ? "Épuisé"
-    : availableCountLabel(model.availableQty, null);
+    : availableCountLabel(model.availableQty, sizeLabel, colourName);
 
   return (
     <li>

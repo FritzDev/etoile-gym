@@ -31,6 +31,7 @@ import {
   categoryLabels,
   sizeTypeLabels,
 } from "@/lib/catalogue/costume-labels";
+import { activeFilterCount } from "@/lib/catalogue/filter-state";
 import { countCatalogueResults } from "./actions";
 import { catalogueHref } from "./catalogue-url";
 
@@ -64,28 +65,26 @@ export function CatalogueFilterSheet({
   filters,
   sizes,
   colours,
-  resultCount,
 }: {
   filters: CatalogueFilters;
   sizes: CatalogueSizeGroup[];
   colours: ColourOption[];
-  resultCount: number;
 }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<CatalogueFilters>(filters);
-  const [count, setCount] = useState<number | null>(resultCount);
+  // Nothing counts the catalogue before the sheet asks: the page loads and the
+  // pagination never run the count (docs/DECISIONS.md, 057). Until the first
+  // answer, the button names no number.
+  const [count, setCount] = useState<number | null>(null);
   const [counting, setCounting] = useState(false);
   const countRequest = useRef(0);
-  const active =
-    Number(filters.category !== null) +
-    Number(filters.size !== null) +
-    Number(filters.color !== null) +
-    Number(filters.availability !== "all");
+  const active = activeFilterCount(filters);
 
   // Every draft change asks for its count. Only the last answer may land: a
-  // slower earlier request must not overwrite a newer one.
+  // slower earlier request must not overwrite a newer one. A failed or refused
+  // count clears the number rather than naming one the draft no longer shows.
   useEffect(() => {
     if (!open) {
       return;
@@ -100,13 +99,12 @@ export function CatalogueFilterSheet({
           return;
         }
         setCounting(false);
-        if (result.status === "ok") {
-          setCount(result.count);
-        }
+        setCount(result.status === "ok" ? result.count : null);
       })
       .catch(() => {
         if (current && countRequest.current === request) {
           setCounting(false);
+          setCount(null);
         }
       });
     return () => {
@@ -117,9 +115,9 @@ export function CatalogueFilterSheet({
   function changeOpen(next: boolean) {
     if (next) {
       // Opening starts again from the filters the list shows: an abandoned
-      // draft never comes back.
+      // draft never comes back, and the count it named is not the new draft's.
       setDraft(filters);
-      setCount(resultCount);
+      setCount(null);
     } else {
       // Closing without applying keeps the current filters.
       setDraft(filters);
@@ -380,6 +378,21 @@ export function CatalogueFilterSidebar({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  // The form holds the choices as a draft. It follows a new address too: a link
+  // such as « Tout effacer » or the back button sets the radios again, so they
+  // never show a filter the list no longer has.
+  const [choices, setChoices] = useState(() => sidebarChoices(filters));
+
+  useEffect(() => {
+    setChoices(sidebarChoices(filters));
+  }, [filters]);
+
+  function choose<Key extends keyof SidebarChoices>(
+    name: Key,
+    value: SidebarChoices[Key],
+  ) {
+    setChoices((current) => ({ ...current, [name]: value }));
+  }
 
   function navigate(data: FormData) {
     const query = {
@@ -421,7 +434,7 @@ export function CatalogueFilterSidebar({
         isPending && "opacity-60",
       )}
     >
-      <input type="hidden" name="q" value={filters.search} />
+      <input type="hidden" name="q" value={filters.search} readOnly />
 
       <fieldset className="grid gap-2">
         <legend className="text-[13px] font-semibold">Catégorie</legend>
@@ -438,7 +451,8 @@ export function CatalogueFilterSidebar({
               name="category"
               value={option.value}
               label={option.label}
-              defaultChecked={(filters.category ?? "") === option.value}
+              checked={choices.category === option.value}
+              onChange={() => choose("category", option.value)}
             />
           ))}
       </fieldset>
@@ -451,7 +465,8 @@ export function CatalogueFilterSidebar({
             name="availability"
             value={option.value}
             label={option.label}
-            defaultChecked={filters.availability === option.value}
+            checked={choices.availability === option.value}
+            onChange={() => choose("availability", option.value)}
           />
         ))}
       </fieldset>
@@ -462,7 +477,8 @@ export function CatalogueFilterSidebar({
           name="size"
           value=""
           label="Toutes les tailles"
-          defaultChecked={filters.size === null}
+          checked={choices.size === ""}
+          onChange={() => choose("size", "")}
           compact
           className="w-fit"
         />
@@ -478,7 +494,8 @@ export function CatalogueFilterSidebar({
                   name="size"
                   value={size.value}
                   label={size.label}
-                  defaultChecked={filters.size === size.value}
+                  checked={choices.size === size.value}
+                  onChange={() => choose("size", size.value)}
                   compact
                 />
               ))}
@@ -494,7 +511,8 @@ export function CatalogueFilterSidebar({
             name="color"
             value=""
             label="Toutes les couleurs"
-            defaultChecked={filters.color === null}
+            checked={choices.color === ""}
+            onChange={() => choose("color", "")}
             compact
           />
           {colours.map((colour) => (
@@ -503,7 +521,8 @@ export function CatalogueFilterSidebar({
               name="color"
               value={colour.id}
               label={colour.name}
-              defaultChecked={filters.color === colour.id}
+              checked={choices.color === colour.id}
+              onChange={() => choose("color", colour.id)}
               swatch={colour.hex}
               compact
             />
@@ -517,6 +536,14 @@ export function CatalogueFilterSidebar({
         </Button>
         <Link
           href="/portal/catalogue"
+          onClick={() =>
+            setChoices({
+              category: "",
+              availability: "all",
+              size: "",
+              color: "",
+            })
+          }
           className="inline-flex h-11 items-center px-2 text-sm font-medium text-primary underline underline-offset-4"
         >
           Tout effacer
@@ -526,11 +553,28 @@ export function CatalogueFilterSidebar({
   );
 }
 
+type SidebarChoices = {
+  category: string;
+  availability: AvailabilityFilter;
+  size: string;
+  color: string;
+};
+
+function sidebarChoices(filters: CatalogueFilters): SidebarChoices {
+  return {
+    category: filters.category ?? "",
+    availability: filters.availability,
+    size: filters.size ?? "",
+    color: filters.color ?? "",
+  };
+}
+
 function RadioChip({
   name,
   value,
   label,
-  defaultChecked,
+  checked,
+  onChange,
   swatch,
   compact = false,
   className,
@@ -538,7 +582,8 @@ function RadioChip({
   name: string;
   value: string;
   label: string;
-  defaultChecked: boolean;
+  checked: boolean;
+  onChange: () => void;
   swatch?: string;
   compact?: boolean;
   className?: string;
@@ -549,7 +594,8 @@ function RadioChip({
         type="radio"
         name={name}
         value={value}
-        defaultChecked={defaultChecked}
+        checked={checked}
+        onChange={onChange}
         className="peer sr-only"
       />
       <span

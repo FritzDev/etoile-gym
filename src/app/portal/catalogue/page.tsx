@@ -4,14 +4,13 @@ import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
 import {
-  countCatalogueModels,
-  hasActiveFilters,
   parseCatalogueFilters,
   readCatalogueFilterOptions,
   readCataloguePages,
   resolveCatalogueColor,
   resolveCatalogueSize,
 } from "@/lib/catalogue/catalogue-browse";
+import { hasActiveFilters } from "@/lib/catalogue/filter-state";
 import { db } from "@/lib/core/db";
 import { parsePageNumber } from "@/lib/core/pagination";
 import { CatalogueBasketButton } from "./catalogue-basket-button";
@@ -61,13 +60,14 @@ async function Catalogue({
     color: resolvedColour?.id ?? null,
   };
   // Read at request time, never from a cache: a coach sees the stock as it is
-  // when the screen opens (docs/DECISIONS.md, 021). The count is only what the
-  // filter sheet names on its button; the list itself counts nothing.
-  const [page, resultCount] = await Promise.all([
-    readCataloguePages(db, filters, pageNumber),
-    countCatalogueModels(db, filters),
-  ]);
+  // when the screen opens (docs/DECISIONS.md, 021). The filters are one read:
+  // the sheet counts its own draft when it opens (docs/DECISIONS.md, 057).
+  const page = await readCataloguePages(db, filters, pageNumber);
   const active = hasActiveFilters(filters);
+  // The controls that hold the filters keep their own state: the search field,
+  // the radios and the sheet's draft. Each follows a new address, so a link
+  // such as « Tout effacer », the back button or a browser's forward never
+  // leaves a control showing a filter the list no longer has.
   // The list belongs to this render: a fresh read mounts a new one, so what a
   // previous screen had loaded, and any page still on its way, cannot land in
   // it (docs/DECISIONS.md, 021, 044).
@@ -85,7 +85,6 @@ async function Catalogue({
             filters={filters}
             sizes={sizes}
             colours={colours}
-            resultCount={resultCount}
           />
         </div>
         <CatalogueCategoryChips filters={filters} />
@@ -108,6 +107,8 @@ async function Catalogue({
               initialNextCursor={page.nextCursor}
               loadedPages={page.pages}
               filters={filters}
+              sizeLabel={resolvedSize?.label ?? null}
+              colourName={resolvedColour?.name ?? null}
             />
           )}
           <CatalogueBasketButton userId={user.id} />

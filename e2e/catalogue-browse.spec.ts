@@ -172,6 +172,8 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await main(page).getByRole("link", { name: "Effacer la recherche" }).click();
   // The address loses the term; the old page stays in the document meanwhile.
   await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBeNull();
+  // The field follows the address too: it never keeps a term the list dropped.
+  await expect(page.getByLabel("Nom du costume")).toHaveValue("");
   await page.goto(`/portal/catalogue?q=${token}`);
   await expect(summer).toBeVisible();
 
@@ -180,7 +182,8 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(
     main(page).getByText("2 costumes", { exact: true }),
   ).toBeVisible();
-  await expect(summer).toContainText("3 disponibles");
+  // The card says the count is that size's, so it cannot look like the total.
+  await expect(summer).toContainText("3 disponibles en 7 ans");
   await expect(winter).toContainText("Épuisé");
   await expect(dress).toHaveCount(0);
 
@@ -202,7 +205,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await setCatalogueFilters(page, { availability: "Toutes" });
   await expect(winter).toBeVisible();
   await setCatalogueFilters(page, { size: "Toutes les tailles" });
-  await expect(summer).toContainText("4 disponibles");
+  await expect(summer).toContainText("4 disponibles en rouge");
   await expect(dress).toHaveCount(0);
 
   await setCatalogueFilters(page, { color: "Orange" });
@@ -227,6 +230,24 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
 
   await main(page).getByRole("link", { name: "Tout effacer" }).first().click();
   await expect(page.getByLabel("Nom du costume")).toHaveValue("");
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
+    // On a computer the filter column follows the address too: « Tout effacer »
+    // unchecks the radios it was holding, so « Filtrer » cannot re-apply the
+    // filters the list no longer has.
+    const sidebar = page
+      .locator("[data-slot='catalogue-filters']")
+      .filter({ visible: true });
+    await expect(sidebar.locator('input[name="size"]:checked')).toHaveAttribute(
+      "value",
+      "",
+    );
+    await expect(
+      sidebar.locator('input[name="availability"]:checked'),
+    ).toHaveAttribute("value", "all");
+    await expect(
+      sidebar.locator('input[name="category"]:checked'),
+    ).toHaveAttribute("value", "");
+  }
   await page.goto(`/portal/catalogue?q=${token}`);
   await expect(summer).toBeVisible();
 
@@ -258,6 +279,17 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(
     main(page).getByRole("button", { name: "Ajouter au panier" }),
   ).toBeDisabled();
+
+  // A cleared field takes the next digit as it is typed: the clamp waits for
+  // the field to be left, so « 5 » never becomes « 15 ».
+  await main(page).getByRole("button", { name: "Taille 7 ans" }).click();
+  const quantity = main(page).getByLabel("Quantité");
+  await quantity.fill("");
+  await quantity.press("5");
+  await expect(quantity).toHaveValue("5");
+  await quantity.fill("0");
+  await quantity.blur();
+  await expect(quantity).toHaveValue("1");
 
   // Adding picks the size and the quantity.
   await addCostumeToBasket(page, "7 ans", 2);

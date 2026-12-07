@@ -1,13 +1,15 @@
 import { describe, expect, test } from "vitest";
 import {
-  activeFilterCount,
   groupCatalogueSizes,
-  hasActiveFilters,
   parseCatalogueFilters,
   resolveCatalogueColor,
   resolveCatalogueSize,
 } from "@/lib/catalogue/catalogue-browse";
 import { type ColourOption, startingColours } from "@/lib/catalogue/colors";
+import {
+  activeFilterCount,
+  hasActiveFilters,
+} from "@/lib/catalogue/filter-state";
 
 function starting(key: string) {
   const found = startingColours.find((row) => row.key === key);

@@ -114,7 +114,7 @@ async function Model({
 
 function ModelSkeleton() {
   return (
-    <div className="grid gap-4" role="status">
+    <div data-wide className="grid gap-4" role="status">
       <span className="sr-only">Chargement…</span>
       <Skeleton className="h-11 w-24 bg-secondary" />
       <div className="grid gap-5 lg:grid-cols-2 lg:gap-10">

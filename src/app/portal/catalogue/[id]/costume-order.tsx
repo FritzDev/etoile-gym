@@ -22,6 +22,22 @@ import type { CatalogueVariant } from "@/lib/catalogue/catalogue-browse";
 import { stockTone } from "@/lib/catalogue/stock-tone";
 import { largestQuantity } from "@/lib/reservations/confirmation-schemas";
 
+// The typed quantity, or null until it is a whole number the basket accepts.
+function validQuantity(value: string, max: number) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= max
+    ? parsed
+    : null;
+}
+
+// What the field shows once it is left: an empty or out-of-range number is
+// brought back into the range instead of being refused.
+function clampQuantity(value: string, max: number) {
+  const parsed = Math.round(Number(value));
+  const next = Number.isFinite(parsed) ? parsed : 1;
+  return String(Math.min(max, Math.max(1, next)));
+}
+
 // Choosing a size and adding it to the phone's basket. The basket holds no
 // stock: only a confirmation takes it (docs/DECISIONS.md, 005). A sold out size
 // cannot be chosen, so it cannot be added either.
@@ -36,25 +52,22 @@ export function CostumeOrder({
 }) {
   const hydrated = useHydrated();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [quantity, setQuantity] = useState(1);
+  // The field keeps what is typed, as text: clearing it must stay empty while
+  // the coach types the next digit, so no clamp can turn « 5 » into « 15 ».
+  const [quantity, setQuantity] = useState("1");
   const selected = variants.find(({ id }) => id === selectedId) ?? null;
   // The basket may hold more than the stock shows: the confirmation books what
   // is left and says so per line (docs/DECISIONS.md, 008). Only a sold out size
   // cannot be chosen at all.
   const maxQuantity = largestQuantity;
+  const quantityNumber = validQuantity(quantity, maxQuantity);
 
   function choose(variant: CatalogueVariant) {
     if (variant.availableQty === 0) {
       return;
     }
     setSelectedId(variant.id);
-    setQuantity(1);
-  }
-
-  function updateQuantity(value: string) {
-    const parsed = Number(value);
-    const next = Number.isFinite(parsed) ? Math.round(parsed) : 1;
-    setQuantity(Math.min(maxQuantity, Math.max(1, next)));
+    setQuantity("1");
   }
 
   function add(event: FormEvent<HTMLFormElement>) {
@@ -62,11 +75,15 @@ export function CostumeOrder({
     if (!selected) {
       return;
     }
+    if (quantityNumber === null) {
+      toast.add({ title: "Saisissez une quantité.", type: "error" });
+      return;
+    }
     const parsed = basketLineSchema.safeParse({
       variantId: selected.id,
       costumeModelName,
       label: selected.label,
-      quantity,
+      quantity: quantityNumber,
     });
     if (!parsed.success) {
       toast.add({
@@ -99,10 +116,10 @@ export function CostumeOrder({
     }
     writeBasket(storage, userId, updated);
     toast.add({
-      title: `Ajouté au panier : ${selected.label} × ${quantity}.`,
+      title: `Ajouté au panier : ${selected.label} × ${quantityNumber}.`,
       type: "success",
     });
-    setQuantity(1);
+    setQuantity("1");
   }
 
   const selectedLabel = selected?.label ?? null;
@@ -182,8 +199,15 @@ export function CostumeOrder({
           <button
             type="button"
             aria-label="Retirer un"
-            onClick={() => setQuantity((value) => Math.max(1, value - 1))}
-            disabled={!hydrated || !selected || quantity <= 1}
+            onClick={() =>
+              setQuantity(String(Math.max(1, (quantityNumber ?? 1) - 1)))
+            }
+            disabled={
+              !hydrated ||
+              !selected ||
+              quantityNumber === null ||
+              quantityNumber <= 1
+            }
             className="flex size-11 items-center justify-center rounded-lg bg-muted text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-40"
           >
             <MinusIcon aria-hidden="true" className="size-5" />
@@ -199,7 +223,10 @@ export function CostumeOrder({
             min={1}
             max={maxQuantity}
             value={quantity}
-            onChange={(event) => updateQuantity(event.currentTarget.value)}
+            onChange={(event) => setQuantity(event.currentTarget.value)}
+            // A clamp on every keystroke would make « 5 » untypable after a
+            // cleared field: it waits for the field to be left.
+            onBlur={() => setQuantity(clampQuantity(quantity, maxQuantity))}
             disabled={!hydrated || !selected}
             className="h-11 w-12 rounded-lg border-0 bg-transparent text-center text-[17px] font-semibold text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60"
           />
@@ -207,9 +234,16 @@ export function CostumeOrder({
             type="button"
             aria-label="Ajouter un"
             onClick={() =>
-              setQuantity((value) => Math.min(maxQuantity, value + 1))
+              setQuantity(
+                String(Math.min(maxQuantity, (quantityNumber ?? 0) + 1)),
+              )
             }
-            disabled={!hydrated || !selected || quantity >= maxQuantity}
+            disabled={
+              !hydrated ||
+              !selected ||
+              quantityNumber === null ||
+              quantityNumber >= maxQuantity
+            }
             className="flex size-11 items-center justify-center rounded-lg bg-muted text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-40"
           >
             <PlusIcon aria-hidden="true" className="size-5" />
@@ -217,7 +251,7 @@ export function CostumeOrder({
         </div>
         <Button
           type="submit"
-          disabled={!hydrated || !selected}
+          disabled={!hydrated || !selected || quantityNumber === null}
           className="hidden h-[54px] flex-1 text-[15px] font-semibold lg:inline-flex"
         >
           Ajouter au panier
@@ -238,12 +272,14 @@ export function CostumeOrder({
             <span className="truncate text-sm font-semibold">
               {selectedLabel === null
                 ? "Choisissez une taille"
-                : `${quantity} costume${quantity > 1 ? "s" : ""}`}
+                : quantityNumber === null
+                  ? "Saisissez une quantité"
+                  : `${quantityNumber} costume${quantityNumber > 1 ? "s" : ""}`}
             </span>
           </div>
           <Button
             type="submit"
-            disabled={!hydrated || !selected}
+            disabled={!hydrated || !selected || quantityNumber === null}
             className="h-13 min-w-40 flex-1 text-[15px] font-semibold"
           >
             Ajouter au panier

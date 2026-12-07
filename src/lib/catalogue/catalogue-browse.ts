@@ -311,26 +311,10 @@ function listingConditions(
   return {
     variantConditions,
     conditions,
-    having,
-  };
-}
-
-function matchedModelsQuery(
-  filters: CatalogueFilters,
-  cursor: PageCursor | null,
-) {
-  const { variantConditions, conditions, having } = listingConditions(
-    filters,
-    cursor,
-  );
-  const havingClause =
-    having.length === 0
-      ? PrismaModule.empty
-      : PrismaModule.sql`HAVING ${PrismaModule.join(having, " AND ")}`;
-  return {
-    variantConditions,
-    conditions,
-    havingClause,
+    havingClause:
+      having.length === 0
+        ? PrismaModule.empty
+        : PrismaModule.sql`HAVING ${PrismaModule.join(having, " AND ")}`,
   };
 }
 
@@ -342,7 +326,7 @@ async function readListingRows(
   cursor: PageCursor | null,
   take: number,
 ): Promise<ListingRow[]> {
-  const { variantConditions, conditions, havingClause } = matchedModelsQuery(
+  const { variantConditions, conditions, havingClause } = listingConditions(
     filters,
     cursor,
   );
@@ -374,7 +358,7 @@ export async function countCatalogueModels(
   client: PrismaClient,
   filters: CatalogueFilters,
 ): Promise<number> {
-  const { variantConditions, conditions, havingClause } = matchedModelsQuery(
+  const { variantConditions, conditions, havingClause } = listingConditions(
     filters,
     null,
   );
@@ -494,27 +478,6 @@ export function parseCatalogueFilters(
         ? availability
         : "all",
   };
-}
-
-export function hasActiveFilters(filters: CatalogueFilters) {
-  return (
-    filters.search !== "" ||
-    filters.category !== null ||
-    filters.size !== null ||
-    filters.color !== null ||
-    filters.availability !== "all"
-  );
-}
-
-// The number the filter button shows: the filters the sheet holds, not the
-// search, which has its own field (docs/design/redesign/README.md, Catalogue).
-export function activeFilterCount(filters: CatalogueFilters) {
-  return (
-    Number(filters.category !== null) +
-    Number(filters.size !== null) +
-    Number(filters.color !== null) +
-    Number(filters.availability !== "all")
-  );
 }
 
 function sameValue(a: string, b: string) {
