@@ -30,31 +30,27 @@ const colourMenu = (page: Page, name: string) =>
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
 // The list reads one page at a time, so a test finds its colour by searching
-// for it, as an admin would. Creating or renaming a colour refreshes the
-// screen; that refresh can replace the filter form just after the term is
-// typed, so a submit may carry an empty search. Apply it again in that case
-// rather than failing on a race with the refresh.
+// for it, as an admin would. A create or rename refreshes the screen in the
+// background: wait for that refresh before typing, so a single search is not
+// submitted into the refresh's replacement.
 async function findColour(page: Page, name: string) {
+  await page.waitForLoadState("networkidle");
+  await main(page)
+    .getByPlaceholder("Nom de la couleur")
+    .filter({ visible: true })
+    .fill(name);
+  await main(page)
+    .getByRole("button", { name: "Rechercher" })
+    .filter({ visible: true })
+    .click();
+  // The address takes the term before the list reads it: if the screen dropped
+  // what was typed, this fails rather than searching twice.
+  await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe(name);
   const found = colourRow(page, name);
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    await main(page)
-      .getByPlaceholder("Nom de la couleur")
-      .filter({ visible: true })
-      .fill(name);
-    await main(page)
-      .getByRole("button", { name: "Rechercher" })
-      .filter({ visible: true })
-      .click();
-    try {
-      await expect(found).toBeVisible();
-      return found;
-    } catch (error) {
-      if (attempt === 1) {
-        throw error;
-      }
-    }
-  }
-  throw new Error("the colour search never applied");
+  // A full server render of the filtered list can pass 5 s on a loaded runner
+  // (docs/lessons-learned.md, L38).
+  await expect(found).toBeVisible({ timeout: 15_000 });
+  return found;
 }
 
 async function openColours(page: Page) {

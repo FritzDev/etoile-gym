@@ -1239,11 +1239,15 @@ test("a tap that opens the question cannot also confirm it", async ({
     }
   });
 
+  // Hold the sheet's arming timer: the action stays disabled until this test
+  // advances the fake clock past it, however slow the machine is.
+  const frozenAt = Date.now();
+  await page.clock.install({ time: new Date(frozenAt) });
+  await page.clock.pauseAt(new Date(frozenAt + 60_000));
+
   await button(page, "Désactiver le compte").click();
   const panel = page.locator("[data-slot='dialog-content']");
   const confirm = panel.getByRole("button", { name: "Désactiver le compte" });
-  // The action is disabled right away, then arms itself; no timer is used to
-  // read either state.
   await expect(confirm).toBeDisabled();
   const box = await confirm.boundingBox();
   expect(box).not.toBeNull();
@@ -1252,6 +1256,11 @@ test("a tap that opens the question cannot also confirm it", async ({
     (box?.x ?? 0) + (box?.width ?? 0) / 2,
     (box?.y ?? 0) + (box?.height ?? 0) / 2,
   );
+
+  // Still unarmed: the clock has not moved.
+  await expect(confirm).toBeDisabled();
+  expect(posts).toHaveLength(0);
+  await page.clock.fastForward(500);
 
   await expect(confirm).toBeEnabled();
   expect(posts).toHaveLength(0);
