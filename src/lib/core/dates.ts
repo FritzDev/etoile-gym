@@ -12,6 +12,16 @@ export function formatDateTime(date: Date) {
   return dateAndTime.format(date);
 }
 
+const dateOnly = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: TIME_ZONE,
+  dateStyle: "long",
+});
+
+// A day without its time, for a short label such as a chip.
+export function formatDate(date: Date) {
+  return dateOnly.format(date);
+}
+
 // The parts of a Date as a clock and a calendar in Paris. Hour 0 is "00", never
 // "24", so a datetime-local field can show them.
 const parisParts = new Intl.DateTimeFormat("en-GB", {

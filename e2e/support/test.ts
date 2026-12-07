@@ -203,6 +203,12 @@ export async function openManage(page: Page) {
   await expect(page).toHaveURL("/portal/manage");
 }
 
+// A row of the Gestion hub's sections. Scoped to a section because a counter
+// can carry the same words (« Réservations ouvertes », « Manquants ou abîmés »).
+export function manageSectionLink(page: Page, name: string | RegExp) {
+  return page.getByRole("main").locator("section").getByRole("link", { name });
+}
+
 export async function signOut(page: Page) {
   await closeToasts(page);
   await openAccountMenu(page);

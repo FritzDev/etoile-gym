@@ -966,6 +966,9 @@ describe("what the database holds", () => {
         // and shown most recent first (home screen migration).
         'Reservation ("coachId", "createdAt" DESC, id DESC) WHERE (status = ANY (ARRAY[\'RESERVED\'::"ReservationStatus", \'CHECKED_OUT\'::"ReservationStatus"]))',
         'Reservation ("returnedAt" DESC) WHERE (status = \'RETURNED\'::"ReservationStatus")',
+        // Written by hand in the Gestion hub migration: the hub's order for the
+        // reservations that still need an action.
+        `Reservation ("createdAt", id) WHERE (status = ANY (ARRAY['RESERVED'::"ReservationStatus", 'CHECKED_OUT'::"ReservationStatus"]))`,
         'ReservationLine unique ("reservationId", "variantId")',
         'ReservationLine ("variantId")',
         // Written by hand in the losses migration: only the lines that lost

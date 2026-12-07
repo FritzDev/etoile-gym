@@ -1,10 +1,19 @@
 import { describe, expect, test } from "vitest";
 import {
+  formatDate,
   formatDateTime,
   formatParisDateTimeInput,
   parseParisDateTime,
   resolveParisDateTimeInput,
 } from "@/lib/core/dates";
+
+describe("formatDate", () => {
+  test("shows the day in Paris time, without the clock", () => {
+    expect(formatDate(new Date("2026-01-10T23:30:00.000Z"))).toBe(
+      "11 janvier 2026",
+    );
+  });
+});
 
 describe("formatDateTime", () => {
   // France moves its clocks on the last Sunday of March and of October.

@@ -16,7 +16,7 @@ import {
 } from "./support/test.ts";
 
 const homeText = "Parcourir le catalogue";
-const manageText = "Coachs et gestionnaires : ajout, liens et désactivation.";
+const manageText = "Réservations à traiter";
 const newAccountText = "Un lien d’activation sera créé";
 const wrongCredentials = "Adresse e-mail ou mot de passe incorrect.";
 const tooMany = "Trop de tentatives. Patientez une minute, puis réessayez.";

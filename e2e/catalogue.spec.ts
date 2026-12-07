@@ -8,6 +8,7 @@ import {
   closeToasts,
   expect,
   expectNoSidewaysScroll,
+  manageSectionLink,
   openManage,
   signIn,
   test,
@@ -71,9 +72,8 @@ async function signedInAdmin(page: Page, accounts: Accounts) {
 
 async function openCatalogue(page: Page) {
   await openManage(page);
-  await main(page)
-    .getByRole("link", { name: /Catalogue/ })
-    .click();
+  // The Catalogue section holds the costumes: the hub's heading is not a link.
+  await manageSectionLink(page, "Costumes").click();
   await expect(heading(page, "Catalogue")).toBeVisible();
 }
 

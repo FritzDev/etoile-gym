@@ -5,7 +5,8 @@ import type {
   SaveBookingWindowResult,
 } from "@/lib/booking/action-results";
 import type { BookingWindowStatus } from "@/lib/booking/booking-window";
-import { formatDateTime } from "@/lib/core/dates";
+import { formatDate, formatDateTime } from "@/lib/core/dates";
+import type { StatusTone } from "@/lib/core/status-tones";
 
 // The statuses a result can answer with, success ones included.
 type ResultStatus<T> = T extends { status: infer Status extends string }
@@ -55,6 +56,48 @@ export function bookingWindowPeriodMessage(window: {
 // the two closed states read differently.
 export function bookingWindowClosedByHandMessage(closedAt: Date) {
   return `Fermées par un gestionnaire le ${formatDateTime(closedAt)}.`;
+}
+
+// The short state a counter or a chip shows, and the pastel tone it takes
+// (docs/DECISIONS.md, 041). The text always names the state, so the tone only
+// helps tell the states apart.
+export type BookingWindowChip = {
+  label: string;
+  tone: StatusTone;
+};
+
+export function bookingWindowChip(
+  status: BookingWindowStatus,
+): BookingWindowChip {
+  switch (status.state) {
+    case "not-configured":
+      // The admin has to set the dates: this waits on someone.
+      return { label: "Période à régler", tone: "warning" };
+    case "not-open":
+      return {
+        label: `Ouverture le ${formatDate(status.window.opensAt)}`,
+        tone: "information",
+      };
+    case "open":
+      return { label: "Réservations ouvertes", tone: "success" };
+    case "closed":
+      return { label: "Réservations fermées", tone: "neutral" };
+  }
+}
+
+// The same state in one word, for the meta of a list row where the chip's
+// sentence would not fit.
+export function bookingWindowShortLabel(status: BookingWindowStatus) {
+  switch (status.state) {
+    case "not-configured":
+      return "À régler";
+    case "not-open":
+      return "À venir";
+    case "open":
+      return "Ouverte";
+    case "closed":
+      return "Fermée";
+  }
 }
 
 // Every status the booking window actions answer when they did not do their
