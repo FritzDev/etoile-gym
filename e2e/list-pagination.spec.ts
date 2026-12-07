@@ -118,7 +118,12 @@ test("the admin reservations list loads pages and comes back", async ({
   const last = reservations().filter({
     hasText: `Pagination réservation 25 ${token}`,
   });
-  await last.click();
+  await last
+    .getByRole("link", {
+      name: `Pagination réservation 25 ${token}`,
+      exact: true,
+    })
+    .click();
   await expect(
     page.getByRole("heading", {
       level: 1,

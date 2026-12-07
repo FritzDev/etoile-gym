@@ -10,7 +10,7 @@ import {
   type CheckOutReservationResult,
   cancelReservation,
   checkOutReservation,
-  listAdminReservations,
+  countAdminReservations,
   parseAdminReservationFilters,
   readAdminReservation,
   readAdminReservationsPages,
@@ -50,22 +50,28 @@ const linesOf = (id: string) =>
   db.reservationLine.findMany({ where: { reservationId: id } });
 
 describe("the admin list", () => {
-  test("groups by coach, then shows each team, with every line", async () => {
+  test("reads every reservation with its coach, teams and lines, newest first", async () => {
     const aline = await createUser("Aline Martin");
     const bruno = await createUser("Bruno Petit");
     const variant = await createVariant(db, { sizeValue: "7", totalQty: 9 });
-    await createReservation(db, aline.id, {
+    const pirates = await createReservation(db, aline.id, {
       teamName: "Poussines — pirates",
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
-    await createReservation(db, aline.id, {
+    const acros = await createReservation(db, aline.id, {
       teamName: "Benjamins — acros",
       lines: [{ variantId: variant.id, quantity: 1 }],
     });
-    await createReservation(db, bruno.id, {
+    const stars = await createReservation(db, bruno.id, {
       teamName: "Minimes — étoiles",
       lines: [{ variantId: variant.id, quantity: 3 }],
     });
+    for (const [index, reservation] of [pirates, acros, stars].entries()) {
+      await db.reservation.update({
+        where: { id: reservation.id },
+        data: { createdAt: new Date(Date.UTC(2026, 0, 1, 10, index)) },
+      });
+    }
     // A deactivated team is read with the coach, marked as such: only the
     // person summary hides it (docs/DECISIONS.md, 042).
     await db.team.create({
@@ -76,16 +82,21 @@ describe("the admin list", () => {
       },
     });
 
-    const groups = await listAdminReservations(db, {
-      status: null,
-      search: "",
-    });
+    const page = await readAdminReservationsPages(
+      db,
+      parseAdminReservationFilters({ status: "all" }),
+      1,
+      null,
+      10,
+    );
 
-    expect(groups.map(({ coachName }) => coachName)).toEqual([
-      "Aline Martin",
-      "Bruno Petit",
+    expect(page.items.map(({ teamName }) => teamName)).toEqual([
+      "Minimes — étoiles",
+      "Benjamins — acros",
+      "Poussines — pirates",
     ]);
-    expect(groups[0]).toMatchObject({
+    expect(page.items[2]).toMatchObject({
+      coachName: "Aline Martin",
       coachRole: "COACH",
       coachTeams: [
         { name: "Anciennes — archives", deactivated: true },
@@ -93,18 +104,11 @@ describe("the admin list", () => {
         { name: "Poussines — pirates", deactivated: false },
       ],
     });
-    expect(groups[0]?.reservations.map(({ teamName }) => teamName)).toEqual([
-      "Benjamins — acros",
-      "Poussines — pirates",
-    ]);
-    expect(groups[1]?.reservations.map(({ teamName }) => teamName)).toEqual([
-      "Minimes — étoiles",
-    ]);
-    expect(groups[0]?.reservations[0]?.lines).toEqual([
+    expect(page.items[2]?.lines).toEqual([
       {
         id: expect.any(String),
         variantId: variant.id,
-        quantity: 1,
+        quantity: 2,
         returnedQty: null,
         removedAt: null,
         costumeModelName: "Short d'exemple",
@@ -162,9 +166,17 @@ describe("the admin list", () => {
     await checkOut({ reservationId: checkedOut.id, adminId: admin.id });
 
     const idsOf = async (status: "RESERVED" | "CHECKED_OUT" | null) =>
-      (await listAdminReservations(db, { status, search: "" })).flatMap(
-        ({ reservations }) => reservations.map(({ id }) => id),
-      );
+      (
+        await readAdminReservationsPages(
+          db,
+          parseAdminReservationFilters({
+            status: status === null ? "all" : status,
+          }),
+          1,
+          null,
+          10,
+        )
+      ).items.map(({ id }) => id);
 
     expect(await idsOf("RESERVED")).toEqual([reserved.id]);
     expect(await idsOf("CHECKED_OUT")).toEqual([checkedOut.id]);
@@ -211,13 +223,21 @@ describe("the admin list", () => {
     });
 
     const idsFor = async (search: string) =>
-      (await listAdminReservations(db, { status: null, search })).flatMap(
-        ({ reservations }) => reservations.map(({ id }) => id),
-      );
+      (
+        await readAdminReservationsPages(
+          db,
+          parseAdminReservationFilters({ status: "all", q: search }),
+          1,
+          null,
+          10,
+        )
+      ).items.map(({ id }) => id);
 
     expect(await idsFor("aline")).toEqual([alines.id]);
     expect(await idsFor("PIRATES")).toEqual([alines.id]);
-    expect(await idsFor("tutu")).toEqual([alines.id, brunos.id]);
+    expect(new Set(await idsFor("tutu"))).toEqual(
+      new Set([alines.id, brunos.id]),
+    );
     expect(await idsFor("tutu rose")).toEqual([]);
     expect(await idsFor("inconnu")).toEqual([]);
   });
@@ -533,5 +553,83 @@ describe("the admin reservations list pages", () => {
         q,
       ).toEqual([reservation.id]);
     }
+  });
+});
+
+describe("the admin reservations counts", () => {
+  test("counts every status, following the search and team, never the status filter", async () => {
+    const aline = await createUser("Aline Martin");
+    const bruno = await createUser("Bruno Petit");
+    const admin = await createUser("Admin Exemple", "ADMIN");
+    await createReservation(db, aline.id, {
+      teamName: "Poussines pirates",
+    });
+    const acros = await createReservation(db, aline.id, {
+      teamName: "Benjamins acros",
+    });
+    await createReservation(db, bruno.id, {
+      teamName: "Minimes étoiles",
+    });
+    await db.reservation.update({
+      where: { id: acros.id },
+      data: {
+        status: "CHECKED_OUT",
+        checkedOutAt: new Date(),
+        checkedOutById: admin.id,
+      },
+    });
+    const team = await db.team.findFirstOrThrow({
+      where: { name: "Minimes étoiles" },
+    });
+
+    // The status filter is the chip that was chosen: it never hides the other
+    // chips' counts.
+    expect(
+      await countAdminReservations(
+        db,
+        parseAdminReservationFilters({ status: "RESERVED" }),
+      ),
+    ).toEqual({
+      RESERVED: 2,
+      CHECKED_OUT: 1,
+      RETURNED: 0,
+      CANCELLED: 0,
+    });
+
+    expect(
+      await countAdminReservations(
+        db,
+        parseAdminReservationFilters({ status: "all", q: "aline" }),
+      ),
+    ).toEqual({
+      RESERVED: 1,
+      CHECKED_OUT: 1,
+      RETURNED: 0,
+      CANCELLED: 0,
+    });
+
+    expect(
+      await countAdminReservations(
+        db,
+        parseAdminReservationFilters({ status: "all", team: team.id }),
+      ),
+    ).toEqual({
+      RESERVED: 1,
+      CHECKED_OUT: 0,
+      RETURNED: 0,
+      CANCELLED: 0,
+    });
+
+    expect(
+      await countAdminReservations(
+        db,
+        parseAdminReservationFilters({ status: "all", q: "inconnu" }),
+      ),
+    ).toEqual({
+      RESERVED: 0,
+      CHECKED_OUT: 0,
+      RETURNED: 0,
+      CANCELLED: 0,
+    });
   });
 });

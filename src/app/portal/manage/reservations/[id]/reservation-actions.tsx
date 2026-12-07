@@ -16,10 +16,14 @@ import {
 
 type Target = "check-out" | "cancel";
 
-// The two buttons an admin acts with on a RESERVED reservation: recording the
-// handout, or cancelling it. Each asks first, then waits for the server:
-// nothing changes here before the server has changed it (stock rule 10, no
-// optimistic UI). The refreshed page shows what the database says.
+const stateMessage =
+  "Pas encore sortie. Après la remise des costumes, marquez la sortie : la date et votre nom seront enregistrés.";
+
+// The two actions an admin can take on a RESERVED reservation: recording the
+// handout, or cancelling it. The handout is the main button, on the phone's
+// fixed bar and in the computer's action card; cancelling stays reachable
+// beside it. Each asks first, then waits for the server: nothing changes here
+// before the server has changed it (stock rule 10, no optimistic UI).
 export function AdminReservationActions({
   reservationId,
   teamName,
@@ -91,7 +95,13 @@ export function AdminReservationActions({
 
   return (
     <>
-      <div className="grid gap-2">
+      <section className="hidden gap-3 rounded-2xl border border-border bg-card p-5 lg:grid">
+        <h2 className="font-heading text-sm font-semibold text-primary">
+          Sortie
+        </h2>
+        <p className="text-[13px] leading-relaxed text-muted-foreground">
+          {stateMessage}
+        </p>
         <Button
           type="button"
           className="h-11 w-full"
@@ -103,7 +113,34 @@ export function AdminReservationActions({
         <Button
           type="button"
           variant="outline"
-          className="h-11 w-full"
+          className="h-11 w-full border-status-danger-border text-status-danger-foreground hover:bg-status-danger hover:text-status-danger-foreground"
+          disabled={pending}
+          onClick={() => setConfirming("cancel")}
+        >
+          Annuler la réservation
+        </Button>
+      </section>
+
+      {/* The phone's main action, where the thumb reaches it. */}
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:hidden">
+        <Button
+          type="button"
+          className="h-12 w-full"
+          disabled={pending}
+          onClick={() => setConfirming("check-out")}
+        >
+          Marquer sorti
+        </Button>
+      </div>
+
+      <div className="grid gap-2 lg:hidden">
+        <p className="text-[13px] leading-relaxed text-muted-foreground">
+          {stateMessage}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 w-full border-status-danger-border text-status-danger-foreground hover:bg-status-danger hover:text-status-danger-foreground"
           disabled={pending}
           onClick={() => setConfirming("cancel")}
         >

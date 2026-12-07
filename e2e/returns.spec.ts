@@ -98,9 +98,9 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   await signIn(page, admin);
   await openManage(page);
   await manageSectionLink(page, "Réservations").click();
-  await page.getByLabel("Rechercher").fill(teamName);
+  await page.getByPlaceholder("Coach, équipe ou costume").fill(teamName);
   await page.getByRole("button", { name: "Rechercher" }).click();
-  await main(page).getByRole("link", { name: teamName }).click();
+  await main(page).getByRole("link", { name: teamName, exact: true }).click();
   await expect(
     main(page).getByRole("heading", { level: 1, name: teamName }),
   ).toBeVisible();
@@ -111,6 +111,13 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   await expect(page.getByText(`par ${admin.name}`)).toBeVisible();
   // The stack (this toast and the ones before it) covers the buttons below.
   await closeToasts(page);
+  // The next action is the only main button: the return replaces the checkout.
+  await expect(
+    main(page).getByRole("button", { name: "Marquer sorti" }),
+  ).toHaveCount(0);
+  await expect(
+    main(page).getByRole("button", { name: "Enregistrer le retour" }),
+  ).toBeVisible();
 
   // The return form shows every line, entered as all came back.
   const answer = main(page).locator("[data-return-line]");
@@ -135,11 +142,13 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   await answerInput.fill("1");
   await page.getByRole("button", { name: "Enregistrer le retour" }).click();
 
-  // One piece did not come back. The summary names it; dismissing the
-  // question changes nothing.
+  // One piece did not come back. The confirmation says how many lines go to
+  // « Manquant ou abîmé » and names them; dismissing it changes nothing.
   await expect(
     page.getByText(
-      `Manquant ou abîmé dans « ${teamName} » : ${modelName} — taille ${sizeLabel} : 1 sur 2.`,
+      new RegExp(
+        `1 ligne sur 1 passe en « Manquant ou abîmé » \\(1 pièce\\). ${modelName} — taille ${sizeLabel} : 1 sur 2\\.`,
+      ),
     ),
   ).toBeVisible();
   await dialog(page).getByRole("button", { name: "Annuler" }).click();
@@ -166,6 +175,16 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
       })
     ).totalQty,
   ).toBe(6);
+
+  // Every piece back resets the answer and says so before anything is sent.
+  await answerInput.fill("1");
+  await page.getByRole("button", { name: "Tout est revenu" }).click();
+  await expect(answerInput).toHaveValue("2");
+  await expect(
+    page
+      .getByText("Tout est revenu. La réservation sera fermée.")
+      .filter({ visible: true }),
+  ).toBeVisible();
 
   // A failure closes the question too, so the toast is not left inert under
   // the open modal and can be closed.
@@ -229,7 +248,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
     page.getByText(new RegExp(`Rendue le .* par ${admin.name}\\.`)),
   ).toBeVisible();
   await expect(
-    main(page).getByText("Rendues : 1 · manquant ou abîmé : 1"),
+    main(page).getByText("Rendues : 1 · Manquant ou abîmé : 1"),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
 
