@@ -45,7 +45,7 @@ async function Catalogue({
       <header className="flex items-start gap-3">
         <RoundBackLink
           href="/portal/manage"
-          label="Retour à la gestion"
+          label="Gestion"
           className="lg:hidden"
         />
         <div className="min-w-0 flex-1">

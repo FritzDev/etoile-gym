@@ -2,11 +2,11 @@
 
 import { cn } from "cn";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { type ChangeEvent, type FormEvent, useId, useTransition } from "react";
+import { type ChangeEvent, type FormEvent, useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useListNavigation } from "@/components/use-list-navigation";
 
 const selectClass =
   "h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -45,11 +45,10 @@ export function ListFilterForm({
   // A list without a search, such as a model's sizes, shows its selects only.
   showSearch?: boolean;
 }) {
-  const router = useRouter();
   const id = useId();
   // The previous screen stays until the new one is ready: dim the form and
   // refuse input meanwhile, or a second change would read the stale fields.
-  const [isPending, startTransition] = useTransition();
+  const { isPending, navigate } = useListNavigation();
   // The preserved values are in the address now, and in every one this form
   // builds: a filter change never loses the screen it came from.
   const kept = Object.entries(preserve).filter(
@@ -80,17 +79,7 @@ export function ListFilterForm({
     }
     const search = params.toString();
     const href = search === "" ? action : `${action}?${search}`;
-    // The list adds `p` to the address itself. Applying the same filters must
-    // read the first page again, not stay on a route the router already knows.
-    const current = new URL(window.location.href);
-    current.searchParams.delete("p");
-    const same = `${current.pathname}${current.search}` === href;
-    startTransition(() => {
-      router.replace(href);
-      if (same) {
-        router.refresh();
-      }
-    });
+    navigate(href);
   }
 
   // A select sends its form as soon as it changes: one tap, not two.

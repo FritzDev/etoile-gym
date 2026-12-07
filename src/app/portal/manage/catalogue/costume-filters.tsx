@@ -3,10 +3,11 @@
 import { cn } from "cn";
 import { SearchIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { type FormEvent, useId, useState, useTransition } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useHydrated } from "@/components/use-hydrated";
+import { useListNavigation } from "@/components/use-list-navigation";
 import type { ModelFilters } from "@/lib/catalogue/catalogue";
 import { categories, categoryLabels } from "@/lib/catalogue/costume-labels";
 import { listHref } from "@/lib/core/list-url";
@@ -32,9 +33,12 @@ export function CostumeFilters({
   filters: ModelFilters;
   active: boolean;
 }) {
-  const router = useRouter();
   const id = useId();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, navigate: navigateToList } = useListNavigation();
+  // The text and the state are React-controlled: what is typed or chosen
+  // before React handles events is reverted when it takes over, so they stay
+  // disabled until then (docs/lessons-learned.md, L35).
+  const hydrated = useHydrated();
   // The fields follow the address they last applied: a chip or a cleared link
   // changes the filters, and the field must not keep the old value
   // (docs/lessons-learned.md, L52). The component is not keyed on the filters,
@@ -58,17 +62,7 @@ export function CostumeFilters({
   }
 
   function navigate(next: ModelFilters) {
-    const href = listHref(base, queryOf(next), 1);
-    const same =
-      next.search === filters.search &&
-      next.category === filters.category &&
-      next.state === filters.state;
-    startTransition(() => {
-      router.replace(href);
-      if (same) {
-        router.refresh();
-      }
-    });
+    navigateToList(listHref(base, queryOf(next), 1));
   }
 
   function apply(event: FormEvent<HTMLFormElement>) {
@@ -122,6 +116,7 @@ export function CostumeFilters({
             placeholder="Nom du costume"
             autoComplete="off"
             enterKeyHint="search"
+            disabled={!hydrated}
             className="h-11 border-border bg-card pl-10 text-base"
           />
         </div>
@@ -134,6 +129,7 @@ export function CostumeFilters({
             name="state"
             value={state}
             onChange={(event) => applyState(event.currentTarget.value)}
+            disabled={!hydrated}
             className="h-11 rounded-xl border border-border bg-card px-3 text-sm font-medium text-primary outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <option value="">Actifs</option>

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { RoundBackLink } from "@/components/round-back-link";
 import { requireAccess } from "@/lib/auth/session";
-import { AccountBackLink } from "../account-back-link";
 import { NewAccountForm } from "./new-account-form";
 
 export const metadata: Metadata = { title: "Ajouter un compte" };
@@ -21,7 +21,7 @@ async function NewAccount() {
   return (
     <div className="grid gap-4">
       <header className="flex items-center gap-3">
-        <AccountBackLink
+        <RoundBackLink
           href="/portal/manage/accounts"
           label="Retour aux comptes"
         />

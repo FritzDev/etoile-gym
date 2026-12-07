@@ -2,7 +2,6 @@
 
 import { type FormEvent, useId, useState } from "react";
 import { FieldError, FormError } from "@/components/form-message";
-import { Hint } from "@/components/hint";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -90,44 +89,48 @@ export function BookingWindowForm({
 
   return (
     <form method="post" noValidate onSubmit={submit} className="grid gap-4">
-      <Hint>
-        Heures de Paris. Les réservations sont ouvertes de l’ouverture à la
-        fermeture, sauf si un gestionnaire les ferme.
-      </Hint>
       <FormError message={errors.form} />
-      <div className="grid gap-2">
-        <Label htmlFor={opensId}>Ouverture</Label>
-        <Input
-          id={opensId}
-          name="opensAt"
-          type="datetime-local"
-          defaultValue={opensAt}
-          className="h-11"
-          aria-invalid={errors.opensAt ? true : undefined}
-          aria-describedby={errors.opensAt ? `${opensId}-error` : undefined}
-        />
-        <FieldError id={`${opensId}-error`} message={errors.opensAt} />
+      <div className="grid gap-3 lg:grid-cols-2 lg:gap-4">
+        <div className="grid gap-1.5">
+          <Label htmlFor={opensId} className="text-[13px] font-semibold">
+            Ouverture
+          </Label>
+          <Input
+            id={opensId}
+            name="opensAt"
+            type="datetime-local"
+            defaultValue={opensAt}
+            className="h-12 rounded-xl px-3 lg:h-11"
+            aria-invalid={errors.opensAt ? true : undefined}
+            aria-describedby={errors.opensAt ? `${opensId}-error` : undefined}
+          />
+          <FieldError id={`${opensId}-error`} message={errors.opensAt} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor={closesId} className="text-[13px] font-semibold">
+            Fermeture
+          </Label>
+          <Input
+            id={closesId}
+            name="closesAt"
+            type="datetime-local"
+            defaultValue={closesAt}
+            className="h-12 rounded-xl px-3 lg:h-11"
+            aria-invalid={errors.closesAt ? true : undefined}
+            aria-describedby={errors.closesAt ? `${closesId}-error` : undefined}
+          />
+          <FieldError id={`${closesId}-error`} message={errors.closesAt} />
+        </div>
       </div>
-      <div className="grid gap-2">
-        <Label htmlFor={closesId}>Fermeture</Label>
-        <Input
-          id={closesId}
-          name="closesAt"
-          type="datetime-local"
-          defaultValue={closesAt}
-          className="h-11"
-          aria-invalid={errors.closesAt ? true : undefined}
-          aria-describedby={errors.closesAt ? `${closesId}-error` : undefined}
-        />
-        <FieldError id={`${closesId}-error`} message={errors.closesAt} />
+      <div className="lg:flex lg:justify-end">
+        <Button
+          type="submit"
+          className="h-12 w-full rounded-xl font-semibold lg:h-11 lg:w-auto lg:px-[18px]"
+          disabled={!hydrated || pending}
+        >
+          {pending ? "Enregistrement…" : "Enregistrer la période"}
+        </Button>
       </div>
-      <Button
-        type="submit"
-        className="h-11 w-full"
-        disabled={!hydrated || pending}
-      >
-        {pending ? "Enregistrement…" : "Enregistrer la période"}
-      </Button>
     </form>
   );
 }

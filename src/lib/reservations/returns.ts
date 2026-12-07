@@ -155,6 +155,9 @@ async function refusalOf(
 export type LossLine = {
   lineId: string;
   reservationId: string;
+  // The team the reservation was made for, by id and by the name it was copied
+  // with, so two teams that took the same name stay apart.
+  teamId: string;
   teamName: string;
   coachName: string;
   // When the return was recorded, and by which admin. The database check for
@@ -162,6 +165,9 @@ export type LossLine = {
   // the screen instead of hidden behind a cast or a made-up value.
   returnedAt: Date | null;
   returnedByName: string | null;
+  // The model's id, and the name the screen shows: a name is not unique, so
+  // only the id tells two models apart.
+  costumeModelId: string;
   costumeModelName: string;
   label: string;
   // What was booked, what came back, what did not.
@@ -181,11 +187,12 @@ const lossSelect = {
     select: {
       ...variantLabelSelect,
       sortOrder: true,
-      costumeModel: { select: { name: true } },
+      costumeModel: { select: { id: true, name: true } },
     },
   },
   reservation: {
     select: {
+      teamId: true,
       teamName: true,
       returnedAt: true,
       coach: { select: { name: true } },
@@ -380,12 +387,14 @@ export function lossesOf(rows: StoredLossLine[]): LossLine[] {
       line: {
         lineId: row.id,
         reservationId: row.reservationId,
+        teamId: row.reservation.teamId,
         teamName: row.reservation.teamName,
         coachName: row.reservation.coach.name,
         // Kept as read, missing value included: the screen guards them, the
         // way the handout page guards its dates and names.
         returnedAt: row.reservation.returnedAt,
         returnedByName: row.reservation.returnedBy?.name ?? null,
+        costumeModelId: row.variant.costumeModel.id,
         costumeModelName: row.variant.costumeModel.name,
         label: toVariantLabelFromRow(row.variant),
         sortOrder: row.variant.sortOrder,
