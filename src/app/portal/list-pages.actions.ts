@@ -57,6 +57,7 @@ const statusSchema = z.enum([
   "RETURNED",
   "CANCELLED",
 ]);
+const myReservationTabSchema = z.enum(["current", "past"]);
 const categorySchema = z.enum(["BOTTOM", "TOP", "DRESS_JUMPSUIT"]).nullable();
 const uuidSchema = z.uuid();
 
@@ -267,7 +268,7 @@ export async function loadMyReservationsPage(
       cursor: cursorSchema,
       filters: z.object({
         search: searchSchema,
-        status: statusSchema.nullable(),
+        tab: myReservationTabSchema,
       }),
     })
     .safeParse(input);
@@ -280,7 +281,7 @@ export async function loadMyReservationsPage(
   }
   const filters = parseMyReservationFilters({
     q: parsed.data.filters.search,
-    status: parsed.data.filters.status ?? "",
+    tab: parsed.data.filters.tab,
   });
   const page = await readMyReservationsPages(
     db,

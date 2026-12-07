@@ -1,7 +1,7 @@
-// A coach checks their own reservations on a phone: the list with its
-// statuses, removing a line, cancelling, and that another coach's
-// reservations are not here. Cancelling and removing still work once booking
-// is closed (docs/DECISIONS.md, 010).
+// A coach checks their own reservations on a phone and on a computer: the two
+// tabs with their counts, the search, a page per tab, removing a line,
+// cancelling, and that another coach's reservations are not here. Cancelling
+// and removing still work once booking is closed (docs/DECISIONS.md, 010).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
@@ -19,10 +19,40 @@ import {
 const main = (page: Page) => page.getByRole("main");
 const heading = (page: Page) =>
   page.getByRole("heading", { level: 1, name: "Mes réservations" });
-const cards = (page: Page) => main(page).locator("[data-reservation]");
+const cards = (page: Page) =>
+  main(page).locator("[data-reservation]").filter({ visible: true });
 const cardOf = (page: Page, teamName: string) =>
   cards(page).filter({ hasText: teamName });
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
+const search = (page: Page) =>
+  main(page).getByPlaceholder("Équipe ou costume").filter({ visible: true });
+
+// A computer shows one reservation's detail beside the list; choosing a
+// summary card is what a phone already shows in full.
+async function selectCard(page: Page, teamName: string) {
+  await cardOf(page, teamName).locator("[data-summary]").click();
+}
+
+function removeButton(
+  page: Page,
+  teamName: string,
+  modelName: string,
+  label: string,
+) {
+  return page.getByRole("button", {
+    name: `Retirer « ${modelName} — taille ${label} » de l’équipe ${teamName}`,
+  });
+}
+
+function cancelButton(page: Page, teamName: string) {
+  return page.getByRole("button", {
+    name: `Annuler la réservation de l’équipe ${teamName}`,
+  });
+}
+
+const currentTab = (page: Page) =>
+  page.getByRole("link", { name: /^En cours,/ });
+const pastTab = (page: Page) => page.getByRole("link", { name: /^Terminées,/ });
 
 // Booking has been over for an hour: the coach can still free what they hold.
 async function closeBooking(accounts: Accounts) {
@@ -122,6 +152,9 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
   await signIn(page, coach);
   await openReservations(page);
   await expect(cards(page)).toHaveCount(2);
+  await expect(currentTab(page)).toHaveAttribute("aria-current", "page");
+  await expect(currentTab(page)).toContainText("2");
+  await expect(pastTab(page)).toContainText("0");
   const one = cardOf(page, teamOne);
   const two = cardOf(page, teamTwo);
   await expect(one).toHaveAttribute("data-status", "RESERVED");
@@ -130,9 +163,8 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
   await expectNoSidewaysScroll(page);
 
   // Removing a line asks first, and the refusal leaves everything as it was.
-  const removeShort = one.getByRole("button", {
-    name: `Retirer « ${modelName} — taille ${shortLabel} »`,
-  });
+  await selectCard(page, teamOne);
+  const removeShort = removeButton(page, teamOne, modelName, shortLabel);
   await removeShort.click();
   await dialog(page).getByRole("button", { name: "Garder" }).click();
   await expect(dialog(page)).toBeHidden();
@@ -152,7 +184,9 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
   await expect(
     one.locator(`li[data-line]`).filter({ hasText: shortLabel }),
   ).toHaveAttribute("data-removed", "true");
-  await expect(removeShort).toHaveCount(0);
+  await expect(removeButton(page, teamOne, modelName, shortLabel)).toHaveCount(
+    0,
+  );
   await expect(one).toHaveAttribute("data-status", "RESERVED");
   expect(
     (
@@ -163,8 +197,9 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
   ).toBe(6);
 
   // Cancelling the other reservation asks too, and works while booking is
-  // closed.
-  await two.getByRole("button", { name: "Annuler la réservation" }).click();
+  // closed. It leaves the current tab and joins the closed one.
+  await selectCard(page, teamTwo);
+  await cancelButton(page, teamTwo).click();
   await dialog(page)
     .getByRole("button", { name: "Annuler la réservation" })
     .click();
@@ -173,15 +208,31 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
     toast(page, "Réservation annulée. Le stock redevient disponible.").last(),
   ).toBeVisible();
   await closeToasts(page);
-  await expect(two).toHaveAttribute("data-status", "CANCELLED");
-  await expect(two).toContainText("Réservée le");
+  await expect(cards(page)).toHaveCount(1);
+  await expect(currentTab(page)).toContainText("1");
+  await expect(pastTab(page)).toContainText("1");
+
+  await pastTab(page).click();
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("tab"))
+    .toBe("past");
+  await expect(pastTab(page)).toHaveAttribute("aria-current", "page");
+  await expect(cards(page)).toHaveCount(1);
+  await expect(cardOf(page, teamTwo)).toHaveAttribute(
+    "data-status",
+    "CANCELLED",
+  );
+  await expect(cardOf(page, teamTwo)).toContainText("Annulée le");
+
+  await currentTab(page).click();
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("tab"))
+    .toBeNull();
+  await expect(cards(page)).toHaveCount(1);
 
   // Removing the last open line cancels the reservation with it.
-  await one
-    .getByRole("button", {
-      name: `Retirer « ${modelName} — taille ${longLabel} »`,
-    })
-    .click();
+  await selectCard(page, teamOne);
+  await removeButton(page, teamOne, modelName, longLabel).click();
   await dialog(page).getByRole("button", { name: "Retirer la ligne" }).click();
   await expect(
     toast(
@@ -189,9 +240,20 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
       "Ligne retirée : la réservation n’a plus de ligne et est annulée.",
     ).last(),
   ).toBeVisible();
-  await expect(one).toHaveAttribute("data-status", "CANCELLED");
+  await closeToasts(page);
+  await expect(cards(page)).toHaveCount(0);
+  await expect(
+    main(page).getByText("Aucune réservation en cours.", { exact: true }),
+  ).toBeVisible();
   await expect(dialog(page)).toBeHidden();
   await expectNoSidewaysScroll(page);
+
+  await pastTab(page).click();
+  await expect(cards(page)).toHaveCount(2);
+  await expect(cardOf(page, teamOne)).toHaveAttribute(
+    "data-status",
+    "CANCELLED",
+  );
 
   // The history keeps both reservations with their lines, and the stock is
   // whole again.
@@ -224,6 +286,79 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
       ).availableQty,
     ).toBe(6);
   }
+});
+
+test("the tabs keep their counts, search and pages in the address", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const coach = await accounts.newUser({ role: "COACH" });
+  const team = await accounts.newTeam({
+    name: `Équipe onglets ${token}`,
+    coachIds: [coach.id],
+  });
+  const statuses = [
+    ...Array.from({ length: 21 }, () => "RESERVED" as const),
+    ...Array.from({ length: 21 }, () => "CANCELLED" as const),
+  ];
+  for (const [index, status] of statuses.entries()) {
+    await accounts.client.reservation.create({
+      data: {
+        coachId: coach.id,
+        teamId: team.id,
+        teamName: `Onglets ${token} ${String(index + 1).padStart(2, "0")}`,
+        status,
+        cancelledAt: status === "CANCELLED" ? new Date() : null,
+        submissionId: randomUUID(),
+        confirmationResult: { lines: [] },
+      },
+    });
+  }
+
+  await signIn(page, coach);
+  await page.goto(`/portal/reservations?q=${token}`);
+  await expect(heading(page)).toBeVisible();
+  await expect(search(page)).toHaveValue(token);
+  await expect(currentTab(page)).toContainText("21");
+  await expect(pastTab(page)).toContainText("21");
+  await expect(cards(page)).toHaveCount(20);
+  expect(new URL(page.url()).searchParams.get("p")).toBeNull();
+
+  // The current tab loads its own next page, without leaving the address.
+  await main(page)
+    .getByRole("link", { name: "Voir plus" })
+    .scrollIntoViewIfNeeded();
+  await expect(cards(page)).toHaveCount(21);
+  await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
+
+  // The closed tab starts at its own first page, keeping the search.
+  await pastTab(page).click();
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("tab"))
+    .toBe("past");
+  expect(new URL(page.url()).searchParams.get("p")).toBeNull();
+  await expect(search(page)).toHaveValue(token);
+  await expect(cards(page)).toHaveCount(20);
+  await main(page)
+    .getByRole("link", { name: "Voir plus" })
+    .scrollIntoViewIfNeeded();
+  await expect(cards(page)).toHaveCount(21);
+  await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
+
+  // A reload rebuilds the same tab and the same loaded pages.
+  await page.reload();
+  await expect(search(page)).toHaveValue(token);
+  await expect(pastTab(page)).toHaveAttribute("aria-current", "page");
+  await expect(cards(page)).toHaveCount(21);
+
+  // Going back to the open tab keeps the search and starts again at page one.
+  await currentTab(page).click();
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("tab"))
+    .toBeNull();
+  expect(new URL(page.url()).searchParams.get("p")).toBeNull();
+  await expect(cards(page)).toHaveCount(20);
 });
 
 test("a coach sees only their own reservations", async ({ page, accounts }) => {
@@ -266,6 +401,6 @@ test("a coach sees only their own reservations", async ({ page, accounts }) => {
   await openReservations(page);
   await expect(cards(page)).toHaveCount(0);
   await expect(
-    main(page).getByText("Aucune réservation pour le moment."),
+    main(page).getByText("Aucune réservation en cours.", { exact: true }),
   ).toBeVisible();
 });

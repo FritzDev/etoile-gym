@@ -1,83 +1,204 @@
 import { cn } from "cn";
 import { ReservationStatusBadge } from "@/components/reservation-status-badge";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
 import { formatDateTime } from "@/lib/core/dates";
-import type { MyReservation } from "@/lib/reservations/my-reservations";
-import { ReservationActions } from "./reservation-actions";
+import type {
+  MyReservation,
+  MyReservationLine,
+} from "@/lib/reservations/my-reservations";
+import {
+  CancelReservationButton,
+  RemoveLineButton,
+} from "./reservation-actions";
 
-// One reservation of the signed-in coach, with every line it ever had: a
-// removed line and a cancelled reservation stay in the history
+// The date that says where the reservation sits in its life cycle. The mock's
+// sentence changes with the status (docs/design/redesign/README.md, screens →
+// Coach); a missing stamp falls back to the booking date.
+function dateLabel(reservation: MyReservation) {
+  switch (reservation.status) {
+    case "RESERVED":
+      return `Réservée le ${formatDateTime(reservation.createdAt)}`;
+    case "CHECKED_OUT":
+      return `Sortie le ${formatDateTime(
+        reservation.checkedOutAt ?? reservation.createdAt,
+      )}`;
+    case "RETURNED":
+      return `Rendue le ${formatDateTime(
+        reservation.returnedAt ?? reservation.createdAt,
+      )}`;
+    case "CANCELLED":
+      return `Annulée le ${formatDateTime(
+        reservation.cancelledAt ?? reservation.createdAt,
+      )}`;
+  }
+}
+
+// What a line did after the booking: removed before checkout, or returned with
+// what did not come back. A removed line stays in the history
 // (docs/DECISIONS.md, 010 and 028).
+function lineNote(line: MyReservationLine) {
+  if (line.removedAt !== null) {
+    return `Retirée le ${formatDateTime(line.removedAt)}`;
+  }
+  if (line.returnedQty === null) {
+    return null;
+  }
+  const missing = line.quantity - line.returnedQty;
+  return `Rendues : ${line.returnedQty}${
+    missing > 0 ? ` · Manquantes ou abîmées : ${missing}` : ""
+  }`;
+}
+
+function pieces(reservation: MyReservation) {
+  return reservation.lines
+    .filter((line) => line.removedAt === null)
+    .reduce((total, line) => total + line.quantity, 0);
+}
+
+// One reservation of the signed-in coach. On a phone it is the whole card, with
+// its lines and actions; on a computer it is the summary that chooses the
+// reservation shown in the detail panel beside it.
 export function ReservationCard({
+  reservation,
+  selected,
+  onSelect,
+}: {
+  reservation: MyReservation;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const editable = reservation.status === "RESERVED";
+
+  return (
+    <article
+      data-reservation={reservation.id}
+      data-status={reservation.status}
+      className={cn(
+        "rounded-2xl border border-border bg-card p-4",
+        selected && "lg:border-2 lg:border-primary",
+      )}
+    >
+      <button
+        type="button"
+        data-summary
+        aria-pressed={selected}
+        onClick={onSelect}
+        className="flex min-h-11 w-full items-start justify-between gap-3 text-left"
+      >
+        <span className="grid min-w-0 gap-0.5">
+          <span className="font-heading text-base font-semibold break-words text-primary">
+            {reservation.teamName}
+          </span>
+          <span className="text-xs text-muted-foreground">
+            {dateLabel(reservation)} · {pieceCount(pieces(reservation))}
+          </span>
+        </span>
+        <ReservationStatusBadge status={reservation.status} />
+      </button>
+
+      <div className="mt-3 grid gap-3 lg:hidden">
+        <ReservationLines reservation={reservation} editable={editable} />
+        {editable ? (
+          <CancelReservationButton
+            reservationId={reservation.id}
+            teamName={reservation.teamName}
+          />
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+// The chosen reservation on a computer: its lines, the same actions a phone
+// shows, and the sentence that says what is still possible.
+export function ReservationDetail({
   reservation,
 }: {
   reservation: MyReservation;
 }) {
-  const openLines = reservation.lines.filter((line) => line.removedAt === null);
+  const editable = reservation.status === "RESERVED";
 
   return (
-    <Card data-reservation={reservation.id} data-status={reservation.status}>
-      <CardHeader>
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="font-heading text-base font-semibold break-words text-primary">
+    <section className="grid gap-4 rounded-2xl border border-border bg-card p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="grid gap-1">
+          <h2 className="font-heading text-[22px] font-bold break-words text-primary">
             {reservation.teamName}
           </h2>
-          <ReservationStatusBadge status={reservation.status} />
+          <p className="text-sm text-muted-foreground">
+            {dateLabel(reservation)} · {pieceCount(pieces(reservation))}
+          </p>
         </div>
-        <p className="text-sm text-muted-foreground">
-          Réservée le {formatDateTime(reservation.createdAt)}
-          {reservation.status === "CANCELLED" && reservation.cancelledAt
-            ? `, annulée le ${formatDateTime(reservation.cancelledAt)}`
-            : null}
-          {reservation.status === "RETURNED" && reservation.returnedAt
-            ? `, rendue le ${formatDateTime(reservation.returnedAt)}`
-            : null}
-        </p>
-      </CardHeader>
-      <CardContent className="grid gap-3">
-        <ul className="grid gap-2">
-          {reservation.lines.map((line) => (
-            <li
-              key={line.id}
-              data-line={line.id}
-              data-removed={line.removedAt ? "true" : undefined}
-              className={cn(
-                "grid gap-1 rounded-lg border p-2",
-                line.removedAt !== null &&
-                  "bg-muted text-muted-foreground line-through",
-              )}
-            >
-              <span className="font-medium break-words">
-                {line.costumeModelName} — taille {line.label}
-              </span>
-              <span className="text-sm">
-                {pieceCount(line.quantity)}
-                {line.removedAt
-                  ? `, retirée le ${formatDateTime(line.removedAt)}`
-                  : line.returnedQty !== null
-                    ? `, rendues : ${line.returnedQty}${
-                        line.quantity > line.returnedQty
-                          ? `, manquantes ou abîmées : ${line.quantity - line.returnedQty}`
-                          : ""
-                      }`
-                    : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
-        {reservation.status === "RESERVED" ? (
-          <ReservationActions
+        <ReservationStatusBadge status={reservation.status} />
+      </div>
+
+      <ReservationLines reservation={reservation} editable={editable} />
+
+      {editable ? (
+        <div className="grid gap-3 border-t border-border pt-4">
+          <p className="text-[13px] leading-relaxed text-muted-foreground">
+            Vous pouvez modifier ou annuler tant que les costumes ne sont pas
+            sortis.
+          </p>
+          <CancelReservationButton
             reservationId={reservation.id}
             teamName={reservation.teamName}
-            openLines={openLines.map(({ id, costumeModelName, label }) => ({
-              id,
-              costumeModelName,
-              label,
-            }))}
           />
-        ) : null}
-      </CardContent>
-    </Card>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function ReservationLines({
+  reservation,
+  editable,
+}: {
+  reservation: MyReservation;
+  editable: boolean;
+}) {
+  return (
+    <ul className="grid gap-1.5">
+      {reservation.lines.map((line) => {
+        const removed = line.removedAt !== null;
+        const note = lineNote(line);
+        return (
+          <li
+            key={line.id}
+            data-line={line.id}
+            data-removed={removed ? "true" : undefined}
+            className={cn(
+              "grid gap-1 rounded-[10px] bg-muted px-2.5 py-2",
+              removed && "text-muted-foreground",
+            )}
+          >
+            <div className="flex items-center gap-2">
+              <span
+                className={cn(
+                  "min-w-0 flex-1 text-sm",
+                  removed && "line-through",
+                )}
+              >
+                <span className="font-medium break-words">
+                  {line.costumeModelName}
+                </span>
+                <span className="text-muted-foreground"> · {line.label}</span>
+              </span>
+              <span className="text-sm font-semibold">×{line.quantity}</span>
+              {editable && !removed ? (
+                <RemoveLineButton
+                  reservationId={reservation.id}
+                  teamName={reservation.teamName}
+                  line={line}
+                />
+              ) : null}
+            </div>
+            {note === null ? null : (
+              <span className="text-[13px] text-muted-foreground">{note}</span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

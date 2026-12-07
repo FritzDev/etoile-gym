@@ -56,6 +56,8 @@ export type MyReservation = {
   teamName: string;
   // When the reservation was confirmed.
   createdAt: Date;
+  // When the costumes were handed out.
+  checkedOutAt: Date | null;
   cancelledAt: Date | null;
   // When the return was recorded.
   returnedAt: Date | null;
@@ -67,6 +69,7 @@ const myReservationSelect = {
   status: true,
   teamName: true,
   createdAt: true,
+  checkedOutAt: true,
   cancelledAt: true,
   returnedAt: true,
   lines: {
@@ -145,9 +148,21 @@ export async function listMyReservations(
 
 // --- Reading a page -----------------------------------------------------------
 
+// The two tabs of the coach's list: what is still running, and what is closed
+// (docs/design/redesign/README.md, screens → Coach). A reservation moves from
+// one to the other with its status, never with a second list.
+export type MyReservationTab = "current" | "past";
+
+export const myReservationTabStatuses: Record<
+  MyReservationTab,
+  ReservationStatus[]
+> = {
+  current: ["RESERVED", "CHECKED_OUT"],
+  past: ["RETURNED", "CANCELLED"],
+};
+
 export type MyReservationFilters = {
-  // null is every status.
-  status: ReservationStatus | null;
+  tab: MyReservationTab;
   search: string;
 };
 
@@ -158,28 +173,37 @@ export type MyReservationFiltersInput = {
 export function parseMyReservationFilters(
   input: MyReservationFiltersInput,
 ): MyReservationFilters {
-  const status = firstListValue(input.status);
   return {
-    status:
-      status === "RESERVED" ||
-      status === "CHECKED_OUT" ||
-      status === "RETURNED" ||
-      status === "CANCELLED"
-        ? status
-        : null,
+    tab: firstListValue(input.tab) === "past" ? "past" : "current",
     search: parseListSearch(input.q),
   };
 }
 
-export function hasActiveMyReservationFilters(filters: MyReservationFilters) {
-  return filters.status !== null || filters.search !== "";
-}
-
 type MyReservationIdRow = { id: string; createdAt: Date };
 
-// The page's ids, most recent first. The search goes through the same
-// unaccented name key as every other list (docs/DECISIONS.md, 048), so typing
-// « eleonore » finds « Éléonore ».
+// The search goes through the same unaccented name key as every other list
+// (docs/DECISIONS.md, 048), so typing « eleonore » finds « Éléonore ».
+function myReservationSearchCondition(search: string) {
+  return Prisma.sql`(
+    strpos(
+      public."catalogue_name_key"(r."teamName"),
+      public."catalogue_name_key"(${search})
+    ) > 0
+    OR EXISTS (
+      SELECT 1
+      FROM "ReservationLine" sl
+      JOIN "Variant" sv ON sv."id" = sl."variantId"
+      JOIN "CostumeModel" sm ON sm."id" = sv."costumeModelId"
+      WHERE sl."reservationId" = r."id" AND sl."removedAt" IS NULL
+        AND strpos(
+          public."catalogue_name_key"(sm."name"),
+          public."catalogue_name_key"(${search})
+        ) > 0
+    )
+  )`;
+}
+
+// The page's ids, most recent first.
 async function readMyReservationIdRows(
   client: Client,
   { coachId }: { coachId: string },
@@ -187,28 +211,15 @@ async function readMyReservationIdRows(
   cursor: PageCursor | null,
   take: number,
 ) {
-  const conditions: Prisma.Sql[] = [Prisma.sql`r."coachId" = ${coachId}`];
-  if (filters.status !== null) {
-    conditions.push(Prisma.sql`r."status"::text = ${filters.status}`);
-  }
+  const statuses = myReservationTabStatuses[filters.tab];
+  const conditions: Prisma.Sql[] = [
+    Prisma.sql`r."coachId" = ${coachId}`,
+    Prisma.sql`r."status"::text IN (${Prisma.join(
+      statuses.map((status) => Prisma.sql`${status}`),
+    )})`,
+  ];
   if (filters.search !== "") {
-    conditions.push(Prisma.sql`(
-      strpos(
-        public."catalogue_name_key"(r."teamName"),
-        public."catalogue_name_key"(${filters.search})
-      ) > 0
-      OR EXISTS (
-        SELECT 1
-        FROM "ReservationLine" sl
-        JOIN "Variant" sv ON sv."id" = sl."variantId"
-        JOIN "CostumeModel" sm ON sm."id" = sv."costumeModelId"
-        WHERE sl."reservationId" = r."id" AND sl."removedAt" IS NULL
-          AND strpos(
-            public."catalogue_name_key"(sm."name"),
-            public."catalogue_name_key"(${filters.search})
-          ) > 0
-      )
-    )`);
+    conditions.push(myReservationSearchCondition(filters.search));
   }
   if (cursor !== null) {
     const key = cursor.key[0];
@@ -225,6 +236,41 @@ async function readMyReservationIdRows(
     ORDER BY r."createdAt" DESC, r."id" DESC
     LIMIT ${take}
   `);
+}
+
+export type MyReservationCounts = Record<MyReservationTab, number>;
+
+// What each tab's label counts (docs/DECISIONS.md, 044): a true total needs
+// its own count query, and the search narrows both tabs so their numbers always
+// agree with the cards each one shows.
+export async function countMyReservations(
+  client: Client,
+  { coachId }: { coachId: string },
+  search = "",
+): Promise<MyReservationCounts> {
+  const rows = await client.$queryRaw<
+    { tab: MyReservationTab; total: number }[]
+  >(Prisma.sql`
+    SELECT
+      CASE
+        WHEN r."status"::text IN ('RESERVED', 'CHECKED_OUT') THEN 'current'
+        ELSE 'past'
+      END AS tab,
+      count(*)::int AS total
+    FROM "Reservation" r
+    WHERE r."coachId" = ${coachId}
+      ${
+        search === ""
+          ? Prisma.empty
+          : Prisma.sql`AND ${myReservationSearchCondition(search)}`
+      }
+    GROUP BY 1
+  `);
+  const counts: MyReservationCounts = { current: 0, past: 0 };
+  for (const { tab, total } of rows) {
+    counts[tab] = total;
+  }
+  return counts;
 }
 
 // The coach's own reservations, most recent first, one page at a time.

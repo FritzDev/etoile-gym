@@ -8,6 +8,7 @@ import { decodePageCursor } from "@/lib/core/pagination";
 import {
   type CancelMyReservationResult,
   cancelMyReservation,
+  countMyReservations,
   listMyReservations,
   parseMyReservationFilters,
   type RemoveMyLineResult,
@@ -591,6 +592,21 @@ describe("removing a line", () => {
 });
 
 describe("the coach's reservation pages", () => {
+  test("defaults to the open tab and keeps the closed one in the address", () => {
+    expect(parseMyReservationFilters({})).toEqual({
+      tab: "current",
+      search: "",
+    });
+    expect(parseMyReservationFilters({ tab: "past" })).toEqual({
+      tab: "past",
+      search: "",
+    });
+    expect(parseMyReservationFilters({ tab: "bogus", q: "  tutu  " })).toEqual({
+      tab: "current",
+      search: "tutu",
+    });
+  });
+
   test("reads two at a time, newest first, without a duplicate", async () => {
     const coach = await createCoach(db);
     const other = await createCoach(db);
@@ -626,7 +642,7 @@ describe("the coach's reservation pages", () => {
     expect(downloaded.every((id) => id !== other.id)).toBe(true);
   });
 
-  test("filters by status and searches the team or a costume", async () => {
+  test("splits the tabs by status and searches the team or a costume", async () => {
     const coach = await createCoach(db);
     const variant = await createVariant(db, {
       sizeValue: "7",
@@ -643,27 +659,130 @@ describe("the coach's reservation pages", () => {
       where: { id: second.id },
       data: { status: "CANCELLED", cancelledAt: new Date() },
     });
+    const checkedOut = await createReservation(db, coach.id, {
+      teamName: "Minimes sorties",
+    });
+    const admin = await createCoach(db);
+    await db.reservation.update({
+      where: { id: checkedOut.id },
+      data: {
+        status: "CHECKED_OUT",
+        checkedOutAt: new Date(),
+        checkedOutById: admin.id,
+      },
+    });
+    const returned = await createReservation(db, coach.id, {
+      teamName: "Benjamins rendus",
+    });
+    await db.reservation.update({
+      where: { id: returned.id },
+      data: {
+        status: "RETURNED",
+        checkedOutAt: new Date(),
+        checkedOutById: admin.id,
+        returnedAt: new Date(),
+        returnedById: admin.id,
+      },
+    });
 
-    const cancelled = await readMyReservationsPages(
+    const current = await readMyReservationsPages(
       db,
       { coachId: coach.id },
-      parseMyReservationFilters({ status: "CANCELLED" }),
+      parseMyReservationFilters({ tab: "current" }),
     );
-    expect(cancelled.items.map(({ id }) => id)).toEqual([second.id]);
+    expect(new Set(current.items.map(({ id }) => id))).toEqual(
+      new Set([first.id, checkedOut.id]),
+    );
+
+    const past = await readMyReservationsPages(
+      db,
+      { coachId: coach.id },
+      parseMyReservationFilters({ tab: "past" }),
+    );
+    expect(new Set(past.items.map(({ id }) => id))).toEqual(
+      new Set([second.id, returned.id]),
+    );
 
     const byTeam = await readMyReservationsPages(
       db,
       { coachId: coach.id },
-      parseMyReservationFilters({ q: "poussines" }),
+      parseMyReservationFilters({ q: "poussines", tab: "current" }),
     );
     expect(byTeam.items.map(({ id }) => id)).toEqual([first.id]);
 
     const byCostume = await readMyReservationsPages(
       db,
       { coachId: coach.id },
-      parseMyReservationFilters({ q: "short" }),
+      parseMyReservationFilters({ q: "short", tab: "current" }),
     );
     expect(byCostume.items.map(({ id }) => id)).toEqual([first.id]);
+  });
+
+  test("counts each tab, and the search narrows both counts", async () => {
+    const coach = await createCoach(db);
+    const other = await createCoach(db);
+    for (const name of ["Poussines une", "Poussines deux"]) {
+      await createReservation(db, coach.id, { teamName: name });
+    }
+    const cancelled = await createReservation(db, coach.id, {
+      teamName: "Poussines annulée",
+    });
+    await db.reservation.update({
+      where: { id: cancelled.id },
+      data: { status: "CANCELLED", cancelledAt: new Date() },
+    });
+    await createReservation(db, coach.id, { teamName: "Minimes" });
+    await createReservation(db, other.id, { teamName: "Poussines autre" });
+
+    expect(await countMyReservations(db, { coachId: coach.id })).toEqual({
+      current: 3,
+      past: 1,
+    });
+    expect(
+      await countMyReservations(db, { coachId: coach.id }, "poussines"),
+    ).toEqual({ current: 2, past: 1 });
+    expect(
+      await countMyReservations(db, { coachId: coach.id }, "inconnue"),
+    ).toEqual({ current: 0, past: 0 });
+  });
+
+  test("the past tab keeps its own pages", async () => {
+    const coach = await createCoach(db);
+    for (const name of ["Annulée A", "Annulée B", "Annulée C"]) {
+      const reservation = await createReservation(db, coach.id, {
+        teamName: name,
+      });
+      await db.reservation.update({
+        where: { id: reservation.id },
+        data: { status: "CANCELLED", cancelledAt: new Date() },
+      });
+    }
+    await createReservation(db, coach.id, { teamName: "En cours" });
+
+    const filters = parseMyReservationFilters({ tab: "past" });
+    const first = await readMyReservationsPages(
+      db,
+      { coachId: coach.id },
+      filters,
+      1,
+      null,
+      2,
+    );
+    expect(first.items).toHaveLength(2);
+    const cursor = decodePageCursor(first.nextCursor, 1);
+    expect(cursor).not.toBeNull();
+    const second = await readMyReservationsPages(
+      db,
+      { coachId: coach.id },
+      filters,
+      1,
+      cursor,
+      2,
+    );
+    expect(second.items).toHaveLength(1);
+    expect(
+      new Set([...first.items, ...second.items].map(({ id }) => id)).size,
+    ).toBe(3);
   });
 
   test("searches names without their accents, as the other lists do", async () => {
