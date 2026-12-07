@@ -148,8 +148,8 @@ test("the phone layout shows the counters, the booking chip and the three sectio
   ).toBeVisible();
 
   // A period that opens later says when, without making the header too wide:
-  // the longest month, on the narrowest phone.
-  const opening = new Date("2027-09-29T10:00:00Z");
+  // the longest month, on the narrowest phone, and a year no run can reach.
+  const opening = new Date("2099-09-29T10:00:00Z");
   await setBookingWindow(accounts, {
     opensAt: opening,
     closesAt: new Date(opening.getTime() + 2 * day),
