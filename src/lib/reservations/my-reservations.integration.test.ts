@@ -11,6 +11,7 @@ import {
   listMyReservations,
   parseMyReservationFilters,
   type RemoveMyLineResult,
+  readMyReservationsHome,
   readMyReservationsPages,
   removeMyReservationLine,
 } from "@/lib/reservations/my-reservations";
@@ -690,5 +691,110 @@ describe("the coach's reservation pages", () => {
         q,
       ).toEqual([reservation.id]);
     }
+  });
+});
+
+describe("the home screen's reservations", () => {
+  test("counts and shows only the coach's reservations in progress, newest first", async () => {
+    const coach = await createCoach(db);
+    const other = await createCoach(db);
+    const model = await createCostumeModel(db, { name: "Tutu du gala" });
+    const variant = await createVariant(db, {
+      costumeModelId: model.id,
+      sizeValue: "7",
+      totalQty: 10,
+    });
+    const lines = [{ variantId: variant.id, quantity: 2 }];
+
+    // A settled reservation is history: it is not in progress.
+    const returned = await createReservation(db, coach.id, {
+      teamName: "Poussines rendues",
+      lines,
+    });
+    await db.reservation.update({
+      where: { id: returned.id },
+      data: {
+        status: "RETURNED",
+        checkedOutAt: new Date(),
+        checkedOutById: coach.id,
+        returnedAt: new Date(),
+        returnedById: coach.id,
+      },
+    });
+    const reserved = await createReservation(db, coach.id, {
+      teamName: "Poussines réservées",
+      lines,
+    });
+    const checkedOut = await createReservation(db, coach.id, {
+      teamName: "Minimes sorties",
+      lines,
+    });
+    await db.reservation.update({
+      where: { id: checkedOut.id },
+      data: {
+        status: "CHECKED_OUT",
+        checkedOutAt: new Date(),
+        checkedOutById: coach.id,
+        // Older than the reserved one, so the order is proven.
+        createdAt: new Date(Date.now() - 60_000),
+      },
+    });
+    // Another coach's reservation is never read, even though it is in
+    // progress.
+    await createReservation(db, other.id, {
+      teamName: "Benjamins d'une autre",
+      lines,
+    });
+
+    const home = await readMyReservationsHome(db, { coachId: coach.id });
+
+    expect(home.inProgress).toBe(2);
+    expect(home.items.map(({ id }) => id)).toEqual([
+      reserved.id,
+      checkedOut.id,
+    ]);
+    expect(home.items[0]?.lines).toEqual([
+      expect.objectContaining({
+        costumeModelName: "Tutu du gala",
+        label: "7 ans",
+        quantity: 2,
+      }),
+    ]);
+  });
+
+  test("counts every reservation in progress but shows the three most recent", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "8", totalQty: 10 });
+    const created: string[] = [];
+    for (let index = 0; index < 5; index += 1) {
+      const reservation = await createReservation(db, coach.id, {
+        teamName: `Équipe ${index}`,
+        lines: [{ variantId: variant.id, quantity: 1 }],
+      });
+      await db.reservation.update({
+        where: { id: reservation.id },
+        data: { createdAt: new Date(Date.now() - (4 - index) * 60_000) },
+      });
+      created.push(reservation.id);
+    }
+
+    const home = await readMyReservationsHome(db, { coachId: coach.id });
+    expect(home.inProgress).toBe(5);
+    expect(home.items.map(({ id }) => id)).toEqual(
+      created.slice().reverse().slice(0, 3),
+    );
+  });
+
+  test("has the partial index the home query reads", async () => {
+    const indexes = await db.$queryRaw<{ indexdef: string }[]>`
+      SELECT indexdef::text AS indexdef
+      FROM pg_indexes
+      WHERE schemaname = current_schema()
+        AND indexname = 'Reservation_home_in_progress_idx'`;
+
+    expect(indexes).toHaveLength(1);
+    expect(indexes[0]?.indexdef).toContain('"coachId"');
+    expect(indexes[0]?.indexdef).toContain("WHERE");
+    expect(indexes[0]?.indexdef).toContain("CHECKED_OUT");
   });
 });

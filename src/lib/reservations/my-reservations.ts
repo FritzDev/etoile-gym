@@ -262,6 +262,42 @@ export async function readMyReservationsPages(
   };
 }
 
+// --- The home screen --------------------------------------------------------
+
+// What the coach still has to act on: a reservation waiting for its handout or
+// for its return. A returned or cancelled one is history and stays on the
+// reservations screen (docs/GLOSSARY.md, reservation life cycle).
+const inProgressStatuses: ReservationStatus[] = ["RESERVED", "CHECKED_OUT"];
+
+export type MyReservationsHome = {
+  // How many of the coach's reservations are in progress.
+  inProgress: number;
+  // The most recent of them, for the cards under « Mes réservations ».
+  items: MyReservation[];
+};
+
+// The home screen's own read: only the signed-in coach's reservations, only
+// the ones still in progress, most recent first. The count and the cards come
+// from one query shape, which the partial index
+// Reservation_home_in_progress_idx serves.
+export async function readMyReservationsHome(
+  client: Client,
+  { coachId }: { coachId: string },
+  take = 3,
+): Promise<MyReservationsHome> {
+  const where = { coachId, status: { in: inProgressStatuses } };
+  const [inProgress, rows] = await Promise.all([
+    client.reservation.count({ where }),
+    client.reservation.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take,
+      select: myReservationSelect,
+    }),
+  ]);
+  return { inProgress, items: rows.map(toMyReservation) };
+}
+
 export type CancelMyReservationResult = StatusRefusal | { status: "cancelled" };
 
 // Cancelling is allowed even once booking has closed

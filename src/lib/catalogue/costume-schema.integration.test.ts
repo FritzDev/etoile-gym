@@ -962,6 +962,9 @@ describe("what the database holds", () => {
         'Reservation (status, "createdAt" DESC, id DESC)',
         'Reservation ("teamId", "createdAt" DESC, id DESC)',
         'Reservation ("coachId", "createdAt" DESC, id DESC)',
+        // The coach's home screen: their reservations in progress, counted
+        // and shown most recent first (home screen migration).
+        'Reservation ("coachId", "createdAt" DESC, id DESC) WHERE (status = ANY (ARRAY[\'RESERVED\'::"ReservationStatus", \'CHECKED_OUT\'::"ReservationStatus"]))',
         'Reservation ("returnedAt" DESC) WHERE (status = \'RETURNED\'::"ReservationStatus")',
         'ReservationLine unique ("reservationId", "variantId")',
         'ReservationLine ("variantId")',

@@ -106,14 +106,15 @@ test("an admin sets the window, closes and reopens it, and a coach sees it", asy
   ).toBeVisible();
   await expect(status(page, /^Les réservations ouvrent le /)).toBeVisible();
 
-  // A coach reads it on the home page.
+  // A coach reads it on the home page, with the label and dates the card owns.
   await signOut(page);
   await signIn(page, await accounts.newUser({ role: "COACH" }));
-  await expect(
-    main(page)
-      .getByRole("note")
-      .filter({ hasText: /^Réservations\s*Les réservations ouvrent le / }),
-  ).toBeVisible();
+  const card = main(page).locator('[data-slot="booking-window"]');
+  await expect(card).toHaveAttribute("data-state", "not-open");
+  await expect(card.getByText("Ouverture à venir")).toBeVisible();
   await expect(status(page, /^Les réservations ouvrent le /)).toBeVisible();
+  await expect(
+    card.getByText(/^Période de réservation : du .+ au .+\.$/),
+  ).toBeVisible();
   await expectNoSidewaysScroll(page);
 });
