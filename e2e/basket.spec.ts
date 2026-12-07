@@ -80,7 +80,7 @@ async function addFromModel(
   await page.goto(`/portal/catalogue/${modelId}`);
   await expect(heading(page, modelName)).toBeVisible();
   const row = main(page).getByRole("listitem").filter({ hasText: label });
-  await row.getByLabel("Quantité").fill(String(quantity));
+  await row.getByLabel("Quantité", { exact: true }).fill(String(quantity));
   await row.getByRole("button", { name: `Ajouter ${label} au panier` }).click();
   await expect(
     toast(page, `Ajouté au panier : ${label} × ${quantity}.`).last(),
@@ -111,7 +111,7 @@ test("a basket with a short line books the rest and keeps what is left", async (
   const shortLabel = "5 ans";
   const enoughLabel = "10 ans";
   const coach = await accounts.newUser({ role: "COACH" });
-  const team = await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
+  await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
   await openBookingWindow(accounts);
   const { model, variants } = await createModel(accounts, modelName, [
     { label: shortLabel, sizeValue: "5", totalQty: 5, availableQty: 2 },
@@ -143,6 +143,20 @@ test("a basket with a short line books the rest and keeps what is left", async (
   await expect(
     main(page).getByText("Vous en demandez 3, il n’en reste que 2."),
   ).toBeVisible();
+  // The stepper writes the basket like the field does.
+  const enoughLine = basketLines(page).filter({ hasText: enoughLabel });
+  await enoughLine
+    .getByRole("button", { name: "Diminuer la quantité" })
+    .click();
+  await expect(enoughLine.getByLabel("Quantité", { exact: true })).toHaveValue(
+    "1",
+  );
+  await enoughLine
+    .getByRole("button", { name: "Augmenter la quantité" })
+    .click();
+  await expect(enoughLine.getByLabel("Quantité", { exact: true })).toHaveValue(
+    "2",
+  );
   await expectNoSidewaysScroll(page);
 
   // The basket survives a reload: it is on the phone, not in a page's memory.
@@ -155,23 +169,27 @@ test("a basket with a short line books the rest and keeps what is left", async (
       .getByText("2 disponibles"),
   ).toBeVisible();
 
-  await page.getByLabel("Équipe", { exact: true }).selectOption(team.id);
-  await page.getByRole("button", { name: "Confirmer le panier" }).click();
+  await main(page).getByRole("radio", { name: teamName, exact: true }).check();
+  await page.getByRole("button", { name: "Confirmer la réservation" }).click();
 
   const result = main(page).locator('[data-result="booked"]');
   await expect(result).toBeVisible();
   await expect(result.locator('[data-outcome="booked"]')).toContainText(
     "Réservé : 2 pièces.",
   );
-  await expect(result.locator('[data-outcome="short"]')).toContainText(
-    "La ligne reste dans le panier avec 2.",
+  const shortResult = result.locator('[data-outcome="short"]');
+  await expect(shortResult).toContainText("Stock insuffisant");
+  await expect(shortResult).toContainText(
+    "Il en reste 2, vous en demandiez 3. Vérifiez le panier.",
   );
 
   // The booked line left; the short one stayed with what was left.
   await expect(basketLines(page)).toHaveCount(1);
   const remaining = basketLines(page).first();
   await expect(remaining).toContainText(shortLabel);
-  await expect(remaining.getByLabel("Quantité")).toHaveValue("2");
+  await expect(remaining.getByLabel("Quantité", { exact: true })).toHaveValue(
+    "2",
+  );
   await expect(remaining).not.toContainText(enoughLabel);
   await expectNoSidewaysScroll(page);
 
@@ -211,10 +229,12 @@ test("a basket with a short line books the rest and keeps what is left", async (
       .filter({ visible: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Confirmer le panier" }),
+    page.getByRole("button", { name: "Confirmer la réservation" }),
   ).toBeDisabled();
   // The chosen team stays selected for the next basket.
-  await expect(page.getByLabel("Équipe", { exact: true })).toHaveValue(team.id);
+  await expect(
+    main(page).getByRole("radio", { name: teamName, exact: true }),
+  ).toBeChecked();
 
   // Another coach on the same phone gets their own, empty basket.
   const other = await accounts.newUser({ role: "COACH" });
@@ -222,8 +242,14 @@ test("a basket with a short line books the rest and keeps what is left", async (
   await signIn(page, other);
   await openBasket(page);
   await expect(
+    main(page).getByRole("heading", {
+      level: 2,
+      name: "Votre panier est vide",
+    }),
+  ).toBeVisible();
+  await expect(
     main(page).getByText(
-      "Votre panier est vide. Ajoutez des tailles depuis le catalogue.",
+      "Ajoutez des tailles depuis le catalogue. Rien n’est retiré du stock avant la confirmation.",
     ),
   ).toBeVisible();
 
@@ -246,7 +272,7 @@ test("a failed stock read after a confirmation is retried when a line is removed
   const firstShortLabel = "6 ans";
   const secondShortLabel = "8 ans";
   const coach = await accounts.newUser({ role: "COACH" });
-  const team = await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
+  await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
   await openBookingWindow(accounts);
   const { model } = await createModel(accounts, modelName, [
     { label: bookedLabel, sizeValue: "4", totalQty: 5, availableQty: 5 },
@@ -280,8 +306,8 @@ test("a failed stock read after a confirmation is retried when a line is removed
     await route.continue();
   });
 
-  await page.getByLabel("Équipe", { exact: true }).selectOption(team.id);
-  await page.getByRole("button", { name: "Confirmer le panier" }).click();
+  await main(page).getByRole("radio", { name: teamName, exact: true }).check();
+  await page.getByRole("button", { name: "Confirmer la réservation" }).click();
 
   // One line was booked; the two short lines stay and need a fresh read.
   await expect(basketLines(page)).toHaveCount(2);
@@ -348,13 +374,13 @@ test("a lost answer is retried with the same submission, even after an edit", as
     await route.continue();
   });
 
-  await page.getByLabel("Équipe", { exact: true }).selectOption(team.id);
-  await page.getByRole("button", { name: "Confirmer le panier" }).click();
+  await main(page).getByRole("radio", { name: teamName, exact: true }).check();
+  await page.getByRole("button", { name: "Confirmer la réservation" }).click();
   const lost =
     "Pas de réponse du serveur. Réessayez : la même demande ne peut pas être réservée deux fois.";
   await expect(toast(page, lost).last()).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Confirmer le panier" }),
+    page.getByRole("button", { name: "Confirmer la réservation" }),
   ).toBeEnabled();
   // The toast stack covers the last button on a phone (docs/lessons-learned.md,
   // L29): clear it before editing and confirming again.
@@ -363,11 +389,14 @@ test("a lost answer is retried with the same submission, even after an edit", as
   // The coach edits the basket while the first request is in doubt, then
   // retries: the first result is shown, no second booking is made, and the
   // quantity added after the lost request stays in the basket.
-  await basketLines(page).first().getByLabel("Quantité").fill("3");
-  await expect(basketLines(page).first().getByLabel("Quantité")).toHaveValue(
-    "3",
-  );
-  await page.getByRole("button", { name: "Confirmer le panier" }).click();
+  await basketLines(page)
+    .first()
+    .getByLabel("Quantité", { exact: true })
+    .fill("3");
+  await expect(
+    basketLines(page).first().getByLabel("Quantité", { exact: true }),
+  ).toHaveValue("3");
+  await page.getByRole("button", { name: "Confirmer la réservation" }).click();
 
   const result = main(page).locator('[data-result="already-booked"]');
   await expect(result).toBeVisible();
@@ -376,9 +405,9 @@ test("a lost answer is retried with the same submission, even after an edit", as
   );
   await expect(basketLines(page)).toHaveCount(1);
   await expect(basketLines(page).first()).toContainText(label);
-  await expect(basketLines(page).first().getByLabel("Quantité")).toHaveValue(
-    "1",
-  );
+  await expect(
+    basketLines(page).first().getByLabel("Quantité", { exact: true }),
+  ).toHaveValue("1");
 
   const reservations = await accounts.client.reservation.findMany({
     where: { coachId: coach.id },

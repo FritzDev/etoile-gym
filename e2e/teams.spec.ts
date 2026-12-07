@@ -244,8 +244,10 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
   const team = await accounts.client.team.findFirstOrThrow({
     where: { name: renamed },
   });
-  await expect(page.getByLabel("Équipe", { exact: true })).toHaveValue(team.id);
-  await page.getByRole("button", { name: "Confirmer le panier" }).click();
+  await expect(
+    main(page).getByRole("radio", { name: renamed, exact: true }),
+  ).toBeChecked();
+  await page.getByRole("button", { name: "Confirmer la réservation" }).click();
   const result = main(page).locator('[data-result="booked"]');
   await expect(result).toBeVisible();
   await closeToasts(page);
@@ -323,8 +325,10 @@ test("an admin linked to a team books for it like a coach", async ({
   await signIn(page, admin);
   await addToBasket(page, model.id, modelName, label);
   await openBasket(page);
-  await expect(page.getByLabel("Équipe", { exact: true })).toHaveValue(team.id);
-  await page.getByRole("button", { name: "Confirmer le panier" }).click();
+  await expect(
+    main(page).getByRole("radio", { name: teamName, exact: true }),
+  ).toBeChecked();
+  await page.getByRole("button", { name: "Confirmer la réservation" }).click();
   await expect(main(page).locator('[data-result="booked"]')).toBeVisible();
   await closeToasts(page);
 
@@ -410,13 +414,19 @@ test("a coach with no team is told to ask an admin and cannot confirm", async ({
   await openBasket(page);
 
   await expect(
+    main(page).getByText("Aucune équipe ne vous est attribuée", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
     main(page).getByText(
-      "Aucune équipe ne vous est attribuée. Demandez à un gestionnaire de vous rattacher à une équipe.",
+      "Demandez à un gestionnaire de vous rattacher à une équipe pour pouvoir réserver.",
+      { exact: true },
     ),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Confirmer le panier" }),
-  ).toBeDisabled();
+    main(page).getByRole("button", { name: "Confirmer la réservation" }),
+  ).toHaveCount(0);
   expect(
     await accounts.client.reservation.count({ where: { coachId: coach.id } }),
   ).toBe(0);
@@ -438,13 +448,19 @@ test("an admin with no team is told to link one and cannot confirm", async ({
   await openBasket(page);
 
   await expect(
+    main(page).getByText("Aucune équipe ne vous est attribuée", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
     main(page).getByText(
-      "Aucune équipe ne vous est attribuée. Demandez à un gestionnaire de vous rattacher à une équipe.",
+      "Demandez à un gestionnaire de vous rattacher à une équipe pour pouvoir réserver.",
+      { exact: true },
     ),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Confirmer le panier" }),
-  ).toBeDisabled();
+    main(page).getByRole("button", { name: "Confirmer la réservation" }),
+  ).toHaveCount(0);
   expect(
     await accounts.client.reservation.count({ where: { coachId: admin.id } }),
   ).toBe(0);
@@ -466,7 +482,9 @@ test("a team deactivated while the basket holds it refuses the confirmation", as
   await signIn(page, coach);
   await addToBasket(page, model.id, modelName, label);
   await openBasket(page);
-  await expect(page.getByLabel("Équipe", { exact: true })).toHaveValue(team.id);
+  await expect(
+    main(page).getByRole("radio", { name: teamName, exact: true }),
+  ).toBeChecked();
   await closeToasts(page);
 
   // The admin deactivates it after the basket was loaded.
@@ -474,12 +492,14 @@ test("a team deactivated while the basket holds it refuses the confirmation", as
     where: { id: team.id },
     data: { deactivatedAt: new Date() },
   });
-  await page.getByRole("button", { name: "Confirmer le panier" }).click();
+  await page.getByRole("button", { name: "Confirmer la réservation" }).click();
 
   const message =
     "Cette équipe n’est plus disponible. Choisissez une autre équipe.";
   await expect(toast(page, message).last()).toBeVisible();
-  await expect(page.getByLabel("Équipe", { exact: true })).toHaveValue("");
+  await expect(
+    main(page).getByRole("radio", { name: teamName, exact: true }),
+  ).not.toBeChecked();
   expect(
     await accounts.client.reservation.count({ where: { coachId: coach.id } }),
   ).toBe(0);
