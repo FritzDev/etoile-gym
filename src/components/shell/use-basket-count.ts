@@ -10,9 +10,14 @@ import {
 // The number of lines in this account's basket, read from the phone. The shell
 // cannot know it while rendering on the server: the basket is not in the
 // database (docs/DECISIONS.md, 005). A write in another tab fires "storage"; a
-// write in this one fires the basket's own event.
-export function useBasketLineCount(userId: string): number {
+// write in this one fires the basket's own event. Nothing is known until the
+// first read: `ready` lets a screen show a placeholder instead of a wrong 0.
+export function useBasketLineCount(userId: string): {
+  count: number;
+  ready: boolean;
+} {
   const [count, setCount] = useState(0);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     function refresh() {
@@ -24,6 +29,7 @@ export function useBasketLineCount(userId: string): number {
         // Storage can be blocked: show no count rather than a wrong one.
         setCount(0);
       }
+      setReady(true);
     }
 
     function onStorage(event: StorageEvent) {
@@ -45,5 +51,5 @@ export function useBasketLineCount(userId: string): number {
     };
   }, [userId]);
 
-  return count;
+  return { count, ready };
 }

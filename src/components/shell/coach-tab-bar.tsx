@@ -32,7 +32,7 @@ function iconFor(href: string) {
 // (docs/DECISIONS.md, 055).
 export function CoachTabBar({ userId, role }: { userId: string; role: Role }) {
   const pathname = usePathname();
-  const basketCount = useBasketLineCount(userId);
+  const basketCount = useBasketLineCount(userId).count;
   const items: NavItem[] = navItemsFor(role);
 
   return (

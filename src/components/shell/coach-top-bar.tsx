@@ -16,7 +16,7 @@ import { useBasketLineCount } from "./use-basket-count";
 // (docs/DECISIONS.md, 055).
 export function CoachTopBar({ user }: { user: AccountUser & { role: Role } }) {
   const pathname = usePathname();
-  const basketCount = useBasketLineCount(user.id);
+  const basketCount = useBasketLineCount(user.id).count;
   const items = navItemsFor(user.role)
     .filter((item) => item.href !== "/portal/basket")
     .map((item) =>

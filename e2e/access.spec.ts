@@ -15,7 +15,7 @@ import {
   toast,
 } from "./support/test.ts";
 
-const homeText = "Les outils du comité arriveront ici.";
+const homeText = "Parcourir le catalogue";
 const manageText = "Coachs et gestionnaires : ajout, liens et désactivation.";
 const newAccountText = "Un lien d’activation sera créé";
 const wrongCredentials = "Adresse e-mail ou mot de passe incorrect.";
