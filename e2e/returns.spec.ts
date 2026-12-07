@@ -251,17 +251,36 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
     .filter({ visible: true })
     .click();
   const loss = main(page)
-    .locator("[data-loss]")
-    .filter({ hasText: `${modelName} — taille ${sizeLabel}` });
+    .locator("[data-loss-group]")
+    .filter({ hasText: modelName });
   await expect(loss).toHaveCount(1);
-  await expect(loss).toContainText(`${modelName} — taille ${sizeLabel}`);
-  await expect(loss).toContainText(`« ${teamName} »`);
-  await expect(loss).toContainText(`coach ${coachName}`);
-  await expect(loss).toContainText(`par ${admin.name}`);
-  await expect(loss.locator('[data-tone="danger"]')).toHaveText(
+  await expect(loss).toContainText(modelName);
+  await expect(loss).toContainText(`Taille ${sizeLabel}`);
+  const lossLine = loss.locator("[data-loss]");
+  await expect(lossLine).toHaveCount(1);
+  await expect(lossLine).toContainText(teamName);
+  await expect(lossLine).toContainText(`taille ${sizeLabel}`);
+  await expect(lossLine).toContainText("1 pièce manquante");
+  await expect(lossLine).toContainText(`par ${admin.name}`);
+  await expect(loss.locator('[data-tone="danger"]')).toContainText(
     "Manquant ou abîmé",
   );
   await expectNoSidewaysScroll(page);
+
+  // A computer can read the same lines by team; a phone keeps the cards.
+  const byTeam = page.getByRole("button", { name: "Par équipe" });
+  if (await byTeam.isVisible()) {
+    await byTeam.click();
+    const teamRow = main(page)
+      .locator("[data-loss-team]")
+      .filter({ hasText: teamName });
+    await expect(teamRow).toHaveCount(1);
+    await expect(teamRow).toContainText(`${modelName} · ${sizeLabel} (1)`);
+    await expect(teamRow.locator('[data-tone="danger"]')).toContainText(
+      "Manquant ou abîmé",
+    );
+    await expectNoSidewaysScroll(page);
+  }
 
   // The coach sees the same history on their own reservations.
   await signOut(page);

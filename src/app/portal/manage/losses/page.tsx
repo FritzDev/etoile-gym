@@ -1,15 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
-import { BackLink } from "@/components/back-link";
-import { ListFilterForm } from "@/components/list-filter-form";
-import { PageSkeleton } from "@/components/page-skeleton";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
+import { RoundBackLink } from "@/components/round-back-link";
+import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
 import { parsePageNumber } from "@/lib/core/pagination";
@@ -27,21 +19,23 @@ export default function LossesPage({
   searchParams,
 }: PageProps<"/portal/manage/losses">) {
   return (
-    <div className="grid gap-3">
-      <BackLink href="/portal/manage" label="Gestion" />
-      <Card>
-        <CardHeader>
-          <h1 className="font-heading text-xl font-semibold text-primary">
+    <div className="grid gap-4" data-wide>
+      <header className="grid gap-2">
+        <div className="flex items-start gap-3">
+          <span className="lg:hidden">
+            <RoundBackLink href="/portal/manage" label="Retour à la gestion" />
+          </span>
+          <h1 className="min-w-0 font-heading text-[22px] font-bold tracking-tight text-primary lg:text-[28px]">
             Manquants ou abîmés
           </h1>
-          <CardDescription>
-            Ce qui n’est pas revenu d’une réservation rendue, et a quitté le
-            stock.
-          </CardDescription>
-        </CardHeader>
-      </Card>
+        </div>
+        <p className="text-[13px] leading-relaxed text-muted-foreground lg:text-sm">
+          Ce qui n’est pas revenu d’une réservation rendue, et a quitté le
+          stock.
+        </p>
+      </header>
 
-      <Suspense fallback={<PageSkeleton />}>
+      <Suspense fallback={<LossesSkeleton />}>
         <Losses searchParams={searchParams} />
       </Suspense>
     </div>
@@ -61,43 +55,43 @@ async function Losses({
   const pageCount = parsePageNumber(params.p);
   const page = await readLossesPages(db, filters, pageCount);
   const active = hasActiveLossFilters(filters);
+  // The list belongs to this render: a fresh read mounts a new one.
   const listKey = crypto.randomUUID();
 
   return (
-    <Card size="sm">
-      <CardContent className="grid gap-3">
-        <ListFilterForm
-          key={JSON.stringify(filters)}
-          action="/portal/manage/losses"
-          search={filters.search}
-          searchPlaceholder="Costume, équipe ou coach"
-          active={active}
-        />
-        {page.items.length === 0 ? (
-          <div className="grid gap-2 text-center">
-            <p className="font-medium">
-              {active
-                ? "Aucun manquant ne correspond à cette recherche."
-                : "Aucun costume manquant ou abîmé."}
-            </p>
-            {active ? (
-              <p>
-                <Link href="/portal/manage/losses" className="underline">
-                  Tout effacer
-                </Link>
-              </p>
-            ) : null}
+    <LossesList
+      key={listKey}
+      initialItems={page.items}
+      initialNextCursor={page.nextCursor}
+      loadedPages={page.pages}
+      filters={filters}
+      active={active}
+    />
+  );
+}
+
+function LossesSkeleton() {
+  return (
+    <div className="grid gap-4" role="status" aria-busy="true">
+      <span className="sr-only">Chargement…</span>
+      <Skeleton className="h-12 w-full rounded-[14px] bg-secondary lg:h-11 lg:max-w-md" />
+      <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3 lg:gap-4">
+        {["one", "two", "three"].map((key) => (
+          <div
+            key={key}
+            className="grid gap-3 rounded-2xl border border-border bg-card p-3.5"
+          >
+            <div className="flex items-center gap-3">
+              <Skeleton className="size-11 shrink-0 rounded-xl bg-muted" />
+              <div className="grid min-w-0 flex-1 gap-2">
+                <Skeleton className="h-3.5 w-2/3 rounded-md bg-secondary" />
+                <Skeleton className="h-3 w-1/2 rounded-md bg-muted" />
+              </div>
+            </div>
+            <Skeleton className="h-11 w-full rounded-[10px] bg-muted" />
           </div>
-        ) : (
-          <LossesList
-            key={listKey}
-            initialItems={page.items}
-            initialNextCursor={page.nextCursor}
-            loadedPages={page.pages}
-            filters={filters}
-          />
-        )}
-      </CardContent>
-    </Card>
+        ))}
+      </div>
+    </div>
   );
 }

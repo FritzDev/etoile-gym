@@ -2,6 +2,7 @@ import { PlusIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { RoundBackLink } from "@/components/round-back-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   hasActiveAccountFilters,
@@ -11,7 +12,6 @@ import {
 import { requireAccess } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
 import { parsePageNumber } from "@/lib/core/pagination";
-import { AccountBackLink } from "./account-back-link";
 import { AccountFiltersForm } from "./account-filters";
 import { AccountsList } from "./accounts-list";
 
@@ -24,7 +24,7 @@ export default function AccountsPage({
     <div className="grid gap-4">
       <header className="flex items-start gap-3">
         <span className="lg:hidden">
-          <AccountBackLink href="/portal/manage" label="Gestion" />
+          <RoundBackLink href="/portal/manage" label="Gestion" />
         </span>
         <div className="grid min-w-0 flex-1 gap-1">
           <h1 className="font-heading text-[22px] font-bold tracking-tight text-primary lg:text-[28px]">

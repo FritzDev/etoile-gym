@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { PersonSummary } from "@/components/person-summary";
+import { RoundBackLink } from "@/components/round-back-link";
 import { Section } from "@/components/section";
 import { accountIdSchema } from "@/lib/accounts/account-schemas";
 import { findAccount } from "@/lib/accounts/accounts";
@@ -13,7 +14,6 @@ import { requireAccess } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
 import { safeListHref } from "@/lib/core/list-url";
 import { AccountAvatar } from "../account-avatar";
-import { AccountBackLink } from "../account-back-link";
 import { StateBadge } from "../account-badges";
 import { AccessSection } from "./access-section";
 import { EditAccountForm } from "./edit-account-form";
@@ -58,7 +58,7 @@ async function Account({
   return (
     <div className="grid gap-4">
       <header className="flex items-start gap-3">
-        <AccountBackLink href={from} label="Retour aux comptes" />
+        <RoundBackLink href={from} label="Retour aux comptes" />
         <AccountAvatar name={account.name} className="size-11 lg:size-14" />
         <div className="grid min-w-0 flex-1 gap-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

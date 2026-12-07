@@ -13,7 +13,7 @@
 
 **L9 — To keep a secret out of test output, make tests fail on purpose and search what they print: Playwright also quotes addresses a test never handed to it.** On T003 a failing address assertion could print an activation token a page kept in its address: `expectAddress()` (`e2e/support/links.ts`) hides what follows `?` or `#`.
 
-**L10 — In a new worktree, check that `.husky/_` and `src/generated/prisma` exist.** On T005 `pnpm install` skipped its scripts and the worktree's hooks pointed at the main checkout: `pnpm run prepare` and `pnpm run postinstall` fixed it.
+**L10 — In a new worktree, check that `.husky/_` and `src/generated/prisma` exist, and that a copied `.env` carries every variable of `.env.example`.** On T005 `pnpm install` skipped its scripts and the worktree's hooks pointed at the main checkout: `pnpm run prepare` and `pnpm run postinstall` fixed it. A main checkout can predate variables a branch added (T047 copied an `.env` without the storage ones, and `pnpm typecheck` refused them): compare the keys, then add the missing values from `.env.example`.
 
 **L11 — To say where a connection goes, ask the driver that connects: reading the address a second way can give another answer.** On T003 `pnpm admin:create` could show one server while changing another: the PostgreSQL driver also reads `host` and `port` from the query string (`src/lib/accounts/admin-cli.ts`).
 

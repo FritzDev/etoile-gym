@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import { formatParisDateTimeInput } from "../src/lib/core/dates.ts";
 import {
   type Accounts,
+  closeToasts,
   expect,
   expectNoSidewaysScroll,
   openManage,
@@ -14,21 +15,28 @@ import {
 } from "./support/test.ts";
 
 const main = (page: Page) => page.getByRole("main");
+const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 const heading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1, name });
 const button = (page: Page, name: string) =>
-  page.getByRole("button", { name, exact: true });
+  main(page).getByRole("button", { name, exact: true });
+const dialogButton = (page: Page, name: string) =>
+  dialog(page).getByRole("button", { name, exact: true });
 const field = (page: Page, name: string) =>
   page.getByLabel(name, { exact: true }).filter({ visible: true });
 const shown = (page: Page, text: string) => toast(page, text).last();
 // Next.js keeps earlier pages, hidden: only the visible status line counts.
 const status = (page: Page, pattern: RegExp) =>
   main(page).getByText(pattern).filter({ visible: true });
+const timeline = (page: Page) =>
+  main(page).locator("[data-slot='booking-window-timeline']");
 
 const day = 24 * 60 * 60 * 1000;
 const parisInput = (date: Date) => formatParisDateTimeInput(date);
 
 async function openBookingWindow(page: Page, accounts: Accounts) {
+  // The test owns the one row, so it can show the state before any dates.
+  await accounts.client.bookingWindow.deleteMany();
   const admin = await accounts.newUser({ role: "ADMIN" });
   await signIn(page, admin);
   await openManage(page);
@@ -38,11 +46,45 @@ async function openBookingWindow(page: Page, accounts: Accounts) {
   await expect(heading(page, "Période de réservation")).toBeVisible();
 }
 
+// Closing by hand asks first: the question says what stays true, and keeping
+// the reservations leaves the window as it was.
+async function closeBooking(page: Page, state: "open" | "closed" = "open") {
+  // A toast from the save just made can sit over the sheet's buttons.
+  await closeToasts(page);
+  await button(page, "Fermer les réservations").click();
+  await expect(dialog(page)).toBeVisible();
+  await expect(
+    dialog(page).getByRole("heading", { name: "Fermer les réservations ?" }),
+  ).toBeVisible();
+  await dialogButton(page, "Garder").click();
+  await expect(dialog(page)).toBeHidden();
+  await expect(
+    status(
+      page,
+      state === "open"
+        ? /^Les réservations sont ouvertes jusqu’au /
+        : /^Les réservations sont fermées\.$/,
+    ),
+  ).toBeVisible();
+
+  await button(page, "Fermer les réservations").click();
+  await expect(dialog(page)).toBeVisible();
+  await dialogButton(page, "Fermer les réservations").click();
+  await expect(shown(page, "Réservations fermées.")).toBeVisible();
+}
+
 test("an admin sets the window, closes and reopens it, and a coach sees it", async ({
   page,
   accounts,
 }) => {
   await openBookingWindow(page, accounts);
+
+  // Before any dates, the screen says so and the timeline has no period.
+  await expect(
+    status(page, /^Les réservations ne sont pas encore ouvertes\.$/),
+  ).toBeVisible();
+  await expect(timeline(page)).toHaveAttribute("data-state", "not-configured");
+  await expect(timeline(page)).toContainText("non réglée");
 
   // The closing must come after the opening.
   const now = Date.now();
@@ -55,7 +97,7 @@ test("an admin sets the window, closes and reopens it, and a coach sees it", asy
     shown(page, "La fermeture doit être après l’ouverture."),
   ).toBeVisible();
 
-  // A real period opens booking now.
+  // A real period opens booking now, and its timeline names both dates.
   await field(page, "Fermeture").fill(parisInput(closing));
   await button(page, "Enregistrer la période").click();
   await expect(
@@ -64,12 +106,18 @@ test("an admin sets the window, closes and reopens it, and a coach sees it", asy
   await expect(
     status(page, /^Les réservations sont ouvertes jusqu’au /),
   ).toBeVisible();
+  await expect(timeline(page)).toHaveAttribute("data-state", "open");
+  await expect(timeline(page)).toContainText("Ouverture ·");
+  await expect(timeline(page)).toContainText("Fermeture ·");
   await expectNoSidewaysScroll(page);
 
-  // Closing by hand takes effect at once, then reopening lifts it.
-  await button(page, "Fermer les réservations").click();
-  await expect(shown(page, "Réservations fermées.")).toBeVisible();
+  // Closing by hand asks first, then takes effect at once; reopening lifts it.
+  await closeBooking(page);
   await expect(status(page, /^Les réservations sont fermées\.$/)).toBeVisible();
+  await expect(
+    main(page).locator("[data-slot='booking-window-state']"),
+  ).toHaveAttribute("data-closed-by", "hand");
+  await expect(timeline(page)).toHaveAttribute("data-state", "closed");
 
   await button(page, "Rouvrir les réservations").click();
   await expect(shown(page, "Réservations rouvertes.")).toBeVisible();
@@ -84,8 +132,10 @@ test("an admin sets the window, closes and reopens it, and a coach sees it", asy
   await expect(
     shown(page, "Période de réservation enregistrée."),
   ).toBeVisible();
-  await button(page, "Fermer les réservations").click();
-  await expect(shown(page, "Réservations fermées.")).toBeVisible();
+  await expect(status(page, /^Les réservations sont fermées\.$/)).toBeVisible();
+  await expect(timeline(page)).toHaveAttribute("data-state", "closed");
+  await closeBooking(page, "closed");
+  await expect(status(page, /^Les réservations sont fermées\.$/)).toBeVisible();
   await button(page, "Rouvrir les réservations").click();
   await expect(
     shown(
@@ -105,6 +155,7 @@ test("an admin sets the window, closes and reopens it, and a coach sees it", asy
     shown(page, "Période de réservation enregistrée."),
   ).toBeVisible();
   await expect(status(page, /^Les réservations ouvrent le /)).toBeVisible();
+  await expect(timeline(page)).toHaveAttribute("data-state", "not-open");
 
   // A coach reads it on the home page, with the label and dates the card owns.
   await signOut(page);
