@@ -30,19 +30,41 @@ const colourMenu = (page: Page, name: string) =>
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
 // The list reads one page at a time, so a test finds its colour by searching
-// for it, as an admin would.
+// for it, as an admin would. A create or rename can refresh the screen just as
+// the term is typed; if the address does not take the term, type it into the
+// replacement form and submit once more. A row that is still slow after the
+// address took the term gets one longer wait, not another search.
 async function findColour(page: Page, name: string) {
-  await main(page)
-    .getByPlaceholder("Nom de la couleur")
-    .filter({ visible: true })
-    .fill(name);
-  await main(page)
-    .getByRole("button", { name: "Rechercher" })
-    .filter({ visible: true })
-    .click();
   const found = colourRow(page, name);
-  await expect(found).toBeVisible();
-  return found;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await main(page)
+      .getByPlaceholder("Nom de la couleur")
+      .filter({ visible: true })
+      .fill(name);
+    await main(page)
+      .getByRole("button", { name: "Rechercher" })
+      .filter({ visible: true })
+      .click();
+    try {
+      // A filled term that never reaches the address means the refresh
+      // replaced the form under the submit.
+      await expect
+        .poll(() => new URL(page.url()).searchParams.get("q"), {
+          timeout: 2_000,
+        })
+        .toBe(name);
+    } catch (error) {
+      if (attempt === 1) {
+        throw error;
+      }
+      continue;
+    }
+    // A full server render of the filtered list can pass 5 s on a loaded
+    // runner (docs/lessons-learned.md, L38).
+    await expect(found).toBeVisible({ timeout: 15_000 });
+    return found;
+  }
+  throw new Error("the colour search never took the term");
 }
 
 async function openColours(page: Page) {
@@ -149,7 +171,9 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
 
   await colourMenu(page, renamed).click();
   await page.getByRole("menuitem", { name: "Désactiver" }).click();
-  await dialog(page).getByRole("button", { name: "Confirmer" }).click();
+  await dialog(page)
+    .getByRole("button", { name: "Désactiver la couleur" })
+    .click();
   await expect(
     toast(
       page,
@@ -321,7 +345,9 @@ test("a deactivated colour stays on its costume but is no longer offered", async
   await findColour(page, colourName);
   await colourMenu(page, colourName).click();
   await page.getByRole("menuitem", { name: "Désactiver" }).click();
-  await dialog(page).getByRole("button", { name: "Confirmer" }).click();
+  await dialog(page)
+    .getByRole("button", { name: "Désactiver la couleur" })
+    .click();
   await expect(
     toast(
       page,
@@ -422,7 +448,9 @@ test("a confirm dialog cannot be dismissed while its action runs", async ({
 
   await colourMenu(page, name).click();
   await page.getByRole("menuitem", { name: "Désactiver" }).click();
-  await dialog(page).getByRole("button", { name: "Confirmer" }).click();
+  await dialog(page)
+    .getByRole("button", { name: "Désactiver la couleur" })
+    .click();
   // The button is disabled while the action runs: put focus back on the panel,
   // as a reader would before pressing Escape.
   await dialog(page).focus();
@@ -445,6 +473,81 @@ test("a confirm dialog cannot be dismissed while its action runs", async ({
   ).toBeVisible();
   await expect(dialog(page)).toBeHidden();
   await page.unroute(/\/portal\/manage\/colours/);
+});
+
+test("a confirm dialog is a bottom sheet on a phone and centred on a computer", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Feuille ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, admin);
+  await openColours(page);
+  await createColour(page, name, "#2e8b57");
+  await closeToasts(page);
+
+  await colourMenu(page, name).click();
+  await page.getByRole("menuitem", { name: "Désactiver" }).click();
+  const panel = dialog(page);
+  await expect(
+    panel.getByRole("heading", { name: "Désactiver cette couleur ?" }),
+  ).toBeVisible();
+  await expect(panel.getByText(name, { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Garder" })).toBeVisible();
+  await expect(panel.locator("svg.lucide-x")).toBeVisible();
+
+  // The phone's sheet touches both sides and the bottom of the screen. Poll:
+  // the panel's 100 ms opening animation scales it down for a moment.
+  await expect
+    .poll(async () => Math.round((await panel.boundingBox())?.width ?? 0))
+    .toBe(390);
+  const sheet = await panel.boundingBox();
+  expect(sheet?.x ?? -1).toBeLessThan(2);
+  expect((sheet?.y ?? 0) + (sheet?.height ?? 0)).toBeGreaterThan(838);
+
+  // The focus stays inside the dialog, and Escape closes it.
+  await panel.getByRole("button", { name: "Garder" }).focus();
+  for (let index = 0; index < 5; index += 1) {
+    await page.keyboard.press("Tab");
+    // A keyboard Tab may land on the focus guards around the panel for one
+    // tick before they send it back inside.
+    await expect
+      .poll(() =>
+        panel.evaluate((node) => node.contains(document.activeElement)),
+      )
+      .toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+
+  // On a computer it is a centred panel, not a sheet.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await colourMenu(page, name).click();
+  await page.getByRole("menuitem", { name: "Désactiver" }).click();
+  await expect(panel).toBeVisible();
+  await expect
+    .poll(async () => Math.round((await panel.boundingBox())?.width ?? 0))
+    .toBe(480);
+  const centred = await panel.boundingBox();
+  expect(centred?.x ?? 0).toBeGreaterThan(300);
+  expect(centred?.y ?? 0).toBeGreaterThan(20);
+  expect((centred?.y ?? 0) + (centred?.height ?? 0)).toBeLessThan(880);
+  await panel.getByRole("button", { name: "Garder" }).click();
+  await expect(panel).toBeHidden();
+
+  // The tablet range keeps the phone's sheet (docs/design/redesign/README.md).
+  await page.setViewportSize({ width: 768, height: 900 });
+  await colourMenu(page, name).click();
+  await page.getByRole("menuitem", { name: "Désactiver" }).click();
+  await expect(panel).toBeVisible();
+  await expect
+    .poll(async () => Math.round((await panel.boundingBox())?.width ?? 0))
+    .toBe(768);
+  const tablet = await panel.boundingBox();
+  expect(tablet?.x ?? -1).toBeLessThan(2);
+  expect((tablet?.y ?? 0) + (tablet?.height ?? 0)).toBeGreaterThan(898);
 });
 
 test("a coach cannot open the colour admin", async ({ page, accounts }) => {

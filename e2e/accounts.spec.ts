@@ -565,7 +565,7 @@ test("a new link replaces the earlier one, after asking", async ({
   await button(page, "Annuler").click();
   expect(await linksShown(page)).toBe(0);
   await button(page, "Créer un lien d’activation").click();
-  await button(page, "Confirmer").click();
+  await button(page, "Créer le lien").click();
   const second = await readNewLink(page, appUrl);
 
   await expect(toast(page, "Nouveau lien créé.")).toBeVisible();
@@ -635,7 +635,7 @@ test("deactivating signs the coach out, and reactivating needs a new link", asyn
     page.getByText(`${coach.name} ne pourra plus se connecter.`),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
-  await button(page, "Confirmer").click();
+  await button(page, "Désactiver le compte").click();
 
   await expect(toast(page, "Compte désactivé.")).toBeVisible();
   await expect(onScreen(page, "Désactivé", { exact: true })).toBeVisible();
@@ -935,9 +935,10 @@ test.describe("removing an admin", () => {
     const { other, link } = await otherAdminAndInvitation(page, accounts);
 
     await button(page, "Désactiver le compte").click();
-    await expect(onScreen(page, warning)).toContainText(other.name);
+    const panel = page.locator("[data-slot='dialog-content']");
+    await expect(panel.getByText(warning)).toContainText(other.name);
     await expectNoSidewaysScroll(page);
-    await button(page, "Confirmer").click();
+    await panel.getByRole("button", { name: "Désactiver le compte" }).click();
 
     await expect(toast(page, `Compte désactivé. ${notice}`)).toBeVisible();
     await expectNoSidewaysScroll(page);
@@ -976,8 +977,11 @@ test.describe("removing an admin", () => {
     await expect(onScreen(page, hint)).toHaveCount(0);
     await button(page, "Désactiver le compte").click();
 
-    await expect(button(page, "Confirmer")).toBeVisible();
-    await expect(onScreen(page, warning)).toHaveCount(0);
+    const panel = page.locator("[data-slot='dialog-content']");
+    await expect(
+      panel.getByRole("button", { name: "Désactiver le compte" }),
+    ).toBeVisible();
+    await expect(panel.getByText(warning)).toHaveCount(0);
   });
 });
 
@@ -998,21 +1002,27 @@ test.describe("an admin who changes their own account", () => {
 
     await page.getByRole("radio", { name: "Coach" }).check();
     await button(page, "Enregistrer").click();
-    await expect(page.getByText(warning)).toBeVisible();
-    await expect(page.getByText(warning)).toContainText(
+    const panel = page.locator("[data-slot='dialog-content']");
+    await expect(panel.getByText(warning)).toBeVisible();
+    await expect(panel.getByText(warning)).toContainText(
       "Les liens en attente de tous les comptes seront aussi annulés.",
     );
-    await button(page, "Annuler").click();
-    await expect(button(page, "Enregistrer")).toBeEnabled();
-    await button(page, "Enregistrer").click();
-    await button(page, "Confirmer").click();
+    await panel.getByRole("button", { name: "Annuler" }).click();
+    await expect(panel).toBeHidden();
+    const save = main(page).getByRole("button", { name: "Enregistrer" });
+    await expect(save).toBeEnabled();
+    await save.click();
+    await panel.getByRole("button", { name: "Enregistrer" }).click();
 
     await expect(page).toHaveURL("/sign-in");
     await expect(
       toast(page, "Compte enregistré. Reconnectez-vous."),
     ).toBeVisible();
     await fillSignIn(page, me.email, me.password);
-    await expect(page).toHaveURL("/portal");
+    // A sign-in is a full auth round-trip (request, session, page load): on a
+    // loaded CI runner it can pass the default 5 s wait, as it did once here
+    // while the next test's own sign-in took eight seconds.
+    await expect(page).toHaveURL("/portal", { timeout: 15_000 });
     await openAccountMenu(page);
     await expect(
       accountDialog(page).getByRole("link", { name: "Gestion du club" }),
@@ -1023,14 +1033,15 @@ test.describe("an admin who changes their own account", () => {
     const me = await twoAdmins(page, accounts);
 
     await button(page, "Désactiver le compte").click();
-    const ownWarning = page.getByText(
+    const panel = page.locator("[data-slot='dialog-content']");
+    const ownWarning = panel.getByText(
       /^Vous serez déconnecté et vous perdrez l’accès\./,
     );
     await expect(ownWarning).toBeVisible();
     await expect(ownWarning).toContainText(
       "Les liens en attente de tous les comptes seront aussi annulés.",
     );
-    await button(page, "Confirmer").click();
+    await panel.getByRole("button", { name: "Désactiver le compte" }).click();
 
     await expect(page).toHaveURL("/sign-in");
     await expect(toast(page, "Votre compte est désactivé.")).toBeVisible();
@@ -1167,6 +1178,7 @@ test("long names and emails fit a narrow phone", async ({ page, accounts }) => {
   await expectNoSidewaysScroll(page);
   await button(page, "Désactiver le compte").click();
   await expectNoSidewaysScroll(page);
+  await button(page, "Garder").click();
   await main(page).getByRole("link", { name: "Comptes" }).click();
   await expect(await findAccount(page, person.email)).toBeVisible();
   await expectNoSidewaysScroll(page);
@@ -1206,37 +1218,64 @@ test("a label still reaches its field after moving between account forms", async
   ).toHaveAccessibleDescription("Réserve des costumes.");
 });
 
-// A second tap in the same place must not confirm what the first one asked for.
-test("neither button of a confirmation appears under the finger", async ({
+// The tap that opens the question must not also confirm it: the sheet's action
+// stays unavailable for a moment after it opens.
+test("a tap that opens the question cannot also confirm it", async ({
   page,
   accounts,
 }) => {
-  await accounts.newUser({ role: "ADMIN" });
-  const me = await signedInAdmin(page, accounts);
+  await signedInAdmin(page, accounts);
   const waiting = await accounts.newUser({ activated: false });
-  await accounts.newLink(waiting.id);
-
-  async function expectClearOf(trigger: Locator, name: string) {
-    await trigger.scrollIntoViewIfNeeded();
-    const asked = await trigger.boundingBox();
-    await trigger.click();
-    const buttons = [button(page, "Confirmer"), button(page, "Annuler")];
-    await expect(buttons[0] as Locator).toBeVisible();
-    for (const shown of buttons) {
-      const box = await shown.boundingBox();
-      const apart =
-        !!asked &&
-        !!box &&
-        (box.y >= asked.y + asked.height || box.y + box.height <= asked.y);
-      expect(apart, `${name}: a button is where the first tap was`).toBe(true);
-    }
-    await button(page, "Annuler").click();
-  }
-
   await openAccount(page, waiting);
-  await expectClearOf(button(page, "Créer un lien d’activation"), "new link");
-  await expectClearOf(button(page, "Désactiver le compte"), "deactivation");
-  await openAccount(page, me);
-  await page.getByRole("radio", { name: "Coach" }).check();
-  await expectClearOf(button(page, "Enregistrer"), "own account");
+
+  // Only a POST to this account would deactivate it.
+  const posts: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url().includes(`/portal/manage/accounts/${waiting.id}`)
+    ) {
+      posts.push(request.url());
+    }
+  });
+
+  // Hold the sheet's arming timer: the action stays disabled until this test
+  // advances the fake clock past it, however slow the machine is.
+  const frozenAt = Date.now();
+  await page.clock.install({ time: new Date(frozenAt) });
+  await page.clock.pauseAt(new Date(frozenAt + 60_000));
+
+  await button(page, "Désactiver le compte").click();
+  const panel = page.locator("[data-slot='dialog-content']");
+  const confirm = panel.getByRole("button", { name: "Désactiver le compte" });
+  await expect(confirm).toBeDisabled();
+  const box = await confirm.boundingBox();
+  expect(box).not.toBeNull();
+  // A finger's second tap lands where the action now sits.
+  await page.mouse.dblclick(
+    (box?.x ?? 0) + (box?.width ?? 0) / 2,
+    (box?.y ?? 0) + (box?.height ?? 0) / 2,
+  );
+
+  // Still unarmed: the clock has not moved.
+  await expect(confirm).toBeDisabled();
+  expect(posts).toHaveLength(0);
+  await page.clock.fastForward(500);
+  // The rest of the test runs on a live clock: the toast and the dialog's exit
+  // use timers and frames.
+  await page.clock.resume();
+
+  await expect(confirm).toBeEnabled();
+  expect(posts).toHaveLength(0);
+  expect(
+    (
+      await accounts.client.user.findUniqueOrThrow({
+        where: { id: waiting.id },
+      })
+    ).deactivatedAt,
+  ).toBeNull();
+
+  // Armed, the same action works.
+  await confirm.click();
+  await expect(toast(page, "Compte désactivé.")).toBeVisible();
 });

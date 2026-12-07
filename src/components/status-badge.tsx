@@ -17,7 +17,7 @@ export function StatusBadge({
     <span
       data-tone={tone}
       className={cn(
-        "inline-block shrink-0 rounded-full border px-2.5 py-0.5 text-sm font-medium",
+        "inline-block shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold",
         statusToneClasses[tone],
         className,
       )}

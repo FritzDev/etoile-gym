@@ -206,6 +206,8 @@ export function ModelPhotoForm({
             open={confirmOpen}
             title="Supprimer la photo ?"
             message="La photo sera retirée du costume et de son stockage. Cette action est définitive."
+            confirmLabel="Supprimer la photo"
+            tone="danger"
             pending={removing}
             onConfirm={() => void remove()}
             onCancel={() => setConfirmOpen(false)}

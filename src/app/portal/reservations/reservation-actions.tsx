@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { closeInTransition } from "@/components/close-in-transition";
-import { ConfirmStep } from "@/components/confirm-step";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -102,51 +102,63 @@ export function ReservationActions({
     }
   }
 
-  if (confirming) {
-    return (
-      <ConfirmStep
-        message={
-          confirming.kind === "line"
-            ? `Retirer « ${confirming.line.costumeModelName} — taille ${confirming.line.label} » de « ${teamName} » ? La quantité redevient disponible.`
-            : `Annuler la réservation « ${teamName} » ? Tout le stock réservé redevient disponible.`
-        }
+  const line = confirming?.kind === "line" ? confirming.line : null;
+
+  return (
+    <>
+      <div className="grid gap-2">
+        {openLines.map((openLine) => (
+          <Button
+            key={openLine.id}
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="justify-self-end"
+            disabled={pending}
+            onClick={() => setConfirming({ kind: "line", line: openLine })}
+          >
+            Retirer « {openLine.costumeModelName} — taille {openLine.label} »
+          </Button>
+        ))}
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 w-full"
+          disabled={pending}
+          onClick={() => setConfirming({ kind: "reservation" })}
+        >
+          Annuler la réservation
+        </Button>
+      </div>
+
+      <ConfirmDialog
+        open={line !== null}
+        title="Retirer cette ligne ?"
+        message="La quantité redevient disponible. La réservation reste ouverte."
+        subject={line?.costumeModelName}
+        detail={line ? `Taille ${line.label} · ${teamName}` : undefined}
+        confirmLabel="Retirer la ligne"
+        tone="danger"
         pending={pending}
         onConfirm={() => {
-          if (confirming.kind === "line") {
-            void removeLine(confirming.line);
-          } else {
-            void cancelReservation();
+          if (line) {
+            void removeLine(line);
           }
         }}
         onCancel={() => setConfirming(null)}
       />
-    );
-  }
 
-  return (
-    <div className="grid gap-2">
-      {openLines.map((line) => (
-        <Button
-          key={line.id}
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="justify-self-end"
-          disabled={pending}
-          onClick={() => setConfirming({ kind: "line", line })}
-        >
-          Retirer « {line.costumeModelName} — taille {line.label} »
-        </Button>
-      ))}
-      <Button
-        type="button"
-        variant="outline"
-        className="h-11 w-full"
-        disabled={pending}
-        onClick={() => setConfirming({ kind: "reservation" })}
-      >
-        Annuler la réservation
-      </Button>
-    </div>
+      <ConfirmDialog
+        open={confirming?.kind === "reservation"}
+        title="Annuler la réservation ?"
+        message="Tout le stock réservé redevient disponible. La réservation reste dans l’historique, avec le statut Annulé."
+        subject={teamName}
+        confirmLabel="Annuler la réservation"
+        tone="danger"
+        pending={pending}
+        onConfirm={() => void cancelReservation()}
+        onCancel={() => setConfirming(null)}
+      />
+    </>
   );
 }

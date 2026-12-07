@@ -178,6 +178,10 @@ test("opening another link in the same tab shows the form again", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "Lien non valable" }),
   ).toBeVisible();
+  // The refusal's toast never leaves on its own in the test browser and can sit
+  // over the next form's button: close the stack before using that form
+  // (docs/lessons-learned.md, L29).
+  await closeToasts(page);
 
   await switchLink(page, await accounts.newLink(user.id));
   await choosePassword(page, user.password);

@@ -17,6 +17,7 @@ import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
 import { refusalMessage } from "@/lib/accounts/messages";
 import { listHref } from "@/lib/core/list-url";
+import { roleLabels } from "@/lib/core/navigation";
 import {
   accountLinkedMessage,
   accountUnlinkedMessage,
@@ -193,8 +194,12 @@ function AccountRow({
 
       <ConfirmDialog
         open={confirming}
-        title={`Retirer ${account.name} de l’équipe « ${team.name} » ?`}
+        title="Retirer ce compte de l’équipe ?"
         message="Ce compte ne pourra plus réserver pour cette équipe. Les réservations déjà faites restent inchangées."
+        subject={account.name}
+        detail={`${account.email} · ${roleLabels[account.role]}`}
+        confirmLabel="Retirer le compte"
+        tone="danger"
         pending={pending}
         onConfirm={() => void unlink()}
         onCancel={() => setConfirming(false)}

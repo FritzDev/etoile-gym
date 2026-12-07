@@ -105,6 +105,8 @@ async function Account({
           key={account.id}
           userId={account.id}
           name={account.name}
+          email={account.email}
+          role={account.role}
           deactivated={deactivated}
           isSelf={isSelf}
           isActiveAdmin={isActiveAdmin}

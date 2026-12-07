@@ -112,9 +112,36 @@ test("an unknown address answers 404 in French", async ({ page }) => {
     page.getByRole("heading", { level: 1, name: "Page introuvable" }),
   ).toBeVisible();
   await expect(page.getByText("This page could not be found")).toHaveCount(0);
+  // A visitor who is not signed in cannot use the catalogue: the public screen
+  // offers only the way home, and does not claim a costume was archived.
+  await expect(
+    page.getByRole("link", { name: "Voir le catalogue" }),
+  ).toHaveCount(0);
+  await expect(page.getByText(/costume a été archivé/)).toHaveCount(0);
   await page.getByRole("link", { name: "Retour à l’accueil" }).click();
   // The home page leads a visitor to sign-in.
   await expect(page).toHaveURL("/sign-in");
+});
+
+test("the portal's not-found leads home and to the catalogue", async ({
+  page,
+  accounts,
+}) => {
+  await signIn(page, await accounts.newUser());
+  // The catalogue's detail calls notFound() for an id it cannot read, so the
+  // portal's own not-found is the one shown.
+  await page.goto("/portal/catalogue/pas-un-identifiant");
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Page introuvable" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Retour à l’accueil" }),
+  ).toHaveAttribute("href", "/portal");
+  await expect(
+    page.getByRole("link", { name: "Voir le catalogue" }),
+  ).toHaveAttribute("href", "/portal/catalogue");
+  await expectNoSidewaysScroll(page);
 });
 
 // Without this, the browser would send the form itself, with the password in the

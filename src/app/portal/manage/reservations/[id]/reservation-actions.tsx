@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { closeInTransition } from "@/components/close-in-transition";
-import { ConfirmStep } from "@/components/confirm-step";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -89,46 +89,53 @@ export function AdminReservationActions({
     }
   }
 
-  if (confirming === "check-out") {
-    return (
-      <ConfirmStep
-        message={`La réservation « ${teamName} » de ${coachName} sera marquée sortie. Les costumes sont considérés comme remis.`}
+  return (
+    <>
+      <div className="grid gap-2">
+        <Button
+          type="button"
+          className="h-11 w-full"
+          disabled={pending}
+          onClick={() => setConfirming("check-out")}
+        >
+          Marquer sorti
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 w-full"
+          disabled={pending}
+          onClick={() => setConfirming("cancel")}
+        >
+          Annuler la réservation
+        </Button>
+      </div>
+
+      <ConfirmDialog
+        open={confirming === "check-out"}
+        title="Marquer cette réservation sortie ?"
+        message="Les costumes sont considérés comme remis. La réservation passe au statut Sorti."
+        subject={teamName}
+        detail={coachName}
+        confirmLabel="Marquer sorti"
+        cancelLabel="Annuler"
         pending={pending}
         onConfirm={() => void runCheckOut()}
         onCancel={() => setConfirming(null)}
       />
-    );
-  }
-  if (confirming === "cancel") {
-    return (
-      <ConfirmStep
-        message={`Annuler la réservation « ${teamName} » de ${coachName} ? Tout le stock réservé redevient disponible.`}
+
+      <ConfirmDialog
+        open={confirming === "cancel"}
+        title="Annuler la réservation ?"
+        message="Tout le stock réservé redevient disponible. La réservation reste dans l’historique, avec le statut Annulé."
+        subject={teamName}
+        detail={coachName}
+        confirmLabel="Annuler la réservation"
+        tone="danger"
         pending={pending}
         onConfirm={() => void runCancel()}
         onCancel={() => setConfirming(null)}
       />
-    );
-  }
-
-  return (
-    <div className="grid gap-2">
-      <Button
-        type="button"
-        className="h-11 w-full"
-        disabled={pending}
-        onClick={() => setConfirming("check-out")}
-      >
-        Marquer sorti
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        className="h-11 w-full"
-        disabled={pending}
-        onClick={() => setConfirming("cancel")}
-      >
-        Annuler la réservation
-      </Button>
-    </div>
+    </>
   );
 }

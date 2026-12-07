@@ -523,8 +523,12 @@ function TeamRow({ team, from }: { team: TeamSummary; from: string }) {
 
       <ConfirmDialog
         open={confirming}
-        title={`Désactiver l’équipe « ${team.name} » ?`}
-        message="Elle ne sera plus proposée dans le panier ; ses réservations restent."
+        title="Désactiver cette équipe ?"
+        message="Elle ne sera plus proposée dans le panier. Ses réservations restent inchangées."
+        subject={team.name}
+        detail={accountCountLabel(team.accountCount)}
+        confirmLabel="Désactiver l’équipe"
+        tone="danger"
         pending={pending}
         onConfirm={() => void changeState(false)}
         onCancel={() => setConfirming(false)}

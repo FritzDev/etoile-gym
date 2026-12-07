@@ -130,7 +130,12 @@ test("a coach sees their tabs only and cannot open the admin area", async ({
     await expect(
       page.getByRole("heading", { level: 1, name: "Page introuvable" }),
     ).toBeVisible();
-    await expect(page.getByText("Catalogue")).toHaveCount(0);
+    // The coach's own Catalogue tab stays; the admin catalogue heading does not.
+    await expect(
+      page
+        .getByRole("main")
+        .getByRole("heading", { level: 1, name: "Catalogue" }),
+    ).toHaveCount(0);
     await expect(page.getByText("Période de réservation")).toHaveCount(0);
     await expect(page.getByText("Coach, équipe ou costume")).toHaveCount(0);
     await expect(page.getByText("Manquants ou abîmés")).toHaveCount(0);
