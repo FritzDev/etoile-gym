@@ -154,8 +154,14 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   // A quantity edit changes both quantities by the difference.
   await card.getByRole("button", { name: "Modifier la taille" }).click();
   await card.getByLabel("Stock total").fill("3");
+  // The stack of earlier toasts sits over the form on a phone; clear it
+  // before the save (docs/lessons-learned.md, L29), and give a server action
+  // on a loaded CI runner its own longer wait (L38).
+  await closeToasts(page);
   await card.getByRole("button", { name: "Enregistrer" }).click();
-  await expect(shown(page, "Taille enregistrée.")).toBeVisible();
+  await expect(shown(page, "Taille enregistrée.")).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(quantity(card, "total")).toHaveText("3");
   await expect(quantity(card, "available")).toHaveText("3");
 
@@ -169,8 +175,11 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
     data: { availableQty: 1 },
   });
   await card.getByLabel("Stock total").fill("5");
+  await closeToasts(page);
   await card.getByRole("button", { name: "Enregistrer" }).click();
-  await expect(shown(page, "Taille enregistrée.")).toBeVisible();
+  await expect(shown(page, "Taille enregistrée.")).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(quantity(card, "total")).toHaveText("5");
   await expect(quantity(card, "available")).toHaveText("3");
   await expect(quantity(card, "out")).toHaveText("2");
