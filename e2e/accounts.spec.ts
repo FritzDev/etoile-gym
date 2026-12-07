@@ -118,17 +118,36 @@ const row = (page: Page, email: string): Locator =>
   main(page).getByRole("listitem").filter({ hasText: email });
 
 // The list reads one page at a time, so a test finds its account by searching
-// for it, as an admin would.
+// for it, as an admin would. A search sent right after a full page load can be
+// dropped while the streamed screen hydrates, leaving the unfiltered first
+// page: the address must take the term before the row can be looked for
+// (docs/lessons-learned.md, L13 and L52). A row that is still slow after the
+// address took the term gets one longer wait, not another search (L38).
 async function findAccount(page: Page, email: string) {
-  const field = main(page)
-    .getByPlaceholder("Nom ou adresse e-mail")
-    .filter({ visible: true });
-  await field.fill(email);
-  // The field is the form's only control that submits: Enter is the search.
-  await field.press("Enter");
   const found = row(page, email);
-  await expect(found).toBeVisible();
-  return found;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const field = main(page)
+      .getByPlaceholder("Nom ou adresse e-mail")
+      .filter({ visible: true });
+    await field.fill(email);
+    // The field is the form's only control that submits: Enter is the search.
+    await field.press("Enter");
+    try {
+      await expect
+        .poll(() => new URL(page.url()).searchParams.get("q"), {
+          timeout: 2_000,
+        })
+        .toBe(email);
+    } catch (error) {
+      if (attempt === 1) {
+        throw error;
+      }
+      continue;
+    }
+    await expect(found).toBeVisible({ timeout: 15_000 });
+    return found;
+  }
+  throw new Error("the account search never took the term");
 }
 
 // The state filter is a select on a computer and a row of choices on a phone,
