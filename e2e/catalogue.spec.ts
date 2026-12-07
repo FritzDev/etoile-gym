@@ -81,6 +81,10 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   page,
   accounts,
 }) => {
+  // This one flow creates, edits and archives a model, uploads and replaces a
+  // large photo, and restores the model: it runs at ~19 s on CI and has no room
+  // left in the default 30 s on a loaded runner (docs/lessons-learned.md, L38).
+  test.slow();
   await signedInAdmin(page, accounts);
   await openCatalogue(page);
 
