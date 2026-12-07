@@ -43,12 +43,15 @@ async function findTeam(page: Page, name: string) {
     .getByRole("button", { name: "Rechercher" })
     .filter({ visible: true })
     .click();
-  // The list is a client navigation: let its fresh render settle before the
-  // caller types into the add form, which a late render would replace.
+  // The list is a client navigation: the fresh render has arrived once the
+  // found row is on screen and the add form's field, which the caller types
+  // into next, is live and empty. Waiting on the network proves neither (L13).
   await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe(name);
-  await page.waitForLoadState("networkidle");
   const found = teamRow(page, name);
   await expect(found).toBeVisible();
+  const field = addTeamForm(page).getByPlaceholder("Nouvelle équipe");
+  await expect(field).toBeEnabled();
+  await expect(field).toHaveValue("");
   return found;
 }
 
@@ -629,6 +632,16 @@ test("a team's reservations are read newest first, by pages, and open the reserv
   await expect.poll(() => new URL(page.url()).searchParams.get("pr")).toBe("2");
   await expect(rows).toHaveCount(22);
 
+  // Searching the team's accounts keeps the reservations where they are.
+  const accountSearch = main(page).getByLabel("Rechercher un compte");
+  await accountSearch.fill(coach.email);
+  await main(page).getByRole("button", { name: "Rechercher" }).click();
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("q"))
+    .toBe(coach.email);
+  await expect.poll(() => new URL(page.url()).searchParams.get("pr")).toBe("2");
+  await expect(rows).toHaveCount(22);
+
   await rows.first().click();
   await expect(page).toHaveURL(
     new RegExp(`/portal/manage/reservations/${newest.id}$`),
@@ -663,4 +676,153 @@ test("a filter typed right after a creation keeps its text", async ({
   await filter.press("Enter");
   await expect(filter).toHaveValue(token);
   await expect(teamRow(page, name)).toBeVisible();
+});
+
+test("an admin renames, deactivates and reactivates a team from its own screen", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Poussines détail ${token}`;
+  const renamed = `Poussines détaillées ${token}`;
+  const taken = `Benjamins détail ${token}`;
+  const coach = await accounts.newUser();
+  const gone = await accounts.newUser();
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  const team = await accounts.newTeam({ name, coachIds: [coach.id, gone.id] });
+  // A deactivated account stays linked, marked as such, so the header counts
+  // it beside the row the section shows (docs/DECISIONS.md, 047).
+  await accounts.client.user.update({
+    where: { id: gone.id },
+    data: { deactivatedAt: new Date() },
+  });
+  await accounts.newTeam({ name: taken });
+  const { variant } = await createVariant(
+    accounts,
+    `Tutus détail ${token}`,
+    "7",
+  );
+  await accounts.client.reservation.create({
+    data: {
+      coachId: coach.id,
+      teamId: team.id,
+      teamName: name,
+      submissionId: randomUUID(),
+      confirmationResult: {},
+      lines: { create: [{ variantId: variant.id, quantity: 1 }] },
+    },
+  });
+
+  await signIn(page, admin);
+  await page.goto(`/portal/manage/teams/${team.id}`);
+  await expect(heading(page, name)).toBeVisible();
+
+  // The header names the team's state and counts what the two sections list.
+  await expect(main(page).getByText("Active", { exact: true })).toBeVisible();
+  await expect(
+    main(page).getByText("2 comptes · 1 réservation", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("heading", { name: "Comptes rattachés" }),
+  ).toBeVisible();
+  await expect(main(page).locator("[data-team-account]")).toHaveCount(2);
+  await expect(
+    main(page).locator(`[data-team-account="${gone.id}"]`),
+  ).toContainText("Compte désactivé");
+  await expect(
+    main(page).getByRole("heading", { name: "Réservations de l’équipe" }),
+  ).toBeVisible();
+  await expect(main(page).locator("[data-team-reservation]")).toHaveCount(1);
+
+  // Renaming from the header refuses another team's name, then saves.
+  await main(page).getByRole("button", { name: "Renommer" }).click();
+  const nameField = main(page).getByLabel("Nom de l’équipe");
+  await nameField.fill(taken);
+  await main(page).getByRole("button", { name: "Enregistrer" }).click();
+  await expect(
+    main(page)
+      .getByText("Une équipe porte déjà ce nom.", { exact: true })
+      .first(),
+  ).toBeVisible();
+  await nameField.fill(renamed);
+  await main(page).getByRole("button", { name: "Enregistrer" }).click();
+  await expect(toast(page, "Équipe enregistrée.").last()).toBeVisible();
+  await expect(heading(page, renamed)).toBeVisible();
+  await closeToasts(page);
+
+  // Deactivating from the header says so and puts the attach form away.
+  await main(page).getByRole("button", { name: "Désactiver" }).click();
+  await expect(dialog(page)).toBeVisible();
+  await dialog(page)
+    .getByRole("button", { name: "Désactiver l’équipe" })
+    .click();
+  await expect(
+    toast(
+      page,
+      "Équipe désactivée. Elle n’est plus proposée dans le panier ; les réservations déjà faites la gardent.",
+    ).last(),
+  ).toBeVisible();
+  await expect(dialog(page)).toBeHidden();
+  await expect(
+    main(page).getByText("Désactivée", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByText(
+      "Cette équipe est désactivée. Réactivez-la pour rattacher un compte.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: "Rattacher un compte" }),
+  ).toHaveCount(0);
+  await expect(
+    main(page).getByText("2 comptes · 1 réservation", { exact: true }),
+  ).toBeVisible();
+  await closeToasts(page);
+
+  // Reactivating from the header brings the attach form back.
+  await main(page).getByRole("button", { name: "Réactiver l’équipe" }).click();
+  await expect(
+    toast(
+      page,
+      "Équipe réactivée. Les comptes rattachés peuvent de nouveau la choisir.",
+    ).last(),
+  ).toBeVisible();
+  await expect(main(page).getByText("Active", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: "Rattacher un compte" }),
+  ).toBeVisible();
+  await expectNoSidewaysScroll(page);
+});
+
+test("a name typed in the add form survives an action on a card", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Poussines brouillon ${token}`;
+  const typed = `Brouillon ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await accounts.newTeam({ name });
+  await signIn(page, admin);
+  await openTeams(page);
+  await findTeam(page, name);
+
+  const field = addTeamForm(page).getByPlaceholder("Nouvelle équipe");
+  await field.fill(typed);
+
+  // Deactivating the card refreshes the screen: the add form keeps its text,
+  // which it used to lose with the list it was mounted in.
+  await teamMenu(page, name).click();
+  await page.getByRole("menuitem", { name: "Désactiver" }).click();
+  await dialog(page)
+    .getByRole("button", { name: "Désactiver l’équipe" })
+    .click();
+  await expect(
+    toast(
+      page,
+      "Équipe désactivée. Elle n’est plus proposée dans le panier ; les réservations déjà faites la gardent.",
+    ).last(),
+  ).toBeVisible();
+  await expect(field).toHaveValue(typed);
 });

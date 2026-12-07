@@ -67,6 +67,7 @@ const base = "/portal/manage/colours";
 const defaultHex = "#000000";
 
 export function ColoursScreen({
+  listKey,
   initialItems,
   initialNextCursor,
   loadedPages,
@@ -74,6 +75,9 @@ export function ColoursScreen({
   nextSortOrder,
   active,
 }: {
+  // A fresh read mounts a new list; the add form sits outside it so a refresh
+  // after a card's action keeps a name and a swatch being chosen.
+  listKey: string;
   initialItems: ColourSummary[];
   initialNextCursor: string | null;
   loadedPages: number;
@@ -81,21 +85,6 @@ export function ColoursScreen({
   nextSortOrder: number;
   active: boolean;
 }) {
-  const query = {
-    q: filters.search || undefined,
-    state: filters.state !== "active" ? filters.state : undefined,
-  };
-  const href = (page: number) => listHref(base, query, page);
-  const list = useListPages<ColourSummary>({
-    initialItems,
-    initialNextCursor,
-    loadedPages,
-    loadPage: (cursor) => loadColoursPage({ cursor, filters }),
-    pageHref: href,
-    storageKey: `colours:${JSON.stringify(query)}`,
-    failedMessage: "La suite des couleurs n’a pas pu se charger.",
-  });
-
   return (
     <div className="grid gap-4">
       <AddColour nextSortOrder={nextSortOrder} />
@@ -122,29 +111,69 @@ export function ColoursScreen({
         />
       </div>
 
-      <section className="grid gap-3" aria-label="Couleurs">
-        <p className="text-[13px] text-muted-foreground" aria-live="polite">
-          {list.items.length} couleur{list.items.length > 1 ? "s" : ""}
-          {list.nextCursor === null ? "" : " affichées"}
-        </p>
-        {list.items.length === 0 ? (
-          <EmptyState active={active} />
-        ) : (
-          <ul className="grid grid-cols-2 items-start gap-2 lg:grid-cols-[repeat(auto-fill,minmax(190px,1fr))] lg:gap-3">
-            {list.items.map((colour) => (
-              <ColourCard key={colour.id} colour={colour} />
-            ))}
-          </ul>
-        )}
-        <ListMore list={list} nextHref={href(list.pages + 1)} />
-      </section>
+      <ColoursList
+        key={listKey}
+        initialItems={initialItems}
+        initialNextCursor={initialNextCursor}
+        loadedPages={loadedPages}
+        filters={filters}
+        active={active}
+      />
     </div>
+  );
+}
+
+function ColoursList({
+  initialItems,
+  initialNextCursor,
+  loadedPages,
+  filters,
+  active,
+}: {
+  initialItems: ColourSummary[];
+  initialNextCursor: string | null;
+  loadedPages: number;
+  filters: ColourFilters;
+  active: boolean;
+}) {
+  const query = {
+    q: filters.search || undefined,
+    state: filters.state !== "active" ? filters.state : undefined,
+  };
+  const href = (page: number) => listHref(base, query, page);
+  const list = useListPages<ColourSummary>({
+    initialItems,
+    initialNextCursor,
+    loadedPages,
+    loadPage: (cursor) => loadColoursPage({ cursor, filters }),
+    pageHref: href,
+    storageKey: `colours:${JSON.stringify(query)}`,
+    failedMessage: "La suite des couleurs n’a pas pu se charger.",
+  });
+
+  return (
+    <section className="grid gap-3" aria-label="Couleurs">
+      <p className="text-[13px] text-muted-foreground" aria-live="polite">
+        {list.items.length} couleur{list.items.length > 1 ? "s" : ""}
+        {list.nextCursor === null ? "" : " affichées"}
+      </p>
+      {list.items.length === 0 ? (
+        <EmptyState active={active} />
+      ) : (
+        <ul className="grid grid-cols-2 items-start gap-2 lg:grid-cols-[repeat(auto-fill,minmax(190px,1fr))] lg:gap-3">
+          {list.items.map((colour) => (
+            <ColourCard key={colour.id} colour={colour} />
+          ))}
+        </ul>
+      )}
+      <ListMore list={list} nextHref={href(list.pages + 1)} />
+    </section>
   );
 }
 
 function EmptyState({ active }: { active: boolean }) {
   return (
-    <div className="col-span-full grid gap-1 rounded-2xl border border-border bg-card p-6 text-center">
+    <div className="grid gap-1 rounded-2xl border border-border bg-card p-6 text-center">
       <p className="font-medium">
         {active
           ? "Aucune couleur ne correspond à cette recherche."

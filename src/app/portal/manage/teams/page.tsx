@@ -60,7 +60,7 @@ async function Teams({
       </header>
 
       <TeamsScreen
-        key={listKey}
+        listKey={listKey}
         initialItems={page.items}
         initialNextCursor={page.nextCursor}
         loadedPages={page.pages}

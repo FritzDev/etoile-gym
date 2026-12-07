@@ -74,7 +74,7 @@ async function Team({
     <div className="grid gap-3">
       <BackLink href={from} label="Équipes" />
       <TeamDetailScreen
-        key={listKey}
+        listKey={listKey}
         team={team}
         initialAccounts={page.items}
         initialNextCursor={page.nextCursor}

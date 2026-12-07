@@ -67,6 +67,56 @@ const base = "/portal/manage/teams";
 // and its state (docs/DECISIONS.md, 047 and 049).
 export function TeamDetailScreen({
   team,
+  listKey,
+  initialAccounts,
+  initialNextCursor,
+  loadedPages,
+  search,
+  from,
+  accounts,
+  initialReservations,
+  initialReservationsNextCursor,
+  loadedReservationPages,
+}: {
+  team: TeamHeader;
+  // A fresh read mounts new lists; the header stays mounted, so a refresh
+  // after an action keeps the form it is showing and its refusal.
+  listKey: string;
+  initialAccounts: TeamAccount[];
+  initialNextCursor: string | null;
+  loadedPages: number;
+  search: string;
+  // The teams list this screen was opened from, kept through a search and a
+  // page so the back link still restores its filters and loaded pages.
+  from?: string;
+  accounts: TeamAccountOption[];
+  initialReservations: AdminReservation[];
+  initialReservationsNextCursor: string | null;
+  loadedReservationPages: number;
+}) {
+  return (
+    <div className="grid gap-4">
+      <TeamHeaderBlock team={team} />
+
+      <TeamDetailLists
+        key={listKey}
+        team={team}
+        initialAccounts={initialAccounts}
+        initialNextCursor={initialNextCursor}
+        loadedPages={loadedPages}
+        search={search}
+        from={from}
+        accounts={accounts}
+        initialReservations={initialReservations}
+        initialReservationsNextCursor={initialReservationsNextCursor}
+        loadedReservationPages={loadedReservationPages}
+      />
+    </div>
+  );
+}
+
+function TeamDetailLists({
+  team,
   initialAccounts,
   initialNextCursor,
   loadedPages,
@@ -82,8 +132,6 @@ export function TeamDetailScreen({
   initialNextCursor: string | null;
   loadedPages: number;
   search: string;
-  // The teams list this screen was opened from, kept through a search and a
-  // page so the back link still restores its filters and loaded pages.
   from?: string;
   accounts: TeamAccountOption[];
   initialReservations: AdminReservation[];
@@ -170,104 +218,107 @@ export function TeamDetailScreen({
     );
 
   return (
-    <div className="grid gap-4">
-      <TeamHeaderBlock team={team} />
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <section className="grid gap-3 rounded-2xl border border-border bg-card p-4 lg:p-5">
+        <div className="flex items-baseline gap-1.5">
+          <h2 className="font-heading text-[17px] font-semibold text-primary">
+            Comptes rattachés
+          </h2>
+          <span className="text-sm text-muted-foreground">
+            · {team.accountCount}
+          </span>
+        </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <section className="grid gap-3 rounded-2xl border border-border bg-card p-4 lg:p-5">
-          <div className="flex items-baseline gap-1.5">
-            <h2 className="font-heading text-[17px] font-semibold text-primary">
-              Comptes rattachés
-            </h2>
-            <span className="text-sm text-muted-foreground">
-              · {team.accountCount}
-            </span>
-          </div>
+        <ListFilterForm
+          key={search}
+          action={`${base}/${team.id}`}
+          search={search}
+          searchLabel="Rechercher un compte"
+          searchPlaceholder="Nom ou adresse e-mail"
+          // A search only replaces the account filters, so it keeps the
+          // reservations on the page they show (docs/DECISIONS.md, 048).
+          preserve={{
+            from,
+            pr:
+              reservationsList.pages > 1
+                ? String(reservationsList.pages)
+                : undefined,
+          }}
+          active={search !== ""}
+        />
 
-          <ListFilterForm
-            key={search}
-            action={`${base}/${team.id}`}
-            search={search}
-            searchLabel="Rechercher un compte"
-            searchPlaceholder="Nom ou adresse e-mail"
-            preserve={{ from }}
-            active={search !== ""}
-          />
-
-          {accountsList.items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {search === ""
-                ? "Aucun compte rattaché pour l’instant."
-                : "Aucun compte ne correspond à cette recherche."}
-            </p>
-          ) : (
-            <ul className="grid gap-2" aria-live="polite">
-              {accountsList.items.map((account) => (
-                <AccountRow key={account.id} team={team} account={account} />
-              ))}
-            </ul>
-          )}
-          <ListMore
-            list={accountsList}
-            nextHref={accountsHref(accountsList.pages + 1)}
-          />
-
-          {team.deactivated ? (
-            <Hint tone="warning">
-              Cette équipe est désactivée. Réactivez-la pour rattacher un
-              compte.
-            </Hint>
-          ) : (
-            <AddAccount
-              teamId={team.id}
-              version={team.version}
-              accounts={accounts}
-            />
-          )}
-
-          <p className="text-[13px] leading-relaxed text-muted-foreground">
-            Un compte rattaché réserve pour cette équipe. Le retirer ne touche
-            pas aux réservations déjà faites.
+        {accountsList.items.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {search === ""
+              ? "Aucun compte rattaché pour l’instant."
+              : "Aucun compte ne correspond à cette recherche."}
           </p>
-        </section>
+        ) : (
+          <ul className="grid gap-2" aria-live="polite">
+            {accountsList.items.map((account) => (
+              <AccountRow key={account.id} team={team} account={account} />
+            ))}
+          </ul>
+        )}
+        <ListMore
+          list={accountsList}
+          nextHref={accountsHref(accountsList.pages + 1)}
+        />
 
-        <section className="grid gap-3 rounded-2xl border border-border bg-card p-4 lg:p-5">
-          <div className="flex items-baseline gap-1.5">
-            <h2 className="font-heading text-[17px] font-semibold text-primary">
-              Réservations de l’équipe
-            </h2>
-            <span className="text-sm text-muted-foreground">
-              · {team.reservationCount}
-            </span>
-          </div>
-
-          <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-3 border-b border-border pb-2 text-xs font-semibold text-muted-foreground lg:grid">
-            <span>Costume</span>
-            <span>Compte</span>
-            <span>Date</span>
-            <span>Statut</span>
-          </div>
-
-          {reservationsList.items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Aucune réservation pour cette équipe.
-            </p>
-          ) : (
-            <ul className="grid gap-2" aria-live="polite">
-              {reservationsList.items.map((reservation) => (
-                <TeamReservationRow
-                  key={reservation.id}
-                  reservation={reservation}
-                />
-              ))}
-            </ul>
-          )}
-          <ListMore
-            list={reservationsList}
-            nextHref={reservationsHref(reservationsList.pages + 1)}
+        {team.deactivated ? (
+          <Hint tone="warning">
+            Cette équipe est désactivée. Réactivez-la pour rattacher un compte.
+          </Hint>
+        ) : (
+          <AddAccount
+            teamId={team.id}
+            version={team.version}
+            accounts={accounts}
           />
-        </section>
-      </div>
+        )}
+
+        <p className="text-[13px] leading-relaxed text-muted-foreground">
+          Un compte rattaché réserve pour cette équipe. Le retirer ne touche pas
+          aux réservations déjà faites.
+        </p>
+      </section>
+
+      <section className="grid gap-3 rounded-2xl border border-border bg-card p-4 lg:p-5">
+        <div className="flex items-baseline gap-1.5">
+          <h2 className="font-heading text-[17px] font-semibold text-primary">
+            Réservations de l’équipe
+          </h2>
+          <span className="text-sm text-muted-foreground">
+            · {team.reservationCount}
+          </span>
+        </div>
+
+        <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-3 border-b border-border pb-2 text-xs font-semibold text-muted-foreground lg:grid">
+          <span>Costume</span>
+          <span>Compte</span>
+          <span>Date</span>
+          <span>Statut</span>
+        </div>
+
+        {reservationsList.items.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Aucune réservation pour cette équipe.
+          </p>
+        ) : (
+          <ul className="grid gap-2" aria-live="polite">
+            {reservationsList.items.map((reservation) => (
+              <TeamReservationRow
+                key={reservation.id}
+                reservation={reservation}
+              />
+            ))}
+          </ul>
+        )}
+        <ListMore
+          list={reservationsList}
+          nextHref={reservationsHref(reservationsList.pages + 1)}
+        />
+      </section>
     </div>
   );
 }

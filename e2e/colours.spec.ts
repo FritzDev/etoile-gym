@@ -641,3 +641,37 @@ test("the starting colours are still active before the next spec", async ({
     }),
   ).toBe(17);
 });
+
+test("a name and a swatch typed in the add form survive an action on a card", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Brouillon couleur ${token}`;
+  const renamed = `Brouillon couleur vive ${token}`;
+  const typed = `En cours ${token}`;
+  await accounts.client.colour.create({
+    data: { name, hex: "#c2b280", sortOrder: 25 },
+  });
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openColours(page);
+  await findColour(page, name);
+
+  const form = openNewColour(page);
+  await form.getByLabel("Nom de la couleur").fill(typed);
+  await form.getByLabel("Nuance").fill("#ff7f50");
+
+  // Renaming the card refreshes the screen: the add form keeps its name and
+  // its swatch, which live in React state beside the row.
+  const editForm = await openEditColour(page, name);
+  await editForm.getByLabel("Nom de la couleur").fill(renamed);
+  await editForm.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(dialog(page)).toBeHidden();
+  await expect(toast(page, "Couleur enregistrée.").last()).toBeVisible();
+  await findColour(page, renamed);
+
+  const kept = openNewColour(page);
+  await expect(kept.getByLabel("Nom de la couleur")).toHaveValue(typed);
+  await expect(kept.getByLabel("Nuance")).toHaveValue("#ff7f50");
+});

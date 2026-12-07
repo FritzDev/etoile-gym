@@ -748,14 +748,14 @@ describe("the teams list pages", () => {
         accounts: [{ id: active.id, name: active.name }],
       },
     ]);
-    // The header counts what can still book for the team, and every
-    // reservation it made (docs/DECISIONS.md, 047).
+    // The header counts every linked account, as the section lists them, and
+    // every reservation the team made (docs/DECISIONS.md, 047).
     expect(await findTeamSummary(db, team.id)).toMatchObject({
-      accountCount: 1,
+      accountCount: 2,
       reservationCount: 1,
     });
     expect(await findTeam(db, team.id)).toMatchObject({
-      accountCount: 1,
+      accountCount: 2,
       reservationCount: 1,
     });
   });

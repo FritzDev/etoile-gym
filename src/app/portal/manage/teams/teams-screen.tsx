@@ -69,6 +69,61 @@ type Errors = TeamErrors & { form?: string };
 const base = "/portal/manage/teams";
 
 export function TeamsScreen({
+  listKey,
+  initialItems,
+  initialNextCursor,
+  loadedPages,
+  filters,
+  active,
+}: {
+  // A fresh read mounts a new list; the add form sits outside it so a refresh
+  // after a card's action keeps a name being typed.
+  listKey: string;
+  initialItems: TeamSummary[];
+  initialNextCursor: string | null;
+  loadedPages: number;
+  filters: TeamFilters;
+  active: boolean;
+}) {
+  return (
+    <div className="grid gap-4">
+      <AddTeam />
+
+      <div className="grid gap-3 rounded-2xl border border-border bg-card p-3">
+        <ListFilterForm
+          key={JSON.stringify(filters)}
+          action={base}
+          search={filters.search}
+          searchPlaceholder="Nom de l’équipe"
+          selects={[
+            {
+              name: "state",
+              label: "Statut",
+              value: filters.state === "active" ? "" : filters.state,
+              options: [
+                { value: "", label: "Actives" },
+                { value: "deactivated", label: "Désactivées" },
+                { value: "all", label: "Toutes" },
+              ],
+            },
+          ]}
+          active={active}
+        />
+      </div>
+
+      <TeamsList
+        key={listKey}
+        initialItems={initialItems}
+        initialNextCursor={initialNextCursor}
+        loadedPages={loadedPages}
+        filters={filters}
+        active={active}
+      />
+    </div>
+  );
+}
+
+function TeamsList({
   initialItems,
   initialNextCursor,
   loadedPages,
@@ -97,48 +152,22 @@ export function TeamsScreen({
   });
 
   return (
-    <div className="grid gap-4">
-      <AddTeam />
-
-      <div className="grid gap-3 rounded-2xl border border-border bg-card p-3">
-        <ListFilterForm
-          key={JSON.stringify(filters)}
-          action={base}
-          search={filters.search}
-          searchPlaceholder="Nom de l’équipe"
-          selects={[
-            {
-              name: "state",
-              label: "Statut",
-              value: filters.state === "active" ? "" : filters.state,
-              options: [
-                { value: "", label: "Actives" },
-                { value: "deactivated", label: "Désactivées" },
-                { value: "all", label: "Toutes" },
-              ],
-            },
-          ]}
-          active={active}
-        />
-      </div>
-
-      <section className="grid gap-3" aria-label="Équipes">
-        <p className="text-[13px] text-muted-foreground" aria-live="polite">
-          {list.items.length} équipe{list.items.length > 1 ? "s" : ""}
-          {list.nextCursor === null ? "" : " affichées"}
-        </p>
-        {list.items.length === 0 ? (
-          <EmptyState active={active} />
-        ) : (
-          <ul className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {list.items.map((team) => (
-              <TeamCard key={team.id} team={team} from={href(list.pages)} />
-            ))}
-          </ul>
-        )}
-        <ListMore list={list} nextHref={href(list.pages + 1)} />
-      </section>
-    </div>
+    <section className="grid gap-3" aria-label="Équipes">
+      <p className="text-[13px] text-muted-foreground" aria-live="polite">
+        {list.items.length} équipe{list.items.length > 1 ? "s" : ""}
+        {list.nextCursor === null ? "" : " affichées"}
+      </p>
+      {list.items.length === 0 ? (
+        <EmptyState active={active} />
+      ) : (
+        <ul className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {list.items.map((team) => (
+            <TeamCard key={team.id} team={team} from={href(list.pages)} />
+          ))}
+        </ul>
+      )}
+      <ListMore list={list} nextHref={href(list.pages + 1)} />
+    </section>
   );
 }
 

@@ -35,10 +35,6 @@ export type TeamSummary = {
   accounts: TeamAccountLink[];
 };
 
-function byPersonName<T extends { name: string }>(people: T[]): T[] {
-  return [...people].sort((a, b) => a.name.localeCompare(b.name, "fr"));
-}
-
 // Same order as the accounts list: the database's locale may not put accented
 // names in French order, so the screens read the sorted rows.
 function byFrenchName<T extends { name: string }>(teams: T[]) {
@@ -66,7 +62,7 @@ export async function listTeams(client: Client): Promise<TeamSummary[]> {
       name,
       deactivated: deactivatedAt !== null,
       accountCount: coaches.length,
-      accounts: byPersonName(coaches),
+      accounts: byFrenchName([...coaches]),
     })),
   );
 }
@@ -176,7 +172,7 @@ export async function readTeamsPages(
               name: row.name,
               deactivated: row.deactivatedAt !== null,
               accountCount: row.coaches.length,
-              accounts: byPersonName(row.coaches),
+              accounts: byFrenchName([...row.coaches]),
             },
           ]
         : [];
@@ -211,11 +207,12 @@ export async function findTeamSummary(
       name: true,
       deactivatedAt: true,
       updatedAt: true,
-      // What the header says at a glance. Only active accounts count, as the
-      // list counts them.
+      // What the header says at a glance, beside the sections it introduces:
+      // every linked account, as the accounts section lists them, and every
+      // reservation the team ever made.
       _count: {
         select: {
-          coaches: { where: { deactivatedAt: null } },
+          coaches: true,
           reservations: true,
         },
       },
@@ -330,8 +327,8 @@ export type TeamDetail = {
   // The team's own last change, sent back by the screen: a stale link or
   // unlink is refused (docs/DECISIONS.md, 027 and 047).
   version: string;
-  // The active accounts, and every reservation the team ever made: what the
-  // header shows.
+  // Every linked account, as the accounts section lists them, deactivated ones
+  // included, and every reservation the team ever made: what the header shows.
   accountCount: number;
   reservationCount: number;
   accounts: TeamAccount[];
@@ -383,7 +380,7 @@ export async function findTeam(
       deactivatedAt: true,
       updatedAt: true,
       coaches: { select: accountFields },
-      _count: { select: { reservations: true } },
+      _count: { select: { coaches: true, reservations: true } },
     },
   });
   if (!team) {
@@ -394,8 +391,7 @@ export async function findTeam(
     name: team.name,
     deactivated: team.deactivatedAt !== null,
     version: team.updatedAt.toISOString(),
-    accountCount: team.coaches.filter(({ deactivatedAt }) => !deactivatedAt)
-      .length,
+    accountCount: team._count.coaches,
     reservationCount: team._count.reservations,
     accounts: team.coaches
       .map(toTeamAccount)

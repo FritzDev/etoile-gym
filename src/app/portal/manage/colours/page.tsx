@@ -64,7 +64,7 @@ async function Colours({
       </header>
 
       <ColoursScreen
-        key={listKey}
+        listKey={listKey}
         initialItems={page.items}
         initialNextCursor={page.nextCursor}
         loadedPages={page.pages}
