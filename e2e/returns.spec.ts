@@ -11,6 +11,7 @@ import {
   closeToasts,
   expect,
   expectNoSidewaysScroll,
+  manageSectionLink,
   openManage,
   reservationsLink,
   signIn,
@@ -96,7 +97,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   // The handout: the admin finds the team and checks the reservation out.
   await signIn(page, admin);
   await openManage(page);
-  await main(page).getByRole("link", { name: "Réservations" }).click();
+  await manageSectionLink(page, "Réservations").click();
   await page.getByLabel("Rechercher").fill(teamName);
   await page.getByRole("button", { name: "Rechercher" }).click();
   await main(page).getByRole("link", { name: teamName }).click();
@@ -236,7 +237,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   // losses too: every project of the run shares one database
   // (docs/lessons-learned.md, L21), so the token tells them apart.
   await openManage(page);
-  await main(page).getByRole("link", { name: "Manquants ou abîmés" }).click();
+  await manageSectionLink(page, "Manquants ou abîmés").click();
   await expect(
     main(page).getByRole("heading", { level: 1, name: "Manquants ou abîmés" }),
   ).toBeVisible();

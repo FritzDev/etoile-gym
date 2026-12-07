@@ -116,10 +116,11 @@ helps tell statuses apart (`docs/DECISIONS.md` → 041).
 | team (admin, `/portal/manage/teams/[id]`) | Équipe |
 | colours (admin, `/portal/manage/colours`) | Couleurs |
 
-The management screen (`/portal/manage`) groups its pages into three titled sections, all reached
-from the menu entry « Gestion »: **Comptes et équipes** (accounts and teams), **Catalogue et
-couleurs** (catalogue and colours) and **Réservations** (booking window, reservations, missing or
-damaged). A section is a disclosure: it can be folded away, and it is open when the screen renders.
+The management hub (`/portal/manage`) groups its pages into the same three sections as the Gestion
+side menu: **Pilotage** (dashboard, reservations, booking window, missing or damaged), **Catalogue**
+(costumes and colours) and **Club** (accounts and teams). Its counters « À remettre », « Chez les
+équipes », « Rendus » and « Manquants ou abîmés » count the reservations and the losses, and link to
+the matching list.
 
 ## UI
 

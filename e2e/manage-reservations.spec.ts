@@ -9,6 +9,7 @@ import {
   type Accounts,
   expect,
   expectNoSidewaysScroll,
+  manageSectionLink,
   openManage,
   signIn,
   signOut,
@@ -58,9 +59,7 @@ async function bookFor(
 
 async function openFromManage(page: Page) {
   await openManage(page);
-  await main(page)
-    .getByRole("link", { name: /Réservations/ })
-    .click();
+  await manageSectionLink(page, "Réservations").click();
   await expect(heading(page)).toBeVisible();
 }
 

@@ -295,6 +295,9 @@ model Reservation {
   @@index([status, createdAt(sort: Desc), id(sort: Desc)], map: "Reservation_list_status_created_idx")
   @@index([teamId, createdAt(sort: Desc), id(sort: Desc)], map: "Reservation_list_team_created_idx")
   @@index([coachId, createdAt(sort: Desc), id(sort: Desc)], map: "Reservation_list_coach_created_idx")
+  // The Gestion hub reads the oldest reservations still to handle, over RESERVED
+  // and CHECKED_OUT only. Prisma cannot declare that partial index
+  // (docs/DECISIONS.md, 055), so the migration adds it.
 }
 
 model ReservationLine {
