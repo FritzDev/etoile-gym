@@ -142,13 +142,25 @@ jobs:
       - run: pnpm test:coverage
 
   e2e:
-    name: Build and end-to-end tests
+    # Each shard has its own runner, database and server, so `workers: 1` in
+    # playwright.config.ts stays and the tests stay isolated. Playwright splits
+    # the suite by test group (one file in one browser project), and a group
+    # never appears in two shards (docs/DECISIONS.md, 056).
+    name: Build and end-to-end tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
-    # The cap covers the tests and Playwright's system dependencies, which apt
-    # installs on every run even when the browser cache hits. A normal install
-    # takes about 30 seconds, but on a slow mirror it has taken 25 minutes; the
-    # suite then takes about 13. Keep room for both.
-    timeout-minutes: 55
+    strategy:
+      # Every shard reports its own failures.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    # In the run that split the suite here, a shard's `pnpm test:e2e` took 4m33s
+    # to 5m47s and the whole shard job 6m02s to 7m21s; the run's wall clock was
+    # 7m28s, against 18m23s of tests in the single job before. The cap covers
+    # those, the build, and Playwright's system dependencies, which apt installs
+    # on every run even when the browser cache hits. A normal install takes about
+    # 30 seconds, but on a slow mirror it has taken 25 minutes: leave room for
+    # both.
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:18
@@ -193,15 +205,21 @@ jobs:
         id: playwright
         run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
       # Browsers are large and change only with Playwright: cache them by version.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Every shard restores them; only shard 1 saves, so the shards never race
+      # for the same key.
+      - name: Restore Playwright browsers
+        id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       # Next.js keeps its incremental build data in .next/cache. Only dev, the default
       # branch whose caches every pull request can read, saves it: a fresh entry from
       # every branch run would fill the repository's cache quota and evict the
-      # Playwright browsers. Restore stays scoped to the lockfile.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Playwright browsers. Only shard 1 saves, so the shards do not race for the
+      # same key. Restore stays scoped to the lockfile.
+      - name: Restore Next.js build cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .next/cache
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
@@ -222,16 +240,44 @@ jobs:
           exit 1
       - run: pnpm db:deploy
       - run: pnpm build
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/dev'
+      - name: Save Next.js build cache
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/dev' && matrix.shard == 1
         with:
           path: .next/cache
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
       - run: pnpm exec playwright install --with-deps chromium webkit
+      - name: Save Playwright browsers
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/dev' && matrix.shard == 1 && steps.playwright-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       # A safety net behind e2e/support/links.ts: hides what follows "activate#" in
       # everything the tests print. A token printed on its own is not hidden.
       # pipefail: without it, the filter's success would hide a failing test run.
       - name: pnpm test:e2e
         run: |
           set -o pipefail
-          pnpm test:e2e 2>&1 | sed -uE 's/(activate#)[A-Za-z0-9_-]+/\1<hidden>/g'
+          pnpm test:e2e --shard=${{ matrix.shard }}/4 2>&1 | sed -uE 's/(activate#)[A-Za-z0-9_-]+/\1<hidden>/g'
+
+  # The rulesets require the check name "Build and end-to-end tests", so this
+  # gate keeps it: it runs even when a shard failed, and fails unless every
+  # shard succeeded. A cancelled or skipped matrix has a result other than
+  # "success", so it fails here too.
+  e2e-gate:
+    name: Build and end-to-end tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: e2e
+    if: always()
+    steps:
+      - name: Every shard passed
+        env:
+          SHARDS_RESULT: ${{ needs.e2e.result }}
+        run: |
+          echo "End-to-end shards: $SHARDS_RESULT"
+          if [ "$SHARDS_RESULT" != "success" ]; then
+            echo "::error::The end-to-end shards did not all pass ($SHARDS_RESULT)."
+            exit 1
+          fi

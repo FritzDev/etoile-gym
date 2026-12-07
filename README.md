@@ -139,7 +139,8 @@ the variables themselves).
 
 The pre-commit hook scans staged changes with gitleaks, then runs Biome on exactly what will be
 committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs the same checks, the
-migration check, the tests with coverage, a production build and the end-to-end tests.
+migration check, the tests with coverage, a production build and the end-to-end tests in four
+Playwright shards, behind the required check `Build and end-to-end tests`.
 
 ## Working in a Git worktree
 
