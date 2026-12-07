@@ -285,6 +285,59 @@ test("each booking-window state has its sentence, dates and tone, and keeps the 
   });
 });
 
+test("the reservations tile marks the teams the three cards cannot show", async ({
+  page,
+  accounts,
+}) => {
+  // The tile's detail line is the computer's: on a phone the tile is a square.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const token = randomUUID().slice(0, 8);
+  const now = Date.now();
+  await setWindow(accounts, {
+    opensAt: new Date(now - day),
+    closesAt: new Date(now + day),
+  });
+
+  const model = await accounts.client.costumeModel.create({
+    data: { name: `Tutus du défilé ${token}`, category: "BOTTOM" },
+  });
+  const variant = await accounts.client.variant.create({
+    data: {
+      costumeModelId: model.id,
+      sizeValue: "7",
+      sizeType: "AGE",
+      sortOrder: 0,
+      totalQty: 10,
+      availableQty: 10,
+    },
+  });
+  const coach = await accounts.newUser({ role: "COACH" });
+  const teams = ["Poussines", "Minimes", "Benjamins", "Juniors"].map(
+    (name) => `${name} ${token}`,
+  );
+  for (const [index, teamName] of teams.entries()) {
+    const reservation = await bookFor(accounts, coach.id, teamName, [
+      { variantId: variant.id, quantity: 1 },
+    ]);
+    // The last one is the most recent, now that createdAt is not the clock's.
+    await accounts.client.reservation.update({
+      where: { id: reservation.id },
+      data: { createdAt: new Date(now + index * 1_000) },
+    });
+  }
+
+  await signIn(page, coach);
+  await expect(heading(page, `Bonjour ${coach.name}`)).toBeVisible();
+
+  // Four in progress, but only three cards: the detail says the list goes on.
+  const tile = reservationsTile(page);
+  await expect(tile).toContainText("4");
+  await expect(tile).toContainText(`${teams[3]}, ${teams[2]}, ${teams[1]} …`);
+  await expect(reservationCards(page)).toHaveCount(3);
+  // The team whose card is not shown appears nowhere on the screen.
+  await expect(main(page).getByText(teams[0])).toHaveCount(0);
+});
+
 test("a coach with nothing sees zero counts and an empty section", async ({
   page,
   accounts,

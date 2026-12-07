@@ -178,7 +178,9 @@
   }
   /* The home screen follows its own board, which lays the booking window and
      the two tiles in a wider row than the other coach screens
-     (docs/design/redesign/README.md, "Coach" → Home). */
+     (docs/design/redesign/README.md, "Coach" → Home). It is a coach screen:
+     the Gestion side menu only exists under /portal/manage, where no home
+     layout is rendered. */
   .portal-frame > .portal-main:has([data-slot="home"]) {
     max-width: 75rem;
   }

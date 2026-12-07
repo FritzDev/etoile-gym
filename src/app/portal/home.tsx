@@ -54,13 +54,13 @@ export function BookingWindowCard({
   className?: string;
 }) {
   const open = status.state === "open";
-  const window = status.window;
+  const bookingWindow = status.window;
 
   return (
     <section
       data-slot="booking-window"
       data-state={status.state}
-      data-closed-by={window?.closedAt ? "hand" : undefined}
+      data-closed-by={bookingWindow?.closedAt ? "hand" : undefined}
       aria-labelledby="booking-window-state"
       className={cn(
         "relative overflow-hidden rounded-[20px] p-5",
@@ -88,19 +88,19 @@ export function BookingWindowCard({
           >
             {bookingWindowStatusMessage(status)}
           </p>
-          {window ? (
+          {bookingWindow ? (
             <p
               className={cn(
                 "text-sm",
                 open ? "text-primary-foreground/80" : "text-muted-foreground",
               )}
             >
-              {bookingWindowPeriodMessage(window)}
+              {bookingWindowPeriodMessage(bookingWindow)}
             </p>
           ) : null}
-          {window?.closedAt ? (
+          {bookingWindow?.closedAt ? (
             <p className="text-sm text-muted-foreground">
-              {bookingWindowClosedByHandMessage(window.closedAt)}
+              {bookingWindowClosedByHandMessage(bookingWindow.closedAt)}
             </p>
           ) : null}
         </div>
@@ -131,14 +131,18 @@ export function BookingWindowCard({
 }
 
 // How many of the coach's reservations are still in progress. The team names
-// come from the cards below, never from another read.
+// come from the cards below, never from another read; when the count holds
+// more reservations than the three cards show, « … » says the list goes on.
 export function HomeReservationsTile({
   count,
   teamNames,
+  truncated,
 }: {
   count: number;
   teamNames: string[];
+  truncated: boolean;
 }) {
+  const names = teamNames.join(", ");
   return (
     <HomeTile
       name="reservations"
@@ -147,7 +151,11 @@ export function HomeReservationsTile({
       count={count}
       label="Réservations en cours"
       detail={
-        teamNames.length === 0 ? "Aucune pour le moment" : teamNames.join(", ")
+        teamNames.length === 0
+          ? "Aucune pour le moment"
+          : truncated
+            ? `${names} …`
+            : names
       }
     />
   );

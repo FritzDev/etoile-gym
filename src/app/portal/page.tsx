@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { requireAccess } from "@/lib/auth/session";
 import { bookingWindowStatus } from "@/lib/booking/booking-window";
 import { db } from "@/lib/core/db";
-import { readMyReservationsHome } from "@/lib/reservations/my-reservations";
+import {
+  type MyReservationsHome,
+  readMyReservationsHome,
+} from "@/lib/reservations/my-reservations";
 import {
   BookingWindowCard,
   HomeGreeting,
@@ -11,9 +14,21 @@ import {
   HomeReservationsTile,
 } from "./home";
 import { HomeBasketTile } from "./home-basket-tile";
-import { HomeSkeleton } from "./home-skeleton";
+import {
+  HomeBookingWindowSkeleton,
+  HomeReservationsSkeleton,
+  HomeSkeleton,
+  HomeTileSkeleton,
+} from "./home-skeleton";
 
 export const metadata: Metadata = { title: "Accueil" };
+
+// One read per request, shared by the tile and the cards below. Each region
+// keeps its own Suspense boundary, so a slow or failed read only holds its own
+// part (docs/DECISIONS.md, 021).
+const readHomeReservations = cache((coachId: string) =>
+  readMyReservationsHome(db, { coachId }),
+);
 
 export default function PortalHomePage() {
   return (
@@ -25,34 +40,57 @@ export default function PortalHomePage() {
 
 async function PortalHome() {
   // The page's own access check (docs/DECISIONS.md, 024). It comes first, so a
-  // visitor never reaches either read below.
+  // visitor never reaches the reads below.
   const user = await requireAccess("COACH");
-  // Both read the state as it is when the screen opens, never a cache
-  // (docs/DECISIONS.md, 021).
-  const [status, reservations] = await Promise.all([
-    bookingWindowStatus(db),
-    readMyReservationsHome(db, { coachId: user.id }),
-  ]);
-  const teamNames = [
-    ...new Set(reservations.items.map(({ teamName }) => teamName)),
-  ];
 
   return (
     <div data-slot="home" className="grid gap-5 lg:gap-7">
       <HomeGreeting name={user.name} />
 
       <div className="grid gap-4 lg:grid-cols-3 lg:items-stretch lg:gap-5">
-        <BookingWindowCard status={status} className="lg:col-span-2" />
+        {/* Its own read, so a slow or failed query does not hold the greeting,
+            the basket tile or the card's links. */}
+        <Suspense
+          fallback={<HomeBookingWindowSkeleton className="lg:col-span-2" />}
+        >
+          <BookingWindowSection className="lg:col-span-2" />
+        </Suspense>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-1 lg:grid-rows-2 lg:gap-5">
           <HomeBasketTile userId={user.id} />
-          <HomeReservationsTile
-            count={reservations.inProgress}
-            teamNames={teamNames}
-          />
+          <Suspense fallback={<HomeTileSkeleton />}>
+            <HomeReservationsTileSection coachId={user.id} />
+          </Suspense>
         </div>
       </div>
 
-      <HomeReservations items={reservations.items} />
+      <Suspense fallback={<HomeReservationsSkeleton />}>
+        <HomeReservationsSection coachId={user.id} />
+      </Suspense>
     </div>
   );
+}
+
+async function BookingWindowSection({ className }: { className?: string }) {
+  const status = await bookingWindowStatus(db);
+  return <BookingWindowCard status={status} className={className} />;
+}
+
+async function HomeReservationsTileSection({ coachId }: { coachId: string }) {
+  const reservations = await readHomeReservations(coachId);
+  return (
+    <HomeReservationsTile
+      count={reservations.inProgress}
+      teamNames={teamNames(reservations)}
+      truncated={reservations.inProgress > reservations.items.length}
+    />
+  );
+}
+
+async function HomeReservationsSection({ coachId }: { coachId: string }) {
+  const { items } = await readHomeReservations(coachId);
+  return <HomeReservations items={items} />;
+}
+
+function teamNames({ items }: MyReservationsHome) {
+  return [...new Set(items.map(({ teamName }) => teamName))];
 }
