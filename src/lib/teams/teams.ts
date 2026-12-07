@@ -19,12 +19,20 @@ import { byTeamName, type PersonTeam } from "@/lib/core/people";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
+export type TeamAccountLink = {
+  id: string;
+  name: string;
+};
+
 export type TeamSummary = {
   id: string;
   name: string;
   deactivated: boolean;
   // The active accounts linked to the team, coaches and admins alike.
   accountCount: number;
+  // Their names, as the list's card shows them. Sorted in French order here:
+  // the database may not put accented names in that order.
+  accounts: TeamAccountLink[];
 };
 
 // Same order as the accounts list: the database's locale may not put accented
@@ -40,21 +48,21 @@ export async function listTeams(client: Client): Promise<TeamSummary[]> {
       name: true,
       deactivatedAt: true,
       // Only those who can book for it: a deactivated account is still linked,
-      // but the screen must not count it. An admin counts as a coach does
-      // (docs/DECISIONS.md, 049).
-      _count: {
-        select: {
-          coaches: { where: { deactivatedAt: null } },
-        },
+      // but the screen must not count or name it. An admin counts as a coach
+      // does (docs/DECISIONS.md, 049).
+      coaches: {
+        where: { deactivatedAt: null },
+        select: { id: true, name: true },
       },
     },
   });
   return byFrenchName(
-    rows.map(({ id, name, deactivatedAt, _count }) => ({
+    rows.map(({ id, name, deactivatedAt, coaches }) => ({
       id,
       name,
       deactivated: deactivatedAt !== null,
-      accountCount: _count.coaches,
+      accountCount: coaches.length,
+      accounts: byFrenchName([...coaches]),
     })),
   );
 }
@@ -146,10 +154,9 @@ export async function readTeamsPages(
       id: true,
       name: true,
       deactivatedAt: true,
-      _count: {
-        select: {
-          coaches: { where: { deactivatedAt: null } },
-        },
+      coaches: {
+        where: { deactivatedAt: null },
+        select: { id: true, name: true },
       },
     },
   });
@@ -164,7 +171,8 @@ export async function readTeamsPages(
               id: row.id,
               name: row.name,
               deactivated: row.deactivatedAt !== null,
-              accountCount: row._count.coaches,
+              accountCount: row.coaches.length,
+              accounts: byFrenchName([...row.coaches]),
             },
           ]
         : [];
@@ -186,21 +194,50 @@ export async function listTeamOptions(
   return byFrenchName(teams);
 }
 
+// The two account numbers the header shows: every linked account, as the
+// accounts section lists them, and how many of those links are deactivated
+// (docs/DECISIONS.md, 047). The database counts both, so the header leaves the
+// member rows to the paged list (048); one helper defines the rule for the two
+// readers below.
+async function readTeamAccountCounts(client: Client, teamId: string) {
+  const [team, deactivatedAccountCount] = await Promise.all([
+    client.team.findUnique({
+      where: { id: teamId },
+      select: { _count: { select: { coaches: true } } },
+    }),
+    client.user.count({
+      where: {
+        teams: { some: { id: teamId } },
+        deactivatedAt: { not: null },
+      },
+    }),
+  ]);
+  return {
+    accountCount: team?._count.coaches ?? 0,
+    deactivatedAccountCount,
+  };
+}
+
 // The team's header, without its accounts: the member list is read one page at a
 // time.
 export async function findTeamSummary(
   client: Client,
   teamId: string,
 ): Promise<Omit<TeamDetail, "accounts"> | null> {
-  const team = await client.team.findUnique({
-    where: { id: teamId },
-    select: {
-      id: true,
-      name: true,
-      deactivatedAt: true,
-      updatedAt: true,
-    },
-  });
+  const [team, accounts] = await Promise.all([
+    client.team.findUnique({
+      where: { id: teamId },
+      select: {
+        id: true,
+        name: true,
+        deactivatedAt: true,
+        updatedAt: true,
+        // Every reservation the team ever made, counted by the database.
+        _count: { select: { reservations: true } },
+      },
+    }),
+    readTeamAccountCounts(client, teamId),
+  ]);
   if (!team) {
     return null;
   }
@@ -209,6 +246,8 @@ export async function findTeamSummary(
     name: team.name,
     deactivated: team.deactivatedAt !== null,
     version: team.updatedAt.toISOString(),
+    ...accounts,
+    reservationCount: team._count.reservations,
   };
 }
 
@@ -308,6 +347,13 @@ export type TeamDetail = {
   // The team's own last change, sent back by the screen: a stale link or
   // unlink is refused (docs/DECISIONS.md, 027 and 047).
   version: string;
+  // Every linked account, as the accounts section lists them, deactivated ones
+  // included, and every reservation the team ever made: what the header shows.
+  accountCount: number;
+  // How many of those links are deactivated. The header names them, since the
+  // teams list only counts the ones that can still book (docs/DECISIONS.md, 047).
+  deactivatedAccountCount: number;
+  reservationCount: number;
   accounts: TeamAccount[];
 };
 
@@ -357,16 +403,20 @@ export async function findTeam(
       deactivatedAt: true,
       updatedAt: true,
       coaches: { select: accountFields },
+      _count: { select: { reservations: true } },
     },
   });
   if (!team) {
     return null;
   }
+  const counts = await readTeamAccountCounts(client, teamId);
   return {
     id: team.id,
     name: team.name,
     deactivated: team.deactivatedAt !== null,
     version: team.updatedAt.toISOString(),
+    ...counts,
+    reservationCount: team._count.reservations,
     accounts: team.coaches
       .map(toTeamAccount)
       .sort(

@@ -1,14 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { BackLink } from "@/components/back-link";
-import { ListFilterForm } from "@/components/list-filter-form";
 import { PageSkeleton } from "@/components/page-skeleton";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
+import { RoundBackLink } from "@/components/round-back-link";
 import { requireAccess } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
 import { parsePageNumber } from "@/lib/core/pagination";
@@ -25,24 +18,9 @@ export default function TeamsPage({
   searchParams,
 }: PageProps<"/portal/manage/teams">) {
   return (
-    <div className="grid gap-3">
-      <BackLink href="/portal/manage" label="Gestion" />
-      <Card>
-        <CardHeader>
-          <h1 className="font-heading text-xl font-semibold text-primary">
-            Équipes
-          </h1>
-          <CardDescription>
-            Les équipes pour lesquelles les comptes réservent, et les comptes
-            rattachés. Ouvrez une équipe pour en rattacher un.
-          </CardDescription>
-        </CardHeader>
-      </Card>
-
-      <Suspense fallback={<PageSkeleton />}>
-        <Teams searchParams={searchParams} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<PageSkeleton />}>
+      <Teams searchParams={searchParams} />
+    </Suspense>
   );
 }
 
@@ -59,39 +37,36 @@ async function Teams({
   const pageCount = parsePageNumber(params.p);
   const page = await readTeamsPages(db, filters, pageCount);
   const active = hasActiveTeamFilters(filters);
+  // The list belongs to this render: a fresh read mounts a new one.
   const listKey = crypto.randomUUID();
 
   return (
-    <Card size="sm">
-      <CardContent className="grid gap-3">
-        <ListFilterForm
-          key={JSON.stringify(filters)}
-          action="/portal/manage/teams"
-          search={filters.search}
-          searchPlaceholder="Nom de l’équipe"
-          selects={[
-            {
-              name: "state",
-              label: "Statut",
-              value: filters.state === "active" ? "" : filters.state,
-              options: [
-                { value: "", label: "Actives" },
-                { value: "deactivated", label: "Désactivées" },
-                { value: "all", label: "Toutes" },
-              ],
-            },
-          ]}
-          active={active}
+    <div className="grid gap-4">
+      <header className="flex items-center gap-2.5">
+        <RoundBackLink
+          href="/portal/manage"
+          label="Retour à la gestion"
+          className="lg:hidden"
         />
-        <TeamsScreen
-          key={listKey}
-          initialItems={page.items}
-          initialNextCursor={page.nextCursor}
-          loadedPages={page.pages}
-          filters={filters}
-          active={active}
-        />
-      </CardContent>
-    </Card>
+        <div className="grid gap-1">
+          <h1 className="font-heading text-[26px] font-bold tracking-[-0.01em] text-primary lg:text-[28px]">
+            Équipes
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Un compte ne peut réserver que pour les équipes qui lui sont
+            rattachées.
+          </p>
+        </div>
+      </header>
+
+      <TeamsScreen
+        listKey={listKey}
+        initialItems={page.items}
+        initialNextCursor={page.nextCursor}
+        loadedPages={page.pages}
+        filters={filters}
+        active={active}
+      />
+    </div>
   );
 }
