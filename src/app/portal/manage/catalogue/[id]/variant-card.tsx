@@ -4,7 +4,6 @@ import { type FormEvent, useState } from "react";
 import { closeInTransition } from "@/components/close-in-transition";
 import { FormError } from "@/components/form-message";
 import { Hint } from "@/components/hint";
-import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
@@ -123,42 +122,49 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
   }
 
   return (
-    <li className="grid gap-3 rounded-lg border p-3">
-      <div className="grid gap-1">
-        <p className="font-medium break-words">{variant.label}</p>
-        <p className="text-sm text-muted-foreground">
-          {sizeTypeLabels[variant.sizeType]} · Ordre {variant.sortOrder}
-        </p>
-        {variant.archived ? (
-          <StatusBadge tone="neutral">Archivée</StatusBadge>
-        ) : null}
-      </div>
+    <li className="grid gap-3 rounded-2xl border border-border bg-card p-3.5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-4">
+      <div className="grid gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <p className="font-medium break-words">{variant.label}</p>
+          <span className="text-xs text-muted-foreground">
+            · {sizeTypeLabels[variant.sizeType]}
+          </span>
+          {variant.archived ? (
+            <span className="text-xs text-muted-foreground">Archivée</span>
+          ) : null}
+        </div>
 
-      <dl className="grid grid-cols-3 gap-2 text-sm">
-        <div>
-          <dt className="text-muted-foreground">Total</dt>
-          <dd className="font-medium" data-quantity="total">
-            {variant.totalQty}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Disponible</dt>
-          <dd className="font-medium" data-quantity="available">
-            {variant.availableQty}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">En réservation</dt>
-          <dd className="font-medium" data-quantity="out">
-            {variant.outQty}
-          </dd>
-        </div>
-      </dl>
+        <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-xs text-muted-foreground">Stock total</dt>
+            <dd className="font-semibold" data-quantity="total">
+              {variant.totalQty}
+            </dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-xs text-muted-foreground">Disponible</dt>
+            <dd className="font-semibold" data-quantity="available">
+              {variant.availableQty}
+            </dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-xs text-muted-foreground">En réservation</dt>
+            <dd className="font-semibold" data-quantity="out">
+              {variant.outQty}
+            </dd>
+          </div>
+        </dl>
+      </div>
 
       <FormError message={archiveError} />
 
       {editing ? (
-        <form method="post" noValidate onSubmit={save} className="grid gap-3">
+        <form
+          method="post"
+          noValidate
+          onSubmit={save}
+          className="grid gap-3 lg:col-span-2"
+        >
           <FormError message={errors.form} />
           <VariantFields
             defaults={{
@@ -198,7 +204,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
           </div>
         </form>
       ) : (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-2 lg:w-56 lg:grid-cols-1">
           <Button
             variant="outline"
             className="h-11"
@@ -215,7 +221,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
             className={
               variant.archived
                 ? "h-11"
-                : "h-11 border-destructive/40 text-destructive hover:text-destructive"
+                : "h-11 border-status-danger-border text-status-danger-foreground hover:bg-status-danger hover:text-status-danger-foreground"
             }
             disabled={!hydrated || changingArchive}
             onClick={changeArchive}

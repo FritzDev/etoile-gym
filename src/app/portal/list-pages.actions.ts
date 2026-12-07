@@ -8,7 +8,7 @@ import {
 } from "@/lib/accounts/accounts";
 import { checkAccess } from "@/lib/auth/session";
 import {
-  type ModelSummary,
+  type ModelListItem,
   parseModelFilters,
   readModelPages,
 } from "@/lib/catalogue/catalogue";
@@ -190,7 +190,7 @@ export async function loadColoursPage(
 // The models of the admin catalogue, one page at a time. An admin only.
 export async function loadModelsPage(
   input: unknown,
-): Promise<ListPageResult<ModelSummary>> {
+): Promise<ListPageResult<ModelListItem>> {
   const access = await checkAccess("ADMIN");
   if (!access.allowed) {
     return { status: "refused" };

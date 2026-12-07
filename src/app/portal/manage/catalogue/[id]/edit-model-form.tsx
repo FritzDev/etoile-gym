@@ -26,12 +26,17 @@ export function EditModelForm({
   category,
   defaultColors,
   colours,
+  formId,
+  showSubmit = true,
 }: {
   costumeModelId: string;
   name: string;
   category: Category;
   defaultColors: readonly { id: string }[];
   colours: readonly ColourRef[];
+  // The screen may own the submit button, fixed at the bottom of a phone.
+  formId?: string;
+  showSubmit?: boolean;
 }) {
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
@@ -88,20 +93,28 @@ export function EditModelForm({
   }
 
   return (
-    <form method="post" noValidate onSubmit={submit} className="grid gap-4">
+    <form
+      id={formId}
+      method="post"
+      noValidate
+      onSubmit={submit}
+      className="grid gap-4"
+    >
       <FormError message={errors.form} />
       <ModelFields
         defaults={{ name, category, colors: defaultColors }}
         colours={colours}
         errors={errors}
       />
-      <Button
-        type="submit"
-        className="h-11 w-full"
-        disabled={!hydrated || pending}
-      >
-        {pending ? "Enregistrement…" : "Enregistrer"}
-      </Button>
+      {showSubmit ? (
+        <Button
+          type="submit"
+          className="h-11 w-full"
+          disabled={!hydrated || pending}
+        >
+          {pending ? "Enregistrement…" : "Enregistrer"}
+        </Button>
+      ) : null}
     </form>
   );
 }

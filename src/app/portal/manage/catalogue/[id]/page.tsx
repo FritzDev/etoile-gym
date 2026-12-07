@@ -1,13 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { BackLink } from "@/components/back-link";
-import { ColourSwatch } from "@/components/colour-swatch";
 import { Hint } from "@/components/hint";
 import { ListFilterForm } from "@/components/list-filter-form";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Section } from "@/components/section";
-import { Card, CardHeader } from "@/components/ui/card";
 import { requireAccess } from "@/lib/auth/session";
 import {
   findModel,
@@ -21,6 +18,7 @@ import { categoryLabels } from "@/lib/catalogue/costume-labels";
 import { db } from "@/lib/core/db";
 import { safeListHref } from "@/lib/core/list-url";
 import { AddVariantForm } from "./add-variant-form";
+import { CostumeDetail } from "./costume-detail";
 import { EditModelForm } from "./edit-model-form";
 import { ModelArchiveButton } from "./model-archive-button";
 import { ModelPhotoForm } from "./photo-form";
@@ -59,9 +57,12 @@ async function Model({
   const from = safeListHref(fromParam, "/portal/manage/catalogue");
   // The forms offer active colours only; a deactivated colour already on the
   // model stays offered so it can be kept or removed, never newly added.
-  const [activeColours, nextSortOrder] = await Promise.all([
+  const [activeColours, nextSortOrder, activeVariantCount] = await Promise.all([
     listActiveColours(db),
     nextVariantSortOrder(db, model.id),
+    db.variant.count({
+      where: { costumeModelId: model.id, archivedAt: null },
+    }),
   ]);
   const modelColours = sortColours([
     ...activeColours,
@@ -70,107 +71,100 @@ async function Model({
   // The model's colours, deactivated ones included: the edit form starts
   // ticked on them, and an option marked « (désactivée) » can be unticked.
   const defaultColors = model.colours;
+  const saveFormId = `costume-${model.id}`;
+  const sizeLabel = `taille${activeVariantCount > 1 ? "s" : ""}`;
+  const meta = [
+    categoryLabels[model.category],
+    `${activeVariantCount} ${sizeLabel}`,
+    model.archived ? "Archivé" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const colourSummary =
+    model.colours.length > 0
+      ? `Couleurs : ${model.colours.map(({ name }) => name).join(", ")}`
+      : null;
 
   return (
-    <div className="grid gap-3">
-      <BackLink href={from} label="Catalogue" />
-      <Card>
-        <CardHeader>
-          <h1 className="font-heading text-xl font-semibold break-words text-primary">
-            {model.name}
-          </h1>
-          <p className="text-muted-foreground">
-            {categoryLabels[model.category]}
-            {model.archived ? " · Archivé" : null}
-          </p>
-          {model.colours.length > 0 ? (
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-              <span>Couleurs : </span>
-              {model.colours.map((colour, index) => (
-                <span
-                  key={colour.id}
-                  className="inline-flex items-center gap-1"
-                >
-                  <ColourSwatch hex={colour.hex} />
-                  {colour.name}
-                  {index < model.colours.length - 1 ? ", " : null}
-                </span>
-              ))}
-            </p>
-          ) : null}
-        </CardHeader>
-      </Card>
-
-      <Section title="Informations">
-        <EditModelForm
-          costumeModelId={model.id}
-          name={model.name}
-          category={model.category}
-          defaultColors={defaultColors}
-          colours={modelColours}
-        />
-      </Section>
-
-      <Section title="Photo">
-        <ModelPhotoForm
-          costumeModelId={model.id}
-          photoKey={model.photoKey}
-          name={model.name}
-        />
-      </Section>
-
-      <Section title="Tailles">
-        <ListFilterForm
-          key={variantState}
-          action={`/portal/manage/catalogue/${model.id}`}
-          search=""
-          showSearch={false}
-          preserve={{ from: fromParam }}
-          selects={[
-            {
-              name: "state",
-              label: "Statut",
-              value: variantState === "active" ? "" : variantState,
-              options: [
-                { value: "", label: "Actives" },
-                { value: "archived", label: "Archivées" },
-                { value: "all", label: "Toutes" },
-              ],
-            },
-          ]}
-          active={variantState !== "active"}
-        />
-        {model.variants.length > 0 ? (
-          <ul className="grid gap-2">
-            {model.variants.map((variant) => (
-              <VariantCard key={variant.id} variant={variant} />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted-foreground">
-            {variantState === "active"
-              ? "Aucune taille pour l’instant."
-              : "Aucune taille ne correspond à ce statut."}
-          </p>
-        )}
-        {model.archived ? (
-          <Hint tone="warning">
-            Restaurez le costume pour ajouter une taille.
-          </Hint>
-        ) : (
-          <AddVariantForm
+    <CostumeDetail
+      costumeModelId={model.id}
+      name={model.name}
+      meta={meta}
+      colours={colourSummary}
+      archived={model.archived}
+      from={from}
+      saveFormId={saveFormId}
+      infos={
+        <Section title="Informations">
+          <ModelPhotoForm
             costumeModelId={model.id}
-            nextSortOrder={nextSortOrder}
+            photoKey={model.photoKey}
+            name={model.name}
           />
-        )}
-      </Section>
-
-      <Section title="Archivage">
+          <EditModelForm
+            costumeModelId={model.id}
+            name={model.name}
+            category={model.category}
+            defaultColors={defaultColors}
+            colours={modelColours}
+            formId={saveFormId}
+            showSubmit={false}
+          />
+        </Section>
+      }
+      tailles={
+        <Section title="Tailles et stock">
+          <ListFilterForm
+            key={variantState}
+            action={`/portal/manage/catalogue/${model.id}`}
+            search=""
+            showSearch={false}
+            preserve={{ from: fromParam }}
+            selects={[
+              {
+                name: "state",
+                label: "Statut",
+                value: variantState === "active" ? "" : variantState,
+                options: [
+                  { value: "", label: "Actives" },
+                  { value: "archived", label: "Archivées" },
+                  { value: "all", label: "Toutes" },
+                ],
+              },
+            ]}
+            active={variantState !== "active"}
+          />
+          {model.variants.length > 0 ? (
+            <ul className="grid gap-2">
+              {model.variants.map((variant) => (
+                <VariantCard key={variant.id} variant={variant} />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">
+              {variantState === "active"
+                ? "Aucune taille pour l’instant."
+                : "Aucune taille ne correspond à ce statut."}
+            </p>
+          )}
+          {model.archived ? (
+            <Hint tone="warning">
+              Restaurez le costume pour ajouter une taille.
+            </Hint>
+          ) : (
+            <AddVariantForm
+              costumeModelId={model.id}
+              nextSortOrder={nextSortOrder}
+            />
+          )}
+        </Section>
+      }
+      archivage={
         <ModelArchiveButton
           costumeModelId={model.id}
           archived={model.archived}
         />
-      </Section>
-    </div>
+      }
+    />
   );
 }

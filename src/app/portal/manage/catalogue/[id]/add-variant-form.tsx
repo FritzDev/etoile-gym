@@ -140,7 +140,7 @@ export function AddVariantForm({
       method="post"
       noValidate
       onSubmit={submit}
-      className="grid gap-4 rounded-lg border p-3"
+      className="grid gap-4 rounded-2xl border border-border bg-card p-4"
     >
       <p className="font-medium">Ajouter une taille</p>
       <FormError message={errors.form} />

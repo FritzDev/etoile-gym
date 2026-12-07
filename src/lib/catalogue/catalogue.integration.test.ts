@@ -856,4 +856,44 @@ describe("the admin models pages", () => {
       [active.costumeModelId, archived.costumeModelId].sort(),
     );
   });
+
+  test("reads each model's active sizes and their stock in one page", async () => {
+    const token = randomUUID().slice(0, 8);
+    const model = await createCostumeModel(db, {
+      name: `Stock ${token}`,
+      category: "TOP",
+    });
+    const first = await createVariant(db, {
+      costumeModelId: model.id,
+      sizeValue: "S",
+      totalQty: 5,
+      availableQty: 3,
+    });
+    expect(first.availableQty).toBe(3);
+    await createVariant(db, {
+      costumeModelId: model.id,
+      sizeValue: "M",
+      totalQty: 2,
+      availableQty: 2,
+    });
+    // An archived size is no longer offered: it leaves every number below.
+    const gone = await createVariant(db, {
+      costumeModelId: model.id,
+      sizeValue: "L",
+      totalQty: 9,
+      availableQty: 9,
+    });
+    await setVariantArchived(db, { variantId: gone.id, archived: true });
+
+    const page = await readModelPages(db, parseModelFilters({ q: token }));
+
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]).toMatchObject({
+      id: model.id,
+      variantCount: 2,
+      totalQty: 7,
+      availableQty: 5,
+    });
+    expect(first.totalQty).toBe(5);
+  });
 });

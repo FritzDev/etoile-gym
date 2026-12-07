@@ -50,11 +50,20 @@ export function ModelArchiveButton({
   }
 
   return (
-    <div className="grid gap-3">
-      <p>
+    <div
+      className={
+        archived
+          ? "grid gap-3 rounded-2xl border border-border bg-card p-4"
+          : "grid gap-3 rounded-2xl border border-status-danger-border bg-card p-4"
+      }
+    >
+      <h2 className="font-heading text-base font-semibold text-primary">
+        {archived ? "Restaurer le costume" : "Archiver le costume"}
+      </h2>
+      <p className="text-sm text-muted-foreground">
         {archived
           ? "Ce costume est archivé : il est caché du catalogue et ne peut pas être réservé. Ses tailles et son historique sont intacts."
-          : "Un costume archivé est caché du catalogue et ne peut pas être réservé. Ses tailles restent telles quelles, et son historique est conservé."}
+          : "Il sera caché du catalogue et ne pourra plus être réservé. Ses tailles et son historique sont conservés."}
       </p>
       <FormError message={error} />
       <Button
@@ -62,7 +71,7 @@ export function ModelArchiveButton({
         className={
           archived
             ? "h-11 w-full"
-            : "h-11 w-full border-destructive/40 text-destructive hover:text-destructive"
+            : "h-11 w-full border-status-danger-border text-status-danger-foreground hover:bg-status-danger hover:text-status-danger-foreground"
         }
         disabled={!hydrated || pending}
         onClick={run}

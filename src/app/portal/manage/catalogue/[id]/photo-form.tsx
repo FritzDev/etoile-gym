@@ -150,7 +150,10 @@ export function ModelPhotoForm({
       <form method="post" noValidate onSubmit={submit} className="grid gap-3">
         <FormError message={error} />
         <div className="grid gap-2">
-          <label htmlFor="photo" className="text-sm font-medium">
+          <label
+            htmlFor="photo"
+            className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-status-information-border bg-muted px-3 text-sm font-semibold text-status-information-foreground"
+          >
             {photoKey ? "Remplacer la photo" : "Ajouter la photo"}
           </label>
           <input
@@ -167,7 +170,7 @@ export function ModelPhotoForm({
               setSelected(event.currentTarget.files?.[0] ?? null);
               setFieldError(undefined);
             }}
-            className="min-h-11 w-full rounded-lg border bg-card p-2 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-2 file:font-medium"
+            className="sr-only"
           />
           <p id="photo-help" className="text-sm text-muted-foreground">
             {photoFormatsNotice} La photo est réduite avant l’envoi.

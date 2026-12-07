@@ -52,6 +52,14 @@ export type VariantSummary = {
   archived: boolean;
 };
 
+// What the admin list shows of a model: its active sizes and their stock. The
+// detail has the variants themselves; the list reads one aggregate per page.
+export type ModelListItem = ModelSummary & {
+  variantCount: number;
+  totalQty: number;
+  availableQty: number;
+};
+
 export type ModelDetails = ModelSummary & { variants: VariantSummary[] };
 
 const modelFields = {
@@ -212,19 +220,45 @@ export async function readModelPages(
   pageCount = 1,
   cursor: PageCursor | null = null,
   pageSize: number = defaultPageSize,
-): Promise<PageBatch<ModelSummary>> {
+): Promise<PageBatch<ModelListItem>> {
   const take = pageSize * pageCount;
   const ids = await readModelIdRows(client, filters, cursor, readLimit(take));
-  const rows = await client.costumeModel.findMany({
-    where: { id: { in: ids.map(({ id }) => id) } },
-    select: modelFields,
-  });
+  const modelIds = ids.map(({ id }) => id);
+  const [rows, stock] = await Promise.all([
+    client.costumeModel.findMany({
+      where: { id: { in: modelIds } },
+      select: modelFields,
+    }),
+    // One aggregate for the whole page: the list never counts the catalogue
+    // (docs/DECISIONS.md, 044). Archived sizes are not offered, so they are
+    // not counted.
+    client.variant.groupBy({
+      by: ["costumeModelId"],
+      where: { costumeModelId: { in: modelIds }, archivedAt: null },
+      _count: { _all: true },
+      _sum: { totalQty: true, availableQty: true },
+    }),
+  ]);
   const byId = new Map(rows.map((row) => [row.id, row]));
+  const stockById = new Map(
+    stock.map((entry) => [entry.costumeModelId, entry]),
+  );
   const page = takePageBatch(ids, pageSize, pageCount, (row) => [row.sortKey]);
   return {
     items: page.items.flatMap(({ id }) => {
       const row = byId.get(id);
-      return row ? [toModel(row)] : [];
+      if (!row) {
+        return [];
+      }
+      const entry = stockById.get(id);
+      return [
+        {
+          ...toModel(row),
+          variantCount: entry?._count._all ?? 0,
+          totalQty: entry?._sum.totalQty ?? 0,
+          availableQty: entry?._sum.availableQty ?? 0,
+        },
+      ];
     }),
     nextCursor: page.nextCursor,
     pages: page.pages,
