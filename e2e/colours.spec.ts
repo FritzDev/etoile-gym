@@ -2,7 +2,7 @@
 // model forms and the catalogue filter offer only active colours, and a
 // deactivated colour stays on the costume that has it (docs/DECISIONS.md, 045).
 import { randomUUID } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { startingColourIds } from "../src/lib/catalogue/colors.ts";
 import {
   type Accounts,
@@ -28,6 +28,11 @@ const colourMenu = (page: Page, name: string) =>
     name: `Actions pour la couleur ${name}`,
   });
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
+// The opening animation scales and moves the panel for 100 ms, so one sample
+// can catch a frame: poll the value each assertion makes, never one dimension
+// and then the others (docs/lessons-learned.md, L54).
+const panelBox = async (panel: Locator) =>
+  (await panel.boundingBox()) ?? { x: -1, y: -1, width: 0, height: 0 };
 
 // The list reads one page at a time, so a test finds its colour by searching
 // for it, as an admin would. A create or rename can refresh the screen just as
@@ -535,11 +540,15 @@ test("a confirm dialog is a bottom sheet on a phone and centred on a computer", 
   // The phone's sheet touches both sides and the bottom of the screen. Poll:
   // the panel's 100 ms opening animation scales it down for a moment.
   await expect
-    .poll(async () => Math.round((await panel.boundingBox())?.width ?? 0))
+    .poll(async () => Math.round((await panelBox(panel)).width))
     .toBe(390);
-  const sheet = await panel.boundingBox();
-  expect(sheet?.x ?? -1).toBeLessThan(2);
-  expect((sheet?.y ?? 0) + (sheet?.height ?? 0)).toBeGreaterThan(838);
+  await expect.poll(async () => (await panelBox(panel)).x).toBeLessThan(2);
+  await expect
+    .poll(async () => {
+      const box = await panelBox(panel);
+      return box.y + box.height;
+    })
+    .toBeGreaterThan(838);
 
   // The focus stays inside the dialog, and Escape closes it.
   await panel.getByRole("button", { name: "Garder" }).focus();
@@ -562,12 +571,20 @@ test("a confirm dialog is a bottom sheet on a phone and centred on a computer", 
   await page.getByRole("menuitem", { name: "Désactiver" }).click();
   await expect(panel).toBeVisible();
   await expect
-    .poll(async () => Math.round((await panel.boundingBox())?.width ?? 0))
+    .poll(async () => Math.round((await panelBox(panel)).width))
     .toBe(480);
-  const centred = await panel.boundingBox();
-  expect(centred?.x ?? 0).toBeGreaterThan(300);
-  expect(centred?.y ?? 0).toBeGreaterThan(20);
-  expect((centred?.y ?? 0) + (centred?.height ?? 0)).toBeLessThan(880);
+  await expect
+    .poll(async () => Math.round((await panelBox(panel)).x))
+    .toBeGreaterThan(300);
+  await expect
+    .poll(async () => Math.round((await panelBox(panel)).y))
+    .toBeGreaterThan(20);
+  await expect
+    .poll(async () => {
+      const box = await panelBox(panel);
+      return box.y + box.height;
+    })
+    .toBeLessThan(880);
   await panel.getByRole("button", { name: "Garder" }).click();
   await expect(panel).toBeHidden();
 
@@ -577,11 +594,15 @@ test("a confirm dialog is a bottom sheet on a phone and centred on a computer", 
   await page.getByRole("menuitem", { name: "Désactiver" }).click();
   await expect(panel).toBeVisible();
   await expect
-    .poll(async () => Math.round((await panel.boundingBox())?.width ?? 0))
+    .poll(async () => Math.round((await panelBox(panel)).width))
     .toBe(768);
-  const tablet = await panel.boundingBox();
-  expect(tablet?.x ?? -1).toBeLessThan(2);
-  expect((tablet?.y ?? 0) + (tablet?.height ?? 0)).toBeGreaterThan(898);
+  await expect.poll(async () => (await panelBox(panel)).x).toBeLessThan(2);
+  await expect
+    .poll(async () => {
+      const box = await panelBox(panel);
+      return box.y + box.height;
+    })
+    .toBeGreaterThan(898);
 });
 
 test("a coach cannot open the colour admin", async ({ page, accounts }) => {

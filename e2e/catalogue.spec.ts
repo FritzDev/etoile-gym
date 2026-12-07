@@ -428,9 +428,11 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
     .getByLabel("Statut")
     .filter({ visible: true })
     .selectOption("");
+  // A full server render of the filtered list can pass 5 s on a loaded runner
+  // (docs/lessons-learned.md, L38).
   await expect(
     main(page).locator(`a[href^="/portal/manage/catalogue/${modelId}"]`),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15_000 });
 });
 
 test("the new costume form keeps what was typed and sends its photo", async ({
