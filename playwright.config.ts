@@ -19,6 +19,10 @@ export default defineConfig({
   // the pending links of every account, including those another test would be
   // using (docs/DECISIONS.md, 027).
   workers: 1,
+  // A full flow here takes many server round-trips (sign-ins, saves, a large
+  // photo): on a loaded CI runner a 17 s flow has run past the 30 s default, on
+  // two different files (docs/lessons-learned.md, L38). A real hang still fails.
+  timeout: 60_000,
   forbidOnly: isCI,
   reporter: isCI ? [["list"], ["github"]] : "list",
   // Reports and traces stay local: CI artifacts of a public repository are public.
