@@ -29,8 +29,10 @@ export function AccountFields({
 
   return (
     <>
-      <div className="grid gap-2">
-        <Label htmlFor={nameId}>Nom</Label>
+      <div className="grid gap-1.5">
+        <Label htmlFor={nameId} className="text-[13px] font-semibold">
+          Nom
+        </Label>
         {/* autoComplete="off": these are someone else's details. */}
         <Input
           id={nameId}
@@ -38,14 +40,17 @@ export function AccountFields({
           defaultValue={defaults.name}
           autoComplete="off"
           autoCapitalize="words"
-          className="h-11"
+          placeholder="Prénom Nom"
+          className="h-12 rounded-xl text-base"
           aria-invalid={errors.name ? true : undefined}
           aria-describedby={errors.name ? `${nameId}-error` : undefined}
         />
         <FieldError id={`${nameId}-error`} message={errors.name} />
       </div>
-      <div className="grid gap-2">
-        <Label htmlFor={emailId}>Adresse e-mail</Label>
+      <div className="grid gap-1.5">
+        <Label htmlFor={emailId} className="text-[13px] font-semibold">
+          Adresse e-mail
+        </Label>
         <Input
           id={emailId}
           name="email"
@@ -53,7 +58,8 @@ export function AccountFields({
           defaultValue={defaults.email}
           autoComplete="off"
           autoCapitalize="none"
-          className="h-11"
+          placeholder="prenom@example.com"
+          className="h-12 rounded-xl text-base"
           aria-invalid={errors.email ? true : undefined}
           aria-describedby={errors.email ? `${emailId}-error` : undefined}
         />
@@ -63,11 +69,11 @@ export function AccountFields({
         className="grid gap-2"
         aria-describedby={errors.role ? roleErrorId : undefined}
       >
-        <legend className="mb-2 text-sm font-medium">Rôle</legend>
+        <legend className="mb-1 text-[13px] font-semibold">Rôle</legend>
         {roles.map(({ value, hint }) => (
           <label
             key={value}
-            className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border p-3 has-checked:border-primary has-checked:bg-secondary"
+            className="flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border border-border p-3 has-checked:border-2 has-checked:border-primary has-checked:bg-muted"
           >
             <input
               type="radio"
@@ -78,9 +84,12 @@ export function AccountFields({
               aria-label={roleLabels[value]}
               className="size-4 shrink-0 accent-primary"
             />
-            <span>
-              <span className="block font-medium">{roleLabels[value]}</span>
-              <span id={`${id}${value}-hint`} className="block">
+            <span className="grid gap-0.5">
+              <span className="font-semibold">{roleLabels[value]}</span>
+              <span
+                id={`${id}${value}-hint`}
+                className="text-[13px] text-muted-foreground"
+              >
                 {hint}
               </span>
             </span>

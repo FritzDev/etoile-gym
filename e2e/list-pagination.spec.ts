@@ -62,7 +62,7 @@ test("the accounts list loads pages, keeps its filters and comes back", async ({
   ).toBeVisible();
 
   // The detail's own back link keeps the filters and the loaded pages.
-  await main(page).getByRole("link", { name: "Comptes" }).click();
+  await main(page).getByRole("link", { name: "Retour aux comptes" }).click();
   await expect(
     main(page)
       .getByPlaceholder("Nom ou adresse e-mail")

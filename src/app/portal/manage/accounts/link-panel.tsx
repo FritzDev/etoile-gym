@@ -72,41 +72,51 @@ export function LinkPanel({
   return (
     <section
       aria-labelledby={titleId}
-      className="grid gap-3 rounded-lg border-2 border-brand p-3"
+      className="grid gap-3 rounded-2xl border-2 border-brand bg-card p-4 lg:p-5"
     >
       <h2
         id={titleId}
         ref={title}
         tabIndex={-1}
-        className="font-heading text-base font-semibold text-primary outline-none"
+        className="font-heading text-[15px] font-semibold text-primary outline-none lg:text-base"
       >
         {linkNames[link.kind]}
       </h2>
-      <p className="break-words">
+      <p className="text-[13px] leading-relaxed text-muted-foreground">
         Envoyez ce lien à {name}, et à personne d’autre : il permet de choisir
         le mot de passe de ce compte.
       </p>
+      <p className="text-[13px] leading-relaxed text-muted-foreground">
+        {linkNames[link.kind]} en attente, valable jusqu’au{" "}
+        {formatDateTime(link.expiresAt)}.
+      </p>
       {/* Not a form field: the browser never saves or refills it, and
           translate="no" keeps it out of translation services. */}
-      <p
-        data-testid="new-link"
-        translate="no"
-        className="rounded-lg bg-muted p-3 font-mono text-sm break-all select-all"
-      >
-        {link.url}
-      </p>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Button className="h-11" onClick={copy}>
+      <div className="flex h-12 min-w-0 items-center gap-1 overflow-hidden rounded-xl border border-border bg-muted pr-1 pl-3">
+        <p
+          data-testid="new-link"
+          translate="no"
+          className="min-w-0 flex-1 truncate font-mono text-[13px] select-all"
+        >
+          {link.url}
+        </p>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-lg"
+          aria-label="Copier le lien"
+          className="size-11 shrink-0 bg-card"
+          onClick={copy}
+        >
           <CopyIcon aria-hidden="true" />
-          Copier le lien
         </Button>
-        {canShare ? (
-          <Button variant="outline" className="h-11" onClick={share}>
-            <Share2Icon aria-hidden="true" />
-            Partager
-          </Button>
-        ) : null}
       </div>
+      {canShare ? (
+        <Button className="h-12 w-full" onClick={share}>
+          <Share2Icon aria-hidden="true" />
+          Partager le lien
+        </Button>
+      ) : null}
       <FormError message={error} />
       <Hint tone="warning">
         Il ne s’affichera plus une fois cet écran quitté. Il sert une seule

@@ -11,10 +11,11 @@ type SectionHeading =
 export function Section({
   title,
   heading,
+  className,
   children,
-}: SectionHeading & { children: ReactNode }) {
+}: SectionHeading & { className?: string; children: ReactNode }) {
   return (
-    <Card>
+    <Card className={className}>
       <CardHeader>
         {title !== undefined ? (
           <h2 className="font-heading text-base font-semibold text-primary">

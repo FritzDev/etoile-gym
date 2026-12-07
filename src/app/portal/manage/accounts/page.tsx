@@ -1,17 +1,8 @@
-import { UserPlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { BackLink } from "@/components/back-link";
-import { ListFilterForm } from "@/components/list-filter-form";
-import { PageSkeleton } from "@/components/page-skeleton";
-import { buttonVariants } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   hasActiveAccountFilters,
   parseAccountFilters,
@@ -20,6 +11,8 @@ import {
 import { requireAccess } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
 import { parsePageNumber } from "@/lib/core/pagination";
+import { AccountBackLink } from "./account-back-link";
+import { AccountFiltersForm } from "./account-filters";
 import { AccountsList } from "./accounts-list";
 
 export const metadata: Metadata = { title: "Comptes" };
@@ -28,19 +21,31 @@ export default function AccountsPage({
   searchParams,
 }: PageProps<"/portal/manage/accounts">) {
   return (
-    <div className="grid gap-2">
-      <BackLink href="/portal/manage" label="Gestion" />
-      <Card>
-        <CardHeader>
-          <h1 className="font-heading text-xl font-semibold text-primary">
+    <div className="grid gap-4">
+      <header className="flex items-start gap-3">
+        <span className="lg:hidden">
+          <AccountBackLink href="/portal/manage" label="Gestion" />
+        </span>
+        <div className="grid min-w-0 flex-1 gap-1">
+          <h1 className="font-heading text-[22px] font-bold tracking-tight text-primary lg:text-[28px]">
             Comptes
           </h1>
-          <CardDescription>
+          <p className="hidden text-sm text-muted-foreground lg:block">
             Les gestionnaires et les coaches, et l’état de leur accès.
-          </CardDescription>
-        </CardHeader>
-      </Card>
-      <Suspense fallback={<PageSkeleton />}>
+          </p>
+        </div>
+        <Link
+          href="/portal/manage/accounts/new"
+          aria-label="Ajouter un compte"
+          className="fixed right-5 bottom-24 z-30 flex h-14 items-center gap-2 rounded-[18px] bg-primary px-5 text-[15px] font-semibold text-primary-foreground shadow-lg hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:static lg:h-11 lg:rounded-xl lg:px-4 lg:text-sm lg:shadow-none"
+        >
+          <PlusIcon aria-hidden="true" className="size-5 lg:size-4" />
+          <span className="lg:hidden">Compte</span>
+          <span className="hidden lg:inline">Ajouter un compte</span>
+        </Link>
+      </header>
+
+      <Suspense fallback={<AccountsSkeleton />}>
         <Accounts searchParams={searchParams} />
       </Suspense>
     </div>
@@ -62,46 +67,14 @@ async function Accounts({
   const listKey = crypto.randomUUID();
 
   return (
-    <Card>
-      <CardContent className="grid gap-4">
-        <Link
-          href="/portal/manage/accounts/new"
-          className={buttonVariants({ className: "h-11 w-full" })}
-        >
-          <UserPlusIcon aria-hidden="true" />
-          Ajouter un compte
-        </Link>
-
-        <ListFilterForm
-          key={JSON.stringify(filters)}
-          action="/portal/manage/accounts"
-          search={filters.search}
-          searchPlaceholder="Nom ou adresse e-mail"
-          selects={[
-            {
-              name: "role",
-              label: "Rôle",
-              value: filters.role ?? "",
-              options: [
-                { value: "", label: "Tous les rôles" },
-                { value: "ADMIN", label: "Gestionnaire" },
-                { value: "COACH", label: "Coach" },
-              ],
-            },
-            {
-              name: "state",
-              label: "Statut",
-              value: filters.state === "active" ? "" : filters.state,
-              options: [
-                { value: "", label: "Actifs" },
-                { value: "deactivated", label: "Désactivés" },
-                { value: "all", label: "Tous" },
-              ],
-            },
-          ]}
-          active={active}
-        />
-
+    <div className="grid gap-4">
+      <div className="lg:hidden">
+        <AccountFiltersForm variant="phone" filters={filters} />
+      </div>
+      <div className="overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="hidden border-b border-border lg:block">
+          <AccountFiltersForm variant="desktop" filters={filters} />
+        </div>
         {page.items.length === 0 ? (
           <EmptyState active={active} />
         ) : (
@@ -114,14 +87,14 @@ async function Accounts({
             currentUserId={user.id}
           />
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
 
 function EmptyState({ active }: { active: boolean }) {
   return (
-    <div className="grid gap-2 text-center">
+    <div className="grid gap-2 p-6 text-center">
       <p className="font-medium">
         {active
           ? "Aucun compte ne correspond à cette recherche."
@@ -129,11 +102,46 @@ function EmptyState({ active }: { active: boolean }) {
       </p>
       {active ? (
         <p>
-          <Link href="/portal/manage/accounts" className="underline">
+          <Link
+            href="/portal/manage/accounts"
+            className="inline-flex min-h-11 items-center underline"
+          >
             Tout effacer
           </Link>
         </p>
       ) : null}
+    </div>
+  );
+}
+
+function AccountsSkeleton() {
+  return (
+    <div className="grid gap-4" role="status" aria-busy="true">
+      <span className="sr-only">Chargement…</span>
+      <Skeleton className="h-12 w-full rounded-[14px] bg-secondary lg:h-11" />
+      <div className="flex gap-2">
+        {["one", "two", "three", "four"].map((key) => (
+          <Skeleton
+            key={key}
+            className="h-11 w-20 shrink-0 rounded-full bg-secondary"
+          />
+        ))}
+      </div>
+      <div className="grid gap-px overflow-hidden rounded-2xl border border-border bg-border">
+        {["one", "two", "three", "four"].map((key) => (
+          <div
+            key={key}
+            className="flex items-center gap-3 bg-card px-4 py-3.5"
+          >
+            <Skeleton className="size-10 shrink-0 rounded-full bg-secondary" />
+            <div className="grid min-w-0 flex-1 gap-2">
+              <Skeleton className="h-3.5 w-1/2 rounded-md bg-secondary" />
+              <Skeleton className="h-3 w-2/3 rounded-md bg-muted" />
+            </div>
+            <Skeleton className="h-6 w-20 shrink-0 rounded-full bg-muted" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

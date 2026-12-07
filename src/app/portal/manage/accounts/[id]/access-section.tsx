@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { closeInTransition } from "@/components/close-in-transition";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormError } from "@/components/form-message";
@@ -46,6 +46,7 @@ export function AccessSection({
   isSelf: boolean;
   isActiveAdmin: boolean;
 }) {
+  const titleId = useId();
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -111,40 +112,53 @@ export function AccessSection({
     ? ownDeactivationMessage
     : `${name} ne pourra plus se connecter. Ses sessions, ses liens et son mot de passe seront supprimés.`;
 
-  if (deactivated) {
-    return (
-      <div className="grid gap-3">
-        <Hint tone="warning">
-          Ce compte ne peut pas se connecter. Après la réactivation, créez un
-          lien pour que la personne choisisse un nouveau mot de passe.
-        </Hint>
-        <FormError message={error} />
-        <Button
-          className="h-11 w-full"
-          disabled={!hydrated || pending}
-          onClick={() => run(reactivateAccount)}
-        >
-          {pending ? "Réactivation…" : "Réactiver le compte"}
-        </Button>
-      </div>
-    );
-  }
-
   return (
-    <div className="grid gap-3">
-      <Hint>
-        Un compte désactivé ne peut plus se connecter. Il n’est pas supprimé.
-      </Hint>
-      <FormError message={error} />
-      {/* Red text on white: the pale red fill is too light for small text. */}
-      <Button
-        variant="outline"
-        className="h-11 w-full border-destructive/40 text-destructive hover:text-destructive"
-        disabled={!hydrated || pending}
-        onClick={() => setConfirming(true)}
+    <section
+      aria-labelledby={titleId}
+      className={`grid gap-3 rounded-2xl border bg-card p-4 lg:p-5 ${
+        deactivated ? "border-border" : "border-status-danger-border"
+      }`}
+    >
+      <h2
+        id={titleId}
+        className="font-heading text-[15px] font-semibold text-primary lg:text-base"
       >
-        Désactiver le compte
-      </Button>
+        Accès
+      </h2>
+      <FormError message={error} />
+
+      {deactivated ? (
+        <>
+          <Hint>
+            Ce compte ne peut pas se connecter. Après la réactivation, créez un
+            lien pour que la personne choisisse un nouveau mot de passe.
+          </Hint>
+          <Button
+            className="h-12 w-full lg:w-fit"
+            disabled={!hydrated || pending}
+            onClick={() => run(reactivateAccount)}
+          >
+            {pending ? "Réactivation…" : "Réactiver le compte"}
+          </Button>
+        </>
+      ) : (
+        <>
+          <Hint tone="warning">
+            Le désactiver met fin à ses sessions et à ses liens en attente. Un
+            compte désactivé ne peut plus se connecter, et il n’est pas
+            supprimé.
+          </Hint>
+          {/* Red text on white: the pale red fill is too light for small text. */}
+          <Button
+            variant="outline"
+            className="h-12 w-full border-status-danger-border text-status-danger-foreground hover:text-status-danger-foreground lg:w-fit"
+            disabled={!hydrated || pending}
+            onClick={() => setConfirming(true)}
+          >
+            Désactiver le compte
+          </Button>
+        </>
+      )}
 
       <ConfirmDialog
         open={confirming}
@@ -158,6 +172,6 @@ export function AccessSection({
         onConfirm={() => run(deactivateAccount)}
         onCancel={() => setConfirming(false)}
       />
-    </div>
+    </section>
   );
 }
