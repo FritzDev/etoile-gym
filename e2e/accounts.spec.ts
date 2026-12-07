@@ -14,6 +14,7 @@ import {
   type Accounts,
   accountDialog,
   appUrl,
+  closeToasts,
   expect,
   expectNoSidewaysScroll,
   fillSignIn,
@@ -99,6 +100,11 @@ async function addAccount(page: Page) {
   await page.goto(`${accountsPath}/new`);
   await fillNewAccount(page, person);
   const link = await readNewLink(page, appUrl);
+  // « Compte créé. » animates in over this card's buttons: wait for it, then
+  // clear the stack so the next tap cannot lose its pointerup to the moving
+  // toast (docs/lessons-learned.md, L29).
+  await expect(toast(page, "Compte créé.")).toBeVisible();
+  await closeToasts(page);
   return { ...person, link };
 }
 
