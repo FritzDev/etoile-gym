@@ -131,8 +131,8 @@ async function findAccount(page: Page, email: string) {
   return found;
 }
 
-// The state filter is a select on a computer and a choice on a phone, as the
-// boards draw them (docs/design/redesign/mock/Accounts.dc.html).
+// The state filter is a select on a computer and a row of choices on a phone,
+// as the boards draw them (docs/design/redesign/mock/Accounts.dc.html).
 // The filters stream with the list: wait for the layout's own controls before
 // asking which one it drew.
 async function waitForAccountFilters(page: Page) {
@@ -151,6 +151,19 @@ async function waitForAccountFilters(page: Page) {
     .toBe(true);
 }
 
+function phoneChoice(page: Page, group: "Rôle" | "Statut", name: string) {
+  return main(page)
+    .getByRole("group", { name: group })
+    .getByRole("link", { name, exact: true })
+    .filter({ visible: true });
+}
+
+const stateLabels = {
+  active: "Actifs",
+  deactivated: "Désactivés",
+  all: "Tous",
+} as const;
+
 async function setAccountState(
   page: Page,
   state: "active" | "deactivated" | "all",
@@ -164,11 +177,7 @@ async function setAccountState(
       .toBe(state === "active" ? null : state);
     return;
   }
-  const label = state === "deactivated" ? "Désactivés" : "Tous";
-  await main(page)
-    .getByRole("link", { name: label, exact: true })
-    .filter({ visible: true })
-    .click();
+  await phoneChoice(page, "Statut", stateLabels[state]).click();
   // The same choice is a hidden field of the search form: wait for the page
   // that carries it, or the next search would submit the previous state.
   await expectAccountState(page, state);
@@ -183,16 +192,20 @@ async function expectAccountState(
     await expect(select).toHaveValue(state === "active" ? "" : state);
     return;
   }
-  const label = state === "deactivated" ? "Désactivés" : "Tous";
-  await expect(
-    main(page)
-      .getByRole("link", { name: label, exact: true })
-      .filter({ visible: true }),
-  ).toHaveAttribute("aria-current", "page");
+  await expect(phoneChoice(page, "Statut", stateLabels[state])).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 }
 
-// The role filter is the second select on a computer; on a phone it is one of
-// the choices above the list.
+const roleLabels = {
+  all: "Tous",
+  ADMIN: "Gestionnaires",
+  COACH: "Coachs",
+} as const;
+
+// The role filter is the second select on a computer; on a phone it is the row
+// of choices above the state row.
 async function setAccountRole(page: Page, role: "all" | "ADMIN" | "COACH") {
   await waitForAccountFilters(page);
   const select = main(page).getByLabel("Rôle").filter({ visible: true });
@@ -203,14 +216,21 @@ async function setAccountRole(page: Page, role: "all" | "ADMIN" | "COACH") {
       .toBe(role === "all" ? null : role);
     return;
   }
-  const label =
-    role === "COACH" ? "Coachs" : role === "ADMIN" ? "Gestionnaires" : "Tous";
-  const choice = main(page)
-    .getByRole("link", { name: label, exact: true })
-    .filter({ visible: true });
-  await choice.click();
+  await phoneChoice(page, "Rôle", roleLabels[role]).click();
   // The role is a hidden field of the phone's search form too.
-  await expect(choice).toHaveAttribute("aria-current", "page");
+  await expectAccountRole(page, role);
+}
+
+async function expectAccountRole(page: Page, role: "all" | "ADMIN" | "COACH") {
+  const select = main(page).getByLabel("Rôle").filter({ visible: true });
+  if ((await select.count()) > 0) {
+    await expect(select).toHaveValue(role === "all" ? "" : role);
+    return;
+  }
+  await expect(phoneChoice(page, "Rôle", roleLabels[role])).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 }
 
 test("an admin adds an account, shares its link, and the person activates it", async ({
@@ -317,6 +337,34 @@ test("the search, role and state filters narrow the list and keep each other", a
   const address = new URL(page.url());
   expect(address.searchParams.get("q")).toBe(token);
   expect(address.searchParams.get("state")).toBe("deactivated");
+  await expectNoSidewaysScroll(page);
+});
+
+// A link that drops the filters changes the address without touching the form's
+// own controls: they must follow it, or the next search re-applies what the
+// list dropped (docs/lessons-learned.md, L52).
+test("« Tout effacer » clears the search and the filters the form holds", async ({
+  page,
+  accounts,
+}) => {
+  await signedInAdmin(page, accounts);
+  await page.goto(
+    `${accountsPath}?q=${randomUUID().slice(0, 8)}&role=COACH&state=deactivated`,
+  );
+  await expect(
+    main(page).getByText("Aucun compte ne correspond à cette recherche."),
+  ).toBeVisible();
+
+  await main(page).getByRole("link", { name: "Tout effacer" }).click();
+
+  await expect(page).toHaveURL(accountsPath);
+  await expect(
+    main(page)
+      .getByPlaceholder("Nom ou adresse e-mail")
+      .filter({ visible: true }),
+  ).toHaveValue("");
+  await expectAccountRole(page, "all");
+  await expectAccountState(page, "active");
   await expectNoSidewaysScroll(page);
 });
 
@@ -776,6 +824,18 @@ test("deactivating signs the coach out, and reactivating needs a new link", asyn
   await expect(
     main(page).getByRole("heading", { name: "Lien pour le mot de passe" }),
   ).toHaveCount(0);
+  // Without a link section, the access section takes the first row; otherwise
+  // a computer leaves a blank hole above it (#151 round 1).
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
+    const info = await main(page)
+      .getByRole("heading", { name: "Informations" })
+      .boundingBox();
+    const access = await main(page)
+      .getByRole("heading", { name: "Accès" })
+      .boundingBox();
+    expect(access?.y).toBeDefined();
+    expect(Math.abs((access?.y ?? 0) - (info?.y ?? 0))).toBeLessThan(40);
+  }
   await coachPhone.reload();
   await expect(coachPhone).toHaveURL("/sign-in");
   await fillSignIn(coachPhone, coach.email, coach.password);

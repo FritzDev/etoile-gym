@@ -4,7 +4,13 @@ import { cn } from "cn";
 import { SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useId, useTransition } from "react";
+import {
+  type FormEvent,
+  useEffect,
+  useId,
+  useState,
+  useTransition,
+} from "react";
 import type { Role } from "@/generated/prisma/enums";
 import type {
   AccountFilters,
@@ -13,31 +19,41 @@ import type {
 
 const base = "/portal/manage/accounts";
 
-type Choice = {
+type Choice<T> = {
   label: string;
-  role: Role | null;
-  state: AccountStateFilter;
+  value: T;
 };
 
-// One choice per line on a phone, as the board draws them. The state is part
-// of the choice so a single tap says which accounts are wanted.
-const phoneChoices: Choice[] = [
-  { label: "Tous", role: null, state: "active" },
-  { label: "Coachs", role: "COACH", state: "active" },
-  { label: "Gestionnaires", role: "ADMIN", state: "active" },
-  { label: "Désactivés", role: null, state: "deactivated" },
+// The phone draws the two filters the computer shows as selects, one row each,
+// as the board's choices (docs/design/redesign/mock/Accounts*.dc.html). Each
+// row keeps the other filter, and the list's default (active accounts) is the
+// highlighted choice, so every address shows the choice that made it.
+const roleChoices: Choice<Role | null>[] = [
+  { label: "Tous", value: null },
+  { label: "Coachs", value: "COACH" },
+  { label: "Gestionnaires", value: "ADMIN" },
 ];
 
-function hrefFor(filters: AccountFilters, choice: Choice) {
+const stateChoices: Choice<AccountStateFilter>[] = [
+  { label: "Actifs", value: "active" },
+  { label: "Désactivés", value: "deactivated" },
+  { label: "Tous", value: "all" },
+];
+
+function hrefFor(
+  filters: AccountFilters,
+  role: Role | null,
+  state: AccountStateFilter,
+) {
   const params = new URLSearchParams();
   if (filters.search !== "") {
     params.set("q", filters.search);
   }
-  if (choice.role !== null) {
-    params.set("role", choice.role);
+  if (role !== null) {
+    params.set("role", role);
   }
-  if (choice.state !== "active") {
-    params.set("state", choice.state);
+  if (state !== "active") {
+    params.set("state", state);
   }
   const search = params.toString();
   return search === "" ? base : `${base}?${search}`;
@@ -45,8 +61,8 @@ function hrefFor(filters: AccountFilters, choice: Choice) {
 
 // The search goes to the list itself, and Enter submits it; a filter is kept in
 // the address so a reload or a back link rebuilds the same list
-// (docs/DECISIONS.md, 044 and 048). The phone shows choices, the computer the
-// same choices as selects (docs/design/redesign/mock/Accounts.dc.html).
+// (docs/DECISIONS.md, 044 and 048). The phone shows two rows of choices, the
+// computer the same choices as selects (docs/design/redesign/mock/Accounts.dc.html).
 export function AccountFiltersForm({
   variant,
   filters,
@@ -57,14 +73,22 @@ export function AccountFiltersForm({
   const router = useRouter();
   const id = useId();
   const [isPending, startTransition] = useTransition();
+  // The field shows what is typed, but follows the address: a new search, or a
+  // link that drops the term (« Tout effacer », back), sets it again instead
+  // of leaving a term the list no longer has (docs/lessons-learned.md, L52).
+  const [term, setTerm] = useState(filters.search);
+
+  useEffect(() => {
+    setTerm(filters.search);
+  }, [filters.search]);
 
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const params = new URLSearchParams();
-    const term = String(data.get("q") ?? "").trim();
-    if (term !== "") {
-      params.set("q", term);
+    const search = String(data.get("q") ?? "").trim();
+    if (search !== "") {
+      params.set("q", search);
     }
     const role = String(data.get("role") ?? "");
     if (role !== "") {
@@ -74,8 +98,8 @@ export function AccountFiltersForm({
     if (state !== "") {
       params.set("state", state);
     }
-    const search = params.toString();
-    const href = search === "" ? base : `${base}?${search}`;
+    const query = params.toString();
+    const href = query === "" ? base : `${base}?${query}`;
     // The list adds `p` itself: applying filters starts again at the first page,
     // and applying the same ones asks for a fresh read (lessons learned, L36).
     const current = new URL(window.location.href);
@@ -104,7 +128,8 @@ export function AccountFiltersForm({
         id={`${id}q`}
         name="q"
         type="search"
-        defaultValue={filters.search}
+        value={term}
+        onChange={(event) => setTerm(event.currentTarget.value)}
         placeholder="Nom ou adresse e-mail"
         autoComplete="off"
         enterKeyHint="search"
@@ -134,29 +159,23 @@ export function AccountFiltersForm({
             <input type="hidden" name="state" value={filters.state} />
           ) : null}
         </form>
-        <nav
-          aria-label="Filtres des comptes"
-          className="flex gap-1.5 overflow-x-auto"
-        >
-          {phoneChoices.map((choice) => {
-            const active =
-              filters.role === choice.role && filters.state === choice.state;
-            return (
-              <Link
-                key={choice.label}
-                href={hrefFor(filters, choice)}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex min-h-11 shrink-0 items-center rounded-full border px-2.5 text-xs",
-                  active
-                    ? "border-primary bg-primary font-semibold text-primary-foreground"
-                    : "border-border bg-card font-medium text-primary hover:bg-muted",
-                )}
-              >
-                {choice.label}
-              </Link>
-            );
-          })}
+        <nav aria-label="Filtres des comptes" className="grid gap-1.5">
+          <ChoiceRow
+            label="Rôle"
+            choices={roleChoices.map((choice) => ({
+              label: choice.label,
+              current: filters.role === choice.value,
+              href: hrefFor(filters, choice.value, filters.state),
+            }))}
+          />
+          <ChoiceRow
+            label="Statut"
+            choices={stateChoices.map((choice) => ({
+              label: choice.label,
+              current: filters.state === choice.value,
+              href: hrefFor(filters, filters.role, choice.value),
+            }))}
+          />
         </nav>
       </div>
     );
@@ -177,7 +196,12 @@ export function AccountFiltersForm({
       <label htmlFor={`${id}role`} className="sr-only">
         Rôle
       </label>
+      {/* A select is uncontrolled so it works without JavaScript, but it must
+          follow the address: its own value is the key, so a link or the back
+          button that changes the filter mounts it again with the new default
+          (docs/lessons-learned.md, L52). */}
       <select
+        key={`role:${filters.role ?? ""}`}
         id={`${id}role`}
         name="role"
         defaultValue={filters.role ?? ""}
@@ -193,6 +217,7 @@ export function AccountFiltersForm({
         Statut
       </label>
       <select
+        key={`state:${filters.state}`}
         id={`${id}state`}
         name="state"
         defaultValue={filters.state === "active" ? "" : filters.state}
@@ -205,5 +230,34 @@ export function AccountFiltersForm({
         <option value="all">Tous</option>
       </select>
     </form>
+  );
+}
+
+function ChoiceRow({
+  label,
+  choices,
+}: {
+  label: string;
+  choices: { label: string; current: boolean; href: string }[];
+}) {
+  return (
+    <fieldset className="flex gap-1.5 overflow-x-auto">
+      <legend className="sr-only">{label}</legend>
+      {choices.map((choice) => (
+        <Link
+          key={choice.label}
+          href={choice.href}
+          aria-current={choice.current ? "page" : undefined}
+          className={cn(
+            "flex min-h-11 shrink-0 items-center rounded-full border px-2.5 text-xs",
+            choice.current
+              ? "border-primary bg-primary font-semibold text-primary-foreground"
+              : "border-border bg-card font-medium text-primary hover:bg-muted",
+          )}
+        >
+          {choice.label}
+        </Link>
+      ))}
+    </fieldset>
   );
 }

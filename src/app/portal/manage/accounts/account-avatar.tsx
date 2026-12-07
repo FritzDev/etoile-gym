@@ -13,7 +13,6 @@ export function AccountAvatar({
   return (
     <span
       aria-hidden="true"
-      data-account-avatar
       className={cn(
         "flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary text-[13px] font-bold text-status-information-foreground",
         className,

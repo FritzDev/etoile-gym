@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -111,7 +112,14 @@ async function Account({
           />
         </Section>
 
-        <div className="lg:col-start-2 lg:row-start-2">
+        <div
+          className={cn(
+            "lg:col-start-2",
+            // Without a link section the access one takes the first row, or a
+            // blank hole would sit above it on a computer.
+            deactivated ? "lg:row-start-1" : "lg:row-start-2",
+          )}
+        >
           <AccessSection
             key={account.id}
             userId={account.id}
