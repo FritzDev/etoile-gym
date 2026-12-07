@@ -1,15 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
 import {
+  countCatalogueModels,
   hasActiveFilters,
   parseCatalogueFilters,
   readCatalogueFilterOptions,
@@ -19,9 +14,13 @@ import {
 } from "@/lib/catalogue/catalogue-browse";
 import { db } from "@/lib/core/db";
 import { parsePageNumber } from "@/lib/core/pagination";
-import { BookingWindowNotice } from "../booking-window-notice";
-import { CatalogueFilterForm } from "./catalogue-filters";
+import { CatalogueBasketButton } from "./catalogue-basket-button";
+import {
+  CatalogueFilterSheet,
+  CatalogueFilterSidebar,
+} from "./catalogue-filters";
 import { CatalogueList } from "./catalogue-list";
+import { CatalogueCategoryChips, CatalogueSearch } from "./catalogue-search";
 
 export const metadata: Metadata = { title: "Catalogue" };
 
@@ -29,22 +28,9 @@ export default function CataloguePage({
   searchParams,
 }: PageProps<"/portal/catalogue">) {
   return (
-    <div className="grid gap-3">
-      <Card>
-        <CardHeader>
-          <h1 className="font-heading text-xl font-semibold text-primary">
-            Catalogue
-          </h1>
-          <CardDescription>
-            Les costumes du gala et ce qu’il en reste.
-          </CardDescription>
-        </CardHeader>
-      </Card>
-
-      <Suspense fallback={<CatalogueSkeleton />}>
-        <Catalogue searchParams={searchParams} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<CatalogueSkeleton />}>
+      <Catalogue searchParams={searchParams} />
+    </Suspense>
   );
 }
 
@@ -54,8 +40,8 @@ async function Catalogue({
   searchParams: PageProps<"/portal/catalogue">["searchParams"];
 }) {
   // The page's own access check (docs/DECISIONS.md, 024). It comes before the
-  // booking notice below, which reads the database too.
-  await requireAccess("COACH");
+  // reads below.
+  const user = await requireAccess("COACH");
   const params = (await searchParams) ?? {};
   const parsed = parseCatalogueFilters(params);
   // The address counts the loaded pages: a reload, or a return from a model,
@@ -64,9 +50,9 @@ async function Catalogue({
   const pageNumber = parsePageNumber(params.p);
   // Filters read the whole catalogue, never only the page on screen.
   const { sizes, colours } = await readCatalogueFilterOptions(db);
-  // Show the catalogue's own values in the selects, and ignore a size that no
+  // Show the catalogue's own values in the controls, and ignore a size that no
   // active variant offers or a colour that no active model has: the list and
-  // the selects must agree.
+  // the controls must agree.
   const resolvedSize = resolveCatalogueSize(sizes, parsed.size);
   const resolvedColour = resolveCatalogueColor(colours, parsed.color);
   const filters = {
@@ -75,8 +61,12 @@ async function Catalogue({
     color: resolvedColour?.id ?? null,
   };
   // Read at request time, never from a cache: a coach sees the stock as it is
-  // when the screen opens (docs/DECISIONS.md, 021).
-  const page = await readCataloguePages(db, filters, pageNumber);
+  // when the screen opens (docs/DECISIONS.md, 021). The count is only what the
+  // filter sheet names on its button; the list itself counts nothing.
+  const [page, resultCount] = await Promise.all([
+    readCataloguePages(db, filters, pageNumber),
+    countCatalogueModels(db, filters),
+  ]);
   const active = hasActiveFilters(filters);
   // The list belongs to this render: a fresh read mounts a new one, so what a
   // previous screen had loaded, and any page still on its way, cannot land in
@@ -84,84 +74,93 @@ async function Catalogue({
   const listKey = crypto.randomUUID();
 
   return (
-    <>
-      <Suspense fallback={<Skeleton className="h-16 w-full" />}>
-        <BookingWindowNotice />
-      </Suspense>
-
-      <Card size="sm">
-        <CardContent>
-          <CatalogueFilterForm
-            key={JSON.stringify(filters)}
+    <div data-wide className="grid gap-4">
+      <header className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_420px] lg:items-center">
+        <h1 className="font-heading text-[26px] font-bold tracking-tight text-primary lg:text-[28px]">
+          Catalogue
+        </h1>
+        <div className="flex items-center gap-2 lg:col-start-2">
+          <CatalogueSearch filters={filters} />
+          <CatalogueFilterSheet
             filters={filters}
             sizes={sizes}
             colours={colours}
-            active={active}
+            resultCount={resultCount}
           />
-        </CardContent>
-      </Card>
+        </div>
+        <CatalogueCategoryChips filters={filters} />
+      </header>
 
-      {page.items.length === 0 ? (
-        <EmptyState active={active} />
-      ) : (
-        <CatalogueList
-          key={listKey}
-          initialItems={page.items}
-          initialNextCursor={page.nextCursor}
-          loadedPages={page.pages}
+      <div className="grid items-start gap-4 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-6">
+        <CatalogueFilterSidebar
           filters={filters}
-          size={resolvedSize?.label ?? null}
-          colour={resolvedColour}
+          sizes={sizes}
+          colours={colours}
         />
-      )}
-    </>
+
+        <section className="grid min-w-0 gap-3">
+          {page.items.length === 0 ? (
+            <EmptyState active={active} />
+          ) : (
+            <CatalogueList
+              key={listKey}
+              initialItems={page.items}
+              initialNextCursor={page.nextCursor}
+              loadedPages={page.pages}
+              filters={filters}
+            />
+          )}
+          <CatalogueBasketButton userId={user.id} />
+        </section>
+      </div>
+    </div>
   );
 }
 
 function EmptyState({ active }: { active: boolean }) {
   return (
-    <Card>
-      <CardContent className="grid gap-2 text-center">
-        <p className="font-medium">
-          {active
-            ? "Aucun costume ne correspond à ces filtres."
-            : "Le catalogue est vide pour l’instant."}
-        </p>
-        {active ? (
-          <>
-            <p className="text-sm text-muted-foreground">
-              Modifiez la recherche ou les filtres.
-            </p>
-            <p>
-              <Link href="/portal/catalogue" className="underline">
-                Tout effacer
-              </Link>
-            </p>
-          </>
-        ) : null}
-      </CardContent>
-    </Card>
+    <div className="grid gap-2 rounded-2xl border border-border bg-card p-5 text-center">
+      <p className="font-medium">
+        {active
+          ? "Aucun costume ne correspond à ces filtres."
+          : "Le catalogue est vide pour l’instant."}
+      </p>
+      {active ? (
+        <>
+          <p className="text-sm text-muted-foreground">
+            Modifiez la recherche ou les filtres.
+          </p>
+          <p>
+            <Link
+              href="/portal/catalogue"
+              className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4"
+            >
+              Tout effacer
+            </Link>
+          </p>
+        </>
+      ) : null}
+    </div>
   );
 }
 
 function CatalogueSkeleton() {
   return (
-    <div className="grid gap-3" role="status">
+    <div data-wide className="grid gap-4" role="status">
       <span className="sr-only">Chargement…</span>
-      <Card size="sm">
-        <CardContent className="grid gap-2">
-          <Skeleton className="h-11 w-full bg-secondary" />
-          <div className="grid grid-cols-2 gap-2">
-            <Skeleton className="h-11 w-full bg-secondary" />
-            <Skeleton className="h-11 w-full bg-secondary" />
-          </div>
-          <Skeleton className="h-11 w-full bg-secondary" />
-          <Skeleton className="h-11 w-full bg-secondary" />
-        </CardContent>
-      </Card>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <Skeleton className="h-8 w-40 bg-secondary" />
+      <div className="flex gap-2">
+        <Skeleton className="h-12 flex-1 bg-secondary" />
+        <Skeleton className="size-12 shrink-0 bg-secondary" />
+      </div>
+      <div className="flex gap-2">
         {["one", "two", "three", "four"].map((key) => (
-          <Skeleton key={key} className="h-24 w-full bg-secondary" />
+          <Skeleton key={key} className="h-11 w-20 shrink-0 bg-secondary" />
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {["one", "two", "three", "four"].map((key) => (
+          <Skeleton key={key} className="aspect-[3/4] w-full bg-secondary" />
         ))}
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  activeFilterCount,
   groupCatalogueSizes,
   hasActiveFilters,
   parseCatalogueFilters,
@@ -69,6 +70,21 @@ describe("parseCatalogueFilters", () => {
       color: null,
       availability: "all",
     });
+  });
+
+  test("counts the filters the sheet holds, without the search", () => {
+    expect(activeFilterCount(parseCatalogueFilters({}))).toBe(0);
+    expect(activeFilterCount(parseCatalogueFilters({ q: "tutu" }))).toBe(0);
+    expect(
+      activeFilterCount(
+        parseCatalogueFilters({
+          category: "TOP",
+          size: "M",
+          color: colourId("RED"),
+          availability: "available",
+        }),
+      ),
+    ).toBe(4);
   });
 
   test("sees an active filter", () => {

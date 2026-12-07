@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
   type Accounts,
+  addCostumeToBasket,
   closeToasts,
   expect,
   expectNoSidewaysScroll,
@@ -75,11 +76,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   // Booking, through the basket as a coach does it.
   await signIn(page, { ...coach, name: coachName });
   await page.goto(`/portal/catalogue/${model.id}`);
-  const row = main(page).getByRole("listitem").filter({ hasText: sizeLabel });
-  await row.getByLabel("Quantité").fill("2");
-  await row
-    .getByRole("button", { name: `Ajouter ${sizeLabel} au panier` })
-    .click();
+  await addCostumeToBasket(page, sizeLabel, 2);
   await expect(
     toast(page, `Ajouté au panier : ${sizeLabel} × 2.`).last(),
   ).toBeVisible();

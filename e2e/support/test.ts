@@ -212,6 +212,114 @@ export async function signOut(page: Page) {
   await expect(page).toHaveURL("/sign-in");
 }
 
+// The catalogue's filters: a bottom sheet on a phone, a column on a computer.
+// Both read the same controls, so these helpers keep a test free of the layout
+// (docs/DECISIONS.md, 055).
+function catalogueFilterSheet(page: Page) {
+  return page.locator("[data-slot='dialog-content']");
+}
+
+async function openCatalogueSheet(page: Page) {
+  // The page streams its content: wait for the catalogue itself before asking
+  // which layout it drew.
+  await expect(page.getByLabel("Nom du costume")).toBeVisible();
+  const trigger = page.getByRole("button", { name: /^Filtres/ });
+  if (!(await trigger.isVisible())) {
+    return false;
+  }
+  await trigger.click();
+  await expect(catalogueFilterSheet(page)).toBeVisible();
+  return true;
+}
+
+// Sets the filters the sheet holds, then applies them. On a computer each
+// choice applies at once, so pass one at a time there.
+export async function setCatalogueFilters(
+  page: Page,
+  choices: {
+    availability?: "Toutes" | "Disponibles" | "Épuisés";
+    size?: string;
+    color?: string;
+  },
+) {
+  if (await openCatalogueSheet(page)) {
+    const sheet = catalogueFilterSheet(page);
+    if (choices.availability) {
+      await sheet
+        .getByRole("button", { name: choices.availability, exact: true })
+        .click();
+    }
+    if (choices.size) {
+      await sheet
+        .getByRole("button", { name: choices.size, exact: true })
+        .click();
+    }
+    if (choices.color) {
+      await sheet
+        .getByRole("button", { name: choices.color, exact: true })
+        .click();
+    }
+    await sheet
+      .getByRole("button", { name: /^(Voir le|Voir les|Aucun costume)/ })
+      .click();
+    await expect(sheet).toBeHidden();
+    return;
+  }
+
+  // A radio is visually hidden under its chip: click the chip's words, which
+  // toggles it without a pointer check on a 1 px input.
+  const form = page.locator("[data-slot='catalogue-filters']");
+  if (choices.availability) {
+    await form.getByText(choices.availability, { exact: true }).click();
+  }
+  if (choices.size) {
+    await form.getByText(choices.size, { exact: true }).click();
+  }
+  if (choices.color) {
+    await form.getByText(choices.color, { exact: true }).click();
+  }
+  await page.getByRole("button", { name: "Filtrer", exact: true }).click();
+  await page.waitForLoadState("networkidle");
+}
+
+export async function chooseCatalogueCategory(
+  page: Page,
+  label: string | "all",
+) {
+  await expect(page.getByLabel("Nom du costume")).toBeVisible();
+  const chip = page.getByRole("link", {
+    name: label === "all" ? "Tous" : label,
+    exact: true,
+  });
+  if ((await chip.count()) > 0) {
+    await chip.click();
+    return;
+  }
+  await page
+    .locator("[data-slot='catalogue-filters']")
+    .getByText(label === "all" ? "Toutes les catégories" : label, {
+      exact: true,
+    })
+    .click();
+  await page.getByRole("button", { name: "Filtrer", exact: true }).click();
+  await page.waitForLoadState("networkidle");
+}
+
+// A size chip on a costume's screen, then the one « Ajouter au panier ».
+export async function addCostumeToBasket(
+  page: Page,
+  sizeLabel: string,
+  quantity = 1,
+) {
+  await page
+    .getByRole("button", { name: `Taille ${sizeLabel}`, exact: true })
+    .click();
+  await page.getByLabel("Quantité").fill(String(quantity));
+  await page
+    .getByRole("button", { name: "Ajouter au panier", exact: true })
+    .click();
+}
+
 // The basket's link differs between the tab bar and the top bar, and its
 // accessible name carries the line count once the basket has one.
 export function basketLink(page: Page) {

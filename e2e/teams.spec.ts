@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
   type Accounts,
+  addCostumeToBasket,
   closeToasts,
   expect,
   expectNoSidewaysScroll,
@@ -130,9 +131,7 @@ async function addToBasket(
 ) {
   await page.goto(`/portal/catalogue/${modelId}`);
   await expect(heading(page, modelName)).toBeVisible();
-  const row = main(page).getByRole("listitem").filter({ hasText: label });
-  await row.getByLabel("Quantité").fill("1");
-  await row.getByRole("button", { name: `Ajouter ${label} au panier` }).click();
+  await addCostumeToBasket(page, label);
   await expect(
     toast(page, `Ajouté au panier : ${label} × 1.`).last(),
   ).toBeVisible();

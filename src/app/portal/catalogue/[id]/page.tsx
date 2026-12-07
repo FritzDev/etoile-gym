@@ -1,30 +1,21 @@
-import { cn } from "cn";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { ColourSwatch } from "@/components/colour-swatch";
-import { Hint } from "@/components/hint";
 import { ModelPhoto } from "@/components/model-photo";
 import { StatusBadge } from "@/components/status-badge";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
-import { basketHoldsNoStockMessage } from "@/lib/basket/messages";
-import {
-  type CatalogueVariant,
-  readCatalogueModel,
-} from "@/lib/catalogue/catalogue-browse";
+import { readCatalogueModel } from "@/lib/catalogue/catalogue-browse";
 import { costumeModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
-import { categoryLabels, sizeTypeLabels } from "@/lib/catalogue/costume-labels";
-import {
-  availableCountLabel,
-  variantQuantityLabel,
-} from "@/lib/catalogue/messages";
+import { categoryLabels } from "@/lib/catalogue/costume-labels";
+import { availableCountLabel } from "@/lib/catalogue/messages";
+import { stockTone } from "@/lib/catalogue/stock-tone";
 import { db } from "@/lib/core/db";
 import { safeCatalogueHref } from "../catalogue-url";
-import { AddToBasket } from "./add-to-basket";
+import { CostumeOrder } from "./costume-order";
 
 // Without the name: titles stay in the history of a shared phone.
 export const metadata: Metadata = { title: "Costume" };
@@ -60,9 +51,10 @@ async function Model({
     (total, variant) => total + variant.availableQty,
     0,
   );
+  const soldOut = model.variants.length > 0 && availableQty === 0;
 
   return (
-    <div className="grid gap-3">
+    <div data-wide className="grid gap-4 pb-24 lg:pb-0">
       <div className="flex items-center justify-between gap-2">
         <BackLink href={from} label="Catalogue" />
         <Link
@@ -73,132 +65,68 @@ async function Model({
         </Link>
       </div>
 
-      <Card>
-        <CardContent className="flex gap-3">
-          <ModelPhoto
-            photoKey={model.photoKey}
-            size="full"
-            alt={`Photo du costume ${model.name}`}
-            className="size-24 shrink-0"
-          />
-          <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
-            <h1 className="font-heading text-xl font-semibold break-words text-primary">
-              {model.name}
-            </h1>
-            <p className="text-sm text-muted-foreground">
+      <div className="grid gap-5 lg:grid-cols-2 lg:items-start lg:gap-10">
+        <div className="relative overflow-hidden rounded-2xl bg-secondary">
+          <div className="relative aspect-[4/3] w-full lg:aspect-[5/4]">
+            <ModelPhoto
+              photoKey={model.photoKey}
+              size="full"
+              alt={`Photo du costume ${model.name}`}
+              className="size-full rounded-2xl"
+            />
+          </div>
+        </div>
+
+        <div className="grid min-w-0 gap-5">
+          <div className="grid gap-2">
+            <p className="text-sm font-medium text-muted-foreground">
               {categoryLabels[model.category]}
             </p>
-            {model.colours.length > 0 ? (
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                <span>Couleurs : </span>
-                {model.colours.map((colour, index) => (
-                  <span
-                    key={colour.id}
-                    className="inline-flex items-center gap-1"
-                  >
-                    <ColourSwatch hex={colour.hex} />
-                    {colour.name}
-                    {index < model.colours.length - 1 ? ", " : null}
-                  </span>
-                ))}
-              </p>
-            ) : null}
-            <p className="text-sm font-medium">
-              {availableCountLabel(availableQty, null)}
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <h2 className="font-heading text-base font-semibold text-primary">
-            Tailles
-          </h2>
-          <Hint>{basketHoldsNoStockMessage}</Hint>
-        </CardHeader>
-        <CardContent>
-          {model.variants.length === 0 ? (
-            <p className="text-muted-foreground">
-              Aucune taille disponible pour l’instant.
-            </p>
-          ) : (
-            <ul className="grid gap-2">
-              {model.variants.map((variant) => (
-                <VariantRow
-                  key={variant.id}
-                  variant={variant}
-                  userId={user.id}
-                  costumeModelName={model.name}
-                />
+            <h1 className="font-heading text-2xl font-bold tracking-tight break-words text-primary lg:text-[32px]">
+              {model.name}
+            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              {model.colours.map((colour) => (
+                <span
+                  key={colour.id}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 text-[13px] text-foreground"
+                >
+                  <ColourSwatch hex={colour.hex} className="size-2.5" />
+                  {colour.name}
+                </span>
               ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
+              <StatusBadge tone={stockTone(availableQty, soldOut)}>
+                {soldOut ? "Épuisé" : availableCountLabel(availableQty, null)}
+              </StatusBadge>
+            </div>
+          </div>
 
-function VariantRow({
-  variant,
-  userId,
-  costumeModelName,
-}: {
-  variant: CatalogueVariant;
-  userId: string;
-  costumeModelName: string;
-}) {
-  const soldOut = variant.availableQty === 0;
-
-  return (
-    <li
-      data-sold-out={soldOut ? "true" : undefined}
-      className={cn(
-        "grid gap-3 rounded-lg border p-3",
-        soldOut && "bg-muted/40",
-      )}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <span className="min-w-0">
-          <span className="block font-medium break-words">{variant.label}</span>
-          <span className="block text-sm text-muted-foreground">
-            {sizeTypeLabels[variant.sizeType]}
-          </span>
-        </span>
-        <span className="flex shrink-0 flex-col items-end gap-1">
-          {soldOut ? (
-            <StatusBadge tone="danger" className="px-2 text-xs">
-              Épuisé
-            </StatusBadge>
-          ) : null}
-          <span
-            className={cn(
-              "text-sm",
-              soldOut ? "text-muted-foreground" : "font-medium",
-            )}
-          >
-            {variantQuantityLabel(variant.availableQty, variant.totalQty)}
-          </span>
-        </span>
+          <CostumeOrder
+            userId={user.id}
+            costumeModelName={model.name}
+            variants={model.variants}
+          />
+        </div>
       </div>
-      <AddToBasket
-        userId={userId}
-        variantId={variant.id}
-        costumeModelName={costumeModelName}
-        label={variant.label}
-      />
-    </li>
+    </div>
   );
 }
 
 function ModelSkeleton() {
   return (
-    <div className="grid gap-3" role="status">
+    <div className="grid gap-4" role="status">
       <span className="sr-only">Chargement…</span>
-      <Skeleton className="h-5 w-24 bg-secondary" />
-      <Skeleton className="h-32 w-full bg-secondary" />
-      <Skeleton className="h-48 w-full bg-secondary" />
+      <Skeleton className="h-11 w-24 bg-secondary" />
+      <div className="grid gap-5 lg:grid-cols-2 lg:gap-10">
+        <Skeleton className="aspect-[4/3] w-full rounded-2xl bg-secondary" />
+        <div className="grid gap-4">
+          <Skeleton className="h-4 w-24 bg-secondary" />
+          <Skeleton className="h-8 w-3/4 bg-secondary" />
+          <Skeleton className="h-8 w-40 bg-secondary" />
+          <Skeleton className="h-36 w-full bg-secondary" />
+          <Skeleton className="h-14 w-full bg-secondary" />
+        </div>
+      </div>
     </div>
   );
 }

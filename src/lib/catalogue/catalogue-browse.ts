@@ -67,6 +67,8 @@ export type CatalogueListItem = {
   category: Category;
   // The list shows the thumbnail at this key; null means no photo.
   photoKey: string | null;
+  // The model's active colour names, in the list's order.
+  colours: string[];
   // The matching variants' availability: those of the chosen size, or every
   // active variant when no size is selected; a selected colour only requires
   // the model to have it.
@@ -194,11 +196,21 @@ type ListingRow = {
   name: string;
   category: Category;
   photoKey: string | null;
+  colours: string[];
   // The same expression the order and the cursor use.
   sortKey: string;
   availableQty: number;
   matchedVariants: number;
 };
+
+// The active colours of a row, read with the row. The list shows them beside
+// the name, so a card never needs a query of its own.
+const listingColours = PrismaModule.sql`COALESCE((
+  SELECT json_agg(c."name" ORDER BY c."sortOrder", c."name", c."id")
+  FROM "CostumeModelColour" cmc
+  JOIN "Colour" c ON c."id" = cmc."colourId"
+  WHERE cmc."costumeModelId" = m."id" AND c."deactivatedAt" IS NULL
+), '[]'::json) AS "colours"`;
 
 function availabilityCondition(availability: AvailabilityFilter) {
   if (availability === "available") {
@@ -215,6 +227,7 @@ function toListItem({
   name,
   category,
   photoKey,
+  colours,
   availableQty,
   matchedVariants,
 }: ListingRow): CatalogueListItem {
@@ -223,19 +236,18 @@ function toListItem({
     name,
     category,
     photoKey,
+    colours,
     availableQty,
     soldOut: matchedVariants > 0 && availableQty === 0,
   };
 }
 
-// The rows of a page, read by the database in a single query. `take + 1` rows
-// say whether another page exists; nothing counts the whole catalogue.
-async function readListingRows(
-  client: PrismaClient,
+// The filters as SQL, shared by the page read and the result count so the
+// count on the filter sheet can never disagree with the list it opens.
+function listingConditions(
   filters: CatalogueFilters,
   cursor: PageCursor | null,
-  take: number,
-): Promise<ListingRow[]> {
+) {
   const variantConditions: PrismaModule.Sql[] = [
     PrismaModule.sql`v."costumeModelId" = m."id"`,
     PrismaModule.sql`v."archivedAt" IS NULL`,
@@ -296,10 +308,44 @@ async function readListingRows(
   if (availability !== null) {
     having.push(availability);
   }
+  return {
+    variantConditions,
+    conditions,
+    having,
+  };
+}
+
+function matchedModelsQuery(
+  filters: CatalogueFilters,
+  cursor: PageCursor | null,
+) {
+  const { variantConditions, conditions, having } = listingConditions(
+    filters,
+    cursor,
+  );
   const havingClause =
     having.length === 0
       ? PrismaModule.empty
       : PrismaModule.sql`HAVING ${PrismaModule.join(having, " AND ")}`;
+  return {
+    variantConditions,
+    conditions,
+    havingClause,
+  };
+}
+
+// The rows of a page, read by the database in a single query. `take + 1` rows
+// say whether another page exists; nothing counts the whole catalogue.
+async function readListingRows(
+  client: PrismaClient,
+  filters: CatalogueFilters,
+  cursor: PageCursor | null,
+  take: number,
+): Promise<ListingRow[]> {
+  const { variantConditions, conditions, havingClause } = matchedModelsQuery(
+    filters,
+    cursor,
+  );
 
   return client.$queryRaw<ListingRow[]>(PrismaModule.sql`
     SELECT
@@ -307,6 +353,7 @@ async function readListingRows(
       m."name",
       m."category",
       m."photoKey",
+      ${listingColours},
       public.catalogue_name_key(m."name") AS "sortKey",
       COALESCE(SUM(v."availableQty"), 0)::int AS "availableQty",
       COUNT(v."id")::int AS "matchedVariants"
@@ -318,6 +365,31 @@ async function readListingRows(
     ORDER BY public.catalogue_name_key(m."name"), m."id"
     LIMIT ${readLimit(take)}
   `);
+}
+
+// How many models the filters match, read from the database when the filter
+// sheet asks. The sheet shows this count on its apply button, so a coach knows
+// what a filter opens before applying it (docs/DECISIONS.md, 044 and 057).
+export async function countCatalogueModels(
+  client: PrismaClient,
+  filters: CatalogueFilters,
+): Promise<number> {
+  const { variantConditions, conditions, havingClause } = matchedModelsQuery(
+    filters,
+    null,
+  );
+  const rows = await client.$queryRaw<{ count: number }[]>(PrismaModule.sql`
+    SELECT COUNT(*)::int AS "count"
+    FROM (
+      SELECT m."id"
+      FROM "CostumeModel" m
+      LEFT JOIN "Variant" v ON ${PrismaModule.join(variantConditions, " AND ")}
+      WHERE ${PrismaModule.join(conditions, " AND ")}
+      GROUP BY m."id"
+      ${havingClause}
+    ) matched
+  `);
+  return rows[0]?.count ?? 0;
 }
 
 // One page of the list.
@@ -431,6 +503,17 @@ export function hasActiveFilters(filters: CatalogueFilters) {
     filters.size !== null ||
     filters.color !== null ||
     filters.availability !== "all"
+  );
+}
+
+// The number the filter button shows: the filters the sheet holds, not the
+// search, which has its own field (docs/design/redesign/README.md, Catalogue).
+export function activeFilterCount(filters: CatalogueFilters) {
+  return (
+    Number(filters.category !== null) +
+    Number(filters.size !== null) +
+    Number(filters.color !== null) +
+    Number(filters.availability !== "all")
   );
 }
 

@@ -200,6 +200,27 @@ test("a page that answers after a fresh read is dropped", async ({
   await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBeNull();
 });
 
+test("« Voir plus » is a real link to the next page", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  await createModels(accounts, token, "Sans script", 25);
+  await signIn(page, await accounts.newUser({ role: "COACH" }));
+  await openCatalogue(page, token);
+
+  const more = main(page).getByRole("link", { name: "Voir plus" });
+  await expect(more).toBeVisible();
+  const href = await more.getAttribute("href");
+  expect(href).toContain("p=2");
+
+  // The address works on its own: a full document load shows the page the
+  // link names, without the list's client-side loader.
+  await page.goto(href ?? "");
+  await expect(main(page).getByRole("listitem")).toHaveCount(25);
+  await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
+});
+
 test("a coach comes back to the same filters, pages and place", async ({
   page,
   accounts,
@@ -221,7 +242,9 @@ test("a coach comes back to the same filters, pages and place", async ({
     .filter({ hasText: `Retour 25 ${token}` });
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
-  await last.click();
+  // The phone's floating basket button covers the bottom of a card: tap its
+  // top corner, as a finger would after a small scroll.
+  await last.click({ position: { x: 16, y: 16 } });
   await expect(
     page.getByRole("heading", {
       level: 1,
@@ -238,7 +261,7 @@ test("a coach comes back to the same filters, pages and place", async ({
   await expect(last).toBeInViewport();
 
   // The detail's own « Catalogue » link comes back to the same list too.
-  await last.click();
+  await last.click({ position: { x: 16, y: 16 } });
   await expect(
     page.getByRole("heading", {
       level: 1,
