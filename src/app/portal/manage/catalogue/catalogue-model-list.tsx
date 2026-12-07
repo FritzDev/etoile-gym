@@ -102,7 +102,9 @@ function EmptyState({ active }: { active: boolean }) {
             href={base}
             className="inline-flex h-11 items-center text-sm font-medium text-primary underline underline-offset-4"
           >
-            Tout effacer
+            {/* Not « Tout effacer »: the filters above already carry that
+                link, and two controls with one name break strict mode (L52). */}
+            Effacer les filtres
           </Link>
         </p>
       ) : null}

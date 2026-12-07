@@ -225,7 +225,15 @@ export function NewModelForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!form.current) {
+    // A second Enter can arrive before the creation's answer: the fields are
+    // not disabled, and this guard keeps one costume from being created twice.
+    if (pending || !form.current) {
+      return;
+    }
+    // Enter in a size field adds that size; the browser must not send the
+    // whole form from there.
+    if (document.activeElement?.closest("[data-size-fields]")) {
+      addSize();
       return;
     }
     // On a phone, Enter on the first steps moves on instead of creating a
@@ -503,18 +511,33 @@ export function NewModelForm({
             <div className="grid gap-3 rounded-xl border border-dashed border-status-information-border bg-muted/50 p-3">
               <p className="text-sm font-semibold">Ajouter une taille</p>
               <FormError message={sizeMessage} />
-              <VariantFields
-                key={fieldsKey}
-                defaults={{
-                  sizeValue: null,
-                  sizeType,
-                  sortOrder: sizes.length,
-                  totalQty: 0,
+              {/* Enter in a size field adds that size, the way the button does:
+                  no submit button sits in this form, so the browser would
+                  otherwise ignore the key. */}
+              {/* biome-ignore lint/a11y/noStaticElementInteractions: the fields forward Enter to the button beside them; the wrapper is not itself a control. */}
+              <div
+                data-size-fields
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") {
+                    return;
+                  }
+                  event.preventDefault();
+                  addSize();
                 }}
-                errors={sizeErrors}
-                followListOrder
-                showOrder={false}
-              />
+              >
+                <VariantFields
+                  key={fieldsKey}
+                  defaults={{
+                    sizeValue: null,
+                    sizeType,
+                    sortOrder: sizes.length,
+                    totalQty: 0,
+                  }}
+                  errors={sizeErrors}
+                  followListOrder
+                  showOrder={false}
+                />
+              </div>
               <Button
                 type="button"
                 variant="outline"

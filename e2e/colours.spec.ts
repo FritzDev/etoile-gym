@@ -30,9 +30,9 @@ const colourMenu = (page: Page, name: string) =>
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 // The opening animation scales and moves the panel for 100 ms, so one sample
 // can catch a frame: poll the value each assertion makes, never one dimension
-// and then the others (docs/lessons-learned.md, L54).
-const panelBox = async (panel: Locator) =>
-  (await panel.boundingBox()) ?? { x: -1, y: -1, width: 0, height: 0 };
+// and then the others (docs/lessons-learned.md, L54). A missing box must fail
+// the poll, not satisfy it: each caller turns null into a value it rejects.
+const panelBox = async (panel: Locator) => panel.boundingBox();
 
 // The list reads one page at a time, so a test finds its colour by searching
 // for it, as an admin would. A create or rename can refresh the screen just as
@@ -540,13 +540,15 @@ test("a confirm dialog is a bottom sheet on a phone and centred on a computer", 
   // The phone's sheet touches both sides and the bottom of the screen. Poll:
   // the panel's 100 ms opening animation scales it down for a moment.
   await expect
-    .poll(async () => Math.round((await panelBox(panel)).width))
+    .poll(async () => Math.round((await panelBox(panel))?.width ?? -1))
     .toBe(390);
-  await expect.poll(async () => (await panelBox(panel)).x).toBeLessThan(2);
+  await expect
+    .poll(async () => (await panelBox(panel))?.x ?? Number.POSITIVE_INFINITY)
+    .toBeLessThan(2);
   await expect
     .poll(async () => {
       const box = await panelBox(panel);
-      return box.y + box.height;
+      return box ? box.y + box.height : -1;
     })
     .toBeGreaterThan(838);
 
@@ -571,18 +573,22 @@ test("a confirm dialog is a bottom sheet on a phone and centred on a computer", 
   await page.getByRole("menuitem", { name: "Désactiver" }).click();
   await expect(panel).toBeVisible();
   await expect
-    .poll(async () => Math.round((await panelBox(panel)).width))
+    .poll(async () => Math.round((await panelBox(panel))?.width ?? -1))
     .toBe(480);
   await expect
-    .poll(async () => Math.round((await panelBox(panel)).x))
+    .poll(async () =>
+      Math.round((await panelBox(panel))?.x ?? Number.NEGATIVE_INFINITY),
+    )
     .toBeGreaterThan(300);
   await expect
-    .poll(async () => Math.round((await panelBox(panel)).y))
+    .poll(async () =>
+      Math.round((await panelBox(panel))?.y ?? Number.NEGATIVE_INFINITY),
+    )
     .toBeGreaterThan(20);
   await expect
     .poll(async () => {
       const box = await panelBox(panel);
-      return box.y + box.height;
+      return box ? box.y + box.height : Number.POSITIVE_INFINITY;
     })
     .toBeLessThan(880);
   await panel.getByRole("button", { name: "Garder" }).click();
@@ -594,13 +600,15 @@ test("a confirm dialog is a bottom sheet on a phone and centred on a computer", 
   await page.getByRole("menuitem", { name: "Désactiver" }).click();
   await expect(panel).toBeVisible();
   await expect
-    .poll(async () => Math.round((await panelBox(panel)).width))
+    .poll(async () => Math.round((await panelBox(panel))?.width ?? -1))
     .toBe(768);
-  await expect.poll(async () => (await panelBox(panel)).x).toBeLessThan(2);
+  await expect
+    .poll(async () => (await panelBox(panel))?.x ?? Number.POSITIVE_INFINITY)
+    .toBeLessThan(2);
   await expect
     .poll(async () => {
       const box = await panelBox(panel);
-      return box.y + box.height;
+      return box ? box.y + box.height : -1;
     })
     .toBeGreaterThan(898);
 });

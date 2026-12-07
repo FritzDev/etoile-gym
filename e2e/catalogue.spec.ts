@@ -137,7 +137,9 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await field(page, "Type de taille").selectOption("AGE");
   await field(page, "Taille").selectOption("7");
   await field(page, "Stock total").fill("5");
-  await button(page, "Ajouter cette taille").click();
+  // Enter in the size row adds it; it must not send the form (which would
+  // create a costume without the size, or move to the photos on a phone).
+  await field(page, "Stock total").press("Enter");
   await expect(
     main(page)
       .getByRole("listitem")
@@ -159,6 +161,27 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await expect(quantity(created, "total")).toHaveText("5");
   await expect(quantity(created, "available")).toHaveText("5");
   await expect(quantity(created, "out")).toHaveText("0");
+
+  // The tabs answer the arrow keys, as the tabs pattern says they should.
+  // Reading the size card above left the Tailles tab selected.
+  const taillesTab = main(page).getByRole("tab", {
+    name: "Tailles",
+    exact: true,
+  });
+  if (await taillesTab.isVisible()) {
+    await taillesTab.focus();
+    await expect(taillesTab).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ArrowLeft");
+    const infosTab = main(page).getByRole("tab", {
+      name: "Infos",
+      exact: true,
+    });
+    await expect(infosTab).toBeFocused();
+    await expect(infosTab).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ArrowRight");
+    await expect(taillesTab).toBeFocused();
+    await expect(taillesTab).toHaveAttribute("aria-selected", "true");
+  }
 
   // The model itself can be edited, its colours included.
   await showTab(page, "Infos");
@@ -397,6 +420,12 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
     .getByLabel("Statut")
     .filter({ visible: true })
     .selectOption("archived");
+  // Wait for the status to reach the address before typing: the fields follow
+  // the address, so a term typed while the list is still loading the archived
+  // models would be reset by that navigation (docs/lessons-learned.md, L52).
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("state"))
+    .toBe("archived");
   await main(page)
     .getByPlaceholder("Nom du costume")
     .filter({ visible: true })
@@ -405,6 +434,9 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
     .getByPlaceholder("Nom du costume")
     .filter({ visible: true })
     .press("Enter");
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("q"))
+    .toBe("Tutus d’essai modifiés");
   const archivedRow = main(page).locator(
     `a[href^="/portal/manage/catalogue/${modelId}"]`,
   );
@@ -607,6 +639,34 @@ test("the admin catalogue filters by status and comes back to it", async ({
     main(page).getByRole("link", { name: activeName }),
   ).toBeVisible();
   await expect(rows()).toHaveCount(1);
+});
+
+test("a typed term goes when « Tout effacer » changes another filter", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  await accounts.client.costumeModel.create({
+    data: { name: `Haut ${token}`, category: "TOP" },
+  });
+  await signIn(page, await accounts.newUser({ role: "ADMIN" }));
+
+  await page.goto(`${cataloguePath}?category=TOP`);
+  const search = main(page)
+    .getByPlaceholder("Nom du costume")
+    .filter({ visible: true });
+  await expect(search).toHaveValue("");
+  // Typed but never applied: the address's search stays empty, so only the
+  // category changes when the link clears it (docs/lessons-learned.md, L52).
+  await search.fill(`Jamais appliqué ${token}`);
+  await main(page)
+    .getByRole("link", { name: "Tout effacer" })
+    .filter({ visible: true })
+    .click();
+  await expect(search).toHaveValue("");
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("category"))
+    .toBeNull();
 });
 
 test("a coach cannot open the catalogue", async ({ page, accounts }) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { FormError } from "@/components/form-message";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import type { ColourRef } from "@/lib/catalogue/colors";
 import { refusalMessage } from "@/lib/catalogue/messages";
 import { type UpdateModelResult, updateModel } from "../actions";
 import { ModelFields } from "../catalogue-fields";
+import { useSaveControls } from "./costume-detail";
 
 type Errors = CatalogueErrors & { form?: string };
 
@@ -41,12 +42,26 @@ export function EditModelForm({
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
+  // The screen owns the « Enregistrer » button when this form hides its own:
+  // tell it when the fields are live and when a save is running, so a second
+  // tap cannot send `updateModel` twice, and bring the Infos tab forward when
+  // a refusal leaves its message there.
+  const controls = useSaveControls();
+
+  useEffect(() => {
+    controls?.setHydrated(hydrated);
+  }, [controls, hydrated]);
+
+  useEffect(() => {
+    controls?.setPending(pending);
+  }, [controls, pending]);
 
   useLeaveScreen(() => setErrors({}));
 
   function fail(found: Errors, message: string) {
     setPending(false);
     setErrors(found);
+    controls?.showErrors();
     toast.add({ title: message, type: "error" });
   }
 

@@ -4,13 +4,7 @@ import { cn } from "cn";
 import { SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  type FormEvent,
-  useEffect,
-  useId,
-  useState,
-  useTransition,
-} from "react";
+import { type FormEvent, useId, useState, useTransition } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { ModelFilters } from "@/lib/catalogue/catalogue";
@@ -44,16 +38,20 @@ export function CostumeFilters({
   // The fields follow the address they last applied: a chip or a cleared link
   // changes the filters, and the field must not keep the old value
   // (docs/lessons-learned.md, L52). The component is not keyed on the filters,
-  // which would leave each visited address's copy in the document.
+  // which would leave each visited address's copy in the document. The whole
+  // selection, the category included, decides the reset: « Tout effacer » can
+  // change only the category while a typed term was never applied.
+  const addressKey = `${filters.search}\u0000${filters.state}\u0000${filters.category ?? ""}`;
   const [term, setTerm] = useState(filters.search);
   const [state, setState] = useState(
     filters.state === "active" ? "" : filters.state,
   );
-
-  useEffect(() => {
+  const [shownKey, setShownKey] = useState(addressKey);
+  if (shownKey !== addressKey) {
+    setShownKey(addressKey);
     setTerm(filters.search);
     setState(filters.state === "active" ? "" : filters.state);
-  }, [filters.search, filters.state]);
+  }
 
   function chosenState(value: string) {
     return value === "archived" || value === "all" ? value : "active";
@@ -75,6 +73,9 @@ export function CostumeFilters({
 
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isPending) {
+      return;
+    }
     navigate({
       search: term.trim(),
       category: filters.category,
@@ -84,6 +85,9 @@ export function CostumeFilters({
 
   // A select sends its form as soon as it changes: one tap, not two.
   function applyState(value: string) {
+    if (isPending) {
+      return;
+    }
     setState(value);
     navigate({
       search: term.trim(),
@@ -100,6 +104,11 @@ export function CostumeFilters({
         onSubmit={apply}
         className="flex flex-wrap items-center gap-2 md:flex-nowrap"
       >
+        {/* The form also works without scripts: the category chip is not a
+            field, so keep it when the browser sends the GET itself. */}
+        {filters.category ? (
+          <input type="hidden" name="category" value={filters.category} />
+        ) : null}
         <div className="relative min-w-0 flex-1">
           <Label htmlFor={`${id}q`} className="sr-only">
             Rechercher
@@ -117,7 +126,6 @@ export function CostumeFilters({
             placeholder="Nom du costume"
             autoComplete="off"
             enterKeyHint="search"
-            disabled={isPending}
             className="h-11 border-border bg-card pl-10 text-base"
           />
         </div>
@@ -130,7 +138,6 @@ export function CostumeFilters({
             name="state"
             value={state}
             onChange={(event) => applyState(event.currentTarget.value)}
-            disabled={isPending}
             className="h-11 rounded-xl border border-border bg-card px-3 text-sm font-medium text-primary outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <option value="">Actifs</option>
