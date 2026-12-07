@@ -2,13 +2,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
-import { ListFilterForm } from "@/components/list-filter-form";
 import { PageSkeleton } from "@/components/page-skeleton";
-import { Card, CardDescription, CardHeader } from "@/components/ui/card";
 import { requireAccess } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
 import { safeListHref } from "@/lib/core/list-url";
 import { parseListSearch, parsePageNumber } from "@/lib/core/pagination";
+import { readAdminReservationsPages } from "@/lib/reservations/admin-reservations";
 import { teamIdSchema } from "@/lib/teams/team-schemas";
 import {
   findTeamSummary,
@@ -53,43 +52,27 @@ async function Team({
   // Only when it is a real list address: the plain list needs no parameter.
   const fromParam = from === "/portal/manage/teams" ? undefined : from;
   const pageCount = parsePageNumber(query.p);
-  const page = await readTeamAccountsPages(
-    db,
-    { teamId: team.id, search: term },
-    pageCount,
-  );
+  const reservationPageCount = parsePageNumber(query.pr);
+  const [page, reservations] = await Promise.all([
+    readTeamAccountsPages(db, { teamId: team.id, search: term }, pageCount),
+    // The team's reservations, most recent first: the existing
+    // Reservation_list_team_created_idx serves this order
+    // (docs/DECISIONS.md, 044 and 048).
+    readAdminReservationsPages(
+      db,
+      { status: null, search: "", teamId: team.id },
+      reservationPageCount,
+    ),
+  ]);
   const accounts = team.deactivated
     ? []
     : await listLinkableAccounts(db, team.id);
+  // The screen belongs to this render: a fresh read mounts a new one.
   const listKey = crypto.randomUUID();
 
   return (
     <div className="grid gap-3">
       <BackLink href={from} label="Équipes" />
-      <Card>
-        <CardHeader>
-          <h1 className="font-heading text-xl font-semibold break-words text-primary">
-            {team.name}
-          </h1>
-          <CardDescription>
-            {team.deactivated
-              ? "Cette équipe est désactivée : elle n’est plus proposée dans le panier."
-              : "Les comptes qui réservent pour cette équipe. Tapez une partie d’un nom ou d’une adresse e-mail pour en rattacher un."}
-          </CardDescription>
-        </CardHeader>
-      </Card>
-
-      <Card size="sm">
-        <ListFilterForm
-          key={term}
-          action={`/portal/manage/teams/${team.id}`}
-          search={term}
-          searchPlaceholder="Nom ou adresse e-mail"
-          preserve={fromParam === undefined ? undefined : { from: fromParam }}
-          active={term !== ""}
-        />
-      </Card>
-
       <TeamDetailScreen
         key={listKey}
         team={team}
@@ -99,6 +82,9 @@ async function Team({
         search={term}
         from={fromParam}
         accounts={accounts}
+        initialReservations={reservations.items}
+        initialReservationsNextCursor={reservations.nextCursor}
+        loadedReservationPages={reservations.pages}
       />
     </div>
   );

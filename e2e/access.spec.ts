@@ -66,8 +66,8 @@ test.describe("a visitor", () => {
         ["/portal/manage/catalogue/new", "Créer le costume"],
         ["/portal/manage/booking-window", "Enregistrer la période"],
         ["/portal/manage/reservations", "Coach, équipe ou costume"],
-        ["/portal/manage/teams", "Ajouter une équipe"],
-        ["/portal/manage/colours", "Ajouter une couleur"],
+        ["/portal/manage/teams", "Nouvelle équipe"],
+        ["/portal/manage/colours", "Nouvelle couleur"],
         [
           "/portal/manage/losses",
           // The page renders one branch or the other, so check both.

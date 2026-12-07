@@ -19,13 +19,25 @@ import { byTeamName, type PersonTeam } from "@/lib/core/people";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
+export type TeamAccountLink = {
+  id: string;
+  name: string;
+};
+
 export type TeamSummary = {
   id: string;
   name: string;
   deactivated: boolean;
   // The active accounts linked to the team, coaches and admins alike.
   accountCount: number;
+  // Their names, as the list's card shows them. Sorted in French order here:
+  // the database may not put accented names in that order.
+  accounts: TeamAccountLink[];
 };
+
+function byPersonName<T extends { name: string }>(people: T[]): T[] {
+  return [...people].sort((a, b) => a.name.localeCompare(b.name, "fr"));
+}
 
 // Same order as the accounts list: the database's locale may not put accented
 // names in French order, so the screens read the sorted rows.
@@ -40,21 +52,21 @@ export async function listTeams(client: Client): Promise<TeamSummary[]> {
       name: true,
       deactivatedAt: true,
       // Only those who can book for it: a deactivated account is still linked,
-      // but the screen must not count it. An admin counts as a coach does
-      // (docs/DECISIONS.md, 049).
-      _count: {
-        select: {
-          coaches: { where: { deactivatedAt: null } },
-        },
+      // but the screen must not count or name it. An admin counts as a coach
+      // does (docs/DECISIONS.md, 049).
+      coaches: {
+        where: { deactivatedAt: null },
+        select: { id: true, name: true },
       },
     },
   });
   return byFrenchName(
-    rows.map(({ id, name, deactivatedAt, _count }) => ({
+    rows.map(({ id, name, deactivatedAt, coaches }) => ({
       id,
       name,
       deactivated: deactivatedAt !== null,
-      accountCount: _count.coaches,
+      accountCount: coaches.length,
+      accounts: byPersonName(coaches),
     })),
   );
 }
@@ -146,10 +158,9 @@ export async function readTeamsPages(
       id: true,
       name: true,
       deactivatedAt: true,
-      _count: {
-        select: {
-          coaches: { where: { deactivatedAt: null } },
-        },
+      coaches: {
+        where: { deactivatedAt: null },
+        select: { id: true, name: true },
       },
     },
   });
@@ -164,7 +175,8 @@ export async function readTeamsPages(
               id: row.id,
               name: row.name,
               deactivated: row.deactivatedAt !== null,
-              accountCount: row._count.coaches,
+              accountCount: row.coaches.length,
+              accounts: byPersonName(row.coaches),
             },
           ]
         : [];
@@ -199,6 +211,14 @@ export async function findTeamSummary(
       name: true,
       deactivatedAt: true,
       updatedAt: true,
+      // What the header says at a glance. Only active accounts count, as the
+      // list counts them.
+      _count: {
+        select: {
+          coaches: { where: { deactivatedAt: null } },
+          reservations: true,
+        },
+      },
     },
   });
   if (!team) {
@@ -209,6 +229,8 @@ export async function findTeamSummary(
     name: team.name,
     deactivated: team.deactivatedAt !== null,
     version: team.updatedAt.toISOString(),
+    accountCount: team._count.coaches,
+    reservationCount: team._count.reservations,
   };
 }
 
@@ -308,6 +330,10 @@ export type TeamDetail = {
   // The team's own last change, sent back by the screen: a stale link or
   // unlink is refused (docs/DECISIONS.md, 027 and 047).
   version: string;
+  // The active accounts, and every reservation the team ever made: what the
+  // header shows.
+  accountCount: number;
+  reservationCount: number;
   accounts: TeamAccount[];
 };
 
@@ -357,6 +383,7 @@ export async function findTeam(
       deactivatedAt: true,
       updatedAt: true,
       coaches: { select: accountFields },
+      _count: { select: { reservations: true } },
     },
   });
   if (!team) {
@@ -367,6 +394,9 @@ export async function findTeam(
     name: team.name,
     deactivated: team.deactivatedAt !== null,
     version: team.updatedAt.toISOString(),
+    accountCount: team.coaches.filter(({ deactivatedAt }) => !deactivatedAt)
+      .length,
+    reservationCount: team._count.reservations,
     accounts: team.coaches
       .map(toTeamAccount)
       .sort(

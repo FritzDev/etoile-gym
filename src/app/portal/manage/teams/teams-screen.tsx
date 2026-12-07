@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowRightIcon,
   BanIcon,
   MoreHorizontalIcon,
   PencilIcon,
@@ -8,19 +9,14 @@ import {
   RotateCcwIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { closeInTransition } from "@/components/close-in-transition";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldError, FormError } from "@/components/form-message";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
+import { ListFilterForm } from "@/components/list-filter-form";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -41,6 +37,7 @@ import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
 import { refusalMessage } from "@/lib/accounts/messages";
 import { itemHref, listHref } from "@/lib/core/list-url";
+import { initialsFor } from "@/lib/core/people";
 import {
   teamDeactivatedMessage,
   teamNameTakenMessage,
@@ -52,7 +49,11 @@ import {
   teamFieldErrors,
   teamSchema,
 } from "@/lib/teams/team-schemas";
-import type { TeamFilters, TeamSummary } from "@/lib/teams/teams";
+import type {
+  TeamAccountLink,
+  TeamFilters,
+  TeamSummary,
+} from "@/lib/teams/teams";
 import { ListMore, useListPages } from "../../list-pages";
 import { loadTeamsPage } from "../../list-pages.actions";
 import {
@@ -96,40 +97,66 @@ export function TeamsScreen({
   });
 
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-4">
       <AddTeam />
 
-      <Card>
-        <CardHeader>
-          <h2 className="font-heading text-base font-semibold text-primary">
-            Équipes
-          </h2>
-          <CardDescription>
-            Un compte ne peut réserver que pour les équipes qui lui sont
-            rattachées. Ouvrez une équipe pour en rattacher un.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3">
-          <p className="text-sm text-muted-foreground" aria-live="polite">
-            {list.items.length} équipe{list.items.length > 1 ? "s" : ""}
-            {list.nextCursor === null ? "" : " affichées"}
-          </p>
-          {list.items.length === 0 ? (
-            <p className="text-muted-foreground">
-              {active
-                ? "Aucune équipe ne correspond à cette recherche."
-                : "Aucune équipe pour l’instant."}
-            </p>
-          ) : (
-            <ul className="grid gap-2">
-              {list.items.map((team) => (
-                <TeamRow key={team.id} team={team} from={href(list.pages)} />
-              ))}
-            </ul>
-          )}
-          <ListMore list={list} nextHref={href(list.pages + 1)} />
-        </CardContent>
-      </Card>
+      <div className="grid gap-3 rounded-2xl border border-border bg-card p-3">
+        <ListFilterForm
+          key={JSON.stringify(filters)}
+          action={base}
+          search={filters.search}
+          searchPlaceholder="Nom de l’équipe"
+          selects={[
+            {
+              name: "state",
+              label: "Statut",
+              value: filters.state === "active" ? "" : filters.state,
+              options: [
+                { value: "", label: "Actives" },
+                { value: "deactivated", label: "Désactivées" },
+                { value: "all", label: "Toutes" },
+              ],
+            },
+          ]}
+          active={active}
+        />
+      </div>
+
+      <section className="grid gap-3" aria-label="Équipes">
+        <p className="text-[13px] text-muted-foreground" aria-live="polite">
+          {list.items.length} équipe{list.items.length > 1 ? "s" : ""}
+          {list.nextCursor === null ? "" : " affichées"}
+        </p>
+        {list.items.length === 0 ? (
+          <EmptyState active={active} />
+        ) : (
+          <ul className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {list.items.map((team) => (
+              <TeamCard key={team.id} team={team} from={href(list.pages)} />
+            ))}
+          </ul>
+        )}
+        <ListMore list={list} nextHref={href(list.pages + 1)} />
+      </section>
+    </div>
+  );
+}
+
+function EmptyState({ active }: { active: boolean }) {
+  return (
+    <div className="grid gap-1 rounded-2xl border border-border bg-card p-6 text-center">
+      <p className="font-medium">
+        {active
+          ? "Aucune équipe ne correspond à cette recherche."
+          : "Aucune équipe pour l’instant."}
+      </p>
+      {active ? (
+        <p>
+          <Link href={base} className="text-sm underline">
+            Tout effacer
+          </Link>
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -144,19 +171,11 @@ function accountCountLabel(count: number) {
 function AddTeam() {
   const hydrated = useHydrated();
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
 
-  useLeaveScreen(() => {
-    setOpen(false);
-    setErrors({});
-  });
-
-  function close() {
-    setOpen(false);
-    setErrors({});
-  }
+  useLeaveScreen(() => setErrors({}));
 
   function fail(found: Errors, message: string) {
     setPending(false);
@@ -169,11 +188,11 @@ function AddTeam() {
       return;
     }
     if (result.status === "created") {
-      // The action refreshes the screen: close with that fresh render, so a
-      // reader cannot type in the filter below while it is still pending.
+      // The action refreshes the screen: reset with that fresh render, so a
+      // reader cannot type while the previous list is still shown.
       closeInTransition(() => {
         setPending(false);
-        close();
+        formRef.current?.reset();
       });
       toast.add({ title: "Équipe créée.", type: "success" });
     } else if (result.status === "invalid-fields") {
@@ -212,82 +231,54 @@ function AddTeam() {
   const nameErrorId = `${nameId}-error`;
 
   return (
-    <>
-      <Button
-        type="button"
-        className="h-11 w-full"
-        disabled={!hydrated}
-        onClick={() => setOpen(true)}
-      >
-        <PlusIcon aria-hidden="true" />
-        Ajouter une équipe
-      </Button>
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          if (next) {
-            setOpen(true);
-            setErrors({});
-          } else if (!pending) {
-            close();
-          }
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Nouvelle équipe</DialogTitle>
-            <DialogDescription>
-              Le nom sert aux comptes dans le panier. Il est unique, sans tenir
-              compte des majuscules ni des accents.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            method="post"
-            noValidate
-            onSubmit={submit}
-            className="grid gap-3"
-          >
-            <FormError message={errors.form} />
-            <div className="grid gap-2">
-              <Label htmlFor={nameId}>Nom de l’équipe</Label>
-              <Input
-                id={nameId}
-                name="name"
-                autoComplete="off"
-                autoCapitalize="sentences"
-                maxLength={100}
-                className="h-11"
-                aria-invalid={errors.name ? true : undefined}
-                aria-describedby={errors.name ? nameErrorId : undefined}
-              />
-              <FieldError id={nameErrorId} message={errors.name} />
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Button
-                type="submit"
-                className="h-11"
-                disabled={!hydrated || pending}
-              >
-                {pending ? "Création…" : "Créer l’équipe"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11"
-                disabled={pending}
-                onClick={close}
-              >
-                Annuler
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </>
+    <form
+      ref={formRef}
+      method="post"
+      noValidate
+      onSubmit={submit}
+      aria-busy={pending}
+      className="grid gap-2"
+    >
+      <div className="flex items-center gap-2 rounded-2xl border border-border bg-card p-1.5">
+        <Label htmlFor={nameId} className="sr-only">
+          Nom de la nouvelle équipe
+        </Label>
+        <Input
+          id={nameId}
+          name="name"
+          placeholder="Nouvelle équipe"
+          autoComplete="off"
+          autoCapitalize="sentences"
+          maxLength={100}
+          disabled={!hydrated || pending}
+          aria-invalid={errors.name ? true : undefined}
+          aria-describedby={errors.name ? nameErrorId : undefined}
+          className="h-11 flex-1 border-0 bg-transparent shadow-none focus-visible:ring-0"
+        />
+        <Button
+          type="submit"
+          aria-label="Ajouter l’équipe"
+          className="h-11 shrink-0 px-4"
+          disabled={!hydrated || pending}
+        >
+          <PlusIcon aria-hidden="true" />
+          {pending ? (
+            "Ajout…"
+          ) : (
+            <>
+              <span className="lg:hidden">Ajouter</span>
+              <span className="hidden lg:inline">Ajouter l’équipe</span>
+            </>
+          )}
+        </Button>
+      </div>
+      <FieldError id={nameErrorId} message={errors.name} />
+      <FormError message={errors.form} />
+    </form>
   );
 }
 
-function TeamRow({ team, from }: { team: TeamSummary; from: string }) {
+function TeamCard({ team, from }: { team: TeamSummary; from: string }) {
   const hydrated = useHydrated();
   const id = useId();
   const [pending, setPending] = useState(false);
@@ -409,62 +400,76 @@ function TeamRow({ team, from }: { team: TeamSummary; from: string }) {
   return (
     <li
       data-team={team.id}
-      className="flex items-center gap-2 rounded-lg border p-3"
+      className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4"
     >
-      <div className="min-w-0 flex-1">
-        <Link
-          href={itemHref(base, team.id, from)}
-          className="font-medium break-words text-primary underline-offset-4 hover:underline"
-        >
-          {team.name}
-        </Link>
-        <p className="text-sm text-muted-foreground">
-          {accountCountLabel(team.accountCount)}
-        </p>
-        {team.deactivated ? (
-          <StatusBadge tone="neutral">Désactivée</StatusBadge>
-        ) : null}
-      </div>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          disabled={!hydrated}
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-lg"
-              className="size-11 shrink-0"
-            />
-          }
-        >
-          <MoreHorizontalIcon aria-hidden="true" />
-          <span className="sr-only">{`Actions pour l’équipe ${team.name}`}</span>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
-          <DropdownMenuItem className="h-11" onClick={() => setEditing(true)}>
-            <PencilIcon aria-hidden="true" />
-            Modifier
-          </DropdownMenuItem>
+      <div className="flex items-start gap-2">
+        <div className="grid min-w-0 flex-1 gap-1">
+          <h2 className="min-w-0">
+            <Link
+              href={itemHref(base, team.id, from)}
+              className="inline-flex items-center gap-1.5 font-heading text-[17px] font-semibold break-words text-primary underline-offset-4 hover:underline"
+            >
+              {team.name}
+              <ArrowRightIcon
+                aria-hidden="true"
+                className="hidden size-4 shrink-0 text-muted-foreground lg:block"
+              />
+            </Link>
+          </h2>
+          <p className="text-[13px] text-muted-foreground">
+            {accountCountLabel(team.accountCount)}
+          </p>
           {team.deactivated ? (
-            <DropdownMenuItem
-              className="h-11"
-              onClick={() => void changeState(true)}
-            >
-              <RotateCcwIcon aria-hidden="true" />
-              Réactiver
+            <StatusBadge tone="neutral" className="mt-1 self-start">
+              Désactivée
+            </StatusBadge>
+          ) : null}
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            disabled={!hydrated}
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-lg"
+                className="size-11 shrink-0"
+              />
+            }
+          >
+            <MoreHorizontalIcon aria-hidden="true" />
+            <span className="sr-only">
+              {`Actions pour l’équipe ${team.name}`}
+            </span>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuItem className="h-11" onClick={() => setEditing(true)}>
+              <PencilIcon aria-hidden="true" />
+              Modifier
             </DropdownMenuItem>
-          ) : (
-            <DropdownMenuItem
-              variant="destructive"
-              className="h-11"
-              onClick={() => setConfirming(true)}
-            >
-              <BanIcon aria-hidden="true" />
-              Désactiver
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+            {team.deactivated ? (
+              <DropdownMenuItem
+                className="h-11"
+                onClick={() => void changeState(true)}
+              >
+                <RotateCcwIcon aria-hidden="true" />
+                Réactiver
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                variant="destructive"
+                className="h-11"
+                onClick={() => setConfirming(true)}
+              >
+                <BanIcon aria-hidden="true" />
+                Désactiver
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      <TeamAccounts accounts={team.accounts} />
 
       <Dialog open={editing} onOpenChange={edit}>
         <DialogContent>
@@ -534,5 +539,36 @@ function TeamRow({ team, from }: { team: TeamSummary; from: string }) {
         onCancel={() => setConfirming(false)}
       />
     </li>
+  );
+}
+
+function TeamAccounts({ accounts }: { accounts: TeamAccountLink[] }) {
+  if (accounts.length === 0) {
+    return (
+      <p className="rounded-[10px] bg-muted px-2.5 py-2 text-sm text-muted-foreground">
+        Aucun compte rattaché.
+      </p>
+    );
+  }
+
+  return (
+    <ul className="grid gap-1.5">
+      {accounts.map((account) => (
+        <li
+          key={account.id}
+          className="flex min-h-11 items-center gap-2.5 rounded-[10px] bg-muted px-2.5 py-1.5"
+        >
+          <span
+            aria-hidden="true"
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold text-primary"
+          >
+            {initialsFor(account.name)}
+          </span>
+          <span className="min-w-0 flex-1 text-sm break-words">
+            {account.name}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { BackLink } from "@/components/back-link";
-import { ListFilterForm } from "@/components/list-filter-form";
 import { PageSkeleton } from "@/components/page-skeleton";
-import { Card, CardDescription, CardHeader } from "@/components/ui/card";
+import { RoundBackLink } from "@/components/round-back-link";
 import { requireAccess } from "@/lib/auth/session";
 import {
   hasActiveColourFilters,
@@ -21,24 +19,9 @@ export default function ColoursPage({
   searchParams,
 }: PageProps<"/portal/manage/colours">) {
   return (
-    <div className="grid gap-3">
-      <BackLink href="/portal/manage" label="Gestion" />
-      <Card>
-        <CardHeader>
-          <h1 className="font-heading text-xl font-semibold text-primary">
-            Couleurs
-          </h1>
-          <CardDescription>
-            Les couleurs proposées dans le catalogue, avec leur nuance. Une
-            couleur désactivée reste sur les costumes qui l’ont.
-          </CardDescription>
-        </CardHeader>
-      </Card>
-
-      <Suspense fallback={<PageSkeleton />}>
-        <Colours searchParams={searchParams} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<PageSkeleton />}>
+      <Colours searchParams={searchParams} />
+    </Suspense>
   );
 }
 
@@ -58,40 +41,37 @@ async function Colours({
     nextColourSortOrder(db),
   ]);
   const active = hasActiveColourFilters(filters);
+  // The list belongs to this render: a fresh read mounts a new one.
   const listKey = crypto.randomUUID();
 
   return (
-    <Card size="sm">
-      <div className="grid gap-3 px-4">
-        <ListFilterForm
-          key={JSON.stringify(filters)}
-          action="/portal/manage/colours"
-          search={filters.search}
-          searchPlaceholder="Nom de la couleur"
-          selects={[
-            {
-              name: "state",
-              label: "Statut",
-              value: filters.state === "active" ? "" : filters.state,
-              options: [
-                { value: "", label: "Actives" },
-                { value: "deactivated", label: "Désactivées" },
-                { value: "all", label: "Toutes" },
-              ],
-            },
-          ]}
-          active={active}
+    <div className="grid gap-4">
+      <header className="flex items-center gap-2.5">
+        <RoundBackLink
+          href="/portal/manage"
+          label="Retour à la gestion"
+          className="lg:hidden"
         />
-        <ColoursScreen
-          key={listKey}
-          initialItems={page.items}
-          initialNextCursor={page.nextCursor}
-          loadedPages={page.pages}
-          filters={filters}
-          nextSortOrder={nextSortOrder}
-          active={active}
-        />
-      </div>
-    </Card>
+        <div className="grid gap-1">
+          <h1 className="font-heading text-[26px] font-bold tracking-[-0.01em] text-primary lg:text-[28px]">
+            Couleurs
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Proposées sur les costumes et dans le filtre du catalogue. Une
+            couleur désactivée reste sur les costumes qui l’ont.
+          </p>
+        </div>
+      </header>
+
+      <ColoursScreen
+        key={listKey}
+        initialItems={page.items}
+        initialNextCursor={page.nextCursor}
+        loadedPages={page.pages}
+        filters={filters}
+        nextSortOrder={nextSortOrder}
+        active={active}
+      />
+    </div>
   );
 }

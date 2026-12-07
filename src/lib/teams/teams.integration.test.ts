@@ -147,7 +147,16 @@ describe("what an admin does with teams", () => {
 
     expect(team.name).toBe("Poussines");
     expect(await listTeams(db)).toEqual([
-      { id: team.id, name: "Poussines", deactivated: false, accountCount: 2 },
+      {
+        id: team.id,
+        name: "Poussines",
+        deactivated: false,
+        accountCount: 2,
+        accounts: expect.arrayContaining([
+          { id: first.id, name: first.name },
+          { id: second.id, name: second.name },
+        ]),
+      },
     ]);
   });
 
@@ -223,7 +232,16 @@ describe("what an admin does with teams", () => {
 
     // An admin can book for a team like a coach (docs/DECISIONS.md, 049).
     expect(await listTeams(db)).toEqual([
-      { id: team.id, name: "Poussines", deactivated: false, accountCount: 2 },
+      {
+        id: team.id,
+        name: "Poussines",
+        deactivated: false,
+        accountCount: 2,
+        accounts: expect.arrayContaining([
+          { id: coach.id, name: coach.name },
+          { id: promoted.id, name: promoted.name },
+        ]),
+      },
     ]);
   });
 
@@ -269,6 +287,7 @@ describe("what an admin does with teams", () => {
       name: "Poussines",
       deactivated: true,
       accountCount: 1,
+      accounts: [{ id: coach.id, name: coach.name }],
     });
 
     expect(
@@ -355,6 +374,7 @@ describe("linking coaches from a team", () => {
       name: "Poussines",
       deactivated: false,
       accountCount: 0,
+      accounts: [],
     });
   });
 
@@ -705,6 +725,39 @@ describe("the teams list pages", () => {
     ]);
     const downloaded = [...first.items, ...second.items].map(({ id }) => id);
     expect(new Set(downloaded).size).toBe(downloaded.length);
+  });
+
+  test("names the team's active accounts and counts its reservations", async () => {
+    const active = await createCoach(db);
+    const inactive = await createCoach(db);
+    await db.user.update({
+      where: { id: inactive.id },
+      data: { deactivatedAt: new Date() },
+    });
+    const team = await createTeam(db, {
+      name: "Poussines comptes",
+      coachIds: [active.id, inactive.id],
+    });
+    await createReservation(db, active.id, { teamName: team.name });
+
+    const page = await readTeamsPages(db, parseTeamFilters({}));
+    expect(page.items).toMatchObject([
+      {
+        id: team.id,
+        accountCount: 1,
+        accounts: [{ id: active.id, name: active.name }],
+      },
+    ]);
+    // The header counts what can still book for the team, and every
+    // reservation it made (docs/DECISIONS.md, 047).
+    expect(await findTeamSummary(db, team.id)).toMatchObject({
+      accountCount: 1,
+      reservationCount: 1,
+    });
+    expect(await findTeam(db, team.id)).toMatchObject({
+      accountCount: 1,
+      reservationCount: 1,
+    });
   });
 
   test("searches by name and filters by state", async () => {

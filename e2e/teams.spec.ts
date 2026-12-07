@@ -43,6 +43,10 @@ async function findTeam(page: Page, name: string) {
     .getByRole("button", { name: "Rechercher" })
     .filter({ visible: true })
     .click();
+  // The list is a client navigation: let its fresh render settle before the
+  // caller types into the add form, which a late render would replace.
+  await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe(name);
+  await page.waitForLoadState("networkidle");
   const found = teamRow(page, name);
   await expect(found).toBeVisible();
   return found;
@@ -62,13 +66,24 @@ async function openTeams(page: Page) {
   await expect(heading(page, "Équipes")).toBeVisible();
 }
 
+// The add form sits above the list, on the board's own row.
+function addTeamForm(page: Page) {
+  return main(page)
+    .locator("form")
+    .filter({ visible: true })
+    .filter({ has: page.getByPlaceholder("Nouvelle équipe") });
+}
+
 async function createTeam(page: Page, name: string) {
-  await expect(dialog(page)).toBeHidden();
-  await main(page).getByRole("button", { name: "Ajouter une équipe" }).click();
-  const form = dialog(page);
-  await form.getByLabel("Nom de l’équipe").fill(name);
-  await form.getByRole("button", { name: "Créer l’équipe" }).click();
-  await expect(dialog(page)).toBeHidden();
+  const form = addTeamForm(page);
+  const field = form.getByPlaceholder("Nouvelle équipe");
+  await field.fill(name);
+  await form.getByRole("button", { name: "Ajouter l’équipe" }).click();
+  // The action refreshes the screen: wait for the fresh form, not for a toast
+  // that a previous creation may already have left in the stack.
+  await expect(
+    addTeamForm(page).getByPlaceholder("Nouvelle équipe"),
+  ).toHaveValue("");
   await expect(toast(page, "Équipe créée.").last()).toBeVisible();
   await findTeam(page, name);
 }
@@ -551,6 +566,77 @@ test("a team's coach search keeps the teams list it came from", async ({
   ).toHaveCount(25);
 });
 
+test("a team's reservations are read newest first, by pages, and open the reservation", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const coach = await accounts.newUser();
+  const team = await accounts.newTeam({
+    name: `Poussines réservations ${token}`,
+    coachIds: [coach.id],
+  });
+  const model = await accounts.client.costumeModel.create({
+    data: { name: `Tutus équipe ${token}`, category: "BOTTOM" },
+  });
+  const variant = await accounts.client.variant.create({
+    data: {
+      costumeModelId: model.id,
+      sizeValue: "7",
+      sizeType: "AGE",
+      sortOrder: 0,
+      totalQty: 30,
+      availableQty: 30,
+    },
+  });
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  const base = Date.parse("2026-05-01T10:00:00Z");
+  const reservations = [];
+  for (let index = 0; index < 22; index += 1) {
+    reservations.push(
+      await accounts.client.reservation.create({
+        data: {
+          coachId: coach.id,
+          teamId: team.id,
+          teamName: team.name,
+          submissionId: randomUUID(),
+          confirmationResult: {},
+          createdAt: new Date(base + index * 60_000),
+          lines: { create: [{ variantId: variant.id, quantity: 1 }] },
+        },
+      }),
+    );
+  }
+  const newest = reservations[reservations.length - 1];
+
+  await signIn(page, admin);
+  await page.goto(`/portal/manage/teams/${team.id}`);
+  await expect(heading(page, team.name)).toBeVisible();
+  const rows = main(page)
+    .locator("[data-team-reservation]")
+    .filter({ visible: true });
+  await expect(rows).toHaveCount(20);
+  await expect(rows.first()).toHaveAttribute(
+    "data-team-reservation",
+    newest.id,
+  );
+
+  // The second page restores both lists: the accounts stay on their page and
+  // the reservations keep their own count in `pr` (docs/DECISIONS.md, 044).
+  // Scrolling to the end is what loads the next page: a click on « Voir plus »
+  // would race the skeleton that the load itself puts over the link (L42).
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect.poll(() => new URL(page.url()).searchParams.get("pr")).toBe("2");
+  await expect(rows).toHaveCount(22);
+
+  await rows.first().click();
+  await expect(page).toHaveURL(
+    new RegExp(`/portal/manage/reservations/${newest.id}$`),
+  );
+  await expect(heading(page, team.name)).toBeVisible();
+  await expectNoSidewaysScroll(page);
+});
+
 test("a filter typed right after a creation keeps its text", async ({
   page,
   accounts,
@@ -564,12 +650,12 @@ test("a filter typed right after a creation keeps its text", async ({
   // Creating a team and typing in the filter at once: a smoke check that the
   // typed term and the new row survive the save, not a test of the
   // close-in-transition gap, which is one React frame too short to step into.
-  await expect(dialog(page)).toBeHidden();
-  await main(page).getByRole("button", { name: "Ajouter une équipe" }).click();
-  await dialog(page).getByLabel("Nom de l’équipe").fill(name);
-  await dialog(page).getByRole("button", { name: "Créer l’équipe" }).click();
+  await addTeamForm(page).getByPlaceholder("Nouvelle équipe").fill(name);
+  await addTeamForm(page)
+    .getByRole("button", { name: "Ajouter l’équipe" })
+    .click();
+  await expect(toast(page, "Équipe créée.").last()).toBeVisible();
 
-  await expect(dialog(page)).toBeHidden();
   const filter = main(page)
     .getByPlaceholder("Nom de l’équipe")
     .filter({ visible: true });

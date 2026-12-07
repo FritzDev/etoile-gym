@@ -80,19 +80,24 @@ async function openColours(page: Page) {
   await expect(heading(page, "Couleurs")).toBeVisible();
 }
 
-async function openNewColour(page: Page) {
-  await expect(dialog(page)).toBeHidden();
-  await main(page).getByRole("button", { name: "Ajouter une couleur" }).click();
-  return dialog(page);
+// The add form sits above the list, on the board's own row.
+function openNewColour(page: Page) {
+  return main(page)
+    .locator("form")
+    .filter({ visible: true })
+    .filter({ has: page.getByPlaceholder("Nouvelle couleur") });
 }
 
 async function createColour(page: Page, name: string, hex: string) {
-  const form = await openNewColour(page);
+  const form = openNewColour(page);
   await form.getByLabel("Nom de la couleur").fill(name);
   await form.getByLabel("Nuance").fill(hex);
-  await form.getByLabel("Ordre").fill("30");
-  await form.getByRole("button", { name: "Créer la couleur" }).click();
-  await expect(dialog(page)).toBeHidden();
+  await form.getByRole("button", { name: "Ajouter la couleur" }).click();
+  // The action refreshes the screen: wait for the fresh form, not for a toast
+  // that a previous creation may already have left in the stack.
+  await expect(openNewColour(page).getByLabel("Nom de la couleur")).toHaveValue(
+    "",
+  );
   await expect(toast(page, "Couleur créée.").last()).toBeVisible();
   await findColour(page, name);
 }
@@ -261,17 +266,15 @@ test("the creation form starts again from the default swatch", async ({
   await createColour(page, first, "#ff7f50");
   await closeToasts(page);
 
-  // The swatch is React state inside the dialog, so the form must start again
-  // from the default when it is opened anew.
-  const form = await openNewColour(page);
+  // The swatch is React state beside the form, so the row must start again
+  // from the default once a colour is created.
+  const form = openNewColour(page);
   await expect(form.getByLabel("Nuance")).toHaveValue("#000000");
   await expect(form.getByLabel("Nom de la couleur")).toHaveValue("");
 
   // Creating again without touching the swatch uses the default one.
   await form.getByLabel("Nom de la couleur").fill(second);
-  await form.getByLabel("Ordre").fill("30");
-  await form.getByRole("button", { name: "Créer la couleur" }).click();
-  await expect(dialog(page)).toBeHidden();
+  await form.getByRole("button", { name: "Ajouter la couleur" }).click();
   await expect(toast(page, "Couleur créée.").last()).toBeVisible();
   expect(
     await accounts.client.colour.findFirstOrThrow({ where: { name: second } }),
@@ -443,12 +446,11 @@ test("a filter typed right after a save keeps its text", async ({
   // typed term and the new row survive the save. It does not discriminate the
   // close-in-transition fix, whose gap is one React frame; the pending guard in
   // ConfirmDialog is the behaviour that has a test failing without its fix.
-  const form = await openNewColour(page);
+  const form = openNewColour(page);
   await form.getByLabel("Nom de la couleur").fill(name);
-  await form.getByLabel("Ordre").fill("30");
-  await form.getByRole("button", { name: "Créer la couleur" }).click();
+  await form.getByRole("button", { name: "Ajouter la couleur" }).click();
+  await expect(toast(page, "Couleur créée.").last()).toBeVisible();
 
-  await expect(dialog(page)).toBeHidden();
   const filter = main(page)
     .getByPlaceholder("Nom de la couleur")
     .filter({ visible: true });
