@@ -108,7 +108,14 @@ export const test = base.extend<{ clientIp: string }, { accounts: Accounts }>({
 export async function fillSignIn(page: Page, email: string, password: string) {
   await page.getByLabel("Adresse e-mail").fill(email);
   await page.getByLabel("Mot de passe", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Se connecter" }).click();
+  const submit = page.getByRole("button", { name: "Se connecter" });
+  // An activation's arrival toast sits over this button on a phone, and its
+  // entry animation can take the pointerup, leaving the form unsent: dispatch
+  // the button's own click, which the moving overlay cannot take
+  // (docs/lessons-learned.md, L29). Enabled also means hydrated: the button is
+  // disabled until then.
+  await expect(submit).toBeEnabled();
+  await submit.dispatchEvent("click");
 }
 
 export async function signIn(
