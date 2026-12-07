@@ -8,7 +8,3 @@
 CREATE INDEX "Reservation_hub_pending_idx"
   ON "Reservation" ("createdAt", "id")
   WHERE "status" IN ('RESERVED', 'CHECKED_OUT');
-
--- The hub's counter counts the same lines as the losses list. The existing
--- ReservationLine_losses_idx already carries that predicate; the count adds
--- removedAt IS NULL, which the index keeps as a filter, not a column.

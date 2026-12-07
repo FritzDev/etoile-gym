@@ -43,7 +43,7 @@ async function Manage() {
 
   return (
     <div className="grid gap-3">
-      <header className="flex items-start justify-between gap-3 lg:items-center">
+      <header className="flex flex-wrap items-start justify-between gap-3 lg:flex-nowrap lg:items-center">
         <div className="flex min-w-0 items-center gap-2.5">
           <Link
             href="/portal"
@@ -84,7 +84,7 @@ function Counters({ counters }: { counters: ManageCounters }) {
   }[] = [
     {
       key: "reserved",
-      href: "/portal/manage/reservations?status=RESERVED",
+      href: "/portal/manage/reservations",
       label: "À remettre",
       tag: "Réservé",
       tone: reservationStatusTones.RESERVED,

@@ -27,8 +27,6 @@ const sections = (page: Page) =>
 
 const day = 24 * 60 * 60 * 1000;
 
-// The same partial loss the losses list shows: a returned reservation whose
-// line did not all come back.
 async function setBookingWindow(
   accounts: Accounts,
   {
@@ -114,7 +112,7 @@ test("the phone layout shows the counters, the booking chip and the three sectio
   page,
   accounts,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 360, height: 740 });
   const admin = await accounts.newUser({ role: "ADMIN" });
   await setBookingWindow(accounts);
   const expected = await expectedCounters(accounts);
@@ -123,7 +121,7 @@ test("the phone layout shows the counters, the booking chip and the three sectio
 
   // The counters are counted by the database and each opens its list.
   for (const [key, href] of [
-    ["reserved", "/portal/manage/reservations?status=RESERVED"],
+    ["reserved", "/portal/manage/reservations"],
     ["checked-out", "/portal/manage/reservations?status=CHECKED_OUT"],
     ["returned", "/portal/manage/reservations?status=RETURNED"],
     ["losses", "/portal/manage/losses"],
@@ -149,11 +147,12 @@ test("the phone layout shows the counters, the booking chip and the three sectio
     main(page).getByRole("link", { name: "Réservations fermées" }),
   ).toBeVisible();
 
-  // A period that opens later says when, without making the header too wide.
-  const opening = new Date(Date.now() + 2 * day);
+  // A period that opens later says when, without making the header too wide:
+  // the longest month, on the narrowest phone.
+  const opening = new Date("2027-09-29T10:00:00Z");
   await setBookingWindow(accounts, {
     opensAt: opening,
-    closesAt: new Date(Date.now() + 4 * day),
+    closesAt: new Date(opening.getTime() + 2 * day),
   });
   await page.reload();
   await expect(
@@ -291,7 +290,7 @@ test("the computer layout lists the reservations that still need an action", asy
   expect(expected.losses).toBeGreaterThan(0);
   expect(expected.returned).toBeGreaterThan(0);
   for (const [key, href] of [
-    ["reserved", "/portal/manage/reservations?status=RESERVED"],
+    ["reserved", "/portal/manage/reservations"],
     ["checked-out", "/portal/manage/reservations?status=CHECKED_OUT"],
     ["returned", "/portal/manage/reservations?status=RETURNED"],
     ["losses", "/portal/manage/losses"],
@@ -353,17 +352,19 @@ test("each counter opens its list with the matching filter", async ({
   const admin = await accounts.newUser({ role: "ADMIN" });
   await readyManage(page, admin);
 
-  for (const [key, status] of [
-    ["reserved", "RESERVED"],
-    ["checked-out", "CHECKED_OUT"],
-    ["returned", "RETURNED"],
+  for (const [key, status, url] of [
+    ["reserved", "RESERVED", "/portal/manage/reservations"],
+    [
+      "checked-out",
+      "CHECKED_OUT",
+      "/portal/manage/reservations?status=CHECKED_OUT",
+    ],
+    ["returned", "RETURNED", "/portal/manage/reservations?status=RETURNED"],
   ] as const) {
     await openManage(page);
     await counter(page, key).click();
     await expect(heading(page, "Réservations")).toBeVisible();
-    await expect(page).toHaveURL(
-      `/portal/manage/reservations?status=${status}`,
-    );
+    await expect(page).toHaveURL(url);
     await expect(
       main(page).getByLabel("Statut").filter({ visible: true }),
     ).toHaveValue(status);
