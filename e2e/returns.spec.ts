@@ -69,7 +69,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
     where: { id: coach.id },
     data: { name: coachName },
   });
-  const team = await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
+  await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
   const admin = await accounts.newUser({ role: "ADMIN" });
 
   // Booking, through the basket as a coach does it.
@@ -87,8 +87,8 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   await expect(
     main(page).getByRole("heading", { level: 1, name: "Panier" }),
   ).toBeVisible();
-  await page.getByLabel("Équipe", { exact: true }).selectOption(team.id);
-  await page.getByRole("button", { name: "Confirmer le panier" }).click();
+  await main(page).getByRole("radio", { name: teamName, exact: true }).check();
+  await page.getByRole("button", { name: "Confirmer la réservation" }).click();
   await expect(main(page).locator('[data-result="booked"]')).toBeVisible();
   const reservation = await accounts.client.reservation.findFirstOrThrow({
     where: { teamName, coachId: coach.id },
