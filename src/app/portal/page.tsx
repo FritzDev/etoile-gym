@@ -24,8 +24,10 @@ import {
 export const metadata: Metadata = { title: "Accueil" };
 
 // One read per request, shared by the tile and the cards below. Each region
-// keeps its own Suspense boundary, so a slow or failed read only holds its own
-// part (docs/DECISIONS.md, 021).
+// keeps its own Suspense boundary, so a slow read only holds its own part; a
+// read that fails shows the portal's error screen, which keeps the header and
+// menu — and so the catalogue and the basket — around it (docs/DECISIONS.md,
+// 021).
 const readHomeReservations = cache((coachId: string) =>
   readMyReservationsHome(db, { coachId }),
 );
@@ -48,8 +50,8 @@ async function PortalHome() {
       <HomeGreeting name={user.name} />
 
       <div className="grid gap-4 lg:grid-cols-3 lg:items-stretch lg:gap-5">
-        {/* Its own read, so a slow or failed query does not hold the greeting,
-            the basket tile or the card's links. */}
+        {/* Its own read, so a slow query does not hold the greeting, the basket
+            tile or the card's links. */}
         <Suspense
           fallback={<HomeBookingWindowSkeleton className="lg:col-span-2" />}
         >
