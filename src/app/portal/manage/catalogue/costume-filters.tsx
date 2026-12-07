@@ -73,9 +73,8 @@ export function CostumeFilters({
 
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isPending) {
-      return;
-    }
+    // A submission during a slow navigation is not dropped: the later
+    // navigation supersedes the one still in flight.
     navigate({
       search: term.trim(),
       category: filters.category,
@@ -85,9 +84,6 @@ export function CostumeFilters({
 
   // A select sends its form as soon as it changes: one tap, not two.
   function applyState(value: string) {
-    if (isPending) {
-      return;
-    }
     setState(value);
     navigate({
       search: term.trim(),

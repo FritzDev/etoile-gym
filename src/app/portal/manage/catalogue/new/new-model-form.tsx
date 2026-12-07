@@ -230,12 +230,6 @@ export function NewModelForm({
     if (pending || !form.current) {
       return;
     }
-    // Enter in a size field adds that size; the browser must not send the
-    // whole form from there.
-    if (document.activeElement?.closest("[data-size-fields]")) {
-      addSize();
-      return;
-    }
     // On a phone, Enter on the first steps moves on instead of creating a
     // partial costume.
     if (!desktop && step < 3) {
@@ -516,7 +510,6 @@ export function NewModelForm({
                   otherwise ignore the key. */}
               {/* biome-ignore lint/a11y/noStaticElementInteractions: the fields forward Enter to the button beside them; the wrapper is not itself a control. */}
               <div
-                data-size-fields
                 onKeyDown={(event) => {
                   if (event.key !== "Enter") {
                     return;
