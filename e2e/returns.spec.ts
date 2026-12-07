@@ -280,6 +280,24 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
       "Manquant ou abîmé",
     );
     await expectNoSidewaysScroll(page);
+
+    // A search re-renders the lines, not the reading chosen above.
+    await main(page)
+      .getByRole("button", { name: "Rechercher" })
+      .filter({ visible: true })
+      .click();
+    await expect(byTeam).toHaveAttribute("aria-pressed", "true");
+    await expect(teamRow).toHaveCount(1);
+
+    // Below 1024 px the switch is gone, so the cards by costume come back:
+    // the phone never shows by-team rows without a way out of them.
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 740 });
+    await expect(teamRow).toBeHidden();
+    await expect(loss).toBeVisible();
+    if (viewport) {
+      await page.setViewportSize(viewport);
+    }
   }
 
   // The coach sees the same history on their own reservations.

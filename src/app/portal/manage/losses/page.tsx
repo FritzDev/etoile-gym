@@ -10,7 +10,7 @@ import {
   parseLossFilters,
   readLossesPages,
 } from "@/lib/reservations/returns";
-import { LossesList } from "./losses-list";
+import { LossesScreen } from "./losses-list";
 
 // Without the name: titles stay in the history of a shared phone.
 export const metadata: Metadata = { title: "Manquants ou abîmés" };
@@ -23,7 +23,7 @@ export default function LossesPage({
       <header className="grid gap-2">
         <div className="flex items-start gap-3">
           <span className="lg:hidden">
-            <RoundBackLink href="/portal/manage" label="Retour à la gestion" />
+            <RoundBackLink href="/portal/manage" label="Gestion" />
           </span>
           <h1 className="min-w-0 font-heading text-[22px] font-bold tracking-tight text-primary lg:text-[28px]">
             Manquants ou abîmés
@@ -55,12 +55,13 @@ async function Losses({
   const pageCount = parsePageNumber(params.p);
   const page = await readLossesPages(db, filters, pageCount);
   const active = hasActiveLossFilters(filters);
-  // The list belongs to this render: a fresh read mounts a new one.
-  const listKey = crypto.randomUUID();
+  // The lines belong to this render: a fresh read mounts new ones. The search
+  // and the chosen reading stay, since they are not keyed.
+  const renderKey = crypto.randomUUID();
 
   return (
-    <LossesList
-      key={listKey}
+    <LossesScreen
+      renderKey={renderKey}
       initialItems={page.items}
       initialNextCursor={page.nextCursor}
       loadedPages={page.pages}

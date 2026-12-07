@@ -3,47 +3,124 @@
 import { cn } from "cn";
 import { ChevronRightIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import {
-  type FormEvent,
-  useEffect,
-  useId,
-  useState,
-  useTransition,
-} from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useListNavigation } from "@/components/use-list-navigation";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
 import { formatDateTime } from "@/lib/core/dates";
 import { listHref } from "@/lib/core/list-url";
 import {
   groupLossesByCostume,
   groupLossesByTeam,
-  missingPiecesLabel,
-  sizeListLabel,
-  teamLossDetail,
 } from "@/lib/reservations/loss-groups";
 import type { LossFilters, LossPageItem } from "@/lib/reservations/returns";
 import { ListMore, useListPages } from "../../list-pages";
 import { loadLossesPage } from "../../list-pages.actions";
+import {
+  missingPiecesLabel,
+  sizeListLabel,
+  teamLossDetail,
+} from "./loss-labels";
 
 const base = "/portal/manage/losses";
 
 type View = "costume" | "team";
 
-export function LossesList({
+export function LossesScreen({
+  renderKey,
   initialItems,
   initialNextCursor,
   loadedPages,
   filters,
   active,
 }: {
+  // The server's render: the keyed lines below belong to it, while the search
+  // and the chosen reading stay mounted across renders.
+  renderKey: string;
   initialItems: LossPageItem[];
   initialNextCursor: string | null;
   loadedPages: number;
   filters: LossFilters;
   active: boolean;
+}) {
+  // The computer offers both readings of the same lines; the phone keeps the
+  // board's cards by costume. The choice lives here, not in the keyed list: a
+  // search must not drop it.
+  const [view, setView] = useState<View>("costume");
+
+  return (
+    <div className="grid gap-3 lg:gap-4">
+      <div className="flex flex-wrap items-center gap-2 lg:gap-3">
+        <LossSearch search={filters.search} active={active} />
+        <ViewSwitch view={view} onChange={setView} />
+      </div>
+
+      <LossesLines
+        key={renderKey}
+        initialItems={initialItems}
+        initialNextCursor={initialNextCursor}
+        loadedPages={loadedPages}
+        filters={filters}
+        active={active}
+        view={view}
+      />
+    </div>
+  );
+}
+
+function ViewSwitch({
+  view,
+  onChange,
+}: {
+  view: View;
+  onChange: (view: View) => void;
+}) {
+  return (
+    <fieldset
+      aria-label="Regroupement"
+      className="hidden min-w-0 items-center gap-1 rounded-xl bg-secondary p-1 lg:flex"
+    >
+      {(
+        [
+          ["costume", "Par costume"],
+          ["team", "Par équipe"],
+        ] as const
+      ).map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={view === value}
+          onClick={() => onChange(value)}
+          className={cn(
+            "inline-flex min-h-11 items-center rounded-lg px-3 text-[13px] font-semibold focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+            view === value
+              ? "bg-card text-primary shadow-sm"
+              : "text-muted-foreground hover:text-primary",
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+function LossesLines({
+  initialItems,
+  initialNextCursor,
+  loadedPages,
+  filters,
+  active,
+  view,
+}: {
+  initialItems: LossPageItem[];
+  initialNextCursor: string | null;
+  loadedPages: number;
+  filters: LossFilters;
+  active: boolean;
+  view: View;
 }) {
   const query = { q: filters.search || undefined };
   const href = (page: number) => listHref(base, query, page);
@@ -56,42 +133,9 @@ export function LossesList({
     storageKey: `losses:${JSON.stringify(query)}`,
     failedMessage: "La suite des manquants n’a pas pu se charger.",
   });
-  // The computer offers both readings of the same lines; the phone keeps the
-  // board's cards by costume.
-  const [view, setView] = useState<View>("costume");
 
   return (
-    <div className="grid gap-3 lg:gap-4">
-      <div className="flex flex-wrap items-center gap-2 lg:gap-3">
-        <LossSearch search={filters.search} active={active} />
-        <fieldset
-          aria-label="Regroupement"
-          className="hidden min-w-0 items-center gap-1 rounded-xl bg-secondary p-1 lg:flex"
-        >
-          {(
-            [
-              ["costume", "Par costume"],
-              ["team", "Par équipe"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={view === value}
-              onClick={() => setView(value)}
-              className={cn(
-                "inline-flex min-h-11 items-center rounded-lg px-3 text-[13px] font-semibold focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                view === value
-                  ? "bg-card text-primary shadow-sm"
-                  : "text-muted-foreground hover:text-primary",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </fieldset>
-      </div>
-
+    <>
       <p className="px-1 text-sm text-muted-foreground" aria-live="polite">
         {list.items.length} ligne{list.items.length > 1 ? "s" : ""}
         {list.nextCursor === null ? "" : " affichées"}
@@ -99,21 +143,30 @@ export function LossesList({
 
       {list.items.length === 0 ? (
         <EmptyState active={active} />
-      ) : view === "costume" ? (
-        <CostumeGroups items={list.items} />
       ) : (
-        <TeamGroups items={list.items} />
+        <>
+          {/* « Par équipe » only exists from lg up: below that the switch is
+              hidden, so the cards by costume must show whatever was chosen
+              (docs/design/redesign/README.md, Losses). */}
+          <div className={cn(view === "team" && "lg:hidden")}>
+            <CostumeGroups items={list.items} />
+          </div>
+          {view === "team" ? (
+            <div className="hidden lg:block">
+              <TeamGroups items={list.items} />
+            </div>
+          ) : null}
+        </>
       )}
 
       <ListMore list={list} nextHref={href(list.pages + 1)} />
-    </div>
+    </>
   );
 }
 
 function LossSearch({ search, active }: { search: string; active: boolean }) {
-  const router = useRouter();
   const id = useId();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, navigate } = useListNavigation();
   // The field follows the address: « Tout effacer » and the back button must
   // not leave a term the list no longer has (docs/lessons-learned.md, L52).
   const [term, setTerm] = useState(search);
@@ -130,19 +183,7 @@ function LossSearch({ search, active }: { search: string; active: boolean }) {
       params.set("q", value);
     }
     const query = params.toString();
-    const href = query === "" ? base : `${base}?${query}`;
-    // Applying the same search is no navigation for the router: ask for a
-    // fresh read so a return transition can still happen
-    // (docs/lessons-learned.md, L36).
-    const current = new URL(window.location.href);
-    current.searchParams.delete("p");
-    const same = `${current.pathname}${current.search}` === href;
-    startTransition(() => {
-      router.replace(href);
-      if (same) {
-        router.refresh();
-      }
-    });
+    navigate(query === "" ? base : `${base}?${query}`);
   }
 
   return (
@@ -223,10 +264,7 @@ function CostumeGroups({ items }: { items: LossPageItem[] }) {
   return (
     <ul className="grid items-start gap-3 lg:grid-cols-2 lg:gap-4 xl:grid-cols-3">
       {groupLossesByCostume(items).map((group) => (
-        <li
-          key={group.costumeModelName}
-          data-loss-group={group.costumeModelName}
-        >
+        <li key={group.costumeModelId} data-loss-group={group.costumeModelName}>
           <article className="grid gap-3 rounded-2xl border border-border bg-card p-3.5 lg:p-4">
             <div className="flex items-start gap-3">
               <span
@@ -263,7 +301,7 @@ function TeamGroups({ items }: { items: LossPageItem[] }) {
     <ul className="overflow-hidden rounded-2xl border border-border bg-card">
       {groupLossesByTeam(items).map((group) => (
         <li
-          key={group.teamName}
+          key={group.teamId}
           data-loss-team={group.teamName}
           className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-3 last:border-b-0"
         >

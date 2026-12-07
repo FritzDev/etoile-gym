@@ -29,7 +29,7 @@ async function BookingWindowSettings() {
     <div className="grid gap-4 lg:max-w-[60rem] lg:gap-5">
       <header className="flex items-start gap-3">
         <span className="lg:hidden">
-          <RoundBackLink href="/portal/manage" label="Retour à la gestion" />
+          <RoundBackLink href="/portal/manage" label="Gestion" />
         </span>
         <div className="grid min-w-0 gap-1">
           <h1 className="font-heading text-[22px] font-bold tracking-tight text-primary lg:text-[28px]">

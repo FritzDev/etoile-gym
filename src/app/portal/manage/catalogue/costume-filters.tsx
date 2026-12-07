@@ -3,10 +3,10 @@
 import { cn } from "cn";
 import { SearchIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { type FormEvent, useId, useState, useTransition } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useListNavigation } from "@/components/use-list-navigation";
 import type { ModelFilters } from "@/lib/catalogue/catalogue";
 import { categories, categoryLabels } from "@/lib/catalogue/costume-labels";
 import { listHref } from "@/lib/core/list-url";
@@ -32,9 +32,8 @@ export function CostumeFilters({
   filters: ModelFilters;
   active: boolean;
 }) {
-  const router = useRouter();
   const id = useId();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, navigate: navigateToList } = useListNavigation();
   // The fields follow the address they last applied: a chip or a cleared link
   // changes the filters, and the field must not keep the old value
   // (docs/lessons-learned.md, L52). The component is not keyed on the filters,
@@ -58,17 +57,7 @@ export function CostumeFilters({
   }
 
   function navigate(next: ModelFilters) {
-    const href = listHref(base, queryOf(next), 1);
-    const same =
-      next.search === filters.search &&
-      next.category === filters.category &&
-      next.state === filters.state;
-    startTransition(() => {
-      router.replace(href);
-      if (same) {
-        router.refresh();
-      }
-    });
+    navigateToList(listHref(base, queryOf(next), 1));
   }
 
   function apply(event: FormEvent<HTMLFormElement>) {

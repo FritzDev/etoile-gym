@@ -3,14 +3,8 @@
 import { cn } from "cn";
 import { SearchIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import {
-  type FormEvent,
-  useEffect,
-  useId,
-  useState,
-  useTransition,
-} from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
+import { useListNavigation } from "@/components/use-list-navigation";
 import type { Role } from "@/generated/prisma/enums";
 import type {
   AccountFilters,
@@ -70,9 +64,8 @@ export function AccountFiltersForm({
   variant: "phone" | "desktop";
   filters: AccountFilters;
 }) {
-  const router = useRouter();
   const id = useId();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, navigate } = useListNavigation();
   // The field shows what is typed, but follows the address: a new search, or a
   // link that drops the term (« Tout effacer », back), sets it again instead
   // of leaving a term the list no longer has (docs/lessons-learned.md, L52).
@@ -99,18 +92,7 @@ export function AccountFiltersForm({
       params.set("state", state);
     }
     const query = params.toString();
-    const href = query === "" ? base : `${base}?${query}`;
-    // The list adds `p` itself: applying filters starts again at the first page,
-    // and applying the same ones asks for a fresh read (lessons learned, L36).
-    const current = new URL(window.location.href);
-    current.searchParams.delete("p");
-    const same = `${current.pathname}${current.search}` === href;
-    startTransition(() => {
-      router.replace(href);
-      if (same) {
-        router.refresh();
-      }
-    });
+    navigate(query === "" ? base : `${base}?${query}`);
   }
 
   const searchField = (

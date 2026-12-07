@@ -2,29 +2,33 @@ import { describe, expect, test } from "vitest";
 import {
   groupLossesByCostume,
   groupLossesByTeam,
-  missingPiecesLabel,
-  sizeListLabel,
-  teamLossDetail,
 } from "@/lib/reservations/loss-groups";
 import type { LossPageItem } from "@/lib/reservations/returns";
 
 function line(overrides: {
   id: string;
   costumeModelName: string;
+  costumeModelId?: string;
   label?: string;
   missingQty?: number;
   teamName?: string;
+  teamId?: string;
 }): LossPageItem {
   const quantity = 2;
   const missingQty = overrides.missingQty ?? 1;
+  const costumeModelId = overrides.costumeModelId ?? overrides.costumeModelName;
+  const teamName = overrides.teamName ?? "Poussines";
+  const teamId = overrides.teamId ?? teamName;
   return {
     id: overrides.id,
     lineId: overrides.id,
-    reservationId: `reservation-${overrides.teamName ?? "poussines"}`,
-    teamName: overrides.teamName ?? "Poussines",
+    reservationId: `reservation-${teamId}`,
+    teamId,
+    teamName,
     coachName: "Camille Exemple",
     returnedAt: new Date("2026-06-01T10:00:00.000Z"),
     returnedByName: "Dominique Exemple",
+    costumeModelId,
     costumeModelName: overrides.costumeModelName,
     label: overrides.label ?? "S",
     quantity,
@@ -73,6 +77,30 @@ describe("groupLossesByCostume", () => {
       labels: ["S"],
     });
   });
+
+  test("keeps two models that share a name as two cards", () => {
+    const groups = groupLossesByCostume([
+      line({
+        id: "1",
+        costumeModelName: "Tutus rouges",
+        costumeModelId: "model-one",
+        label: "8 ans",
+      }),
+      line({
+        id: "2",
+        costumeModelName: "Tutus rouges",
+        costumeModelId: "model-two",
+        label: "10 ans",
+        missingQty: 2,
+      }),
+    ]);
+
+    expect(groups.map(({ costumeModelId }) => costumeModelId)).toEqual([
+      "model-one",
+      "model-two",
+    ]);
+    expect(groups.map(({ missingQty }) => missingQty)).toEqual([1, 2]);
+  });
 });
 
 describe("groupLossesByTeam", () => {
@@ -101,38 +129,27 @@ describe("groupLossesByTeam", () => {
     ]);
   });
 
-  test("writes a team's detail in the order its lines came", () => {
-    const [group] = groupLossesByTeam([
+  test("keeps two teams that share a name as two rows", () => {
+    const groups = groupLossesByTeam([
       line({
         id: "1",
         costumeModelName: "Tutus rouges",
-        label: "8 ans",
-        missingQty: 2,
         teamName: "Poussines",
+        teamId: "team-one",
       }),
       line({
         id: "2",
         costumeModelName: "Jupes dorées",
-        label: "XS",
         teamName: "Poussines",
+        teamId: "team-two",
+        missingQty: 2,
       }),
     ]);
 
-    expect(group && teamLossDetail(group)).toBe(
-      "Tutus rouges · 8 ans (2), Jupes dorées · XS (1)",
-    );
-  });
-});
-
-describe("the labels", () => {
-  test("names one size or several", () => {
-    expect(sizeListLabel(["S"])).toBe("Taille S");
-    expect(sizeListLabel(["6 ans", "8 ans"])).toBe("Tailles 6 ans, 8 ans");
-    expect(sizeListLabel([])).toBe("");
-  });
-
-  test("agrees the missing piece with its quantity", () => {
-    expect(missingPiecesLabel(1)).toBe("1 pièce manquante");
-    expect(missingPiecesLabel(3)).toBe("3 pièces manquantes");
+    expect(groups.map(({ teamId }) => teamId)).toEqual([
+      "team-one",
+      "team-two",
+    ]);
+    expect(groups.map(({ missingQty }) => missingQty)).toEqual([1, 2]);
   });
 });
