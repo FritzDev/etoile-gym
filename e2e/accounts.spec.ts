@@ -1019,7 +1019,10 @@ test.describe("an admin who changes their own account", () => {
       toast(page, "Compte enregistré. Reconnectez-vous."),
     ).toBeVisible();
     await fillSignIn(page, me.email, me.password);
-    await expect(page).toHaveURL("/portal");
+    // A sign-in is a full auth round-trip (request, session, page load): on a
+    // loaded CI runner it can pass the default 5 s wait, as it did once here
+    // while the next test's own sign-in took eight seconds.
+    await expect(page).toHaveURL("/portal", { timeout: 15_000 });
     await openAccountMenu(page);
     await expect(
       accountDialog(page).getByRole("link", { name: "Gestion du club" }),
