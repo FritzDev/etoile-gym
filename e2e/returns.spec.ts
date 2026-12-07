@@ -269,11 +269,21 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   await signOut(page);
   await signIn(page, { ...coach, name: coachName });
   await reservationsLink(page).click();
+  // A returned reservation is history: the list keeps it on its « Terminées »
+  // tab, not on the one it opens (docs/design/redesign/README.md, My
+  // reservations).
+  await page.getByRole("link", { name: /^Terminées,/ }).click();
   const card = main(page).locator(`[data-reservation="${reservation.id}"]`);
   await expect(card).toHaveAttribute("data-status", "RETURNED");
-  await expect(card).toContainText(/, rendue le/);
+  await expect(card).toContainText("Rendue le");
+  await expect(card).toContainText("2 pièces");
+  // A phone's card holds the lines; a computer shows them in the detail panel
+  // beside the list, so read whichever one this screen shows
+  // (docs/lessons-learned.md, L6).
   await expect(
-    card.getByText("2 pièces, rendues : 1, manquantes ou abîmées : 1"),
+    main(page)
+      .getByText("Rendues : 1 · Manquantes ou abîmées : 1")
+      .filter({ visible: true }),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
 });
