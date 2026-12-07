@@ -62,7 +62,11 @@ export function ReturnForm({
   // number input reports "" for a cleared field as well as for text it cannot
   // parse, and Number("") would read as 0 — a line where nothing came back.
   function returnedOf(line: ReturnFormLine) {
-    const value = Number(values[line.lineId] ?? "");
+    const raw = (values[line.lineId] ?? "").trim();
+    if (raw === "") {
+      return null;
+    }
+    const value = Number(raw);
     return Number.isInteger(value) && value >= 0 && value <= line.quantity
       ? value
       : null;

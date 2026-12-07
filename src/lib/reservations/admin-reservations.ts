@@ -115,6 +115,33 @@ export function hasActiveAdminFilters(filters: AdminReservationFilters) {
   );
 }
 
+// What an empty list says: nobody booked anything, no reservation is left with
+// the status the screen opens on while another status holds some (the admin
+// set no filter, so telling them to change one would be wrong), or none match
+// the search and team.
+export type AdminReservationsEmpty = "none" | "other-statuses" | "filtered";
+
+export function readAdminReservationsEmpty(
+  filters: AdminReservationFilters,
+  counts: AdminReservationStatusCounts,
+): AdminReservationsEmpty {
+  if (filters.search !== "" || filters.teamId !== null) {
+    return "filtered";
+  }
+  const total =
+    counts.RESERVED + counts.CHECKED_OUT + counts.RETURNED + counts.CANCELLED;
+  if (total === 0) {
+    return "none";
+  }
+  if (
+    filters.status === defaultAdminReservationStatus &&
+    counts[defaultAdminReservationStatus] === 0
+  ) {
+    return "other-statuses";
+  }
+  return "filtered";
+}
+
 // The same line order as the coach's list and the catalogue (docs/DECISIONS.md,
 // 028; docs/lessons-learned.md, L25): by model, then by the variant's sort
 // order. The database cannot rank a derived label, so toAdminReservation

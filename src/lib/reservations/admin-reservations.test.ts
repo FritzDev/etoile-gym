@@ -3,8 +3,10 @@
 import { describe, expect, test } from "vitest";
 import {
   type AdminReservationFilters,
+  type AdminReservationStatusCounts,
   hasActiveAdminFilters,
   parseAdminReservationFilters,
+  readAdminReservationsEmpty,
 } from "@/lib/reservations/admin-reservations";
 
 describe("parseAdminReservationFilters", () => {
@@ -70,5 +72,61 @@ describe("hasActiveAdminFilters", () => {
     expect(hasActiveAdminFilters(filters({ status: "CHECKED_OUT" }))).toBe(
       true,
     );
+  });
+});
+
+describe("readAdminReservationsEmpty", () => {
+  const filters = (
+    overrides: Partial<AdminReservationFilters> = {},
+  ): AdminReservationFilters => ({
+    status: "RESERVED",
+    search: "",
+    teamId: null,
+    ...overrides,
+  });
+  const counts = (
+    overrides: Partial<AdminReservationStatusCounts> = {},
+  ): AdminReservationStatusCounts => ({
+    RESERVED: 0,
+    CHECKED_OUT: 0,
+    RETURNED: 0,
+    CANCELLED: 0,
+    ...overrides,
+  });
+
+  test("says nothing was booked when no status holds a reservation", () => {
+    expect(readAdminReservationsEmpty(filters(), counts())).toBe("none");
+  });
+
+  test("says there is nothing to hand out while other statuses hold some", () => {
+    // The screen opens on « À remettre » and the admin set no filter: telling
+    // them to change one would be wrong.
+    expect(readAdminReservationsEmpty(filters(), counts({ RETURNED: 2 }))).toBe(
+      "other-statuses",
+    );
+  });
+
+  test("names the filters when a search or a team leaves nothing", () => {
+    expect(
+      readAdminReservationsEmpty(
+        filters({ search: "tutu" }),
+        counts({ RETURNED: 2 }),
+      ),
+    ).toBe("filtered");
+    expect(
+      readAdminReservationsEmpty(
+        filters({ teamId: "team" }),
+        counts({ RESERVED: 1 }),
+      ),
+    ).toBe("filtered");
+  });
+
+  test("names the filters when a chosen status is empty", () => {
+    expect(
+      readAdminReservationsEmpty(
+        filters({ status: "CANCELLED" }),
+        counts({ RESERVED: 1 }),
+      ),
+    ).toBe("filtered");
   });
 });

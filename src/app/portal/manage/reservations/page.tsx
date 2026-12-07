@@ -7,9 +7,11 @@ import { requireAccess } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
 import { parsePageNumber } from "@/lib/core/pagination";
 import {
+  type AdminReservationsEmpty,
   countAdminReservations,
   hasActiveAdminFilters,
   parseAdminReservationFilters,
+  readAdminReservationsEmpty,
   readAdminReservationsPages,
 } from "@/lib/reservations/admin-reservations";
 import { listTeamOptions } from "@/lib/teams/teams";
@@ -61,10 +63,7 @@ async function ManageReservations({
     countAdminReservations(db, filters),
   ]);
   const active = hasActiveAdminFilters(filters);
-  const total =
-    counts.RESERVED + counts.CHECKED_OUT + counts.RETURNED + counts.CANCELLED;
-  const nothing =
-    total === 0 && filters.search === "" && filters.teamId === null;
+  const empty = readAdminReservationsEmpty(filters, counts);
   const listKey = crypto.randomUUID();
 
   return (
@@ -72,7 +71,7 @@ async function ManageReservations({
       <ReservationFilters filters={filters} teams={teams} counts={counts} />
 
       {page.items.length === 0 ? (
-        <EmptyState active={active} nothing={nothing} />
+        <EmptyState kind={empty} active={active} />
       ) : (
         <AdminReservationsList
           key={listKey}
@@ -87,39 +86,49 @@ async function ManageReservations({
 }
 
 function EmptyState({
+  kind,
   active,
-  nothing,
 }: {
+  kind: AdminReservationsEmpty;
   // A filter is on: offer to clear it.
   active: boolean;
-  // Nobody booked anything at all, whatever status a chip asks for.
-  nothing: boolean;
 }) {
-  return (
-    <div className="grid gap-2 rounded-2xl border border-border bg-card p-6 text-center">
-      <p className="font-medium">
-        {nothing
-          ? "Aucune réservation pour le moment."
-          : "Aucune réservation ne correspond à ces filtres."}
-      </p>
-      {nothing ? (
+  if (kind === "none") {
+    return (
+      <div className="grid gap-2 rounded-2xl border border-border bg-card p-6 text-center">
+        <p className="font-medium">Aucune réservation pour le moment.</p>
         <p className="text-sm text-muted-foreground">
           Les réservations des coaches apparaîtront ici.
         </p>
-      ) : (
-        <>
-          <p className="text-sm text-muted-foreground">
-            Modifiez la recherche, le statut ou l’équipe.
-          </p>
-          {active ? (
-            <p>
-              <Link href="/portal/manage/reservations" className="underline">
-                Tout effacer
-              </Link>
-            </p>
-          ) : null}
-        </>
-      )}
+      </div>
+    );
+  }
+  if (kind === "other-statuses") {
+    return (
+      <div className="grid gap-2 rounded-2xl border border-border bg-card p-6 text-center">
+        <p className="font-medium">Rien à remettre pour le moment.</p>
+        <p className="text-sm text-muted-foreground">
+          Les réservations dans un autre statut sont accessibles par les
+          filtres, au-dessus de la liste.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-2 rounded-2xl border border-border bg-card p-6 text-center">
+      <p className="font-medium">
+        Aucune réservation ne correspond à ces filtres.
+      </p>
+      <p className="text-sm text-muted-foreground">
+        Modifiez la recherche, le statut ou l’équipe.
+      </p>
+      {active ? (
+        <p>
+          <Link href="/portal/manage/reservations" className="underline">
+            Tout effacer
+          </Link>
+        </p>
+      ) : null}
     </div>
   );
 }

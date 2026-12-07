@@ -128,6 +128,16 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   // A cleared field is no answer: an empty value cannot be recorded as
   // "nothing came back". The form stays up and nothing is asked yet.
   await answerInput.fill("");
+  // The line is unanswered, not fully missing: the summary asks for a
+  // quantity and the line shows no missing count.
+  await expect(
+    page
+      .getByText("Indiquez pour chaque ligne le nombre de pièces rendues.", {
+        exact: true,
+      })
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await expect(answer.getByText(/manquant/)).toHaveCount(0);
   await page.getByRole("button", { name: "Enregistrer le retour" }).click();
   await expect(
     toast(
@@ -239,6 +249,8 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
     "data-status",
     "RETURNED",
   );
+  // The trail is finished: no step is the next one any more.
+  await expect(main(page).locator('[aria-current="step"]')).toHaveCount(0);
   await expect(
     main(page).locator("[data-tone]").filter({ visible: true }).first(),
   ).toHaveAttribute("data-tone", "success");

@@ -2,8 +2,11 @@
 
 import { SearchIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { type FormEvent, useId, useTransition } from "react";
+import { useId } from "react";
+import {
+  submitOnChange,
+  useListFilterForm,
+} from "@/components/use-list-filter-form";
 import type { ReservationStatus } from "@/generated/prisma/enums";
 import { listHref } from "@/lib/core/list-url";
 import type {
@@ -45,11 +48,8 @@ export function ReservationFilters({
   teams: { id: string; name: string }[];
   counts: AdminReservationStatusCounts;
 }) {
-  const router = useRouter();
   const id = useId();
-  // The previous screen stays until the new one is ready: dim the form and
-  // refuse input meanwhile, or a second change would read the stale fields.
-  const [isPending, startTransition] = useTransition();
+  const { apply, isPending } = useListFilterForm(base);
   const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
   const filtered = filters.search !== "" || filters.teamId !== null;
 
@@ -71,41 +71,6 @@ export function ReservationFilters({
     keptStatus === undefined
       ? base
       : `${base}?status=${encodeURIComponent(keptStatus)}`;
-
-  function apply(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const params = new URLSearchParams();
-    const term = String(data.get("q") ?? "").trim();
-    if (term !== "") {
-      params.set("q", term);
-    }
-    const team = String(data.get("team") ?? "");
-    if (team !== "") {
-      params.set("team", team);
-    }
-    if (keptStatus !== undefined) {
-      params.set("status", keptStatus);
-    }
-    const search = params.toString();
-    const next = search === "" ? base : `${base}?${search}`;
-    // The list adds `p` to the address itself. Applying the same filters must
-    // read the first page again, not stay on a route the router knows.
-    const current = new URL(window.location.href);
-    current.searchParams.delete("p");
-    const same = `${current.pathname}${current.search}` === next;
-    startTransition(() => {
-      router.replace(next);
-      if (same) {
-        router.refresh();
-      }
-    });
-  }
-
-  // A select sends its form as soon as it changes: one tap, not two.
-  function applyOnChange(event: { currentTarget: HTMLSelectElement }) {
-    event.currentTarget.form?.requestSubmit();
-  }
 
   const chip = (
     status: ReservationStatus | null,
@@ -184,7 +149,7 @@ export function ReservationFilters({
               name="team"
               aria-label="Équipe"
               defaultValue={filters.teamId ?? ""}
-              onChange={applyOnChange}
+              onChange={submitOnChange}
               disabled={isPending}
               className={selectClass}
             >

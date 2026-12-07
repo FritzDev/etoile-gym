@@ -44,7 +44,7 @@ export function ReservationSteps({
         meta={stepMeta(reservation.returnedAt, reservation.returnedByName)}
         state={
           reservation.returnedAt
-            ? "current"
+            ? "done"
             : reservation.status === "CHECKED_OUT"
               ? "current"
               : "pending"

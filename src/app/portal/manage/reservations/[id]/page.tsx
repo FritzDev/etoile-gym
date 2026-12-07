@@ -12,6 +12,10 @@ import { db } from "@/lib/core/db";
 import { safeListHref } from "@/lib/core/list-url";
 import { reservationIdSchema } from "@/lib/reservations/admin-reservation-schemas";
 import { readAdminReservation } from "@/lib/reservations/admin-reservations";
+import {
+  nextAdminReservationAction,
+  openReservationLines,
+} from "@/lib/reservations/reservation-actions";
 import { AdminReservationActions } from "./reservation-actions";
 import {
   LineRow,
@@ -55,7 +59,8 @@ async function Handout({
     "/portal/manage/reservations",
   );
 
-  const openLines = reservation.lines.filter((line) => line.removedAt === null);
+  const action = nextAdminReservationAction(reservation);
+  const openLines = openReservationLines(reservation.lines);
   const removedLines = reservation.lines.filter(
     (line) => line.removedAt !== null,
   );
@@ -64,7 +69,7 @@ async function Handout({
   // (stock already back), returned (stock settled at the return) one, "à
   // remettre" and its total would tell the admin to hand out what is not there
   // (docs/GLOSSARY.md, life cycle).
-  const toHandOut = reservation.status === "RESERVED";
+  const toHandOut = action === "check-out";
   const linesTitle = toHandOut
     ? "À remettre"
     : reservation.status === "CHECKED_OUT"
@@ -72,8 +77,8 @@ async function Handout({
       : reservation.status === "RETURNED"
         ? "Costumes rendus"
         : "Costumes";
-  const returning =
-    reservation.status === "CHECKED_OUT" && openLines.length > 0;
+  // The same action the list offers: a return needs a line still open.
+  const returning = action === "return";
 
   const removed =
     removedLines.length > 0 ? (

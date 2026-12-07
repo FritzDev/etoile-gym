@@ -1,9 +1,7 @@
 "use client";
 
-import { cn } from "cn";
 import Link from "next/link";
 import { ReservationStatusBadge } from "@/components/reservation-status-badge";
-import type { ReservationStatus } from "@/generated/prisma/enums";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
 import { formatDateTime } from "@/lib/core/dates";
 import { itemHref, listHref } from "@/lib/core/list-url";
@@ -11,39 +9,28 @@ import type {
   AdminReservation,
   AdminReservationFilters,
 } from "@/lib/reservations/admin-reservations";
+import {
+  openReservationLines,
+  reservationActionLabel,
+} from "@/lib/reservations/reservation-actions";
 import { ListMore, useListPages } from "../../list-pages";
 import { loadAdminReservationsPage } from "../../list-pages.actions";
 
 const base = "/portal/manage/reservations";
 
-// The next thing the admin does with a reservation, as its row offers it. The
-// detail screen makes the same one its main button.
-export function reservationActionLabel(status: ReservationStatus) {
-  switch (status) {
-    case "RESERVED":
-      return "Marquer sorti";
-    case "CHECKED_OUT":
-      return "Enregistrer le retour";
-    case "RETURNED":
-    case "CANCELLED":
-      return "Voir";
-  }
-}
-
-function openLines(reservation: AdminReservation) {
-  return reservation.lines.filter((line) => line.removedAt === null);
-}
-
 function piecesOf(reservation: AdminReservation) {
-  return openLines(reservation).reduce(
+  return openReservationLines(reservation.lines).reduce(
     (total, line) => total + line.quantity,
     0,
   );
 }
 
 function modelsOf(reservation: AdminReservation) {
-  return new Set(openLines(reservation).map((line) => line.costumeModelName))
-    .size;
+  return new Set(
+    openReservationLines(reservation.lines).map(
+      (line) => line.costumeModelName,
+    ),
+  ).size;
 }
 
 function itemsLabel(reservation: AdminReservation) {
@@ -166,7 +153,7 @@ function ReservationCard({
   from: string;
 }) {
   const link = itemHref(base, reservation.id, from);
-  const action = reservationActionLabel(reservation.status);
+  const action = reservationActionLabel(reservation);
   return (
     <article
       data-reservation={reservation.id}
@@ -207,12 +194,12 @@ function ReservationTableRow({
   from: string;
 }) {
   const link = itemHref(base, reservation.id, from);
-  const action = reservationActionLabel(reservation.status);
+  const action = reservationActionLabel(reservation);
   return (
     <tr
       data-reservation={reservation.id}
       data-status={reservation.status}
-      className={cn("border-t border-border")}
+      className="border-t border-border"
     >
       <td className="px-5 py-3 font-semibold">
         <Link href={link} className="break-words text-primary hover:underline">
