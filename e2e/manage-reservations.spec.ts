@@ -64,7 +64,7 @@ async function openFromManage(page: Page) {
 }
 
 async function search(page: Page, text: string) {
-  await page.getByLabel("Rechercher").fill(text);
+  await page.getByPlaceholder("Coach, équipe ou costume").fill(text);
   await page.getByRole("button", { name: "Rechercher" }).click();
 }
 
@@ -155,31 +155,64 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expect(rowOf(page, teamOne)).toHaveCount(1);
   await expect(rowOf(page, teamTwo)).toHaveCount(0);
 
-  // Searching by the coach finds all of their teams, under their name.
+  // Searching by the coach finds all of their teams. Each row says whose it is;
+  // a computer's table has a coach column, a phone's card its second line.
   await search(page, coachOneName);
   await expect(rowOf(page, teamOne)).toHaveCount(1);
   await expect(rowOf(page, teamTwo)).toHaveCount(1);
-  await expect(
-    main(page).getByRole("heading", { level: 2, name: coachOneName }),
-  ).toBeVisible();
-  const group = main(page)
-    .locator("[data-person]")
-    .filter({ hasText: coachOneName, visible: true });
-  await expect(group.getByText("Coach", { exact: true })).toBeVisible();
-  await expect(group.getByText(teamOne, { exact: true })).toBeVisible();
-  await expect(group.getByText(teamTwo, { exact: true })).toBeVisible();
+  await expect(rowOf(page, teamOne)).toContainText(coachOneName);
+  await expect(rowOf(page, teamTwo)).toContainText(coachOneName);
 
-  // Filtering by status: nothing has been handed out yet.
-  await page.getByLabel("Statut").selectOption("CHECKED_OUT");
+  // The chips count what the search would show, per status.
+  await expect(
+    main(page).getByRole("link", {
+      name: "À remettre, 2 réservations",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("link", {
+      name: "Sorties, 0 réservation",
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  // The list is cards on a phone and a table on a computer
+  // (docs/design/redesign/README.md, Gestion → Réservations). A phone has no
+  // « Toutes » chip; a computer keeps it.
+  const cards = main(page).locator('[data-layout="cards"]');
+  const table = main(page).locator('[data-layout="table"]');
+  const allChip = main(page).getByRole("link", { name: /^Toutes,/ });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(cards).toBeVisible();
+  await expect(table).toBeHidden();
+  await expect(allChip).toBeHidden();
+  await expectNoSidewaysScroll(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(cards).toBeHidden();
+  await expect(table).toBeVisible();
+  await expect(allChip).toBeVisible();
+  await expectNoSidewaysScroll(page);
+
+  // Filtering by status: nothing has been handed out yet. The status chips
+  // carry their counts and the chosen one is the list's current address.
+  await main(page)
+    .getByRole("link", { name: /^Sorties,/ })
+    .click();
   await expect(
     main(page).getByText("Aucune réservation ne correspond à ces filtres."),
   ).toBeVisible();
-  await page.getByLabel("Statut").selectOption("all");
+  await main(page)
+    .getByRole("link", { name: /^À remettre,/ })
+    .click();
   await expect(rowOf(page, teamOne)).toHaveCount(1);
+  await expect(rowOf(page, teamTwo)).toHaveCount(1);
   await expectNoSidewaysScroll(page);
 
   // The handout view lists what to give to this team, on a phone.
-  await rowOf(page, teamOne).click();
+  await rowOf(page, teamOne)
+    .getByRole("link", { name: teamOne, exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { level: 1, name: teamOne }),
   ).toBeVisible();
@@ -223,7 +256,7 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expect(
     main(page).getByRole("heading", {
       level: 2,
-      name: "Costumes sortis",
+      name: "Pièces rendues",
       exact: true,
     }),
   ).toBeVisible();
@@ -254,7 +287,9 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expect(heading(page)).toBeVisible();
   await search(page, teamTwo);
   await expect(rowOf(page, teamTwo)).toHaveCount(1);
-  await rowOf(page, teamTwo).click();
+  await rowOf(page, teamTwo)
+    .getByRole("link", { name: teamTwo, exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { level: 1, name: teamTwo }),
   ).toBeVisible();
@@ -312,7 +347,9 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expect(heading(page)).toBeVisible();
   await search(page, racedTeam);
   await expect(rowOf(page, racedTeam)).toHaveCount(1);
-  await rowOf(page, racedTeam).click();
+  await rowOf(page, racedTeam)
+    .getByRole("link", { name: racedTeam, exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { level: 1, name: racedTeam }),
   ).toBeVisible();

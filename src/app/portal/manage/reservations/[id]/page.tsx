@@ -2,23 +2,27 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { PersonSummary } from "@/components/person-summary";
 import { ReservationStatusBadge } from "@/components/reservation-status-badge";
-import { Section } from "@/components/section";
-import { Card, CardHeader } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
 import { formatDateTime } from "@/lib/core/dates";
 import { db } from "@/lib/core/db";
 import { safeListHref } from "@/lib/core/list-url";
 import { reservationIdSchema } from "@/lib/reservations/admin-reservation-schemas";
+import { readAdminReservation } from "@/lib/reservations/admin-reservations";
 import {
-  type AdminReservation,
-  type AdminReservationLine,
-  readAdminReservation,
-} from "@/lib/reservations/admin-reservations";
+  nextAdminReservationAction,
+  openReservationLines,
+} from "@/lib/reservations/reservation-actions";
 import { AdminReservationActions } from "./reservation-actions";
+import {
+  LineRow,
+  ReservationHistory,
+  ReservationLinesCard,
+  ReservationSteps,
+} from "./reservation-detail-parts";
 import { ReturnForm } from "./return-form";
 
 // Without the name: titles stay in the history of a shared phone.
@@ -29,7 +33,7 @@ export default function AdminReservationPage({
   searchParams,
 }: PageProps<"/portal/manage/reservations/[id]">) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<DetailSkeleton />}>
       <Handout params={params} searchParams={searchParams} />
     </Suspense>
   );
@@ -55,7 +59,8 @@ async function Handout({
     "/portal/manage/reservations",
   );
 
-  const openLines = reservation.lines.filter((line) => line.removedAt === null);
+  const action = nextAdminReservationAction(reservation);
+  const openLines = openReservationLines(reservation.lines);
   const removedLines = reservation.lines.filter(
     (line) => line.removedAt !== null,
   );
@@ -64,7 +69,7 @@ async function Handout({
   // (stock already back), returned (stock settled at the return) one, "à
   // remettre" and its total would tell the admin to hand out what is not there
   // (docs/GLOSSARY.md, life cycle).
-  const toHandOut = reservation.status === "RESERVED";
+  const toHandOut = action === "check-out";
   const linesTitle = toHandOut
     ? "À remettre"
     : reservation.status === "CHECKED_OUT"
@@ -72,169 +77,128 @@ async function Handout({
       : reservation.status === "RETURNED"
         ? "Costumes rendus"
         : "Costumes";
+  // The same action the list offers: a return needs a line still open.
+  const returning = action === "return";
+
+  const removed =
+    removedLines.length > 0 ? (
+      <section className="rounded-2xl border border-border bg-card p-4 lg:p-5">
+        <h2 className="font-heading text-base font-semibold text-primary">
+          Lignes retirées
+        </h2>
+        <ul className="mt-3 grid gap-2">
+          {removedLines.map((line) => (
+            <LineRow key={line.id} line={line} removed />
+          ))}
+        </ul>
+      </section>
+    ) : null;
 
   return (
-    <div className="grid gap-3">
-      <BackLink href={from} label="Réservations" />
+    <div className="grid gap-4">
+      <div>
+        <BackLink href={from} label="Réservations" />
+      </div>
 
-      <Card data-reservation={reservation.id} data-status={reservation.status}>
-        <CardHeader>
-          <div className="flex items-start justify-between gap-3">
-            <h1 className="font-heading text-xl font-semibold break-words text-primary">
+      <header
+        data-reservation={reservation.id}
+        data-status={reservation.status}
+        className="grid gap-3"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="grid min-w-0 gap-1">
+            <h1 className="font-heading text-xl font-bold break-words text-primary lg:text-[28px]">
               {reservation.teamName}
             </h1>
-            <ReservationStatusBadge status={reservation.status} />
-          </div>
-          <PersonSummary
-            name={reservation.coachName}
-            personRole={reservation.coachRole}
-            teams={reservation.coachTeams}
-          />
-          <p className="text-sm text-muted-foreground">
-            Réservée le {formatDateTime(reservation.createdAt)}
-          </p>
-        </CardHeader>
-      </Card>
-
-      <Section title={linesTitle}>
-        {openLines.length === 0 ? (
-          <p className="text-muted-foreground">
-            {toHandOut
-              ? "Aucune ligne à remettre sur cette réservation."
-              : "Aucune ligne sur cette réservation."}
-          </p>
-        ) : (
-          <>
-            <ul className="grid gap-2">
-              {openLines.map((line) => (
-                <HandoutLine key={line.id} line={line} />
-              ))}
-            </ul>
+            <PersonSummary
+              name={reservation.coachName}
+              personRole={reservation.coachRole}
+              teams={reservation.coachTeams}
+              className="text-sm"
+            />
             <p className="text-sm text-muted-foreground">
-              Total : {pieceCount(pieces)}.
+              Réservée le {formatDateTime(reservation.createdAt)}
+              {openLines.length > 0 ? ` · ${pieceCount(pieces)}` : ""}
             </p>
-          </>
-        )}
-      </Section>
+          </div>
+          <ReservationStatusBadge status={reservation.status} />
+        </div>
+        <ReservationSteps reservation={reservation} />
+      </header>
 
-      {removedLines.length > 0 ? (
-        <Section title="Lignes retirées">
-          <ul className="grid gap-2">
-            {removedLines.map((line) => (
-              <HandoutLine key={line.id} line={line} removed />
-            ))}
-          </ul>
-        </Section>
-      ) : null}
+      {returning ? (
+        <ReturnForm
+          reservationId={reservation.id}
+          teamName={reservation.teamName}
+          lines={openLines.map(({ id, costumeModelName, label, quantity }) => ({
+            lineId: id,
+            costumeModelName,
+            label,
+            quantity,
+          }))}
+          history={<ReservationHistory reservation={reservation} />}
+        />
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+          <div className="grid gap-4">
+            <ReservationLinesCard
+              title={linesTitle}
+              lines={openLines}
+              emptyMessage={
+                toHandOut
+                  ? "Aucune ligne à remettre sur cette réservation."
+                  : "Aucune ligne sur cette réservation."
+              }
+            />
+            {removed}
+          </div>
+          <aside className="grid gap-4">
+            {toHandOut ? (
+              <AdminReservationActions
+                reservationId={reservation.id}
+                teamName={reservation.teamName}
+                coachName={reservation.coachName}
+              />
+            ) : null}
+            <ReservationHistory reservation={reservation} />
+          </aside>
+        </div>
+      )}
 
-      <Section title="Sortie et retour">
-        <p>{checkoutStateMessage(reservation)}</p>
-        {reservation.status === "RESERVED" ? (
-          <AdminReservationActions
-            reservationId={reservation.id}
-            teamName={reservation.teamName}
-            coachName={reservation.coachName}
-          />
-        ) : null}
-        {reservation.status === "CHECKED_OUT" && openLines.length > 0 ? (
-          <ReturnForm
-            reservationId={reservation.id}
-            teamName={reservation.teamName}
-            lines={openLines.map(
-              ({ id, costumeModelName, label, quantity }) => ({
-                lineId: id,
-                costumeModelName,
-                label,
-                quantity,
-              }),
-            )}
-          />
-        ) : null}
-      </Section>
+      {returning ? removed : null}
     </div>
   );
 }
 
-// One line as the handout shows it: big enough to read on a phone, without
-// having to scroll sideways. On a returned reservation, the line also says
-// what came back and what did not.
-function HandoutLine({
-  line,
-  removed = false,
-}: {
-  line: AdminReservationLine;
-  removed?: boolean;
-}) {
-  const missing =
-    line.returnedQty === null ? 0 : line.quantity - line.returnedQty;
+function DetailSkeleton() {
   return (
-    <li
-      data-line={line.id}
-      data-removed={removed ? "true" : undefined}
-      className={
-        removed
-          ? "flex items-center justify-between gap-3 rounded-lg border bg-muted p-3 text-muted-foreground line-through"
-          : "flex items-center justify-between gap-3 rounded-lg border p-3"
-      }
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block font-medium break-words">
-          {line.costumeModelName} — taille {line.label}
-        </span>
-        {line.returnedQty !== null ? (
-          <span className="block text-sm text-muted-foreground">
-            Rendues : {line.returnedQty}
-            {missing > 0
-              ? ` · manquant ou abîmé : ${missing}`
-              : " · rien de manquant"}
-          </span>
-        ) : null}
-      </span>
-      <span className="shrink-0 rounded-full bg-secondary px-3 py-1 font-heading text-lg font-semibold">
-        {line.quantity}
-      </span>
-    </li>
+    <div className="grid gap-4" role="status" aria-busy="true">
+      <span className="sr-only">Chargement…</span>
+      <Skeleton className="h-8 w-48 bg-secondary" />
+      <div className="grid gap-2">
+        <Skeleton className="h-5 w-40 bg-secondary" />
+        <Skeleton className="h-4 w-64 bg-muted" />
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {["one", "two", "three"].map((key) => (
+          <div key={key} className="grid gap-2">
+            <Skeleton className="h-1.5 w-full rounded-full bg-secondary" />
+            <Skeleton className="h-3 w-16 bg-muted" />
+            <Skeleton className="h-3 w-24 bg-muted" />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-3 rounded-2xl border border-border bg-card p-4">
+        <Skeleton className="h-5 w-32 bg-secondary" />
+        {["one", "two", "three"].map((key) => (
+          <Skeleton key={key} className="h-14 w-full rounded-[10px] bg-muted" />
+        ))}
+      </div>
+      <div className="grid gap-2 rounded-2xl border border-border bg-card p-4">
+        <Skeleton className="h-4 w-24 bg-secondary" />
+        <Skeleton className="h-3 w-full bg-muted" />
+        <Skeleton className="h-3 w-3/4 bg-muted" />
+      </div>
+    </div>
   );
-}
-
-// What happened to the reservation, in the words of the life cycle table
-// (docs/GLOSSARY.md), with the dates and the admins the database recorded. The
-// database check says which status has which dates and admins
-// (docs/DECISIONS.md, 028); the guards here only keep the screen honest if one
-// is ever missing.
-function checkoutStateMessage(reservation: AdminReservation) {
-  const checkedOut = reservation.checkedOutAt
-    ? `Sortie le ${formatDateTime(reservation.checkedOutAt)}${
-        reservation.checkedOutByName
-          ? ` par ${reservation.checkedOutByName}`
-          : ""
-      }.`
-    : "";
-  switch (reservation.status) {
-    case "RESERVED":
-      return "Pas encore sortie. Après la remise des costumes, marquez la sortie : la date et votre nom seront enregistrés.";
-    case "CHECKED_OUT":
-      return reservation.checkedOutAt
-        ? `${checkedOut} Enregistrez le retour quand les costumes reviennent.`
-        : "Sortie. Enregistrez le retour quand les costumes reviennent.";
-    case "RETURNED":
-      // The checkout sentence can be empty, exactly when its guard exists:
-      // the parts join without leaving a stray space at the front.
-      return [
-        checkedOut,
-        reservation.returnedAt
-          ? `Rendue le ${formatDateTime(reservation.returnedAt)}${
-              reservation.returnedByName
-                ? ` par ${reservation.returnedByName}`
-                : ""
-            }.`
-          : "Rendue.",
-      ]
-        .filter(Boolean)
-        .join(" ");
-    case "CANCELLED":
-      return reservation.cancelledAt
-        ? `Annulée le ${formatDateTime(reservation.cancelledAt)}.`
-        : "Annulée.";
-  }
 }

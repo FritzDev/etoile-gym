@@ -2,11 +2,14 @@
 
 import { cn } from "cn";
 import Link from "next/link";
-import { type ChangeEvent, type FormEvent, useId } from "react";
+import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useListNavigation } from "@/components/use-list-navigation";
+import {
+  submitOnChange,
+  useListFilterForm,
+} from "@/components/use-list-filter-form";
 
 const selectClass =
   "h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -46,46 +49,14 @@ export function ListFilterForm({
   showSearch?: boolean;
 }) {
   const id = useId();
-  // The previous screen stays until the new one is ready: dim the form and
-  // refuse input meanwhile, or a second change would read the stale fields.
-  const { isPending, navigate } = useListNavigation();
+  const { apply, isPending } = useListFilterForm(action, preserve);
   // The preserved values are in the address now, and in every one this form
   // builds: a filter change never loses the screen it came from.
   const kept = Object.entries(preserve).filter(
     (entry): entry is [string, string] => Boolean(entry[1]),
   );
-  const withKept = (params: URLSearchParams) => {
-    for (const [name, value] of kept) {
-      params.set(name, value);
-    }
-    return params;
-  };
-  const keptSearch = withKept(new URLSearchParams()).toString();
+  const keptSearch = new URLSearchParams(kept).toString();
   const clearLink = keptSearch === "" ? action : `${action}?${keptSearch}`;
-
-  function apply(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const params = withKept(new URLSearchParams());
-    const term = String(data.get("q") ?? "").trim();
-    if (term !== "") {
-      params.set("q", term);
-    }
-    for (const select of selects) {
-      const value = String(data.get(select.name) ?? "");
-      if (value !== "") {
-        params.set(select.name, value);
-      }
-    }
-    const search = params.toString();
-    const href = search === "" ? action : `${action}?${search}`;
-    navigate(href);
-  }
-
-  // A select sends its form as soon as it changes: one tap, not two.
-  function applyOnChange(event: ChangeEvent<HTMLSelectElement>) {
-    event.currentTarget.form?.requestSubmit();
-  }
 
   return (
     <form
@@ -119,7 +90,7 @@ export function ListFilterForm({
             id={`${id}${select.name}`}
             name={select.name}
             defaultValue={select.value}
-            onChange={applyOnChange}
+            onChange={submitOnChange}
             disabled={isPending}
             className={selectClass}
           >

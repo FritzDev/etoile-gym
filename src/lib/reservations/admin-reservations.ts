@@ -20,7 +20,6 @@ import {
   takePageBatch,
 } from "@/lib/core/pagination";
 import { byTeamName, type PersonTeam } from "@/lib/core/people";
-import { groupReservationsByCoach } from "@/lib/reservations/admin-reservation-groups";
 import { reservationStatusSchema } from "@/lib/reservations/admin-reservation-schemas";
 import { restoreReservationStock } from "@/lib/reservations/reservation-stock";
 
@@ -64,15 +63,10 @@ export type AdminReservation = {
   lines: AdminReservationLine[];
 };
 
-// What the admin list shows: the reservations of one coach, under their name.
-export type AdminCoachGroup = {
-  coachId: string;
-  coachName: string;
-  coachRole: Role;
-  // Same as AdminReservation.coachTeams: every team, deactivated ones marked.
-  coachTeams: PersonTeam[];
-  reservations: AdminReservation[];
-};
+// How many reservations hold each status, for the list's status chips. The
+// counts follow the search and the team filter, and ignore the status one, so
+// every chip can say what choosing it would show.
+export type AdminReservationStatusCounts = Record<ReservationStatus, number>;
 
 export type AdminReservationFilters = {
   // null is every status.
@@ -119,6 +113,33 @@ export function hasActiveAdminFilters(filters: AdminReservationFilters) {
     filters.search !== "" ||
     filters.teamId !== null
   );
+}
+
+// What an empty list says: nobody booked anything, no reservation is left with
+// the status the screen opens on while another status holds some (the admin
+// set no filter, so telling them to change one would be wrong), or none match
+// the search and team.
+export type AdminReservationsEmpty = "none" | "other-statuses" | "filtered";
+
+export function readAdminReservationsEmpty(
+  filters: AdminReservationFilters,
+  counts: AdminReservationStatusCounts,
+): AdminReservationsEmpty {
+  if (filters.search !== "" || filters.teamId !== null) {
+    return "filtered";
+  }
+  const total =
+    counts.RESERVED + counts.CHECKED_OUT + counts.RETURNED + counts.CANCELLED;
+  if (total === 0) {
+    return "none";
+  }
+  if (
+    filters.status === defaultAdminReservationStatus &&
+    counts[defaultAdminReservationStatus] === 0
+  ) {
+    return "other-statuses";
+  }
+  return "filtered";
 }
 
 // The same line order as the coach's list and the catalogue (docs/DECISIONS.md,
@@ -216,78 +237,16 @@ function toAdminReservation(row: StoredReservation): AdminReservation {
   };
 }
 
-export {
-  groupReservationsByCoach,
-  groupReservationsByPage,
-} from "@/lib/reservations/admin-reservation-groups";
-
-// Searches the coach's name, the team or show, and the costume names of the
-// lines. Case is ignored, as a phone types it.
-export async function listAdminReservations(
-  client: Client,
-  {
-    status,
-    search,
-    teamId = null,
-  }: {
-    status: ReservationStatus | null;
-    search: string;
-    teamId?: string | null;
-  },
-): Promise<AdminCoachGroup[]> {
-  const term = search.trim();
-  const where: Prisma.ReservationWhereInput = {};
-  if (status !== null) {
-    where.status = status;
-  }
-  if (teamId !== null) {
-    where.teamId = teamId;
-  }
-  if (term !== "") {
-    where.OR = [
-      { teamName: { contains: term, mode: "insensitive" } },
-      { coach: { name: { contains: term, mode: "insensitive" } } },
-      {
-        lines: {
-          some: {
-            // A removed line is struck through on the handout: searching its
-            // costume must not send the admin to a team that will not get it.
-            removedAt: null,
-            variant: {
-              costumeModel: {
-                name: { contains: term, mode: "insensitive" },
-              },
-            },
-          },
-        },
-      },
-    ];
-  }
-  const rows = await client.reservation.findMany({
-    where,
-    orderBy: [
-      { coach: { name: "asc" } },
-      { teamName: "asc" },
-      { createdAt: "desc" },
-    ],
-    select: reservationSelect,
-  });
-  return groupReservationsByCoach(rows.map(toAdminReservation));
-}
-
 type ReservationIdRow = { id: string; createdAt: Date };
 
-// The page's ids, most recent first. The search goes through the same
-// unaccented name key as every other list (docs/DECISIONS.md, 048), so typing
-// « eleonore » finds « Éléonore ».
-async function readAdminReservationIdRows(
-  client: Client,
+// The filters as SQL, for the list's ids and its status counts. The count
+// leaves the status condition out: a chip says what choosing it would show.
+function adminReservationConditions(
   filters: AdminReservationFilters,
-  cursor: PageCursor | null,
-  take: number,
+  { withStatus = true }: { withStatus?: boolean } = {},
 ) {
   const conditions: Prisma.Sql[] = [];
-  if (filters.status !== null) {
+  if (withStatus && filters.status !== null) {
     conditions.push(Prisma.sql`r."status"::text = ${filters.status}`);
   }
   if (filters.teamId !== null) {
@@ -316,6 +275,19 @@ async function readAdminReservationIdRows(
       )
     )`);
   }
+  return conditions;
+}
+
+// The page's ids, most recent first. The search goes through the same
+// unaccented name key as every other list (docs/DECISIONS.md, 048), so typing
+// « eleonore » finds « Éléonore ».
+async function readAdminReservationIdRows(
+  client: Client,
+  filters: AdminReservationFilters,
+  cursor: PageCursor | null,
+  take: number,
+) {
+  const conditions = adminReservationConditions(filters);
   if (cursor !== null) {
     const key = cursor.key[0];
     const createdAt = key instanceof Date ? key : new Date(String(key));
@@ -338,9 +310,8 @@ async function readAdminReservationIdRows(
   `);
 }
 
-// The reservations, most recent first, one page at a time. The page groups
-// them by coach as the screen shows them; a coach whose reservations cross a
-// page boundary is grouped again on the next page.
+// The reservations, most recent first, one page at a time, as the table and
+// the phone cards show them.
 export async function readAdminReservationsPages(
   client: Client,
   filters: AdminReservationFilters,
@@ -371,6 +342,41 @@ export async function readAdminReservationsPages(
     nextCursor: page.nextCursor,
     pages: page.pages,
   };
+}
+
+// How many reservations hold each status under the list's search and team
+// filter, for its chips. The status filter is deliberately left out: each chip
+// says what choosing it would show.
+export async function countAdminReservations(
+  client: Client,
+  filters: AdminReservationFilters,
+): Promise<AdminReservationStatusCounts> {
+  const conditions = adminReservationConditions(filters, {
+    withStatus: false,
+  });
+  const where =
+    conditions.length === 0
+      ? Prisma.empty
+      : Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`;
+  const rows = await client.$queryRaw<
+    { status: ReservationStatus; count: number }[]
+  >(Prisma.sql`
+    SELECT r."status"::text AS status, COUNT(*)::int AS count
+    FROM "Reservation" r
+    JOIN "User" u ON u."id" = r."coachId"
+    ${where}
+    GROUP BY r."status"
+  `);
+  const counts: AdminReservationStatusCounts = {
+    RESERVED: 0,
+    CHECKED_OUT: 0,
+    RETURNED: 0,
+    CANCELLED: 0,
+  };
+  for (const row of rows) {
+    counts[row.status] = Number(row.count);
+  }
+  return counts;
 }
 
 // One reservation, for the handout screen. An unknown id has no page.

@@ -352,22 +352,26 @@ test("each counter opens its list with the matching filter", async ({
   const admin = await accounts.newUser({ role: "ADMIN" });
   await readyManage(page, admin);
 
-  for (const [key, status, url] of [
-    ["reserved", "RESERVED", "/portal/manage/reservations"],
+  for (const [key, chip, url] of [
+    ["reserved", "À remettre", "/portal/manage/reservations"],
     [
       "checked-out",
-      "CHECKED_OUT",
+      "Sorties",
       "/portal/manage/reservations?status=CHECKED_OUT",
     ],
-    ["returned", "RETURNED", "/portal/manage/reservations?status=RETURNED"],
+    ["returned", "Rendues", "/portal/manage/reservations?status=RETURNED"],
   ] as const) {
     await openManage(page);
     await counter(page, key).click();
     await expect(heading(page, "Réservations")).toBeVisible();
     await expect(page).toHaveURL(url);
+    // The list has no status select: its statuses are chips, and the chosen
+    // one carries aria-current (docs/DECISIONS.md, 058).
     await expect(
-      main(page).getByLabel("Statut").filter({ visible: true }),
-    ).toHaveValue(status);
+      main(page)
+        .getByRole("link", { name: `${chip},` })
+        .filter({ visible: true }),
+    ).toHaveAttribute("aria-current", "page");
   }
 
   await openManage(page);

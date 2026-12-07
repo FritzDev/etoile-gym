@@ -1,23 +1,46 @@
 "use client";
 
-import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
-import { PersonSummary } from "@/components/person-summary";
 import { ReservationStatusBadge } from "@/components/reservation-status-badge";
-import { Section } from "@/components/section";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
 import { formatDateTime } from "@/lib/core/dates";
 import { itemHref, listHref } from "@/lib/core/list-url";
-import { groupReservationsByPage } from "@/lib/reservations/admin-reservation-groups";
 import type {
   AdminReservation,
   AdminReservationFilters,
 } from "@/lib/reservations/admin-reservations";
+import {
+  openReservationLines,
+  reservationActionLabel,
+} from "@/lib/reservations/reservation-actions";
 import { ListMore, useListPages } from "../../list-pages";
 import { loadAdminReservationsPage } from "../../list-pages.actions";
 
 const base = "/portal/manage/reservations";
 
+function piecesOf(reservation: AdminReservation) {
+  return openReservationLines(reservation.lines).reduce(
+    (total, line) => total + line.quantity,
+    0,
+  );
+}
+
+function modelsOf(reservation: AdminReservation) {
+  return new Set(
+    openReservationLines(reservation.lines).map(
+      (line) => line.costumeModelName,
+    ),
+  ).size;
+}
+
+function itemsLabel(reservation: AdminReservation) {
+  const models = modelsOf(reservation);
+  return `${pieceCount(piecesOf(reservation))} · ${models} modèle${models > 1 ? "s" : ""}`;
+}
+
+// The loaded reservations: cards on a phone, a table on a computer
+// (docs/design/redesign/README.md, Gestion → Réservations). Both read the same
+// items and keep the same markers.
 export function AdminReservationsList({
   initialItems,
   initialNextCursor,
@@ -53,74 +76,157 @@ export function AdminReservationsList({
     storageKey: `admin-reservations:${JSON.stringify(query)}`,
     failedMessage: "La suite des réservations n’a pas pu se charger.",
   });
-  const groups = groupReservationsByPage(list.items);
 
   return (
-    <>
+    <div className="grid gap-3">
       <p className="px-1 text-sm text-muted-foreground" aria-live="polite">
         {list.items.length} réservation{list.items.length > 1 ? "s" : ""}
         {list.nextCursor === null ? "" : " affichées"}
       </p>
-      {groups.map((group) => (
-        <Section
-          // The same coach may start again on the next page: the first
-          // reservation of each group is unique.
-          key={group.reservations[0].id}
-          heading={
-            <PersonSummary
-              headingLevel={2}
-              name={group.coachName}
-              personRole={group.coachRole}
-              teams={group.coachTeams}
+
+      <ul data-layout="cards" className="grid gap-3 lg:hidden">
+        {list.items.map((reservation) => (
+          <li key={reservation.id}>
+            <ReservationCard
+              reservation={reservation}
+              from={href(list.pages)}
             />
-          }
-        >
-          <ul className="grid gap-2">
-            {group.reservations.map((reservation) => (
-              <li key={reservation.id}>
-                <ReservationRow
-                  reservation={reservation}
-                  from={href(list.pages)}
-                />
-              </li>
+          </li>
+        ))}
+      </ul>
+
+      <div
+        data-layout="table"
+        className="hidden overflow-hidden rounded-2xl border border-border bg-card lg:block"
+      >
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-muted text-left text-xs text-muted-foreground">
+              <th scope="col" className="px-5 py-3 font-semibold">
+                Équipe
+              </th>
+              <th scope="col" className="px-3 py-3 font-semibold">
+                Coach
+              </th>
+              <th scope="col" className="px-3 py-3 font-semibold">
+                Costumes
+              </th>
+              <th scope="col" className="px-3 py-3 font-semibold">
+                Date
+              </th>
+              <th scope="col" className="px-3 py-3 font-semibold">
+                Statut
+              </th>
+              <th scope="col" className="px-5 py-3 text-right font-semibold">
+                Action
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.items.map((reservation) => (
+              <ReservationTableRow
+                key={reservation.id}
+                reservation={reservation}
+                from={href(list.pages)}
+              />
             ))}
-          </ul>
-        </Section>
-      ))}
+          </tbody>
+        </table>
+        <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3 text-[13px] text-muted-foreground">
+          <span>
+            {list.items.length} réservation{list.items.length > 1 ? "s" : ""}
+          </span>
+          <span>Les plus récentes d’abord</span>
+        </div>
+      </div>
+
       <ListMore list={list} nextHref={href(list.pages + 1)} />
-    </>
+    </div>
   );
 }
 
-function ReservationRow({
+function ReservationCard({
   reservation,
   from,
 }: {
   reservation: AdminReservation;
   from: string;
 }) {
-  const openLines = reservation.lines.filter((line) => line.removedAt === null);
-  const pieces = openLines.reduce((total, line) => total + line.quantity, 0);
-
+  const link = itemHref(base, reservation.id, from);
+  const action = reservationActionLabel(reservation);
   return (
-    <Link
-      href={itemHref(base, reservation.id, from)}
+    <article
       data-reservation={reservation.id}
       data-status={reservation.status}
-      className="flex items-center gap-3 rounded-lg border p-3 hover:bg-muted"
+      className="rounded-2xl border border-border bg-card p-4"
     >
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="font-medium break-words">{reservation.teamName}</span>
-        <span className="text-sm text-muted-foreground">
-          {pieceCount(pieces)} · réservée le{" "}
-          {formatDateTime(reservation.createdAt)}
+      <div className="flex items-start justify-between gap-3">
+        <span className="grid min-w-0 gap-0.5">
+          <Link
+            href={link}
+            className="font-heading text-base font-semibold break-words text-primary hover:underline"
+          >
+            {reservation.teamName}
+          </Link>
+          <span className="text-xs text-muted-foreground">
+            {reservation.coachName} · {itemsLabel(reservation)} ·{" "}
+            {formatDateTime(reservation.createdAt)}
+          </span>
         </span>
-      </span>
-      <ReservationStatusBadge status={reservation.status} />
-      <ChevronRightIcon
-        aria-hidden="true"
-        className="size-4 shrink-0 text-muted-foreground"
-      />
-    </Link>
+        <ReservationStatusBadge status={reservation.status} />
+      </div>
+      <Link
+        href={link}
+        aria-label={`${action} — ${reservation.teamName}`}
+        className="mt-3 flex min-h-11 items-center justify-center rounded-[12px] border border-border bg-muted px-3 text-sm font-semibold text-primary hover:bg-secondary"
+      >
+        {action}
+      </Link>
+    </article>
+  );
+}
+
+function ReservationTableRow({
+  reservation,
+  from,
+}: {
+  reservation: AdminReservation;
+  from: string;
+}) {
+  const link = itemHref(base, reservation.id, from);
+  const action = reservationActionLabel(reservation);
+  return (
+    <tr
+      data-reservation={reservation.id}
+      data-status={reservation.status}
+      className="border-t border-border"
+    >
+      <td className="px-5 py-3 font-semibold">
+        <Link href={link} className="break-words text-primary hover:underline">
+          {reservation.teamName}
+        </Link>
+      </td>
+      <td className="px-3 py-3 text-muted-foreground">
+        {reservation.coachName}
+      </td>
+      <td className="px-3 py-3 text-muted-foreground">
+        {itemsLabel(reservation)}
+      </td>
+      <td className="px-3 py-3 text-muted-foreground">
+        {formatDateTime(reservation.createdAt)}
+      </td>
+      <td className="px-3 py-3">
+        <ReservationStatusBadge status={reservation.status} />
+      </td>
+      <td className="px-5 py-2 text-right">
+        <Link
+          href={link}
+          aria-label={`${action} — ${reservation.teamName}`}
+          className="inline-flex min-h-11 items-center rounded-[10px] border border-border bg-background px-3 text-[13px] font-medium whitespace-nowrap hover:bg-muted"
+        >
+          {action}
+        </Link>
+      </td>
+    </tr>
   );
 }

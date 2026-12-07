@@ -3,9 +3,12 @@
 import { cn } from "cn";
 import { SearchIcon } from "lucide-react";
 import Link from "next/link";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useHydrated } from "@/components/use-hydrated";
-import { useListNavigation } from "@/components/use-list-navigation";
+import {
+  submitOnChange,
+  useListFilterForm,
+} from "@/components/use-list-filter-form";
 import type { Role } from "@/generated/prisma/enums";
 import type {
   AccountFilters,
@@ -66,7 +69,7 @@ export function AccountFiltersForm({
   filters: AccountFilters;
 }) {
   const id = useId();
-  const { isPending, navigate } = useListNavigation();
+  const { apply, isPending } = useListFilterForm(base);
   // The text and the selects are React-controlled: what is typed or chosen
   // before React takes over is reverted when it does, so they stay disabled
   // until then (docs/lessons-learned.md, L35).
@@ -79,26 +82,6 @@ export function AccountFiltersForm({
   useEffect(() => {
     setTerm(filters.search);
   }, [filters.search]);
-
-  function apply(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const params = new URLSearchParams();
-    const search = String(data.get("q") ?? "").trim();
-    if (search !== "") {
-      params.set("q", search);
-    }
-    const role = String(data.get("role") ?? "");
-    if (role !== "") {
-      params.set("role", role);
-    }
-    const state = String(data.get("state") ?? "");
-    if (state !== "") {
-      params.set("state", state);
-    }
-    const query = params.toString();
-    navigate(query === "" ? base : `${base}?${query}`);
-  }
 
   const searchField = (
     <div
@@ -192,7 +175,7 @@ export function AccountFiltersForm({
         id={`${id}role`}
         name="role"
         defaultValue={filters.role ?? ""}
-        onChange={(event) => event.currentTarget.form?.requestSubmit()}
+        onChange={submitOnChange}
         disabled={!hydrated || isPending}
         className="h-11 rounded-[10px] border border-border bg-card px-2.5 text-[13px] font-medium text-primary outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
       >
@@ -208,7 +191,7 @@ export function AccountFiltersForm({
         id={`${id}state`}
         name="state"
         defaultValue={filters.state === "active" ? "" : filters.state}
-        onChange={(event) => event.currentTarget.form?.requestSubmit()}
+        onChange={submitOnChange}
         disabled={!hydrated || isPending}
         className="h-11 rounded-[10px] border border-border bg-card px-2.5 text-[13px] font-medium text-primary outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
       >

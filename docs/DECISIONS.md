@@ -504,3 +504,17 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
 - **Decision**: `countCatalogueModels` reads how many models the draft filters match, each time the phone's filter sheet opens or its draft changes, and the sheet names that number on its apply button. The count is read-only and uses the same conditions as the list. The list itself still counts nothing (044), and nothing here caches stock.
 - **Why**: the redesign asks the sheet to say what a filter would show before it is applied, so a coach does not open an empty list.
 - **Consequences**: a large catalogue pays one aggregate query per draft change; page loads and pagination never run it. A filter added to the list must be added to the shared `listingConditions`, or the count and the list disagree.
+
+## 058 — The admin reservations list is flat, with a coach column
+
+- **Decision**: `/portal/manage/reservations` shows one flat list, most recent first, as
+  `docs/design/redesign/mock/ReservationsList*.dc.html` draws it: status chips with their counts, a
+  search, a coach column in the computer's table and the coach on each phone card. This supersedes
+  the sentence of 048 that grouped the rows by coach; the list stays paginated the same way.
+- **Why**: the list's job is to find the reservation in front of the admin at the handout, not to
+  read one coach's reservations together. The coach column keeps that information without breaking
+  the table into sections, and the chips give counts the grouped list never showed.
+- **Consequences**: `groupReservationsByCoach` and `groupReservationsByPage` are gone, with the
+  non-paginated `listAdminReservations` that only their tests used. `countAdminReservations` reads
+  the same search and team filters as the page and ignores the status filter, so each chip says
+  what choosing it would show.
