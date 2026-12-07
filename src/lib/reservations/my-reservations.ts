@@ -240,9 +240,20 @@ async function readMyReservationIdRows(
 
 export type MyReservationCounts = Record<MyReservationTab, number>;
 
+// The statuses of a tab as a SQL list, so the counts and the cards below read
+// the same map (myReservationTabStatuses) instead of repeating it.
+function tabStatusesSql(tab: MyReservationTab) {
+  return Prisma.join(
+    myReservationTabStatuses[tab].map((status) => Prisma.sql`${status}`),
+  );
+}
+
+const myReservationTabs: MyReservationTab[] = ["current", "past"];
+
 // What each tab's label counts (docs/DECISIONS.md, 044): a true total needs
 // its own count query, and the search narrows both tabs so their numbers always
-// agree with the cards each one shows.
+// agree with the cards each one shows. A status that belongs to no tab is not
+// counted, exactly as the list does not show it.
 export async function countMyReservations(
   client: Client,
   { coachId }: { coachId: string },
@@ -252,13 +263,22 @@ export async function countMyReservations(
     { tab: MyReservationTab; total: number }[]
   >(Prisma.sql`
     SELECT
-      CASE
-        WHEN r."status"::text IN ('RESERVED', 'CHECKED_OUT') THEN 'current'
-        ELSE 'past'
-      END AS tab,
+      CASE ${Prisma.join(
+        myReservationTabs.map(
+          (tab) =>
+            Prisma.sql`WHEN r."status"::text IN (${tabStatusesSql(
+              tab,
+            )}) THEN ${tab}::text`,
+        ),
+        " ",
+      )} END AS tab,
       count(*)::int AS total
     FROM "Reservation" r
     WHERE r."coachId" = ${coachId}
+      AND r."status"::text IN (${Prisma.join(
+        myReservationTabs.map((tab) => tabStatusesSql(tab)),
+        ", ",
+      )})
       ${
         search === ""
           ? Prisma.empty

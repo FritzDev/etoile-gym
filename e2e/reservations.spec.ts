@@ -188,6 +188,18 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
     0,
   );
   await expect(one).toHaveAttribute("data-status", "RESERVED");
+  // An action's refresh remounts the list (list-pages.tsx): the detail panel
+  // must stay on the reservation the coach was working on, not jump back to
+  // the first. A phone has no detail panel, so it has no selection to keep.
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
+    await expect(one.locator("[data-summary]")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(main(page).locator("[data-reservation-detail]")).toContainText(
+      teamOne,
+    );
+  }
   expect(
     (
       await accounts.client.variant.findUniqueOrThrow({

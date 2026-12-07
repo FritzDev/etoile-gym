@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { useEffect, useState } from "react";
 import { ReservationStatusBadge } from "@/components/reservation-status-badge";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
 import { formatDateTime } from "@/lib/core/dates";
@@ -55,6 +56,21 @@ function pieces(reservation: MyReservation) {
     .reduce((total, line) => total + line.quantity, 0);
 }
 
+// Choosing a summary only shows something in the master-detail layout, which
+// starts at Tailwind's lg (my-reservations-list.tsx). Below it the card already
+// holds everything, so it must not announce a toggle that changes nothing.
+function useSelectableSummary() {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 64rem)");
+    const update = () => setWide(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return wide;
+}
+
 // One reservation of the signed-in coach. On a phone it is the whole card, with
 // its lines and actions; on a computer it is the summary that chooses the
 // reservation shown in the detail panel beside it.
@@ -68,6 +84,7 @@ export function ReservationCard({
   onSelect: () => void;
 }) {
   const editable = reservation.status === "RESERVED";
+  const selectable = useSelectableSummary();
 
   return (
     <article
@@ -75,13 +92,15 @@ export function ReservationCard({
       data-status={reservation.status}
       className={cn(
         "rounded-2xl border border-border bg-card p-4",
-        selected && "lg:border-2 lg:border-primary",
+        // A ring marks the choice without changing the card's width, which a
+        // thicker border would and every card below it would shift by a pixel.
+        selected && "lg:border-primary lg:ring-2 lg:ring-primary",
       )}
     >
       <button
         type="button"
         data-summary
-        aria-pressed={selected}
+        aria-pressed={selectable ? selected : undefined}
         onClick={onSelect}
         className="flex min-h-11 w-full items-start justify-between gap-3 text-left"
       >

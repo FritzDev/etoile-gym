@@ -1,5 +1,7 @@
 # Lessons learned — mistakes already made here and the rule each one gave. Read the rule in bold, then what happened and where. No secrets: the repository is public. Keep this file under 100 lines.
-**L1 — Before pushing, check the author and committer of every new commit: both must be a GitHub `users.noreply.github.com` address.** On T001 Git had no identity and built one from the computer's names: check `git log --format='%ae %ce' origin/dev..HEAD` (`origin/main` before 054, and for a hotfix). **L2 — A check must fail when it cannot run: test that case, not only the finding.** On T001 gitleaks 8.30.1 exited 0 with no leaks when it could not read Git: `scripts/scan-secrets.sh` also fails when its log holds an error.
+**L1 — Before pushing, check the author and committer of every new commit: both must be a GitHub `users.noreply.github.com` address.** On T001 Git had no identity and built one from the computer's names: check `git log --format='%ae %ce' origin/dev..HEAD` (`origin/main` before 054, and for a hotfix).
+
+**L2 — A check must fail when it cannot run: test that case, not only the finding.** On T001 gitleaks 8.30.1 exited 0 with no leaks when it could not read Git: `scripts/scan-secrets.sh` also fails when its log holds an error.
 
 **L3 — In every new clone or worktree, run `git hook run pre-commit` before the first commit: installing the hooks does not prove Git finds them.** On T002 the worktree's `core.hooksPath` pointed at nothing: unset it per worktree, or pass `-c core.hooksPath=.husky/_`.
 
@@ -29,9 +31,7 @@
 
 **L17 — When a test checks that the screen it just left no longer holds a secret, poll: Next.js cleans that page up a tick after the next one appears.** On #17 (WebKit) the greeting was visible while the hidden form still held the link ~20 ms: poll `browserHolds` (`expectBrowserForgets`).
 
-**L18 — A Prisma query is lazy: it reaches the database only once awaited or handled; a stored promise has not started.** On #18 a lock test polled `pg_stat_activity` for a second waiting request while a transaction was held open: none appeared. Attach a `.then()`, or run the write in a function.
-
-**L19 — `$queryRaw` cannot read a column of type `void`; a lock like `pg_advisory_xact_lock` must be taken with `$executeRaw`.** On #18 every confirmation failed with "Failed to deserialize column of type 'void'": the reader maps result columns, and the lock returns none.
+**L18 — A Prisma query is lazy: it reaches the database only once awaited or handled; a stored promise has not started.** On #18 a lock test polled `pg_stat_activity` for a second waiting request while a transaction was held open: none appeared. Attach a `.then()`, or run the write in a function. **L19 — `$queryRaw` cannot read a column of type `void`; a lock like `pg_advisory_xact_lock` must be taken with `$executeRaw`.** On #18 every confirmation failed with "Failed to deserialize column of type 'void'": the reader maps result columns, and the lock returns none.
 
 **L20 — A deadline checked in the statement that takes its lock is read before the wait: take the clock from its own statement, once the lock is held.** On #18 the window was decided by the SELECT that locked its row FOR SHARE, so a confirmation held past `closesAt` still booked (`src/lib/booking/booking-window.ts`).
 

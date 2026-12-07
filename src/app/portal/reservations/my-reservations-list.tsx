@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { listHref } from "@/lib/core/list-url";
 import type {
   MyReservation,
@@ -49,6 +49,36 @@ export function MyReservationsList({
   const selected =
     list.items.find(({ id }) => id === selectedId) ?? list.items[0] ?? null;
 
+  // The server keys this list on each read, so an action's refresh remounts it
+  // (list-pages.tsx): keeping the choice here lets a computer's detail panel
+  // stay on the reservation the coach was working on, instead of jumping back
+  // to the first one.
+  const selectionKey = `my-reservations-selected:${JSON.stringify(query)}`;
+  const restoredSelection = useRef(false);
+  useEffect(() => {
+    if (restoredSelection.current) {
+      return;
+    }
+    restoredSelection.current = true;
+    try {
+      const stored = sessionStorage.getItem(selectionKey);
+      if (stored !== null) {
+        setSelectedId(stored);
+      }
+    } catch {
+      // Storage can be blocked: the first reservation stays chosen.
+    }
+  }, [selectionKey]);
+
+  function selectReservation(id: string) {
+    setSelectedId(id);
+    try {
+      sessionStorage.setItem(selectionKey, id);
+    } catch {
+      // Storage can be blocked: the choice only lasts this instance.
+    }
+  }
+
   return (
     <div className="grid gap-3">
       <p className="px-1 text-sm text-muted-foreground" aria-live="polite">
@@ -63,11 +93,15 @@ export function MyReservationsList({
               key={reservation.id}
               reservation={reservation}
               selected={reservation.id === selected?.id}
-              onSelect={() => setSelectedId(reservation.id)}
+              onSelect={() => selectReservation(reservation.id)}
             />
           ))}
         </div>
         {selected === null ? null : (
+          // Every reservation's lines and actions are rendered here as well as
+          // in its card below lg, and CSS shows only the copy of the current
+          // breakpoint: one markup for both layouts, and a detail panel that
+          // is already in the document when a wide screen shows it.
           <aside
             data-reservation-detail
             aria-label="Détail de la réservation"
