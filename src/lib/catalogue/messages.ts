@@ -30,11 +30,6 @@ export function availableCountLabel(
   return matching.length === 0 ? count : `${count} en ${matching.join(", ")}`;
 }
 
-// The detail of one size: what can be booked, of what the club owns.
-export function variantQuantityLabel(available: number, total: number) {
-  return `${available} disponible${available > 1 ? "s" : ""} sur ${total}`;
-}
-
 // Every status the catalogue actions answer when they did not do their work:
 // the results minus their success statuses and the ones their form words
 // itself (invalid-fields, size-taken, not-enough-available), plus the colour

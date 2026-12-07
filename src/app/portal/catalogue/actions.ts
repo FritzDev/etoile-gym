@@ -3,7 +3,9 @@
 import { z } from "zod";
 import { checkAccess } from "@/lib/auth/session";
 import {
+  type CatalogueFilters,
   type CatalogueListItem,
+  countCatalogueModels,
   readCataloguePage,
 } from "@/lib/catalogue/catalogue-browse";
 import { categorySchema, colorSchema } from "@/lib/catalogue/catalogue-schemas";
@@ -25,6 +27,13 @@ const inputSchema = z.object({
   cursor: z.string().min(1).max(2048),
   filters: filtersSchema,
 });
+
+const countInputSchema = z.object({ filters: filtersSchema });
+
+export type CatalogueCountResult =
+  | { status: "ok"; count: number }
+  | { status: "refused" }
+  | { status: "invalid" };
 
 export type CataloguePageResult =
   | {
@@ -52,4 +61,21 @@ export async function loadCataloguePage(
   }
   const page = await readCataloguePage(db, parsed.data.filters, cursor);
   return { status: "ok", ...page };
+}
+
+// The number the filter sheet shows on its apply button. It reads the same
+// catalogue, at request time, and counts every match rather than the page.
+export async function countCatalogueResults(
+  input: unknown,
+): Promise<CatalogueCountResult> {
+  const access = await checkAccess("COACH");
+  if (!access.allowed) {
+    return { status: "refused" };
+  }
+  const parsed = countInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return { status: "invalid" };
+  }
+  const filters: CatalogueFilters = parsed.data.filters;
+  return { status: "ok", count: await countCatalogueModels(db, filters) };
 }

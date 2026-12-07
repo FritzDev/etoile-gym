@@ -211,18 +211,33 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
   });
   await createModelWithColour(accounts, modelName, colour.id);
   await page.goto(`/portal/catalogue?q=${token}`);
-  const colourSelect = page.getByRole("combobox", { name: "Couleur" });
-  await colourSelect.click();
-  await expect(page.getByRole("option", { name: renamed })).toHaveCount(1);
-  await expect(page.getByRole("option", { name: created })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Nom du costume")).toBeVisible();
+  const filterTrigger = page.getByRole("button", { name: /^Filtres/ });
+  if (await filterTrigger.isVisible()) {
+    await filterTrigger.click();
+    const sheet = dialog(page);
+    await expect(
+      sheet.getByRole("button", { name: renamed, exact: true }),
+    ).toHaveCount(1);
+    await expect(
+      sheet.getByRole("button", { name: created, exact: true }),
+    ).toHaveCount(0);
+    await sheet.getByRole("button", { name: "Fermer" }).click();
+  } else {
+    await expect(
+      page.getByRole("radio", { name: renamed, exact: true }),
+    ).toHaveCount(1);
+    await expect(
+      page.getByRole("radio", { name: created, exact: true }),
+    ).toHaveCount(0);
+  }
   await expect(
     main(page).getByText("1 costume", { exact: true }),
   ).toBeVisible();
   await main(page).getByRole("link").filter({ hasText: modelName }).click();
   await expect(heading(page, modelName)).toBeVisible();
   await expect(
-    main(page).getByText(`Couleurs : ${renamed}`, { exact: true }),
+    main(page).getByText(renamed, { exact: true }).filter({ visible: true }),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
 });
@@ -335,10 +350,19 @@ test("a deactivated colour stays on its costume but is no longer offered", async
   });
   await expect(checkbox).toBeChecked();
   await page.goto("/portal/catalogue");
-  const colourSelect = page.getByRole("combobox", { name: "Couleur" });
-  await colourSelect.click();
-  await expect(page.getByRole("option", { name: colourName })).toHaveCount(1);
-  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Nom du costume")).toBeVisible();
+  const offeredTrigger = page.getByRole("button", { name: /^Filtres/ });
+  if (await offeredTrigger.isVisible()) {
+    await offeredTrigger.click();
+    await expect(
+      dialog(page).getByRole("button", { name: colourName, exact: true }),
+    ).toHaveCount(1);
+    await dialog(page).getByRole("button", { name: "Fermer" }).click();
+  } else {
+    await expect(
+      page.getByRole("radio", { name: colourName, exact: true }),
+    ).toHaveCount(1);
+  }
 
   // An admin deactivates it: the offer goes, the model keeps it.
   await openColours(page);
@@ -385,9 +409,19 @@ test("a deactivated colour stays on its costume but is no longer offered", async
   // The catalogue filter does not offer a deactivated colour, even though the
   // costume that still had it is active.
   await page.goto("/portal/catalogue");
-  await page.getByRole("combobox", { name: "Couleur" }).click();
-  await expect(page.getByRole("option", { name: colourName })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Nom du costume")).toBeVisible();
+  const goneTrigger = page.getByRole("button", { name: /^Filtres/ });
+  if (await goneTrigger.isVisible()) {
+    await goneTrigger.click();
+    await expect(
+      dialog(page).getByRole("button", { name: colourName, exact: true }),
+    ).toHaveCount(0);
+    await dialog(page).getByRole("button", { name: "Fermer" }).click();
+  } else {
+    await expect(
+      page.getByRole("radio", { name: colourName, exact: true }),
+    ).toHaveCount(0);
+  }
 });
 
 test("a filter typed right after a save keeps its text", async ({

@@ -184,4 +184,9 @@
   .portal-frame > .portal-main:has([data-slot="home"]) {
     max-width: 75rem;
   }
+  /* A screen that needs the board's width, such as the catalogue's filter
+     column and card grid, asks for it on its root (docs/design/redesign). */
+  .portal-frame > .portal-main:has(> [data-wide]) {
+    max-width: 72rem;
+  }
 }

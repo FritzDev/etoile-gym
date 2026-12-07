@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import {
   type Accounts,
   accountDialog,
+  addCostumeToBasket,
   closeToasts,
   expect,
   mainNav,
@@ -110,7 +111,7 @@ test("the tab bar's basket count follows the phone without a reload", async ({
   await signIn(page, await accounts.newUser({ role: "COACH" }));
 
   await page.goto(`/portal/catalogue/${model.id}`);
-  await page.getByRole("button", { name: "Ajouter 7 ans au panier" }).click();
+  await addCostumeToBasket(page, "7 ans");
   await page.getByRole("link", { name: "Voir le panier" }).click();
   await expect(heading(page, "Panier")).toBeVisible();
   await expect(mainNavLink(page, /^Panier, 1 ligne$/)).toBeVisible();
@@ -142,7 +143,7 @@ test("the computer's top bar carries the coach links and the basket's count", as
   ).toHaveAttribute("data-basket-count", "0");
 
   await page.goto(`/portal/catalogue/${model.id}`);
-  await page.getByRole("button", { name: "Ajouter 7 ans au panier" }).click();
+  await addCostumeToBasket(page, "7 ans");
   await page.getByRole("link", { name: "Voir le panier" }).click();
   await expect(heading(page, "Panier")).toBeVisible();
   await expect(

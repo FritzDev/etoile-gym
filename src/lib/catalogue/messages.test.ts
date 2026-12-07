@@ -8,7 +8,6 @@ import {
   notEnoughAvailableMessage,
   type RefusalStatus,
   refusalMessage,
-  variantQuantityLabel,
 } from "@/lib/catalogue/messages";
 
 describe("availableCountLabel", () => {
@@ -34,16 +33,6 @@ describe("availableCountLabel", () => {
     expect(availableCountLabel(3, "7 ans", "Rouge")).toBe(
       "3 disponibles en 7 ans, rouge",
     );
-  });
-});
-
-describe("variantQuantityLabel", () => {
-  test("counts one piece", () => {
-    expect(variantQuantityLabel(1, 3)).toBe("1 disponible sur 3");
-  });
-
-  test("counts several pieces", () => {
-    expect(variantQuantityLabel(2, 3)).toBe("2 disponibles sur 3");
   });
 });
 

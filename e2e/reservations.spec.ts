@@ -255,7 +255,9 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
   await closeToasts(page);
   await expect(cards(page)).toHaveCount(0);
   await expect(
-    main(page).getByText("Aucune réservation en cours.", { exact: true }),
+    main(page)
+      .getByText("Aucune réservation en cours.", { exact: true })
+      .filter({ visible: true }),
   ).toBeVisible();
   await expect(dialog(page)).toBeHidden();
   await expectNoSidewaysScroll(page);
@@ -407,12 +409,16 @@ test("a coach sees only their own reservations", async ({ page, accounts }) => {
   await expect(main(page).getByText(otherTeam)).toHaveCount(0);
   await expectNoSidewaysScroll(page);
 
-  // An admin who booked nothing sees the empty list, not another coach's.
+  // An admin who booked nothing sees the empty list, not another coach's. The
+  // home screen is kept hidden in the page with the same sentence: read the
+  // one on screen (docs/lessons-learned.md, L6).
   await signOut(page);
   await signIn(page, admin);
   await openReservations(page);
   await expect(cards(page)).toHaveCount(0);
   await expect(
-    main(page).getByText("Aucune réservation en cours.", { exact: true }),
+    main(page)
+      .getByText("Aucune réservation en cours.", { exact: true })
+      .filter({ visible: true }),
   ).toBeVisible();
 });

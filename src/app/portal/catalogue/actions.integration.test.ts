@@ -4,7 +4,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { loadCataloguePage } from "@/app/portal/catalogue/actions";
+import {
+  countCatalogueResults,
+  loadCataloguePage,
+} from "@/app/portal/catalogue/actions";
 import { parseCatalogueFilters } from "@/lib/catalogue/catalogue-browse";
 import { db } from "@/lib/core/db";
 import { encodePageCursor } from "@/lib/core/pagination";
@@ -143,5 +146,39 @@ describe("loadCataloguePage", () => {
     );
 
     expect(result).toEqual({ status: "ok", items: [], nextCursor: null });
+  });
+});
+
+describe("countCatalogueResults", () => {
+  test("refuses a visitor who is not signed in", async () => {
+    expect(
+      await countCatalogueResults({ filters: parseCatalogueFilters({}) }),
+    ).toEqual({ status: "refused" });
+  });
+
+  test("counts every model the filters match", async () => {
+    await signedIn();
+    await createModels(3);
+
+    expect(
+      await countCatalogueResults({ filters: parseCatalogueFilters({}) }),
+    ).toEqual({ status: "ok", count: 3 });
+    expect(
+      await countCatalogueResults({
+        filters: parseCatalogueFilters({ q: "costume 02" }),
+      }),
+    ).toEqual({ status: "ok", count: 1 });
+  });
+
+  test.each([
+    undefined,
+    null,
+    {},
+    { filters: { ...parseCatalogueFilters({}), availability: "maybe" } },
+    { filters: { ...parseCatalogueFilters({}), search: "x".repeat(101) } },
+  ])("refuses an input the browser could invent: %j", async (value) => {
+    await signedIn();
+
+    expect(await countCatalogueResults(value)).toEqual({ status: "invalid" });
   });
 });

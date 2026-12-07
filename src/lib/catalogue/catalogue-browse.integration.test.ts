@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 import type { Category } from "@/generated/prisma/enums";
 import {
+  countCatalogueModels,
   parseCatalogueFilters,
   readCatalogueFilterOptions,
   readCatalogueModel,
@@ -108,6 +109,17 @@ describe("reading the catalogue as a coach", () => {
       "Blanc",
       "Bleu marine",
     ]);
+  });
+
+  test("a listed model comes with its active colour names", async () => {
+    await createCostumeModel(db, {
+      name: "Tutus colorés",
+      colours: ["RED", "BLUE"],
+    });
+
+    const page = await readCataloguePage(db, noFilters);
+
+    expect(page.items[0]?.colours).toEqual(["Rouge", "Bleu"]);
   });
 
   test("an active model without an active size is still listed", async () => {
@@ -506,6 +518,64 @@ describe("the list's filters", () => {
         )
       ).items.map(({ id }) => id),
     ).not.toContain(vide.id);
+  });
+});
+
+describe("the result count", () => {
+  test("counts every matching model, not only a page", async () => {
+    for (let index = 1; index <= 25; index += 1) {
+      await model(`Modèle ${String(index).padStart(2, "0")}`, "TOP");
+    }
+    await model("Autre catégorie", "BOTTOM");
+    const archived = await model("Modèle archivé", "TOP");
+    await archiveModel(archived.id);
+
+    expect(await countCatalogueModels(db, noFilters)).toBe(26);
+    expect(
+      await countCatalogueModels(
+        db,
+        parseCatalogueFilters({ category: "TOP" }),
+      ),
+    ).toBe(25);
+    expect(
+      await countCatalogueModels(db, parseCatalogueFilters({ q: "modèle 1" })),
+    ).toBe(10);
+  });
+
+  test("uses the same size, colour and availability rules as the list", async () => {
+    const found = await createCostumeModel(db, {
+      name: "Tutus d’été",
+      colours: ["RED"],
+    });
+    await createVariant(db, {
+      costumeModelId: found.id,
+      sizeValue: "7",
+      totalQty: 2,
+      availableQty: 2,
+    });
+    const other = await createCostumeModel(db, {
+      name: "Robes d’hiver",
+      colours: ["BLUE"],
+    });
+    await createVariant(db, {
+      costumeModelId: other.id,
+      sizeValue: "7",
+      totalQty: 2,
+      availableQty: 0,
+    });
+
+    expect(
+      await countCatalogueModels(
+        db,
+        parseCatalogueFilters({ size: "7", color: startingColourIds.RED }),
+      ),
+    ).toBe(1);
+    expect(
+      await countCatalogueModels(
+        db,
+        parseCatalogueFilters({ availability: "sold-out" }),
+      ),
+    ).toBe(1);
   });
 });
 
