@@ -7,6 +7,7 @@ import { type FormEvent, useEffect, useId, useState } from "react";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useHydrated } from "@/components/use-hydrated";
 import { useListNavigation } from "@/components/use-list-navigation";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
 import { formatDateTime } from "@/lib/core/dates";
@@ -167,6 +168,10 @@ function LossesLines({
 function LossSearch({ search, active }: { search: string; active: boolean }) {
   const id = useId();
   const { isPending, navigate } = useListNavigation();
+  // The field is React-controlled: what is typed before React takes over is
+  // reverted when it does, so the form stays disabled until then
+  // (docs/lessons-learned.md, L35).
+  const hydrated = useHydrated();
   // The field follows the address: « Tout effacer » and the back button must
   // not leave a term the list no longer has (docs/lessons-learned.md, L52).
   const [term, setTerm] = useState(search);
@@ -210,7 +215,7 @@ function LossSearch({ search, active }: { search: string; active: boolean }) {
             placeholder="Costume, équipe ou coach"
             autoComplete="off"
             enterKeyHint="search"
-            disabled={isPending}
+            disabled={!hydrated || isPending}
             className="h-12 rounded-xl border-border bg-card pr-3 pl-9 lg:h-11"
           />
         </span>
@@ -218,7 +223,7 @@ function LossSearch({ search, active }: { search: string; active: boolean }) {
           type="submit"
           variant="secondary"
           aria-label="Rechercher"
-          disabled={isPending}
+          disabled={!hydrated || isPending}
           className="h-12 w-12 shrink-0 rounded-xl px-0 lg:h-11 lg:w-auto lg:px-4"
         >
           <SearchIcon aria-hidden="true" className="size-5 lg:hidden" />

@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useEffect, useId, useState } from "react";
+import { useHydrated } from "@/components/use-hydrated";
 import { useListNavigation } from "@/components/use-list-navigation";
 import type { Role } from "@/generated/prisma/enums";
 import type {
@@ -66,6 +67,10 @@ export function AccountFiltersForm({
 }) {
   const id = useId();
   const { isPending, navigate } = useListNavigation();
+  // The text and the selects are React-controlled: what is typed or chosen
+  // before React takes over is reverted when it does, so they stay disabled
+  // until then (docs/lessons-learned.md, L35).
+  const hydrated = useHydrated();
   // The field shows what is typed, but follows the address: a new search, or a
   // link that drops the term (« Tout effacer », back), sets it again instead
   // of leaving a term the list no longer has (docs/lessons-learned.md, L52).
@@ -116,7 +121,7 @@ export function AccountFiltersForm({
         autoComplete="off"
         enterKeyHint="search"
         aria-label={variant === "phone" ? "Rechercher un compte" : "Rechercher"}
-        disabled={isPending}
+        disabled={!hydrated || isPending}
         className="h-full min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
       />
     </div>
@@ -188,7 +193,7 @@ export function AccountFiltersForm({
         name="role"
         defaultValue={filters.role ?? ""}
         onChange={(event) => event.currentTarget.form?.requestSubmit()}
-        disabled={isPending}
+        disabled={!hydrated || isPending}
         className="h-11 rounded-[10px] border border-border bg-card px-2.5 text-[13px] font-medium text-primary outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <option value="">Tous les rôles</option>
@@ -204,7 +209,7 @@ export function AccountFiltersForm({
         name="state"
         defaultValue={filters.state === "active" ? "" : filters.state}
         onChange={(event) => event.currentTarget.form?.requestSubmit()}
-        disabled={isPending}
+        disabled={!hydrated || isPending}
         className="h-11 rounded-[10px] border border-border bg-card px-2.5 text-[13px] font-medium text-primary outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <option value="">Actifs</option>
