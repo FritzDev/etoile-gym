@@ -30,27 +30,41 @@ const colourMenu = (page: Page, name: string) =>
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
 // The list reads one page at a time, so a test finds its colour by searching
-// for it, as an admin would. A create or rename refreshes the screen in the
-// background: wait for that refresh before typing, so a single search is not
-// submitted into the refresh's replacement.
+// for it, as an admin would. A create or rename can refresh the screen just as
+// the term is typed; if the address does not take the term, type it into the
+// replacement form and submit once more. A row that is still slow after the
+// address took the term gets one longer wait, not another search.
 async function findColour(page: Page, name: string) {
-  await page.waitForLoadState("networkidle");
-  await main(page)
-    .getByPlaceholder("Nom de la couleur")
-    .filter({ visible: true })
-    .fill(name);
-  await main(page)
-    .getByRole("button", { name: "Rechercher" })
-    .filter({ visible: true })
-    .click();
-  // The address takes the term before the list reads it: if the screen dropped
-  // what was typed, this fails rather than searching twice.
-  await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe(name);
   const found = colourRow(page, name);
-  // A full server render of the filtered list can pass 5 s on a loaded runner
-  // (docs/lessons-learned.md, L38).
-  await expect(found).toBeVisible({ timeout: 15_000 });
-  return found;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await main(page)
+      .getByPlaceholder("Nom de la couleur")
+      .filter({ visible: true })
+      .fill(name);
+    await main(page)
+      .getByRole("button", { name: "Rechercher" })
+      .filter({ visible: true })
+      .click();
+    try {
+      // A filled term that never reaches the address means the refresh
+      // replaced the form under the submit.
+      await expect
+        .poll(() => new URL(page.url()).searchParams.get("q"), {
+          timeout: 2_000,
+        })
+        .toBe(name);
+    } catch (error) {
+      if (attempt === 1) {
+        throw error;
+      }
+      continue;
+    }
+    // A full server render of the filtered list can pass 5 s on a loaded
+    // runner (docs/lessons-learned.md, L38).
+    await expect(found).toBeVisible({ timeout: 15_000 });
+    return found;
+  }
+  throw new Error("the colour search never took the term");
 }
 
 async function openColours(page: Page) {

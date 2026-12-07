@@ -1261,6 +1261,9 @@ test("a tap that opens the question cannot also confirm it", async ({
   await expect(confirm).toBeDisabled();
   expect(posts).toHaveLength(0);
   await page.clock.fastForward(500);
+  // The rest of the test runs on a live clock: the toast and the dialog's exit
+  // use timers and frames.
+  await page.clock.resume();
 
   await expect(confirm).toBeEnabled();
   expect(posts).toHaveLength(0);
