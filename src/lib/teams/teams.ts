@@ -194,27 +194,50 @@ export async function listTeamOptions(
   return byFrenchName(teams);
 }
 
+// The two account numbers the header shows: every linked account, as the
+// accounts section lists them, and how many of those links are deactivated
+// (docs/DECISIONS.md, 047). The database counts both, so the header leaves the
+// member rows to the paged list (048); one helper defines the rule for the two
+// readers below.
+async function readTeamAccountCounts(client: Client, teamId: string) {
+  const [team, deactivatedAccountCount] = await Promise.all([
+    client.team.findUnique({
+      where: { id: teamId },
+      select: { _count: { select: { coaches: true } } },
+    }),
+    client.user.count({
+      where: {
+        teams: { some: { id: teamId } },
+        deactivatedAt: { not: null },
+      },
+    }),
+  ]);
+  return {
+    accountCount: team?._count.coaches ?? 0,
+    deactivatedAccountCount,
+  };
+}
+
 // The team's header, without its accounts: the member list is read one page at a
 // time.
 export async function findTeamSummary(
   client: Client,
   teamId: string,
 ): Promise<Omit<TeamDetail, "accounts"> | null> {
-  const team = await client.team.findUnique({
-    where: { id: teamId },
-    select: {
-      id: true,
-      name: true,
-      deactivatedAt: true,
-      updatedAt: true,
-      // What the header says at a glance, beside the sections it introduces:
-      // every linked account, as the accounts section lists them, and every
-      // reservation the team ever made. The deactivated links need naming, so
-      // they are read too (docs/DECISIONS.md, 047).
-      coaches: { select: { deactivatedAt: true } },
-      _count: { select: { reservations: true } },
-    },
-  });
+  const [team, accounts] = await Promise.all([
+    client.team.findUnique({
+      where: { id: teamId },
+      select: {
+        id: true,
+        name: true,
+        deactivatedAt: true,
+        updatedAt: true,
+        // Every reservation the team ever made, counted by the database.
+        _count: { select: { reservations: true } },
+      },
+    }),
+    readTeamAccountCounts(client, teamId),
+  ]);
   if (!team) {
     return null;
   }
@@ -223,10 +246,7 @@ export async function findTeamSummary(
     name: team.name,
     deactivated: team.deactivatedAt !== null,
     version: team.updatedAt.toISOString(),
-    accountCount: team.coaches.length,
-    deactivatedAccountCount: team.coaches.filter(
-      ({ deactivatedAt }) => deactivatedAt !== null,
-    ).length,
+    ...accounts,
     reservationCount: team._count.reservations,
   };
 }
@@ -389,15 +409,13 @@ export async function findTeam(
   if (!team) {
     return null;
   }
+  const counts = await readTeamAccountCounts(client, teamId);
   return {
     id: team.id,
     name: team.name,
     deactivated: team.deactivatedAt !== null,
     version: team.updatedAt.toISOString(),
-    accountCount: team.coaches.length,
-    deactivatedAccountCount: team.coaches.filter(
-      ({ deactivatedAt }) => deactivatedAt !== null,
-    ).length,
+    ...counts,
     reservationCount: team._count.reservations,
     accounts: team.coaches
       .map(toTeamAccount)
