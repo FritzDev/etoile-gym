@@ -352,6 +352,11 @@ test("the costume and basket screens stop at the stock", async ({
   await quantity.fill("5");
   await quantity.blur();
   await expect(quantity).toHaveValue("1");
+  // The screen says why the typed number was lowered, and what the basket
+  // already holds for this size.
+  await expect(
+    toast(page, "Quantité ramenée à 1 : le panier en contient déjà 1.").last(),
+  ).toBeVisible();
 
   // Adding the last piece disables adding and says why.
   await closeToasts(page);
@@ -381,6 +386,14 @@ test("the costume and basket screens stop at the stock", async ({
   await expect(
     toast(page, "Quantité ramenée à 3 : il n’en reste que 3.").last(),
   ).toBeVisible();
+  // Typing each digit of 500 lowers the field again each time, but the warning
+  // is replaced rather than stacked three times.
+  await closeToasts(page);
+  await cappedQuantity.fill("");
+  await cappedQuantity.pressSequentially("500");
+  await expect(
+    toast(page, "Quantité ramenée à 3 : il n’en reste que 3."),
+  ).toHaveCount(1);
   await expect(
     cappedLine.getByRole("button", { name: "Augmenter la quantité" }),
   ).toBeDisabled();
@@ -424,6 +437,31 @@ test("the costume and basket screens stop at the stock", async ({
   await expect(
     overStock.getByText("Vous en demandez 3, il n’en reste que 2."),
   ).toHaveCount(0);
+
+  // The stock drops to nothing: the line stays, can only go down, and a typed
+  // number says it was lowered and that the size can be removed.
+  await accounts.client.variant.update({
+    where: { id: capped.id },
+    data: { availableQty: 0 },
+  });
+  await closeToasts(page);
+  await page.reload();
+  await expect(heading(page, "Panier")).toBeVisible();
+  const soldOutLine = basketLines(page).filter({ hasText: cappedLabel });
+  await expect(soldOutLine.getByText("0 disponible")).toBeVisible();
+  await expect(soldOutLine.getByLabel("Quantité", { exact: true })).toHaveValue(
+    "2",
+  );
+  await soldOutLine.getByLabel("Quantité", { exact: true }).fill("5");
+  await expect(soldOutLine.getByLabel("Quantité", { exact: true })).toHaveValue(
+    "1",
+  );
+  await expect(
+    toast(
+      page,
+      "Quantité ramenée à 1 : aucune pièce n’est disponible. Vous pouvez retirer cette taille.",
+    ).last(),
+  ).toBeVisible();
 });
 
 test("a failed stock read after a confirmation is retried when a line is removed", async ({

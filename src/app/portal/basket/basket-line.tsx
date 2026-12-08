@@ -19,7 +19,7 @@ import { availableCountLabel } from "@/lib/catalogue/messages";
 function quantityCappedMessage(max: number, available: number) {
   return available > 0
     ? `Quantité ramenée à ${max} : il n’en reste que ${available}.`
-    : "Aucune pièce n’est disponible : retirez cette taille pour l’enlever.";
+    : `Quantité ramenée à ${max} : aucune pièce n’est disponible. Vous pouvez retirer cette taille.`;
 }
 
 // One size the coach put in the basket: what it is, what is left, the quantity
@@ -123,7 +123,7 @@ export function BasketLineRow({
 // A stepper rather than a bare number: a coach on a phone changes a quantity
 // with the thumb, and the field still accepts a typed value. Every target is at
 // least 44 by 44 px. With a known stock the stepper and the field stop at what
-// is available; without one they leave the line alone (docs/DECISIONS.md, 021).
+// is available; without one they leave the line alone.
 function QuantityStepper({
   line,
   available,
@@ -161,8 +161,11 @@ function QuantityStepper({
     const capped = Math.min(quantity, max);
     if (capped !== quantity) {
       // Show the value that is stored straight away, and say why it changed.
+      // One id per line: typing « 5 », « 50 », « 500 » replaces the message
+      // instead of stacking the same warning three times.
       setDraft(String(capped));
       toast.add({
+        id: `basket-line-cap-${line.variantId}`,
         title: quantityCappedMessage(capped, available ?? 0),
         type: "warning",
       });

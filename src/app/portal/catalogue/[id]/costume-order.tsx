@@ -35,6 +35,13 @@ function validQuantity(value: string, max: number) {
     : null;
 }
 
+// A whole number the field holds, even one above what may be added: the coach
+// typed it, so the screen lowers it and says why instead of calling it empty.
+function typedQuantity(value: string) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : null;
+}
+
 // What the field shows once it is left: an empty or out-of-range number is
 // brought back into the range instead of being refused.
 function clampQuantity(value: string, max: number) {
@@ -51,8 +58,12 @@ function clampQuantity(value: string, max: number) {
 const nothingMoreMessage =
   "Tout le stock disponible de cette taille est déjà dans le panier.";
 
-function addableQuantityMessage(max: number, held: number) {
-  return `Quantité ramenée à ${max} : le panier en contient déjà ${held}.`;
+// Why a typed quantity above what may still be added was lowered: what is left
+// to add and, when it counts, what the basket already holds.
+function cappedQuantityMessage(max: number, held: number) {
+  return held > 0
+    ? `Quantité ramenée à ${max} : le panier en contient déjà ${held}.`
+    : `Quantité ramenée à ${max} : il n’en reste que ${max}.`;
 }
 
 // Reading window.localStorage itself can throw when storage is blocked.
@@ -116,6 +127,12 @@ export function CostumeOrder({
     ? addableQuantity(basket, selected.id, selected.availableQty)
     : 0;
   const quantityNumber = validQuantity(quantity, maxQuantity);
+  const typedNumber = typedQuantity(quantity);
+  const selectedSoldOut = selected !== null && selected.availableQty === 0;
+  // Typed above the cap: the field still says what was typed, and the screen
+  // explains the cap instead of asking for a quantity.
+  const overCap =
+    typedNumber !== null && maxQuantity >= 1 && typedNumber > maxQuantity;
 
   function choose(variant: CatalogueVariant) {
     if (variant.availableQty === 0) {
@@ -130,7 +147,7 @@ export function CostumeOrder({
     if (!selected) {
       return;
     }
-    if (quantityNumber === null) {
+    if (typedNumber === null) {
       toast.add({ title: "Saisissez une quantité.", type: "error" });
       return;
     }
@@ -158,11 +175,11 @@ export function CostumeOrder({
       toast.add({ title: nothingMoreMessage, type: "error" });
       return;
     }
-    const requested = Math.min(quantityNumber, remaining);
-    if (requested < quantityNumber) {
+    const requested = Math.min(typedNumber, remaining);
+    if (requested < typedNumber) {
       setQuantity(String(requested));
       toast.add({
-        title: addableQuantityMessage(
+        title: cappedQuantityMessage(
           requested,
           basketLineQuantity(stored, selected.id),
         ),
@@ -269,7 +286,11 @@ export function CostumeOrder({
             {heldQuantity > 0 ? ` · ${heldQuantity} dans le panier` : ""}
           </p>
         ) : null}
-        {selected && maxQuantity === 0 ? (
+        {selected && selectedSoldOut ? (
+          <p className="text-sm text-status-danger-foreground" role="status">
+            Cette taille n’est plus disponible.
+          </p>
+        ) : selected && maxQuantity === 0 && heldQuantity > 0 ? (
           <p className="text-sm text-status-danger-foreground" role="status">
             {nothingMoreMessage}
           </p>
@@ -307,9 +328,19 @@ export function CostumeOrder({
             value={quantity}
             onChange={(event) => setQuantity(event.currentTarget.value)}
             // A clamp on every keystroke would make « 5 » untypable after a
-            // cleared field: it waits for the field to be left, and stops at
-            // what the basket may still take for this size.
-            onBlur={() => setQuantity(clampQuantity(quantity, maxQuantity))}
+            // cleared field: it waits for the field to be left, stops at what
+            // the basket may still take for this size, and says why when it
+            // lowers a number the coach typed.
+            onBlur={() => {
+              const typed = typedQuantity(quantity);
+              setQuantity(clampQuantity(quantity, maxQuantity));
+              if (typed !== null && maxQuantity >= 1 && typed > maxQuantity) {
+                toast.add({
+                  title: cappedQuantityMessage(maxQuantity, heldQuantity),
+                  type: "warning",
+                });
+              }
+            }}
             disabled={!hydrated || !selected || maxQuantity < 1}
             className="h-11 w-12 rounded-lg border-0 bg-transparent text-center text-[17px] font-semibold text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60"
           />
@@ -335,7 +366,9 @@ export function CostumeOrder({
         </div>
         <Button
           type="submit"
-          disabled={!hydrated || !selected || quantityNumber === null}
+          disabled={
+            !hydrated || !selected || maxQuantity < 1 || typedNumber === null
+          }
           className="hidden h-[54px] flex-1 text-[15px] font-semibold lg:inline-flex"
         >
           Ajouter au panier
@@ -356,16 +389,22 @@ export function CostumeOrder({
             <span className="truncate text-sm font-semibold">
               {selectedLabel === null
                 ? "Choisissez une taille"
-                : maxQuantity === 0
-                  ? "Tout le stock est dans le panier"
-                  : quantityNumber === null
-                    ? "Saisissez une quantité"
-                    : `${quantityNumber} costume${quantityNumber > 1 ? "s" : ""}`}
+                : selectedSoldOut
+                  ? "Taille épuisée"
+                  : maxQuantity === 0
+                    ? "Déjà au panier"
+                    : overCap
+                      ? `Maximum ${maxQuantity}`
+                      : typedNumber === null
+                        ? "Saisissez une quantité"
+                        : `${typedNumber} costume${typedNumber > 1 ? "s" : ""}`}
             </span>
           </div>
           <Button
             type="submit"
-            disabled={!hydrated || !selected || quantityNumber === null}
+            disabled={
+              !hydrated || !selected || maxQuantity < 1 || typedNumber === null
+            }
             className="h-13 min-w-40 flex-1 text-[15px] font-semibold"
           >
             Ajouter au panier
