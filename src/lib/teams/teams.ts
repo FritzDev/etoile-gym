@@ -19,52 +19,18 @@ import { byTeamName, type PersonTeam } from "@/lib/core/people";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
-export type TeamAccountLink = {
-  id: string;
-  name: string;
-};
-
 export type TeamSummary = {
   id: string;
   name: string;
   deactivated: boolean;
   // The active accounts linked to the team, coaches and admins alike.
   accountCount: number;
-  // Their names, as the list's card shows them. Sorted in French order here:
-  // the database may not put accented names in that order.
-  accounts: TeamAccountLink[];
 };
 
 // Same order as the accounts list: the database's locale may not put accented
 // names in French order, so the screens read the sorted rows.
 function byFrenchName<T extends { name: string }>(teams: T[]) {
   return teams.sort((a, b) => a.name.localeCompare(b.name, "fr"));
-}
-
-export async function listTeams(client: Client): Promise<TeamSummary[]> {
-  const rows = await client.team.findMany({
-    select: {
-      id: true,
-      name: true,
-      deactivatedAt: true,
-      // Only those who can book for it: a deactivated account is still linked,
-      // but the screen must not count or name it. An admin counts as a coach
-      // does (docs/DECISIONS.md, 049).
-      coaches: {
-        where: { deactivatedAt: null },
-        select: { id: true, name: true },
-      },
-    },
-  });
-  return byFrenchName(
-    rows.map(({ id, name, deactivatedAt, coaches }) => ({
-      id,
-      name,
-      deactivated: deactivatedAt !== null,
-      accountCount: coaches.length,
-      accounts: byFrenchName([...coaches]),
-    })),
-  );
 }
 
 // --- Reading a page -----------------------------------------------------------
@@ -156,7 +122,7 @@ export async function readTeamsPages(
       deactivatedAt: true,
       coaches: {
         where: { deactivatedAt: null },
-        select: { id: true, name: true },
+        select: { id: true },
       },
     },
   });
@@ -172,7 +138,6 @@ export async function readTeamsPages(
               name: row.name,
               deactivated: row.deactivatedAt !== null,
               accountCount: row.coaches.length,
-              accounts: byFrenchName([...row.coaches]),
             },
           ]
         : [];

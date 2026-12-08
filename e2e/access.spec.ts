@@ -36,6 +36,7 @@ test.describe("a visitor", () => {
     "/portal/manage/booking-window",
     "/portal/manage/reservations",
     "/portal/manage/teams",
+    "/portal/manage/teams/new",
     "/portal/manage/colours",
     "/portal/manage/colours/new",
     "/portal/manage/losses",
@@ -67,7 +68,10 @@ test.describe("a visitor", () => {
         ["/portal/manage/catalogue/new", "Créer le costume"],
         ["/portal/manage/booking-window", "Enregistrer la période"],
         ["/portal/manage/reservations", "Coach, équipe ou costume"],
-        ["/portal/manage/teams", "Nouvelle équipe"],
+        // The header's add button is static, like Accounts': the protected
+        // child is what must not arrive.
+        ["/portal/manage/teams", "Nom de l’équipe"],
+        ["/portal/manage/teams/new", "Créer l’équipe"],
         ["/portal/manage/colours", "Nom de la couleur"],
         ["/portal/manage/colours/new", "Créer la couleur"],
         [
@@ -125,6 +129,7 @@ test("a coach sees their tabs only and cannot open the admin area", async ({
     "/portal/manage/booking-window",
     "/portal/manage/reservations",
     "/portal/manage/teams",
+    "/portal/manage/teams/new",
     "/portal/manage/colours",
     "/portal/manage/colours/new",
     "/portal/manage/losses",

@@ -561,3 +561,23 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
 - **Consequences**: a detail page has two links up, the section crumb and its own back link. Back
   links name their return (« Retour aux équipes », « Retour aux réservations ») instead of repeating
   the list's name, so the two never share an accessible name.
+
+## 062 — Teams are listed like Accounts, and added on their own page
+
+- **Decision**: `/portal/manage/teams` follows the Accounts list instead of
+  `docs/design/redesign/mock/Teams*.dc.html`: the same header, add button, search and state filter
+  toolbar, one row per team with its name and active-account count, the same count line, empty
+  state and skeleton. A row opens the team; the only row menu is « Réactiver » on a deactivated team.
+  Renaming and deactivating stay on the team screen, where they already are. Adding a team moves to
+  `/portal/manage/teams/new`, which requires the admin role and opens the created team. This
+  supersedes the board's inline add form, expandable cards and per-card account attach; those stay
+  on the team screen. The list keeps its search, its `state` filter (active teams by default) and its
+  pagination (044, 048 and 050).
+- **Why**: the Teams list's job is to find a team. The card repeated the attached accounts and the
+  add form on every visit, while the team screen already owns renaming, deactivating and linking
+  accounts. Matching Accounts makes the two Club lists read the same way on a phone and a computer,
+  and the separate add page gives a name error room to be read.
+- **Consequences**: the list no longer reads or shows the names of attached accounts, only their
+  count; `TeamSummary.accounts` and the unused non-paginated `listTeams` are gone. The boards remain
+  the reference for the team screen itself. Tests that drove the inline form or the active row's
+  menu now create from the new page and act from the team screen.>>>>>>> 02bebe7 (feat(#161): lay out teams like accounts and add a team page)

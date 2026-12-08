@@ -31,28 +31,105 @@ const teamMenu = (page: Page, name: string) =>
     name: `Actions pour l’équipe ${name}`,
   });
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
+const addTeamLink = (page: Page) =>
+  main(page).getByRole("link", { name: "Ajouter une équipe" }).filter({
+    visible: true,
+  });
 
 // The list reads one page at a time, so a test finds its team by searching for
-// it, as an admin would.
+// it, as an admin would. A search sent while a freshly loaded screen hydrates
+// can be dropped: the address must take the term before the row is looked for
+// (docs/lessons-learned.md, L13 and L52).
 async function findTeam(page: Page, name: string) {
-  await main(page)
-    .getByPlaceholder("Nom de l’équipe")
-    .filter({ visible: true })
-    .fill(name);
-  await main(page)
-    .getByRole("button", { name: "Rechercher" })
-    .filter({ visible: true })
-    .click();
-  // The list is a client navigation: the fresh render has arrived once the
-  // found row is on screen and the add form's field, which the caller types
-  // into next, is live and empty. Waiting on the network proves neither (L13).
-  await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe(name);
   const found = teamRow(page, name);
-  await expect(found).toBeVisible();
-  const field = addTeamForm(page).getByPlaceholder("Nouvelle équipe");
-  await expect(field).toBeEnabled();
-  await expect(field).toHaveValue("");
-  return found;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const field = main(page)
+      .getByPlaceholder("Nom de l’équipe")
+      .filter({ visible: true });
+    await field.fill(name);
+    await field.press("Enter");
+    try {
+      await expect
+        .poll(() => new URL(page.url()).searchParams.get("q"), {
+          timeout: 2_000,
+        })
+        .toBe(name);
+    } catch (error) {
+      if (attempt === 1) {
+        throw error;
+      }
+      continue;
+    }
+    await expect(found).toBeVisible({ timeout: 15_000 });
+    // The search's transition is over when its field accepts input again: a
+    // row clicked during it can lose its navigation. Waiting on the row alone
+    // is not enough (docs/lessons-learned.md, L38).
+    await expect(
+      main(page).getByPlaceholder("Nom de l’équipe").filter({ visible: true }),
+    ).toBeEnabled();
+    return found;
+  }
+  throw new Error("the team search never took the term");
+}
+
+type TeamState = "active" | "deactivated" | "all";
+
+const stateLabels = {
+  active: "Actives",
+  deactivated: "Désactivées",
+  all: "Toutes",
+} as const;
+
+function phoneChoice(page: Page, name: string) {
+  return main(page)
+    .getByRole("group", { name: "Statut" })
+    .getByRole("link", { name, exact: true })
+    .filter({ visible: true });
+}
+
+// The state filter is a select on a computer and a row of choices on a phone,
+// as on Accounts. The filters stream with the list: wait for the layout's own
+// controls before asking which one it drew.
+async function waitForTeamFilters(page: Page) {
+  await expect
+    .poll(async () => {
+      const select = main(page).getByLabel("Statut").filter({ visible: true });
+      if ((await select.count()) > 0) {
+        return true;
+      }
+      return (
+        (await main(page).getByRole("group", { name: "Statut" }).count()) > 0
+      );
+    })
+    .toBe(true);
+}
+
+async function setTeamState(page: Page, state: TeamState) {
+  await waitForTeamFilters(page);
+  const select = main(page).getByLabel("Statut").filter({ visible: true });
+  if ((await select.count()) > 0) {
+    await select.selectOption(state === "active" ? "" : state);
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("state"))
+      .toBe(state === "active" ? null : state);
+    return;
+  }
+  await phoneChoice(page, stateLabels[state]).click();
+  // The same choice is a hidden field of the search form: wait for the page
+  // that carries it, or the next search would submit the previous state.
+  await expectTeamState(page, state);
+}
+
+async function expectTeamState(page: Page, state: TeamState) {
+  const select = main(page).getByLabel("Statut").filter({ visible: true });
+  if ((await select.count()) > 0) {
+    await expect(select).toHaveValue(state === "active" ? "" : state);
+    return;
+  }
+  await expect(phoneChoice(page, stateLabels[state])).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 }
 
 // Next.js keeps the pages left behind in the document, hidden: only the link
@@ -69,37 +146,51 @@ async function openTeams(page: Page) {
   await expect(heading(page, "Équipes")).toBeVisible();
 }
 
-// The add form sits above the list, on the board's own row.
-function addTeamForm(page: Page) {
-  return main(page)
-    .locator("form")
-    .filter({ visible: true })
-    .filter({ has: page.getByPlaceholder("Nouvelle équipe") });
+async function openTeam(page: Page, name: string) {
+  const row = await findTeam(page, name);
+  await row.getByRole("link", { name }).click();
+  await expect(heading(page, name)).toBeVisible();
 }
 
+// Adding a team has its own page, as accounts and costumes do; creating it
+// opens the team's own screen (docs/DECISIONS.md, 061).
 async function createTeam(page: Page, name: string) {
-  const form = addTeamForm(page);
-  const field = form.getByPlaceholder("Nouvelle équipe");
-  await field.fill(name);
-  await form.getByRole("button", { name: "Ajouter l’équipe" }).click();
-  // The action refreshes the screen: wait for the fresh form, not for a toast
-  // that a previous creation may already have left in the stack.
-  await expect(
-    addTeamForm(page).getByPlaceholder("Nouvelle équipe"),
-  ).toHaveValue("");
+  await addTeamLink(page).click();
+  await expect(heading(page, "Ajouter une équipe")).toBeVisible();
+  await main(page)
+    .getByLabel("Nom de l’équipe", { exact: true })
+    .filter({ visible: true })
+    .fill(name);
+  await main(page)
+    .getByRole("button", { name: "Créer l’équipe" })
+    .filter({ visible: true })
+    .click();
+  await expect(heading(page, name)).toBeVisible();
   await expect(toast(page, "Équipe créée.").last()).toBeVisible();
+  // Back to the list, where the caller continues.
+  await main(page)
+    .getByRole("link", { name: "Retour aux équipes" })
+    .filter({ visible: true })
+    .click();
+  await expect(heading(page, "Équipes")).toBeVisible();
   await findTeam(page, name);
 }
 
 async function renameTeam(page: Page, from: string, to: string) {
-  await findTeam(page, from);
-  await teamMenu(page, from).click();
-  await page.getByRole("menuitem", { name: "Modifier" }).click();
-  const form = dialog(page);
-  await form.getByLabel("Nom de l’équipe").fill(to);
-  await form.getByRole("button", { name: "Enregistrer" }).click();
-  await expect(dialog(page)).toBeHidden();
+  await openTeam(page, from);
+  await main(page).getByRole("button", { name: "Renommer" }).click();
+  await main(page)
+    .getByLabel("Nom de l’équipe", { exact: true })
+    .filter({ visible: true })
+    .fill(to);
+  await main(page).getByRole("button", { name: "Enregistrer" }).click();
+  await expect(heading(page, to)).toBeVisible();
   await expect(toast(page, "Équipe enregistrée.").last()).toBeVisible();
+  await main(page)
+    .getByRole("link", { name: "Retour aux équipes" })
+    .filter({ visible: true })
+    .click();
+  await expect(heading(page, "Équipes")).toBeVisible();
   await findTeam(page, to);
 }
 
@@ -183,18 +274,16 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
   await createTeam(page, second);
   await closeToasts(page);
 
-  // The actions open from the keyboard too; each run also taps them.
-  await teamMenu(page, second).focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("menuitem", { name: "Modifier" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("menuitem", { name: "Modifier" })).toBeHidden();
+  // An active team has no row menu: renaming and deactivating live on its own
+  // screen.
+  await expect(teamRow(page, second).getByRole("button")).toHaveCount(0);
 
   await renameTeam(page, first, renamed);
   await closeToasts(page);
 
-  await teamMenu(page, renamed).click();
-  await page.getByRole("menuitem", { name: "Désactiver" }).click();
+  await openTeam(page, renamed);
+  await main(page).getByRole("button", { name: "Désactiver" }).click();
+  await expect(dialog(page)).toBeVisible();
   await dialog(page)
     .getByRole("button", { name: "Désactiver l’équipe" })
     .click();
@@ -204,15 +293,27 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
       "Équipe désactivée. Elle n’est plus proposée dans le panier ; les réservations déjà faites la gardent.",
     ).last(),
   ).toBeVisible();
+  await expect(dialog(page)).toBeHidden();
+  await main(page)
+    .getByRole("link", { name: "Retour aux équipes" })
+    .filter({ visible: true })
+    .click();
+  await expect(heading(page, "Équipes")).toBeVisible();
+
   // The list shows the active teams by default: the deactivated row leaves it,
   // and is read only when the status filter asks for it.
   await expect(teamRow(page, renamed)).toHaveCount(0);
-  await main(page)
-    .getByLabel("Statut")
-    .filter({ visible: true })
-    .selectOption("deactivated");
+  await setTeamState(page, "deactivated");
   await expect(await findTeam(page, renamed)).toContainText("Désactivée");
   await closeToasts(page);
+
+  // Only a deactivated row has a menu, and it opens from the keyboard too.
+  await teamMenu(page, renamed).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Réactiver" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem", { name: "Réactiver" })).toBeHidden();
+
   await teamMenu(page, renamed).click();
   await page.getByRole("menuitem", { name: "Réactiver" }).click();
   await expect(
@@ -223,21 +324,13 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
   ).toBeVisible();
   // Reactivating keeps the filter: the row leaves the deactivated list.
   await expect(teamRow(page, renamed)).toHaveCount(0);
-  await expect(
-    main(page).getByLabel("Statut").filter({ visible: true }),
-  ).toHaveValue("deactivated");
+  await expectTeamState(page, "deactivated");
   await expectNoSidewaysScroll(page);
   await closeToasts(page);
-  await main(page)
-    .getByLabel("Statut")
-    .filter({ visible: true })
-    .selectOption("");
+  await setTeamState(page, "active");
 
   // Link the renamed team to the coach, from the team's own screen.
-  await (await findTeam(page, renamed))
-    .getByRole("link", { name: renamed })
-    .click();
-  await expect(heading(page, renamed)).toBeVisible();
+  await openTeam(page, renamed);
   const search = page.getByRole("combobox", { name: "Rattacher un compte" });
   await search.click();
   await search.fill(coach.email);
@@ -651,32 +744,48 @@ test("a team's reservations are read newest first, by pages, and open the reserv
   await expectNoSidewaysScroll(page);
 });
 
-test("a filter typed right after a creation keeps its text", async ({
+test("an admin adds a team from its own page and lands on it", async ({
   page,
   accounts,
 }) => {
   const token = randomUUID().slice(0, 8);
-  const name = `Filtre équipe ${token}`;
+  const name = `Minimes nouvelle ${token}`;
+  const taken = `Poussines nouvelle ${token}`;
+  await accounts.newTeam({ name: taken });
   const admin = await accounts.newUser({ role: "ADMIN" });
   await signIn(page, admin);
   await openTeams(page);
 
-  // Creating a team and typing in the filter at once: a smoke check that the
-  // typed term and the new row survive the save, not a test of the
-  // close-in-transition gap, which is one React frame too short to step into.
-  await addTeamForm(page).getByPlaceholder("Nouvelle équipe").fill(name);
-  await addTeamForm(page)
-    .getByRole("button", { name: "Ajouter l’équipe" })
-    .click();
-  await expect(toast(page, "Équipe créée.").last()).toBeVisible();
-
-  const filter = main(page)
-    .getByPlaceholder("Nom de l’équipe")
+  await addTeamLink(page).click();
+  await expect(heading(page, "Ajouter une équipe")).toBeVisible();
+  const field = main(page)
+    .getByLabel("Nom de l’équipe", { exact: true })
     .filter({ visible: true });
-  await filter.fill(token);
-  await filter.press("Enter");
-  await expect(filter).toHaveValue(token);
-  await expect(teamRow(page, name)).toBeVisible();
+  const submit = main(page)
+    .getByRole("button", { name: "Créer l’équipe" })
+    .filter({ visible: true });
+
+  // A name another team already has is refused here, not left to the action.
+  await field.fill(taken);
+  await submit.click();
+  await expect(
+    main(page)
+      .getByText("Une équipe porte déjà ce nom.", { exact: true })
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await closeToasts(page);
+
+  await field.fill(name);
+  await submit.click();
+  await expect(heading(page, name)).toBeVisible();
+  await expect(toast(page, "Équipe créée.").last()).toBeVisible();
+  // Creating opens the new team, not the list.
+  const team = await accounts.client.team.findFirstOrThrow({
+    where: { name },
+  });
+  expect(new URL(page.url()).pathname).toBe(`/portal/manage/teams/${team.id}`);
+  await expectNoSidewaysScroll(page);
 });
 
 test("an admin renames, deactivates and reactivates a team from its own screen", async ({
@@ -807,36 +916,4 @@ test("an admin renames, deactivates and reactivates a team from its own screen",
     page.getByRole("combobox", { name: "Rattacher un compte" }),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
-});
-
-test("a name typed in the add form survives an action on a card", async ({
-  page,
-  accounts,
-}) => {
-  const token = randomUUID().slice(0, 8);
-  const name = `Poussines brouillon ${token}`;
-  const typed = `Brouillon ${token}`;
-  const admin = await accounts.newUser({ role: "ADMIN" });
-  await accounts.newTeam({ name });
-  await signIn(page, admin);
-  await openTeams(page);
-  await findTeam(page, name);
-
-  const field = addTeamForm(page).getByPlaceholder("Nouvelle équipe");
-  await field.fill(typed);
-
-  // Deactivating the card refreshes the screen: the add form keeps its text,
-  // which it used to lose with the list it was mounted in.
-  await teamMenu(page, name).click();
-  await page.getByRole("menuitem", { name: "Désactiver" }).click();
-  await dialog(page)
-    .getByRole("button", { name: "Désactiver l’équipe" })
-    .click();
-  await expect(
-    toast(
-      page,
-      "Équipe désactivée. Elle n’est plus proposée dans le panier ; les réservations déjà faites la gardent.",
-    ).last(),
-  ).toBeVisible();
-  await expect(field).toHaveValue(typed);
 });
