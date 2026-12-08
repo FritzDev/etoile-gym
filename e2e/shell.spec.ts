@@ -98,6 +98,9 @@ test("the phone's tabs mark the current screen and no tab is active under Gestio
   await page.goto("/portal/manage/accounts/new");
   await expect(heading(page, "Ajouter un compte")).toBeVisible();
   await expect(mainNav(page)).toBeHidden();
+  await page.goto("/portal/manage/colours/new");
+  await expect(heading(page, "Ajouter une couleur")).toBeVisible();
+  await expect(mainNav(page)).toBeHidden();
 });
 
 test("the tab bar's basket count follows the phone without a reload", async ({

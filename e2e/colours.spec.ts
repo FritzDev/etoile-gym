@@ -80,24 +80,21 @@ async function openColours(page: Page) {
   await expect(heading(page, "Couleurs")).toBeVisible();
 }
 
-// The add form sits above the list, on the board's own row.
-function openNewColour(page: Page) {
-  return main(page)
-    .locator("form")
-    .filter({ visible: true })
-    .filter({ has: page.getByPlaceholder("Nouvelle couleur") });
+// The add button sits in the header, as on the accounts list (docs/DECISIONS.md,
+// 059); a colour is created on its own page.
+async function openNewColour(page: Page) {
+  await main(page).getByRole("link", { name: "Ajouter une couleur" }).click();
+  await expect(heading(page, "Ajouter une couleur")).toBeVisible();
+  return main(page).locator("form").filter({ visible: true });
 }
 
 async function createColour(page: Page, name: string, hex: string) {
-  const form = openNewColour(page);
+  const form = await openNewColour(page);
   await form.getByLabel("Nom de la couleur").fill(name);
   await form.getByLabel("Nuance").fill(hex);
-  await form.getByRole("button", { name: "Ajouter la couleur" }).click();
-  // The action refreshes the screen: wait for the fresh form, not for a toast
-  // that a previous creation may already have left in the stack.
-  await expect(openNewColour(page).getByLabel("Nom de la couleur")).toHaveValue(
-    "",
-  );
+  await form.getByRole("button", { name: "Créer la couleur" }).click();
+  // The page returns to the list it created the row for.
+  await expect(heading(page, "Couleurs")).toBeVisible();
   await expect(toast(page, "Couleur créée.").last()).toBeVisible();
   await findColour(page, name);
 }
@@ -252,33 +249,55 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
   await expectNoSidewaysScroll(page);
 });
 
-test("the creation form starts again from the default swatch", async ({
+test("the add page starts from the default swatch and the next order", async ({
   page,
   accounts,
 }) => {
   const token = randomUUID().slice(0, 8);
-  const first = `Premier ${token}`;
-  const second = `Second ${token}`;
+  const name = `Défauts ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openColours(page);
+  const highest = await accounts.client.colour.aggregate({
+    _max: { sortOrder: true },
+  });
+  const nextSortOrder = (highest._max.sortOrder ?? -1) + 1;
+
+  const form = await openNewColour(page);
+  await expect(form.getByLabel("Nom de la couleur")).toHaveValue("");
+  await expect(form.getByLabel("Nuance")).toHaveValue("#000000");
+  await expect(form.getByLabel("Ordre")).toHaveValue(String(nextSortOrder));
+
+  // Creating without touching the swatch uses the default one.
+  await form.getByLabel("Nom de la couleur").fill(name);
+  await form.getByRole("button", { name: "Créer la couleur" }).click();
+  await expect(heading(page, "Couleurs")).toBeVisible();
+  await expect(toast(page, "Couleur créée.").last()).toBeVisible();
+  expect(
+    await accounts.client.colour.findFirstOrThrow({ where: { name } }),
+  ).toMatchObject({ hex: "#000000", sortOrder: nextSortOrder });
+});
+
+test("the list offers an add button, and the add page goes back to it", async ({
+  page,
+  accounts,
+}) => {
   const admin = await accounts.newUser({ role: "ADMIN" });
   await signIn(page, admin);
   await openColours(page);
 
-  await createColour(page, first, "#ff7f50");
-  await closeToasts(page);
+  // The add form is no longer inside the list.
+  await expect(
+    main(page)
+      .locator("form")
+      .filter({ has: page.getByPlaceholder("Nouvelle couleur") }),
+  ).toHaveCount(0);
+  await main(page).getByRole("link", { name: "Ajouter une couleur" }).click();
+  await expect(heading(page, "Ajouter une couleur")).toBeVisible();
+  await expectNoSidewaysScroll(page);
 
-  // The swatch is React state beside the form, so the row must start again
-  // from the default once a colour is created.
-  const form = openNewColour(page);
-  await expect(form.getByLabel("Nuance")).toHaveValue("#000000");
-  await expect(form.getByLabel("Nom de la couleur")).toHaveValue("");
-
-  // Creating again without touching the swatch uses the default one.
-  await form.getByLabel("Nom de la couleur").fill(second);
-  await form.getByRole("button", { name: "Ajouter la couleur" }).click();
-  await expect(toast(page, "Couleur créée.").last()).toBeVisible();
-  expect(
-    await accounts.client.colour.findFirstOrThrow({ where: { name: second } }),
-  ).toMatchObject({ hex: "#000000" });
+  await main(page).getByRole("link", { name: "Retour aux couleurs" }).click();
+  await expect(heading(page, "Couleurs")).toBeVisible();
 });
 
 test("a row re-reads a colour another admin changed before it is saved", async ({
@@ -430,34 +449,6 @@ test("a deactivated colour stays on its costume but is no longer offered", async
       page.getByRole("radio", { name: colourName, exact: true }),
     ).toHaveCount(0);
   }
-});
-
-test("a filter typed right after a save keeps its text", async ({
-  page,
-  accounts,
-}) => {
-  const token = randomUUID().slice(0, 8);
-  const name = `Filtre ${token}`;
-  const admin = await accounts.newUser({ role: "ADMIN" });
-  await signIn(page, admin);
-  await openColours(page);
-
-  // Creating a colour and typing in the filter at once: a smoke check that the
-  // typed term and the new row survive the save. It does not discriminate the
-  // close-in-transition fix, whose gap is one React frame; the pending guard in
-  // ConfirmDialog is the behaviour that has a test failing without its fix.
-  const form = openNewColour(page);
-  await form.getByLabel("Nom de la couleur").fill(name);
-  await form.getByRole("button", { name: "Ajouter la couleur" }).click();
-  await expect(toast(page, "Couleur créée.").last()).toBeVisible();
-
-  const filter = main(page)
-    .getByPlaceholder("Nom de la couleur")
-    .filter({ visible: true });
-  await filter.fill(token);
-  await filter.press("Enter");
-  await expect(filter).toHaveValue(token);
-  await expect(colourRow(page, name)).toBeVisible();
 });
 
 test("a confirm dialog cannot be dismissed while its action runs", async ({
@@ -619,12 +610,14 @@ test("a coach cannot open the colour admin", async ({ page, accounts }) => {
   const coach = await accounts.newUser({ role: "COACH" });
   await signIn(page, coach);
 
-  await page.goto("/portal/manage/colours");
+  for (const path of ["/portal/manage/colours", "/portal/manage/colours/new"]) {
+    await page.goto(path);
 
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Page introuvable" }),
-  ).toBeVisible();
-  await expect(main(page).getByText("Couleurs")).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Page introuvable" }),
+    ).toBeVisible();
+    await expect(main(page).getByText("Couleurs")).toHaveCount(0);
+  }
 });
 
 // Keeps the starting colours of the other specs intact: this file only changes
@@ -640,38 +633,4 @@ test("the starting colours are still active before the next spec", async ({
       },
     }),
   ).toBe(17);
-});
-
-test("a name and a swatch typed in the add form survive an action on a card", async ({
-  page,
-  accounts,
-}) => {
-  const token = randomUUID().slice(0, 8);
-  const name = `Brouillon couleur ${token}`;
-  const renamed = `Brouillon couleur vive ${token}`;
-  const typed = `En cours ${token}`;
-  await accounts.client.colour.create({
-    data: { name, hex: "#c2b280", sortOrder: 25 },
-  });
-  const admin = await accounts.newUser({ role: "ADMIN" });
-  await signIn(page, admin);
-  await openColours(page);
-  await findColour(page, name);
-
-  const form = openNewColour(page);
-  await form.getByLabel("Nom de la couleur").fill(typed);
-  await form.getByLabel("Nuance").fill("#ff7f50");
-
-  // Renaming the card refreshes the screen: the add form keeps its name and
-  // its swatch, which live in React state beside the row.
-  const editForm = await openEditColour(page, name);
-  await editForm.getByLabel("Nom de la couleur").fill(renamed);
-  await editForm.getByRole("button", { name: "Enregistrer" }).click();
-  await expect(dialog(page)).toBeHidden();
-  await expect(toast(page, "Couleur enregistrée.").last()).toBeVisible();
-  await findColour(page, renamed);
-
-  const kept = openNewColour(page);
-  await expect(kept.getByLabel("Nom de la couleur")).toHaveValue(typed);
-  await expect(kept.getByLabel("Nuance")).toHaveValue("#ff7f50");
 });

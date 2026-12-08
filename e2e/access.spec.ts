@@ -37,6 +37,7 @@ test.describe("a visitor", () => {
     "/portal/manage/reservations",
     "/portal/manage/teams",
     "/portal/manage/colours",
+    "/portal/manage/colours/new",
     "/portal/manage/losses",
   ]) {
     test(`is led from ${path} to sign-in`, async ({ page }) => {
@@ -67,7 +68,8 @@ test.describe("a visitor", () => {
         ["/portal/manage/booking-window", "Enregistrer la période"],
         ["/portal/manage/reservations", "Coach, équipe ou costume"],
         ["/portal/manage/teams", "Nouvelle équipe"],
-        ["/portal/manage/colours", "Nouvelle couleur"],
+        ["/portal/manage/colours", "Nom de la couleur"],
+        ["/portal/manage/colours/new", "Créer la couleur"],
         [
           "/portal/manage/losses",
           // The page renders one branch or the other, so check both.
@@ -124,6 +126,7 @@ test("a coach sees their tabs only and cannot open the admin area", async ({
     "/portal/manage/reservations",
     "/portal/manage/teams",
     "/portal/manage/colours",
+    "/portal/manage/colours/new",
     "/portal/manage/losses",
   ]) {
     await page.goto(path);

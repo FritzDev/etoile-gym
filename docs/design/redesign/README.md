@@ -144,6 +144,8 @@ The mock's data is invented and some of its text is not the app's. The app is ri
   and « non rendue » / « pertes » where the app says « Manquant ou abîmé ».
 - **Colours**: the new-costume boards show ten colour placeholders. The real list is the admin's
   `Colour` table (036), 17 colours at the start, with deactivated colours never offered.
+  `ColoursMobile` also draws the add form inline above the list; it has its own page, as accounts
+  do (059).
 - **Sizes**: size types and values come from `SizeType` and its fixed value lists (028), and a label
   from `variantLabel()`. The mock's « 12 ans » list is a placeholder.
 - **Counts and dates**: every number and date in the mock is invented. `[DATE]` marks a date the app
