@@ -6,10 +6,21 @@ import { useEffect, useId, useState } from "react";
 import { Hint } from "@/components/hint";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
-import type { BasketLine } from "@/lib/basket/basket";
+import {
+  type BasketLine,
+  maximumBasketLineQuantity,
+} from "@/lib/basket/basket";
 import type { BasketAvailabilityLine } from "@/lib/basket/basket-availability";
 import { availableCountLabel } from "@/lib/catalogue/messages";
+
+// Why a typed quantity was lowered to the stock the read answered.
+function quantityCappedMessage(max: number, available: number) {
+  return available > 0
+    ? `Quantité ramenée à ${max} : il n’en reste que ${available}.`
+    : "Aucune pièce n’est disponible : retirez cette taille pour l’enlever.";
+}
 
 // One size the coach put in the basket: what it is, what is left, the quantity
 // with its stepper and the way to remove it. Nothing here writes stock; the
@@ -78,7 +89,12 @@ export function BasketLineRow({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 lg:pl-19">
-        <QuantityStepper line={line} pending={pending} onCommit={onQuantity} />
+        <QuantityStepper
+          line={line}
+          available={available}
+          pending={pending}
+          onCommit={onQuantity}
+        />
         {unavailable ? (
           <span className="text-right text-sm text-status-danger-foreground">
             Cette taille n’est plus disponible.
@@ -106,13 +122,16 @@ export function BasketLineRow({
 
 // A stepper rather than a bare number: a coach on a phone changes a quantity
 // with the thumb, and the field still accepts a typed value. Every target is at
-// least 44 by 44 px.
+// least 44 by 44 px. With a known stock the stepper and the field stop at what
+// is available; without one they leave the line alone (docs/DECISIONS.md, 021).
 function QuantityStepper({
   line,
+  available,
   pending,
   onCommit,
 }: {
   line: BasketLine;
+  available?: number;
   pending: boolean;
   onCommit: (quantity: number) => void;
 }) {
@@ -120,10 +139,36 @@ function QuantityStepper({
   const hydrated = useHydrated();
   const [draft, setDraft] = useState(String(line.quantity));
   const disabled = pending || !hydrated;
+  const max =
+    available === undefined ? undefined : maximumBasketLineQuantity(available);
+  // An over-stock line keeps its warning until the coach lowers it: the field
+  // shows what is stored, never what the stock now says.
+  const atMax = max !== undefined && line.quantity >= max;
 
   useEffect(() => {
     setDraft(String(line.quantity));
   }, [line.quantity]);
+
+  function commitTyped(value: string) {
+    const quantity = Number(value);
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      return;
+    }
+    if (max === undefined) {
+      onCommit(quantity);
+      return;
+    }
+    const capped = Math.min(quantity, max);
+    if (capped !== quantity) {
+      // Show the value that is stored straight away, and say why it changed.
+      setDraft(String(capped));
+      toast.add({
+        title: quantityCappedMessage(capped, available ?? 0),
+        type: "warning",
+      });
+    }
+    onCommit(capped);
+  }
 
   return (
     <div className="flex items-center gap-1">
@@ -144,15 +189,13 @@ function QuantityStepper({
         type="number"
         inputMode="numeric"
         min={1}
+        max={max}
         value={draft}
         disabled={disabled}
         onChange={(event) => {
           const value = event.currentTarget.value;
           setDraft(value);
-          const quantity = Number(value);
-          if (Number.isInteger(quantity) && quantity >= 1) {
-            onCommit(quantity);
-          }
+          commitTyped(value);
         }}
         onBlur={() => setDraft(String(line.quantity))}
         className="h-11 w-14 text-center text-base [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
@@ -162,8 +205,14 @@ function QuantityStepper({
         variant="secondary"
         size="icon-lg"
         aria-label="Augmenter la quantité"
-        disabled={disabled}
-        onClick={() => onCommit(line.quantity + 1)}
+        disabled={disabled || atMax}
+        onClick={() =>
+          onCommit(
+            max === undefined
+              ? line.quantity + 1
+              : Math.min(line.quantity + 1, max),
+          )
+        }
         className="size-11 rounded-xl"
       >
         <PlusIcon />

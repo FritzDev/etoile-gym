@@ -1,15 +1,18 @@
 import { describe, expect, test, vi } from "vitest";
 import {
+  addableQuantity,
   addBasketLine,
   applyConfirmation,
   applyConfirmationToStoredBasket,
   BASKET_CHANGED_EVENT,
   type Basket,
+  basketLineQuantity,
   basketLineSchema,
   basketStorageKey,
   basketWithSubmissionId,
   emptyBasket,
   largestBasketLineCount,
+  maximumBasketLineQuantity,
   parseBasket,
   readBasket,
   reconcileBasketTeam,
@@ -139,6 +142,25 @@ describe("the basket in memory", () => {
     expect(
       addBasketLine(full, line("01970000-0000-7000-8000-999999999999")).lines,
     ).toHaveLength(largestBasketLineCount);
+  });
+
+  test("counts what the basket already holds for a size", () => {
+    expect(basketLineQuantity(basket(), first)).toBe(3);
+    expect(basketLineQuantity(basket(), second)).toBe(0);
+  });
+
+  test("caps adding at what is available minus what the basket holds", () => {
+    expect(addableQuantity(basket([line(first, 3)]), first, 5)).toBe(2);
+    // The stock dropped below the line: nothing more may be added.
+    expect(addableQuantity(basket([line(first, 3)]), first, 2)).toBe(0);
+    expect(addableQuantity(emptyBasket(), first, 0)).toBe(0);
+  });
+
+  test("never lets a line fall below one when the stock is known", () => {
+    expect(maximumBasketLineQuantity(4)).toBe(4);
+    expect(maximumBasketLineQuantity(1)).toBe(1);
+    // Zero is reached by removing the line, not by typing in its field.
+    expect(maximumBasketLineQuantity(0)).toBe(1);
   });
 
   test("changes a quantity only to a positive integer", () => {

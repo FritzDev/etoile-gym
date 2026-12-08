@@ -130,6 +130,31 @@ export function addBasketLine(basket: Basket, line: BasketLine): Basket {
   };
 }
 
+// What the basket already holds for one size. A basket has one line per size,
+// so the answer is the line's quantity or nothing.
+export function basketLineQuantity(basket: Basket, variantId: string): number {
+  return (
+    basket.lines.find((line) => line.variantId === variantId)?.quantity ?? 0
+  );
+}
+
+// How many more of one size may be added, from the stock the screen knows:
+// what is available minus what the basket already holds. A size whose stock
+// dropped below the basket's line offers nothing more.
+export function addableQuantity(
+  basket: Basket,
+  variantId: string,
+  availableQty: number,
+): number {
+  return Math.max(0, availableQty - basketLineQuantity(basket, variantId));
+}
+
+// The most a line may be set to when its stock is known. One is the floor: a
+// line is removed with the bin, never set to zero.
+export function maximumBasketLineQuantity(availableQty: number): number {
+  return Math.max(1, availableQty);
+}
+
 export function setBasketQuantity(
   basket: Basket,
   variantId: string,
