@@ -159,9 +159,10 @@ jobs:
     # those, the build, and Playwright's system dependencies, which apt installs
     # on every run even when the browser cache hits. A normal install takes about
     # 30 seconds; a mirror that stalls has spent 25 minutes, then 44 of 45
-    # minutes on #161. The packages are now cached, apt retries a silent
-    # connection, and the install itself is retried, so the cap still leaves
-    # room for a slow but working mirror without a stall using all of it.
+    # minutes on #161, and then all 60 on two shards. The install now uses only
+    # the mirrors that are not region-bound, fails over instead of waiting on
+    # one, and caches what it downloads, so the cap leaves a slow but working
+    # mirror the room to finish.
     timeout-minutes: 60
     services:
       postgres:
@@ -248,10 +249,13 @@ jobs:
         with:
           path: .next/cache
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-      # apt fetches about 180 MB of WebKit's system libraries on every run, even
-      # when the browser cache hits. Keep what it downloads, and let a silent
-      # connection fail and be retried instead of holding the install: on #161 one
-      # shard spent 44 of its 45 minutes here, before a single test ran.
+      # apt fetches 138 MB of WebKit's system libraries on every run, even when
+      # the browser cache hits. The runner image points apt at the mirror nearest
+      # its cloud (configure-apt-sources.sh), and on #161 the runners whose first
+      # mirror was an AWS EC2 one crawled at up to 30 seconds a package: two
+      # shards spent their whole cap there while the same download took 2
+      # seconds for the others. Use only the mirrors that are not region-bound,
+      # and keep what apt downloads, so a bad mirror cannot cost the run.
       - name: Restore apt packages
         id: apt-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -260,15 +264,24 @@ jobs:
           key: apt-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Install Playwright browsers and system dependencies
         run: |
+          printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3\n' \
+            https://archive.ubuntu.com/ubuntu/ \
+            http://azure.archive.ubuntu.com/ubuntu/ \
+            https://security.ubuntu.com/ubuntu/ \
+            | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
           sudo tee /etc/apt/apt.conf.d/99-ci >/dev/null <<EOF
           Dir::Cache::archives "$HOME/.apt-archives";
-          Acquire::Retries "5";
+          Acquire::Retries "2";
+          Acquire::Retries::Delay "false";
           Acquire::http::Timeout "30";
           Acquire::https::Timeout "30";
+          Acquire::Languages "none";
           EOF
           mkdir -p "$HOME/.apt-archives/partial"
-          # A mirror that resets mid-download fails the whole install even
-          # though a second attempt finds a healthy server: retry it.
+          # apt 2.8 keeps waiting on a mirror in that list instead of using the
+          # next one while the retry delay is on, and a mirror that resets
+          # mid-download fails the install even though the next attempt finds a
+          # healthy server: retry the install itself too.
           for attempt in 1 2 3; do
             if pnpm exec playwright install --with-deps chromium webkit; then
               exit 0
