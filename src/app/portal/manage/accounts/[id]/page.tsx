@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { InitialsAvatar } from "@/components/initials-avatar";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { PersonSummary } from "@/components/person-summary";
 import { RoundBackLink } from "@/components/round-back-link";
@@ -14,7 +15,6 @@ import { linkKindFor, linkStatus } from "@/lib/accounts/messages";
 import { requireAccess } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
 import { safeListHref } from "@/lib/core/list-url";
-import { AccountAvatar } from "../account-avatar";
 import { StateBadge } from "../account-badges";
 import { AccessSection } from "./access-section";
 import { EditAccountForm } from "./edit-account-form";
@@ -61,7 +61,7 @@ async function Account({
       <ManageCrumb label={account.name} />
       <header className="flex items-start gap-3">
         <RoundBackLink href={from} label="Retour aux comptes" />
-        <AccountAvatar name={account.name} className="size-11 lg:size-14" />
+        <InitialsAvatar name={account.name} className="size-11 lg:size-14" />
         <div className="grid min-w-0 flex-1 gap-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <PersonSummary
