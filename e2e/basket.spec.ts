@@ -121,7 +121,7 @@ test("a basket with a short line books the rest and keeps what is left", async (
   await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
   await openBookingWindow(accounts);
   const { model, variants } = await createModel(accounts, modelName, [
-    { label: shortLabel, sizeValue: "5", totalQty: 5, availableQty: 2 },
+    { label: shortLabel, sizeValue: "5", totalQty: 5, availableQty: 5 },
     { label: enoughLabel, sizeValue: "10", totalQty: 5, availableQty: 5 },
   ]);
   const [short, enough] = variants;
@@ -132,6 +132,12 @@ test("a basket with a short line books the rest and keeps what is left", async (
   await signIn(page, coach);
   await addFromModel(page, model.id, modelName, shortLabel, 3);
   await addFromModel(page, model.id, modelName, enoughLabel, 2);
+  // The screen would not let 3 in when only 2 are left: the short line comes
+  // from the stock dropping after the line was added.
+  await accounts.client.variant.update({
+    where: { id: short.id },
+    data: { availableQty: 2 },
+  });
 
   // Hold the stock read: while it runs, the lines say they are being read, not
   // that the stock is unknown.
@@ -149,6 +155,14 @@ test("a basket with a short line books the rest and keeps what is left", async (
   });
   await openBasket(page);
   await expect(basketLines(page).getByText("Lecture du stock…")).toHaveCount(2);
+  // While the stock is unknown the line is neither blocked nor rewritten.
+  const unknownEnough = basketLines(page).filter({ hasText: enoughLabel });
+  await expect(
+    unknownEnough.getByLabel("Quantité", { exact: true }),
+  ).toHaveValue("2");
+  await expect(
+    unknownEnough.getByRole("button", { name: "Augmenter la quantité" }),
+  ).toBeEnabled();
   releaseStock();
   await expect(
     basketLines(page)
@@ -172,6 +186,14 @@ test("a basket with a short line books the rest and keeps what is left", async (
   await expect(
     main(page).getByText("Vous en demandez 3, il n’en reste que 2."),
   ).toBeVisible();
+  // An over-stock line is not rewritten by itself, and can only go down.
+  const overStock = basketLines(page).filter({ hasText: shortLabel });
+  await expect(overStock.getByLabel("Quantité", { exact: true })).toHaveValue(
+    "3",
+  );
+  await expect(
+    overStock.getByRole("button", { name: "Augmenter la quantité" }),
+  ).toBeDisabled();
   // The stepper writes the basket like the field does.
   const enoughLine = basketLines(page).filter({ hasText: enoughLabel });
   await enoughLine
@@ -300,6 +322,148 @@ test("a basket with a short line books the rest and keeps what is left", async (
   await expect(basketLines(page).first()).toContainText(shortLabel);
 });
 
+test("the costume and basket screens stop at the stock", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Tuniques du gala ${token}`;
+  const cappedLabel = "6 ans";
+  const fullLabel = "9 ans";
+  const coach = await accounts.newUser({ role: "COACH" });
+  const { model, variants } = await createModel(accounts, modelName, [
+    { label: cappedLabel, sizeValue: "6", totalQty: 3, availableQty: 3 },
+    { label: fullLabel, sizeValue: "9", totalQty: 2, availableQty: 2 },
+  ]);
+  const [capped, full] = variants;
+  if (!capped || !full) {
+    throw new Error("the test model needs two sizes");
+  }
+
+  await signIn(page, coach);
+  await addFromModel(page, model.id, modelName, fullLabel, 1);
+
+  // One piece still fits: the field stops at it, by typing and by the button.
+  const quantity = main(page).getByLabel("Quantité");
+  await expect(quantity).toHaveValue("1");
+  await expect(
+    main(page).getByRole("button", { name: "Ajouter un" }),
+  ).toBeDisabled();
+  await quantity.fill("5");
+  await quantity.blur();
+  await expect(quantity).toHaveValue("1");
+  // The screen says why the typed number was lowered, and what the basket
+  // already holds for this size.
+  await expect(
+    toast(page, "Quantité ramenée à 1 : le panier en contient déjà 1.").last(),
+  ).toBeVisible();
+
+  // Adding the last piece disables adding and says why.
+  await closeToasts(page);
+  await main(page).getByRole("button", { name: "Ajouter au panier" }).click();
+  await expect(
+    toast(page, `Ajouté au panier : ${fullLabel} × 1.`).last(),
+  ).toBeVisible();
+  await expect(
+    main(page).getByText(
+      "Tout le stock disponible de cette taille est déjà dans le panier.",
+    ),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("button", { name: "Ajouter au panier" }),
+  ).toBeDisabled();
+  await expect(quantity).toBeDisabled();
+
+  // Another size still has room, for the basket's own cap.
+  await addFromModel(page, model.id, modelName, cappedLabel, 1);
+  await openBasket(page);
+
+  const cappedLine = basketLines(page).filter({ hasText: cappedLabel });
+  await expect(cappedLine.getByText("3 disponibles")).toBeVisible();
+  const cappedQuantity = cappedLine.getByLabel("Quantité", { exact: true });
+  await cappedQuantity.fill("5");
+  await expect(cappedQuantity).toHaveValue("3");
+  await expect(
+    toast(page, "Quantité ramenée à 3 : il n’en reste que 3.").last(),
+  ).toBeVisible();
+  // Typing each digit of 500 lowers the field again each time, but the warning
+  // is replaced rather than stacked three times.
+  await closeToasts(page);
+  await cappedQuantity.fill("");
+  await cappedQuantity.pressSequentially("500");
+  await expect(
+    toast(page, "Quantité ramenée à 3 : il n’en reste que 3."),
+  ).toHaveCount(1);
+  await expect(
+    cappedLine.getByRole("button", { name: "Augmenter la quantité" }),
+  ).toBeDisabled();
+  // The line at its stock cannot grow either.
+  const fullLine = basketLines(page).filter({ hasText: fullLabel });
+  await expect(
+    fullLine.getByRole("button", { name: "Augmenter la quantité" }),
+  ).toBeDisabled();
+
+  // The stock drops after the line was added: the warning stays, the quantity
+  // is not rewritten, and it can only go down.
+  await accounts.client.variant.update({
+    where: { id: capped.id },
+    data: { availableQty: 2 },
+  });
+  await closeToasts(page);
+  await page.reload();
+  await expect(heading(page, "Panier")).toBeVisible();
+  await expect(
+    basketLines(page)
+      .filter({ hasText: cappedLabel })
+      .getByText("2 disponibles"),
+  ).toBeVisible();
+  const overStock = basketLines(page).filter({ hasText: cappedLabel });
+  await expect(
+    overStock.getByText("Vous en demandez 3, il n’en reste que 2."),
+  ).toBeVisible();
+  await expect(overStock.getByLabel("Quantité", { exact: true })).toHaveValue(
+    "3",
+  );
+  await expect(
+    overStock.getByRole("button", { name: "Augmenter la quantité" }),
+  ).toBeDisabled();
+
+  const overStockQuantity = overStock.getByLabel("Quantité", { exact: true });
+  await overStockQuantity.fill("5");
+  await expect(overStockQuantity).toHaveValue("2");
+  await expect(
+    toast(page, "Quantité ramenée à 2 : il n’en reste que 2.").last(),
+  ).toBeVisible();
+  await expect(
+    overStock.getByText("Vous en demandez 3, il n’en reste que 2."),
+  ).toHaveCount(0);
+
+  // The stock drops to nothing: the line stays, can only go down, and a typed
+  // number says it was lowered and that the size can be removed.
+  await accounts.client.variant.update({
+    where: { id: capped.id },
+    data: { availableQty: 0 },
+  });
+  await closeToasts(page);
+  await page.reload();
+  await expect(heading(page, "Panier")).toBeVisible();
+  const soldOutLine = basketLines(page).filter({ hasText: cappedLabel });
+  await expect(soldOutLine.getByText("0 disponible")).toBeVisible();
+  await expect(soldOutLine.getByLabel("Quantité", { exact: true })).toHaveValue(
+    "2",
+  );
+  await soldOutLine.getByLabel("Quantité", { exact: true }).fill("5");
+  await expect(soldOutLine.getByLabel("Quantité", { exact: true })).toHaveValue(
+    "1",
+  );
+  await expect(
+    toast(
+      page,
+      "Quantité ramenée à 1 : aucune pièce n’est disponible. Vous pouvez retirer cette taille.",
+    ).last(),
+  ).toBeVisible();
+});
+
 test("a failed stock read after a confirmation is retried when a line is removed", async ({
   page,
   accounts,
@@ -313,16 +477,24 @@ test("a failed stock read after a confirmation is retried when a line is removed
   const coach = await accounts.newUser({ role: "COACH" });
   await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
   await openBookingWindow(accounts);
-  const { model } = await createModel(accounts, modelName, [
+  const { model, variants } = await createModel(accounts, modelName, [
     { label: bookedLabel, sizeValue: "4", totalQty: 5, availableQty: 5 },
-    { label: firstShortLabel, sizeValue: "6", totalQty: 2, availableQty: 2 },
-    { label: secondShortLabel, sizeValue: "8", totalQty: 2, availableQty: 2 },
+    { label: firstShortLabel, sizeValue: "6", totalQty: 5, availableQty: 5 },
+    { label: secondShortLabel, sizeValue: "8", totalQty: 5, availableQty: 5 },
   ]);
 
   await signIn(page, coach);
   await addFromModel(page, model.id, modelName, bookedLabel, 1);
   await addFromModel(page, model.id, modelName, firstShortLabel, 3);
   await addFromModel(page, model.id, modelName, secondShortLabel, 3);
+  // The screens would not let 3 in when only 2 are left: both short lines come
+  // from the stock dropping after they were added.
+  for (const short of variants.slice(1)) {
+    await accounts.client.variant.update({
+      where: { id: short.id },
+      data: { availableQty: 2 },
+    });
+  }
   await openBasket(page);
 
   // The screen's first stock read must finish before the failing ones start.

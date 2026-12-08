@@ -2,15 +2,21 @@
 
 import { cn } from "cn";
 import { MinusIcon, PlusIcon } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Hint } from "@/components/hint";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import {
+  addableQuantity,
   addBasketLine,
+  BASKET_CHANGED_EVENT,
+  type Basket,
+  basketLineQuantity,
   basketLineSchema,
+  basketStorageKey,
+  emptyBasket,
   readBasket,
   writeBasket,
 } from "@/lib/basket/basket";
@@ -20,7 +26,6 @@ import {
 } from "@/lib/basket/messages";
 import type { CatalogueVariant } from "@/lib/catalogue/catalogue-browse";
 import { stockTone } from "@/lib/catalogue/stock-tone";
-import { largestQuantity } from "@/lib/reservations/confirmation-schemas";
 
 // The typed quantity, or null until it is a whole number the basket accepts.
 function validQuantity(value: string, max: number) {
@@ -30,12 +35,44 @@ function validQuantity(value: string, max: number) {
     : null;
 }
 
+// A whole number the field holds, even one above what may be added: the coach
+// typed it, so the screen lowers it and says why instead of calling it empty.
+function typedQuantity(value: string) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : null;
+}
+
 // What the field shows once it is left: an empty or out-of-range number is
 // brought back into the range instead of being refused.
 function clampQuantity(value: string, max: number) {
+  if (max < 1) {
+    return "1";
+  }
   const parsed = Math.round(Number(value));
   const next = Number.isFinite(parsed) ? parsed : 1;
   return String(Math.min(max, Math.max(1, next)));
+}
+
+// Why adding stops when the basket already holds every available piece of the
+// chosen size, and what the coach may still add when it holds some.
+const nothingMoreMessage =
+  "Tout le stock disponible de cette taille est déjà dans le panier.";
+
+// Why a typed quantity above what may still be added was lowered: what is left
+// to add and, when it counts, what the basket already holds.
+function cappedQuantityMessage(max: number, held: number) {
+  return held > 0
+    ? `Quantité ramenée à ${max} : le panier en contient déjà ${held}.`
+    : `Quantité ramenée à ${max} : il n’en reste que ${max}.`;
+}
+
+// Reading window.localStorage itself can throw when storage is blocked.
+function phoneStorage(): Storage | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
 }
 
 // Choosing a size and adding it to the phone's basket. The basket holds no
@@ -55,12 +92,47 @@ export function CostumeOrder({
   // The field keeps what is typed, as text: clearing it must stay empty while
   // the coach types the next digit, so no clamp can turn « 5 » into « 15 ».
   const [quantity, setQuantity] = useState("1");
+  // The phone's basket, so the cap counts what it already holds for the size.
+  // It is not known while the server renders, and is read once the browser can
+  // store it (docs/DECISIONS.md, 005).
+  const [basket, setBasket] = useState<Basket>(emptyBasket);
   const selected = variants.find(({ id }) => id === selectedId) ?? null;
-  // The basket may hold more than the stock shows: the confirmation books what
-  // is left and says so per line (docs/DECISIONS.md, 008). Only a sold out size
-  // cannot be chosen at all.
-  const maxQuantity = largestQuantity;
+
+  useEffect(() => {
+    function refresh() {
+      const storage = phoneStorage();
+      if (storage) {
+        setBasket(readBasket(storage, userId));
+      }
+    }
+    function onStorage(event: StorageEvent) {
+      if (event.key === null || event.key === basketStorageKey(userId)) {
+        refresh();
+      }
+    }
+    refresh();
+    window.addEventListener(BASKET_CHANGED_EVENT, refresh);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(BASKET_CHANGED_EVENT, refresh);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [userId]);
+
+  // What is left to add: the size's stock minus what the basket already holds.
+  // A size whose stock dropped below the basket's line offers nothing more, and
+  // the basket keeps the quantity it has rather than rewriting it.
+  const heldQuantity = selected ? basketLineQuantity(basket, selected.id) : 0;
+  const maxQuantity = selected
+    ? addableQuantity(basket, selected.id, selected.availableQty)
+    : 0;
   const quantityNumber = validQuantity(quantity, maxQuantity);
+  const typedNumber = typedQuantity(quantity);
+  const selectedSoldOut = selected !== null && selected.availableQty === 0;
+  // Typed above the cap: the field still says what was typed, and the screen
+  // explains the cap instead of asking for a quantity.
+  const overCap =
+    typedNumber !== null && maxQuantity >= 1 && typedNumber > maxQuantity;
 
   function choose(variant: CatalogueVariant) {
     if (variant.availableQty === 0) {
@@ -75,30 +147,11 @@ export function CostumeOrder({
     if (!selected) {
       return;
     }
-    if (quantityNumber === null) {
+    if (typedNumber === null) {
       toast.add({ title: "Saisissez une quantité.", type: "error" });
       return;
     }
-    const parsed = basketLineSchema.safeParse({
-      variantId: selected.id,
-      costumeModelName,
-      label: selected.label,
-      quantity: quantityNumber,
-    });
-    if (!parsed.success) {
-      toast.add({
-        title: parsed.error.issues[0]?.message ?? "Saisissez une quantité.",
-        type: "error",
-      });
-      return;
-    }
-
-    let storage: Storage | null = null;
-    try {
-      storage = window.localStorage;
-    } catch {
-      // Blocked storage: the basket cannot survive the page.
-    }
+    const storage = phoneStorage();
     if (!storage) {
       toast.add({
         title:
@@ -108,15 +161,55 @@ export function CostumeOrder({
       return;
     }
 
-    const basket = readBasket(storage, userId);
-    const updated = addBasketLine(basket, parsed.data);
-    if (updated === basket) {
+    // The cap is counted again from storage: another tab may have changed the
+    // basket since it was read, and adding several times must not go over.
+    const stored = readBasket(storage, userId);
+    setBasket(stored);
+    const remaining = addableQuantity(
+      stored,
+      selected.id,
+      selected.availableQty,
+    );
+    if (remaining < 1) {
+      setQuantity("1");
+      toast.add({ title: nothingMoreMessage, type: "error" });
+      return;
+    }
+    const requested = Math.min(typedNumber, remaining);
+    if (requested < typedNumber) {
+      setQuantity(String(requested));
+      toast.add({
+        title: cappedQuantityMessage(
+          requested,
+          basketLineQuantity(stored, selected.id),
+        ),
+        type: "warning",
+      });
+    }
+
+    const parsed = basketLineSchema.safeParse({
+      variantId: selected.id,
+      costumeModelName,
+      label: selected.label,
+      quantity: requested,
+    });
+    if (!parsed.success) {
+      toast.add({
+        title: parsed.error.issues[0]?.message ?? "Saisissez une quantité.",
+        type: "error",
+      });
+      return;
+    }
+
+    const updated = addBasketLine(stored, parsed.data);
+    if (updated === stored) {
       toast.add({ title: basketFullMessage, type: "error" });
       return;
     }
     writeBasket(storage, userId, updated);
+    setBasket(updated);
     toast.add({
-      title: `Ajouté au panier : ${selected.label} × ${quantityNumber}.`,
+      title: `Ajouté au panier : ${selected.label} × ${requested}.`,
       type: "success",
     });
     setQuantity("1");
@@ -190,6 +283,16 @@ export function CostumeOrder({
               {selected.availableQty > 1 ? "s" : ""}
             </StatusBadge>
             en {selected.label}
+            {heldQuantity > 0 ? ` · ${heldQuantity} dans le panier` : ""}
+          </p>
+        ) : null}
+        {selected && selectedSoldOut ? (
+          <p className="text-sm text-status-danger-foreground" role="status">
+            Cette taille n’est plus disponible.
+          </p>
+        ) : selected && maxQuantity === 0 && heldQuantity > 0 ? (
+          <p className="text-sm text-status-danger-foreground" role="status">
+            {nothingMoreMessage}
           </p>
         ) : null}
       </section>
@@ -221,13 +324,24 @@ export function CostumeOrder({
             type="number"
             inputMode="numeric"
             min={1}
-            max={maxQuantity}
+            max={Math.max(maxQuantity, 1)}
             value={quantity}
             onChange={(event) => setQuantity(event.currentTarget.value)}
             // A clamp on every keystroke would make « 5 » untypable after a
-            // cleared field: it waits for the field to be left.
-            onBlur={() => setQuantity(clampQuantity(quantity, maxQuantity))}
-            disabled={!hydrated || !selected}
+            // cleared field: it waits for the field to be left, stops at what
+            // the basket may still take for this size, and says why when it
+            // lowers a number the coach typed.
+            onBlur={() => {
+              const typed = typedQuantity(quantity);
+              setQuantity(clampQuantity(quantity, maxQuantity));
+              if (typed !== null && maxQuantity >= 1 && typed > maxQuantity) {
+                toast.add({
+                  title: cappedQuantityMessage(maxQuantity, heldQuantity),
+                  type: "warning",
+                });
+              }
+            }}
+            disabled={!hydrated || !selected || maxQuantity < 1}
             className="h-11 w-12 rounded-lg border-0 bg-transparent text-center text-[17px] font-semibold text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60"
           />
           <button
@@ -241,6 +355,7 @@ export function CostumeOrder({
             disabled={
               !hydrated ||
               !selected ||
+              maxQuantity < 1 ||
               quantityNumber === null ||
               quantityNumber >= maxQuantity
             }
@@ -251,7 +366,9 @@ export function CostumeOrder({
         </div>
         <Button
           type="submit"
-          disabled={!hydrated || !selected || quantityNumber === null}
+          disabled={
+            !hydrated || !selected || maxQuantity < 1 || typedNumber === null
+          }
           className="hidden h-[54px] flex-1 text-[15px] font-semibold lg:inline-flex"
         >
           Ajouter au panier
@@ -272,14 +389,22 @@ export function CostumeOrder({
             <span className="truncate text-sm font-semibold">
               {selectedLabel === null
                 ? "Choisissez une taille"
-                : quantityNumber === null
-                  ? "Saisissez une quantité"
-                  : `${quantityNumber} costume${quantityNumber > 1 ? "s" : ""}`}
+                : selectedSoldOut
+                  ? "Taille épuisée"
+                  : maxQuantity === 0
+                    ? "Déjà au panier"
+                    : overCap
+                      ? `Maximum ${maxQuantity}`
+                      : typedNumber === null
+                        ? "Saisissez une quantité"
+                        : `${typedNumber} costume${typedNumber > 1 ? "s" : ""}`}
             </span>
           </div>
           <Button
             type="submit"
-            disabled={!hydrated || !selected || quantityNumber === null}
+            disabled={
+              !hydrated || !selected || maxQuantity < 1 || typedNumber === null
+            }
             className="h-13 min-w-40 flex-1 text-[15px] font-semibold"
           >
             Ajouter au panier
