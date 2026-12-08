@@ -158,9 +158,11 @@ jobs:
     # 7m28s, against 18m23s of tests in the single job before. The cap covers
     # those, the build, and Playwright's system dependencies, which apt installs
     # on every run even when the browser cache hits. A normal install takes about
-    # 30 seconds, but on a slow mirror it has taken 25 minutes: leave room for
-    # both.
-    timeout-minutes: 45
+    # 30 seconds; a mirror that stalls has spent 25 minutes, then 44 of 45
+    # minutes on #161. The packages are now cached, apt retries a silent
+    # connection, and the install itself is retried, so the cap still leaves
+    # room for a slow but working mirror without a stall using all of it.
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:18
@@ -246,7 +248,40 @@ jobs:
         with:
           path: .next/cache
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-      - run: pnpm exec playwright install --with-deps chromium webkit
+      # apt fetches about 180 MB of WebKit's system libraries on every run, even
+      # when the browser cache hits. Keep what it downloads, and let a silent
+      # connection fail and be retried instead of holding the install: on #161 one
+      # shard spent 44 of its 45 minutes here, before a single test ran.
+      - name: Restore apt packages
+        id: apt-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.apt-archives
+          key: apt-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Playwright browsers and system dependencies
+        run: |
+          sudo tee /etc/apt/apt.conf.d/99-ci >/dev/null <<EOF
+          Dir::Cache::archives "$HOME/.apt-archives";
+          Acquire::Retries "5";
+          Acquire::http::Timeout "30";
+          Acquire::https::Timeout "30";
+          EOF
+          mkdir -p "$HOME/.apt-archives/partial"
+          # A mirror that resets mid-download fails the whole install even
+          # though a second attempt finds a healthy server: retry it.
+          for attempt in 1 2 3; do
+            if pnpm exec playwright install --with-deps chromium webkit; then
+              exit 0
+            fi
+            echo "::warning::Installing Playwright's system dependencies failed (attempt $attempt)."
+          done
+          exit 1
+      - name: Save apt packages
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/dev' && matrix.shard == 1 && steps.apt-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.apt-archives
+          key: apt-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Save Playwright browsers
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.ref == 'refs/heads/dev' && matrix.shard == 1 && steps.playwright-cache.outputs.cache-hit != 'true'
