@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -82,44 +83,28 @@ async function Account({
         </div>
       </header>
 
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+      <div className="grid gap-4 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start">
         {/*
-          The link and access cards share the second column on a computer, so
-          « Accès » follows the link card whatever the height of
-          « Informations » beside it. On a phone the wrapper steps aside and
-          the cards keep their order: link, Informations, Accès.
+          « Informations » spans both rows, so the second row takes its extra
+          height and « Accès » sits just under the link card, in the DOM order
+          a phone reads: link, Informations, Accès.
         */}
-        <div className="contents lg:col-start-2 lg:row-start-1 lg:grid lg:gap-4">
-          {deactivated ? null : (
-            <div className="order-1 lg:order-none">
-              <LinkSection
-                key={account.id}
-                userId={account.id}
-                name={account.name}
-                kind={linkKindFor(account.state)}
-                status={status}
-                replacesLink={account.link !== null && !account.link.expired}
-              />
-            </div>
-          )}
-
-          <div className="order-3 lg:order-none">
-            <AccessSection
+        {deactivated ? null : (
+          <div className="lg:col-start-2 lg:row-start-1">
+            <LinkSection
               key={account.id}
               userId={account.id}
               name={account.name}
-              email={account.email}
-              role={account.role}
-              deactivated={deactivated}
-              isSelf={isSelf}
-              isActiveAdmin={isActiveAdmin}
+              kind={linkKindFor(account.state)}
+              status={status}
+              replacesLink={account.link !== null && !account.link.expired}
             />
           </div>
-        </div>
+        )}
 
         <Section
           title="Informations"
-          className="order-2 lg:order-none lg:col-start-1 lg:row-start-1"
+          className="lg:col-start-1 lg:row-span-2 lg:row-start-1"
         >
           <EditAccountForm
             key={account.id}
@@ -134,6 +119,26 @@ async function Account({
             isActiveAdmin={isActiveAdmin}
           />
         </Section>
+
+        <div
+          className={cn(
+            "lg:col-start-2",
+            // Without a link section the access one takes the first row, or a
+            // blank hole would sit above it on a computer.
+            deactivated ? "lg:row-start-1" : "lg:row-start-2",
+          )}
+        >
+          <AccessSection
+            key={account.id}
+            userId={account.id}
+            name={account.name}
+            email={account.email}
+            role={account.role}
+            deactivated={deactivated}
+            isSelf={isSelf}
+            isActiveAdmin={isActiveAdmin}
+          />
+        </div>
       </div>
     </div>
   );

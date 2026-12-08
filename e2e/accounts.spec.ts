@@ -827,10 +827,30 @@ test("Accès follows the link card, whatever the height of Informations", async 
   const link = main(page).getByRole("region", {
     name: "Lien pour le mot de passe",
   });
-  const info = main(page)
-    .getByRole("heading", { name: "Informations" })
-    .locator("xpath=ancestor::div[@data-slot='card'][1]");
+  const infoHeading = main(page).getByRole("heading", { name: "Informations" });
+  const info = infoHeading.locator("xpath=ancestor::div[@data-slot='card'][1]");
+  const accessHeading = main(page).getByRole("heading", { name: "Accès" });
   const access = main(page).getByRole("region", { name: "Accès" });
+
+  // The on-screen order must match the DOM order, or a keyboard reaches the
+  // access card before the form shown above it.
+  const headings = await Promise.all([
+    infoHeading.elementHandle(),
+    accessHeading.elementHandle(),
+  ]);
+  expect(headings[0] && headings[1]).toBeTruthy();
+  if (headings[0] && headings[1]) {
+    expect(
+      await infoHeading.evaluate(
+        (info, access) =>
+          Boolean(
+            info.compareDocumentPosition(access) &
+              Node.DOCUMENT_POSITION_FOLLOWING,
+          ),
+        headings[1],
+      ),
+    ).toBe(true);
+  }
 
   const linkBox = await link.boundingBox();
   const infoBox = await info.boundingBox();
