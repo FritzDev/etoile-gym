@@ -180,6 +180,7 @@ function TeamRow({ team, from }: { team: TeamSummary; from: string }) {
         toast.add({ title: message, type: "error" });
       }
     } catch {
+      setPending(false);
       const message = refusalMessage("failed");
       setError(message);
       toast.add({ title: message, type: "error" });
