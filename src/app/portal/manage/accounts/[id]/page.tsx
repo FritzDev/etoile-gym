@@ -83,7 +83,12 @@ async function Account({
         </div>
       </header>
 
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+      <div className="grid gap-4 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start">
+        {/*
+          « Informations » spans both rows, so the second row takes its extra
+          height and « Accès » sits just under the link card, in the DOM order
+          a phone reads: link, Informations, Accès.
+        */}
         {deactivated ? null : (
           <div className="lg:col-start-2 lg:row-start-1">
             <LinkSection
@@ -97,7 +102,10 @@ async function Account({
           </div>
         )}
 
-        <Section title="Informations" className="lg:col-start-1 lg:row-start-1">
+        <Section
+          title="Informations"
+          className="lg:col-start-1 lg:row-span-2 lg:row-start-1"
+        >
           <EditAccountForm
             key={account.id}
             account={{
