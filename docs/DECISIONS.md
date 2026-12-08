@@ -518,3 +518,19 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
   non-paginated `listAdminReservations` that only their tests used. `countAdminReservations` reads
   the same search and team filters as the page and ignores the status filter, so each chip says
   what choosing it would show.
+
+## 059 — A colour is added on its own page
+
+- **Decision**: `/portal/manage/colours` follows the accounts screens: its header carries an
+  « Ajouter une couleur » button, floating above the tab bar on a phone, which opens
+  `/portal/manage/colours/new`. That focused page requires the admin role, has a back button to the
+  list and holds the form (name, swatch, order), defaulting the order to the next one in the whole
+  list. It returns to the list after creating and shows the « Couleur créée. » toast. This departs
+  from `docs/design/redesign/mock/ColoursMobile.dc.html`, which still draws the add form inline
+  above the list.
+- **Why**: one main action per screen (055) and the same place to add a colour as to add an account.
+  The list then keeps its search and filters without an add form between them and the rows.
+- **Consequences**: the new route hides the phone tab bar and shows the Gestion breadcrumb
+  « Gestion › Couleurs ». The list no longer reads the next sort order; the new page does, before
+  its form. The Server Actions are unchanged. Navigation, access and end-to-end tests keep the
+  route, its admin check, the back button and the return to the list.
