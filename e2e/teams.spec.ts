@@ -786,6 +786,18 @@ test("an admin adds a team from its own page and lands on it", async ({
   });
   expect(new URL(page.url()).pathname).toBe(`/portal/manage/teams/${team.id}`);
   await expectNoSidewaysScroll(page);
+
+  // Coming back to the add page through the links finds it ready: Next.js
+  // keeps the page just left, hidden, with its DOM and its state.
+  await main(page)
+    .getByRole("link", { name: "Équipes", exact: true })
+    .filter({ visible: true })
+    .click();
+  await expect(heading(page, "Équipes")).toBeVisible();
+  await addTeamLink(page).click();
+  await expect(heading(page, "Ajouter une équipe")).toBeVisible();
+  await expect(field).toHaveValue("");
+  await expect(submit).toBeEnabled();
 });
 
 test("an admin renames, deactivates and reactivates a team from its own screen", async ({

@@ -30,7 +30,13 @@ export function NewTeamForm() {
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
 
-  useLeaveScreen(() => setErrors({}));
+  // The form stays locked after a creation until this page is left, so a
+  // second tap while the team's page loads cannot resubmit the same name; this
+  // is also what unlocks the kept page for the next team.
+  useLeaveScreen(() => {
+    setErrors({});
+    setPending(false);
+  });
 
   function fail(found: Errors, message: string) {
     setPending(false);
@@ -40,9 +46,9 @@ export function NewTeamForm() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = teamSchema.safeParse(
-      Object.fromEntries(new FormData(event.currentTarget)),
-    );
+    // Kept now: React clears currentTarget once this handler waits.
+    const form = event.currentTarget;
+    const parsed = teamSchema.safeParse(Object.fromEntries(new FormData(form)));
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message ?? "";
       fail(teamFieldErrors(parsed.error), message);
@@ -57,7 +63,9 @@ export function NewTeamForm() {
         return;
       }
       if (result.status === "created") {
-        setPending(false);
+        // Ready for the next team: Next.js keeps this page, hidden, with its
+        // state, so the field must be cleared before leaving it.
+        form.reset();
         toast.add({ title: createdMessage, type: "success" });
         // The team's own screen, where its accounts and reservations are.
         router.push(`/portal/manage/teams/${result.teamId}`);
