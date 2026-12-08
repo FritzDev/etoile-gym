@@ -54,6 +54,28 @@ async function sizeCard(page: Page, label: string) {
   return variantCard(page, label);
 }
 
+const confirmDialog = (page: Page) =>
+  page.locator("[data-slot='dialog-content']");
+
+// Archiving asks first: the card's button opens the confirmation and the
+// sheet's own button runs it. Restoring a size stays one tap.
+async function archiveSize(page: Page, label: string) {
+  await (await sizeCard(page, label))
+    .getByRole("button", { name: "Archiver la taille", exact: true })
+    .click();
+  const dialog = confirmDialog(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(label);
+  // A toast can sit over the sheet's buttons on a phone
+  // (docs/lessons-learned.md, L29).
+  await closeToasts(page);
+  await dialog
+    .getByRole("button", { name: "Archiver la taille", exact: true })
+    .click();
+  await expect(dialog).toBeHidden();
+  await expect(shown(page, "Taille archivée.")).toBeVisible();
+}
+
 // On a phone the new model is three steps; on a computer one page. « Continuer »
 // only exists on the phone, so this advances the phone and does nothing on a
 // computer, where every section is already shown.
@@ -272,11 +294,26 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
 
   // A size is archived, not deleted, and comes back with its stock. The list
   // shows the active sizes by default: the archived one leaves it, and is read
-  // only when the status filter asks for it.
+  // only when the status filter asks for it. Archiving asks first; keeping the
+  // size changes nothing.
+  const sizeDialog = confirmDialog(page);
   await (await sizeCard(page, "7 ans"))
     .getByRole("button", { name: "Archiver la taille" })
     .click();
-  await expect(shown(page, "Taille archivée.")).toBeVisible();
+  await expect(sizeDialog).toBeVisible();
+  await expect(sizeDialog).toContainText("Archiver cette taille ?");
+  await expect(sizeDialog).toContainText("7 ans");
+  await sizeDialog.getByRole("button", { name: "Garder", exact: true }).click();
+  await expect(sizeDialog).toBeHidden();
+  expect(
+    (
+      await accounts.client.variant.findUniqueOrThrow({
+        where: { id: variant.id },
+      })
+    ).archivedAt,
+  ).toBeNull();
+  await expect(await sizeCard(page, "7 ans")).toBeVisible();
+  await archiveSize(page, "7 ans");
   await expect(variantCard(page, "7 ans")).toHaveCount(0);
   await main(page)
     .getByLabel("Statut")
@@ -296,10 +333,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
 
   // Its size cannot make a second variant while it is archived. The message
   // offers to restore it instead.
-  await (await sizeCard(page, "7 ans"))
-    .getByRole("button", { name: "Archiver la taille" })
-    .click();
-  await expect(shown(page, "Taille archivée.")).toBeVisible();
+  await archiveSize(page, "7 ans");
   await field(page, "Type de taille").selectOption("AGE");
   await field(page, "Taille").selectOption("7");
   await field(page, "Ordre").fill("1");
@@ -401,8 +435,30 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await closeToasts(page);
 
   // Archiving a model leaves its sizes alone, and the model can be restored.
+  // Archiving asks first; keeping the costume changes nothing.
   await showTab(page, "Archivage");
+  const modelDialog = confirmDialog(page);
   await button(page, "Archiver le costume").click();
+  await expect(modelDialog).toBeVisible();
+  await expect(modelDialog).toContainText("Archiver ce costume ?");
+  await expect(modelDialog).toContainText("Tutus d’essai modifiés");
+  await modelDialog
+    .getByRole("button", { name: "Garder", exact: true })
+    .click();
+  await expect(modelDialog).toBeHidden();
+  expect(
+    (
+      await accounts.client.costumeModel.findUniqueOrThrow({
+        where: { id: modelId },
+      })
+    ).archivedAt,
+  ).toBeNull();
+  await button(page, "Archiver le costume").click();
+  await expect(modelDialog).toBeVisible();
+  await closeToasts(page);
+  await modelDialog
+    .getByRole("button", { name: "Archiver le costume", exact: true })
+    .click();
   await expect(shown(page, "Costume archivé.")).toBeVisible();
   await expect(
     main(page)
@@ -569,10 +625,7 @@ test("an open quantity form keeps the total it showed when it opened", async ({
     where: { id: variant.id },
     data: { totalQty: 7, availableQty: 7 },
   });
-  await (await sizeCard(page, "M"))
-    .getByRole("button", { name: "Archiver la taille" })
-    .click();
-  await expect(shown(page, "Taille archivée.")).toBeVisible();
+  await archiveSize(page, "M");
 
   // The difference the admin asked for still counts: 7 + 1, not 6.
   await (await sizeCard(page, "S"))

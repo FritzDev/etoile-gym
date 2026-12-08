@@ -162,6 +162,7 @@ async function Model({
       archivage={
         <ModelArchiveButton
           costumeModelId={model.id}
+          name={model.name}
           archived={model.archived}
         />
       }

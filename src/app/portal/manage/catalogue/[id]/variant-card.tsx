@@ -2,6 +2,7 @@
 
 import { type FormEvent, useState } from "react";
 import { closeInTransition } from "@/components/close-in-transition";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormError } from "@/components/form-message";
 import { Hint } from "@/components/hint";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
   const [previousTotal, setPreviousTotal] = useState<number>();
   const [saving, setSaving] = useState(false);
   const [changingArchive, setChangingArchive] = useState(false);
+  const [confirmingArchive, setConfirmingArchive] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [archiveError, setArchiveError] = useState<string>();
 
@@ -42,6 +44,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
     setPreviousTotal(undefined);
     setErrors({});
     setArchiveError(undefined);
+    setConfirmingArchive(false);
   });
 
   function fail(found: Errors, message: string) {
@@ -92,6 +95,13 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
     );
   }
 
+  function finishArchive() {
+    closeInTransition(() => {
+      setChangingArchive(false);
+      setConfirmingArchive(false);
+    });
+  }
+
   async function changeArchive() {
     setChangingArchive(true);
     setArchiveError(undefined);
@@ -101,7 +111,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
           variantId: variant.id,
         }),
       (result) => {
-        setChangingArchive(false);
+        finishArchive();
         if (result.status === "restored" || result.status === "archived") {
           toast.add({
             title: variant.archived ? "Taille restaurée." : "Taille archivée.",
@@ -114,7 +124,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
         }
       },
       (message) => {
-        setChangingArchive(false);
+        finishArchive();
         setArchiveError(message);
         toast.add({ title: message, type: "error" });
       },
@@ -224,7 +234,11 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
                 : "h-11 border-status-danger-border text-status-danger-foreground hover:bg-status-danger hover:text-status-danger-foreground"
             }
             disabled={!hydrated || changingArchive}
-            onClick={changeArchive}
+            onClick={() =>
+              variant.archived
+                ? void changeArchive()
+                : setConfirmingArchive(true)
+            }
           >
             {changingArchive
               ? variant.archived
@@ -235,6 +249,20 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
                 : "Archiver la taille"}
           </Button>
         </div>
+      )}
+
+      {variant.archived ? null : (
+        <ConfirmDialog
+          open={confirmingArchive}
+          title="Archiver cette taille ?"
+          message="Elle disparaît du catalogue et ne peut plus être réservée. Son stock, son historique et les réservations en cours ne changent pas. Vous pourrez la réactiver."
+          subject={variant.label}
+          confirmLabel="Archiver la taille"
+          tone="danger"
+          pending={changingArchive}
+          onConfirm={() => void changeArchive()}
+          onCancel={() => setConfirmingArchive(false)}
+        />
       )}
     </li>
   );
