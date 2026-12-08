@@ -350,22 +350,32 @@ test("leaving the add page while a colour is created keeps the admin there", asy
     .click();
   const home = heading(page, "Bonjour Admin Exemple");
   await expect(home).toBeVisible();
-  // A push from the action would fetch the list: watch for that request, so a
-  // late one fails the test instead of being missed by a short wait.
-  const listRequested = page
-    .waitForRequest(coloursListRequest, { timeout: 1_500 })
-    .then(
-      () => true,
-      () => false,
-    );
+  // A push from the action would fetch the list. Record those requests from
+  // before the answer arrives, then read them after the success toast — the
+  // point where a push would start — so a slow action cannot exhaust the window
+  // that must catch the navigation (docs/lessons-learned.md, L45).
+  const listRequests: string[] = [];
+  const recordListRequest = (request: Request) => {
+    if (
+      coloursListRequest(request) &&
+      !request.headers()["next-router-prefetch"]
+    ) {
+      listRequests.push(request.url());
+    }
+  };
+  page.on("request", recordListRequest);
   try {
     release();
     await expect(toast(page, "Couleur créée.").last()).toBeVisible();
-    expect(await listRequested).toBe(false);
+    // A push leaves at once with the toast: this settle covers React's next
+    // tick, never the action's round trip.
+    await page.waitForTimeout(1_000);
+    expect(listRequests).toEqual([]);
     await expect(page).toHaveURL("/portal");
     await expect(home).toBeVisible();
   } finally {
     release();
+    page.off("request", recordListRequest);
   }
   await page.unroute((url) => url.pathname === "/portal/manage/colours/new");
 
