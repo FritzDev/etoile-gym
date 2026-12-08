@@ -282,13 +282,19 @@ jobs:
           # next one while the retry delay is on, and a mirror that resets
           # mid-download fails the install even though the next attempt finds a
           # healthy server: retry the install itself too.
+          installed=false
           for attempt in 1 2 3; do
             if pnpm exec playwright install --with-deps chromium webkit; then
-              exit 0
+              installed=true
+              break
             fi
             echo "::warning::Installing Playwright's system dependencies failed (attempt $attempt)."
           done
-          exit 1
+          # apt leaves `lock` (root:root 0640) and `partial` (_apt:root 0700)
+          # beside the packages, and the cache step tars this directory as the
+          # runner user: drop them, or the save fails and nothing is ever cached.
+          sudo rm -rf "$HOME/.apt-archives/partial" "$HOME/.apt-archives/lock"
+          [ "$installed" = true ] || exit 1
       - name: Save apt packages
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.ref == 'refs/heads/dev' && matrix.shard == 1 && steps.apt-cache.outputs.cache-hit != 'true'
