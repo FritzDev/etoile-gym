@@ -2,7 +2,7 @@
 // model forms and the catalogue filter offer only active colours, and a
 // deactivated colour stays on the costume that has it (docs/DECISIONS.md, 045).
 import { randomUUID } from "node:crypto";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
 import { startingColourIds } from "../src/lib/catalogue/colors.ts";
 import {
   type Accounts,
@@ -249,12 +249,13 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
   await expectNoSidewaysScroll(page);
 });
 
-test("the add page starts from the default swatch and the next order", async ({
+test("the add page starts again from the default swatch and the next order", async ({
   page,
   accounts,
 }) => {
   const token = randomUUID().slice(0, 8);
   const name = `Défauts ${token}`;
+  const second = `Défauts bis ${token}`;
   const admin = await accounts.newUser({ role: "ADMIN" });
   await signIn(page, admin);
   await openColours(page);
@@ -276,6 +277,107 @@ test("the add page starts from the default swatch and the next order", async ({
   expect(
     await accounts.client.colour.findFirstOrThrow({ where: { name } }),
   ).toMatchObject({ hex: "#000000", sortOrder: nextSortOrder });
+  await closeToasts(page);
+
+  // Opening the add page again shows a blank form with the default swatch and
+  // the next order, not the colour just made: Next.js keeps the left page with
+  // its state (cacheComponents), so the form resets and remounts its fields.
+  const again = await openNewColour(page);
+  await expect(again.getByLabel("Nom de la couleur")).toHaveValue("");
+  await expect(again.getByLabel("Nuance")).toHaveValue("#000000");
+  await expect(again.getByLabel("Ordre")).toHaveValue(
+    String(nextSortOrder + 1),
+  );
+
+  // A colour made with its own swatch must not come back on the next visit.
+  await again.getByLabel("Nom de la couleur").fill(second);
+  await again.getByLabel("Nuance").fill("#123456");
+  await again.getByRole("button", { name: "Créer la couleur" }).click();
+  await expect(heading(page, "Couleurs")).toBeVisible();
+  await expect(
+    await accounts.client.colour.findFirstOrThrow({ where: { name: second } }),
+  ).toMatchObject({ hex: "#123456", sortOrder: nextSortOrder + 1 });
+  await closeToasts(page);
+
+  const third = await openNewColour(page);
+  await expect(third.getByLabel("Nom de la couleur")).toHaveValue("");
+  await expect(third.getByLabel("Nuance")).toHaveValue("#000000");
+  await expect(third.getByLabel("Ordre")).toHaveValue(
+    String(nextSortOrder + 2),
+  );
+});
+
+// A push from the action would fetch the list.
+const coloursListRequest = (request: Request) =>
+  new URL(request.url()).pathname === "/portal/manage/colours";
+
+test("leaving the add page while a colour is created keeps the admin there", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Départ ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openColours(page);
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/portal/manage/colours/new",
+    async (route) => {
+      if (route.request().method() === "POST") {
+        await held;
+      }
+      await route.continue();
+    },
+  );
+
+  const form = await openNewColour(page);
+  await form.getByLabel("Nom de la couleur").fill(name);
+  await form.getByLabel("Nuance").fill("#778899");
+  await form.getByRole("button", { name: "Créer la couleur" }).click();
+  await expect(
+    main(page).getByRole("button", { name: "Création…" }),
+  ).toBeDisabled();
+
+  // The admin goes elsewhere while the creation is still running.
+  await page
+    .getByRole("link", { name: "Etoile Gym Espace comité" })
+    .filter({ visible: true })
+    .click();
+  const home = heading(page, "Bonjour Admin Exemple");
+  await expect(home).toBeVisible();
+  // A push from the action would fetch the list: watch for that request, so a
+  // late one fails the test instead of being missed by a short wait.
+  const listRequested = page
+    .waitForRequest(coloursListRequest, { timeout: 1_500 })
+    .then(
+      () => true,
+      () => false,
+    );
+  try {
+    release();
+    await expect(toast(page, "Couleur créée.").last()).toBeVisible();
+    expect(await listRequested).toBe(false);
+    await expect(page).toHaveURL("/portal");
+    await expect(home).toBeVisible();
+  } finally {
+    release();
+  }
+  await page.unroute((url) => url.pathname === "/portal/manage/colours/new");
+
+  // The next visit starts again, with its button enabled.
+  await closeToasts(page);
+  await openColours(page);
+  const fresh = await openNewColour(page);
+  await expect(fresh.getByLabel("Nom de la couleur")).toHaveValue("");
+  await expect(fresh.getByLabel("Nuance")).toHaveValue("#000000");
+  await expect(
+    fresh.getByRole("button", { name: "Créer la couleur" }),
+  ).toBeEnabled();
 });
 
 test("the list offers an add button, and the add page goes back to it", async ({

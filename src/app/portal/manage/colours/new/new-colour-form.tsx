@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { FormError } from "@/components/form-message";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
@@ -31,8 +31,21 @@ export function NewColourForm({ nextSortOrder }: { nextSortOrder: number }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<ColourFormErrors>({});
+  const form = useRef<HTMLFormElement>(null);
+  // Remounting the fields after a reset shows the next colour's defaults: the
+  // default swatch, and the order the page is shown with again.
+  const [fieldsKey, setFieldsKey] = useState(0);
+  // How many times this screen has been left since the submit (see
+  // use-new-link.ts): a late answer must not move an admin who went elsewhere.
+  const departures = useRef(0);
 
-  useLeaveScreen(() => setErrors({}));
+  useLeaveScreen(() => {
+    departures.current += 1;
+    setErrors({});
+    // The button stays disabled until the list is shown, then it is ready for
+    // a later visit.
+    setPending(false);
+  });
 
   function fail(found: ColourFormErrors, message: string) {
     setPending(false);
@@ -53,16 +66,23 @@ export function NewColourForm({ nextSortOrder }: { nextSortOrder: number }) {
 
     setPending(true);
     setErrors({});
+    // The screen the admin sees when the action answers.
+    const shown = departures.current;
     try {
       const result = await createColour(parsed.data);
       if (leaveWithoutAccess(result.status)) {
         return;
       }
       if (result.status === "created") {
-        setPending(false);
+        // Ready for the next colour; `pending` stays on until the list is
+        // shown, so a second tap cannot answer « name taken ».
+        form.current?.reset();
+        setFieldsKey((key) => key + 1);
         toast.add({ title: colourCreatedMessage, type: "success" });
-        // Back to the list the new row now belongs to.
-        router.push(coloursHref);
+        if (departures.current === shown) {
+          // Back to the list the new row now belongs to.
+          router.push(coloursHref);
+        }
       } else if (result.status === "invalid-fields") {
         fail(result.errors, Object.values(result.errors)[0] ?? "");
       } else if (result.status === "name-taken") {
@@ -81,16 +101,23 @@ export function NewColourForm({ nextSortOrder }: { nextSortOrder: number }) {
   return (
     // method="post": if the browser ever sends this form itself, what was typed
     // must not end up in the address and in server logs.
-    <form method="post" noValidate onSubmit={submit} className="grid gap-4">
+    <form
+      ref={form}
+      method="post"
+      noValidate
+      onSubmit={submit}
+      className="grid gap-4"
+    >
       <FormError message={errors.form} />
       <ColourFields
+        key={`${fieldsKey}-${nextSortOrder}`}
         defaults={{
           name: "",
           hex: defaultColourHex,
           sortOrder: nextSortOrder,
         }}
         errors={errors}
-        disabled={pending}
+        disabled={!hydrated || pending}
         large
       />
       <Button
