@@ -15,7 +15,6 @@ import {
   firstListValue,
   type PageBatch,
   type PageCursor,
-  parseListSearch,
   readLimit,
   takePageBatch,
 } from "@/lib/core/pagination";
@@ -161,9 +160,11 @@ export const myReservationTabStatuses: Record<
   past: ["RETURNED", "CANCELLED"],
 };
 
+// A coach has few reservations, so this list has no search: it is narrowed by
+// its tab and by nothing else (docs/DECISIONS.md, 060). `q` is still read by
+// nobody, which lets an old address open the full list.
 export type MyReservationFilters = {
   tab: MyReservationTab;
-  search: string;
 };
 
 export type MyReservationFiltersInput = {
@@ -175,33 +176,10 @@ export function parseMyReservationFilters(
 ): MyReservationFilters {
   return {
     tab: firstListValue(input.tab) === "past" ? "past" : "current",
-    search: parseListSearch(input.q),
   };
 }
 
 type MyReservationIdRow = { id: string; createdAt: Date };
-
-// The search goes through the same unaccented name key as every other list
-// (docs/DECISIONS.md, 048), so typing « eleonore » finds « Éléonore ».
-function myReservationSearchCondition(search: string) {
-  return Prisma.sql`(
-    strpos(
-      public."catalogue_name_key"(r."teamName"),
-      public."catalogue_name_key"(${search})
-    ) > 0
-    OR EXISTS (
-      SELECT 1
-      FROM "ReservationLine" sl
-      JOIN "Variant" sv ON sv."id" = sl."variantId"
-      JOIN "CostumeModel" sm ON sm."id" = sv."costumeModelId"
-      WHERE sl."reservationId" = r."id" AND sl."removedAt" IS NULL
-        AND strpos(
-          public."catalogue_name_key"(sm."name"),
-          public."catalogue_name_key"(${search})
-        ) > 0
-    )
-  )`;
-}
 
 // The page's ids, most recent first.
 async function readMyReservationIdRows(
@@ -218,9 +196,6 @@ async function readMyReservationIdRows(
       statuses.map((status) => Prisma.sql`${status}`),
     )})`,
   ];
-  if (filters.search !== "") {
-    conditions.push(myReservationSearchCondition(filters.search));
-  }
   if (cursor !== null) {
     const key = cursor.key[0];
     const createdAt = key instanceof Date ? key : new Date(String(key));
@@ -251,13 +226,11 @@ function tabStatusesSql(tab: MyReservationTab) {
 const myReservationTabs: MyReservationTab[] = ["current", "past"];
 
 // What each tab's label counts (docs/DECISIONS.md, 044): a true total needs
-// its own count query, and the search narrows both tabs so their numbers always
-// agree with the cards each one shows. A status that belongs to no tab is not
-// counted, exactly as the list does not show it.
+// its own count query. A status that belongs to no tab is not counted, exactly
+// as the list does not show it.
 export async function countMyReservations(
   client: Client,
   { coachId }: { coachId: string },
-  search = "",
 ): Promise<MyReservationCounts> {
   const rows = await client.$queryRaw<
     { tab: MyReservationTab; total: number }[]
@@ -279,11 +252,6 @@ export async function countMyReservations(
         myReservationTabs.map((tab) => tabStatusesSql(tab)),
         ", ",
       )})
-      ${
-        search === ""
-          ? Prisma.empty
-          : Prisma.sql`AND ${myReservationSearchCondition(search)}`
-      }
     GROUP BY 1
   `);
   const counts: MyReservationCounts = { current: 0, past: 0 };

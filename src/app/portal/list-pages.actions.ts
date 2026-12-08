@@ -266,10 +266,7 @@ export async function loadMyReservationsPage(
   const parsed = z
     .object({
       cursor: cursorSchema,
-      filters: z.object({
-        search: searchSchema,
-        tab: myReservationTabSchema,
-      }),
+      filters: z.object({ tab: myReservationTabSchema }),
     })
     .safeParse(input);
   if (!parsed.success) {
@@ -280,7 +277,6 @@ export async function loadMyReservationsPage(
     return { status: "invalid" };
   }
   const filters = parseMyReservationFilters({
-    q: parsed.data.filters.search,
     tab: parsed.data.filters.tab,
   });
   const page = await readMyReservationsPages(

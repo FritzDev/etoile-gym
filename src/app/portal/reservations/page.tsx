@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ListFilterForm } from "@/components/list-filter-form";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
@@ -53,34 +52,16 @@ async function MyReservations({
   const pageCount = parsePageNumber(params.p);
   const [page, counts] = await Promise.all([
     readMyReservationsPages(db, { coachId: user.id }, filters, pageCount),
-    countMyReservations(db, { coachId: user.id }, filters.search),
+    countMyReservations(db, { coachId: user.id }),
   ]);
-  const searched = filters.search !== "";
   const listKey = crypto.randomUUID();
 
   return (
     <div className="grid gap-4">
-      <ReservationTabs
-        current={filters.tab}
-        counts={counts}
-        search={filters.search}
-      />
-
-      <div className="rounded-2xl border border-border bg-card p-3">
-        <ListFilterForm
-          key={JSON.stringify(filters)}
-          action={base}
-          search={filters.search}
-          searchPlaceholder="Équipe ou costume"
-          preserve={{
-            tab: filters.tab === "past" ? "past" : undefined,
-          }}
-          active={searched}
-        />
-      </div>
+      <ReservationTabs current={filters.tab} counts={counts} />
 
       {page.items.length === 0 ? (
-        <EmptyState tab={filters.tab} searched={searched} />
+        <EmptyState tab={filters.tab} />
       ) : (
         <MyReservationsList
           key={listKey}
@@ -97,11 +78,9 @@ async function MyReservations({
 function ReservationTabs({
   current,
   counts,
-  search,
 }: {
   current: MyReservationTab;
   counts: MyReservationCounts;
-  search: string;
 }) {
   return (
     <nav
@@ -115,10 +94,7 @@ function ReservationTabs({
             key={tab.value}
             href={listHref(
               base,
-              {
-                q: search || undefined,
-                tab: tab.value === "past" ? "past" : undefined,
-              },
+              { tab: tab.value === "past" ? "past" : undefined },
               1,
             )}
             aria-current={active ? "page" : undefined}
@@ -141,45 +117,19 @@ function ReservationTabs({
   );
 }
 
-function EmptyState({
-  tab,
-  searched,
-}: {
-  tab: MyReservationTab;
-  searched: boolean;
-}) {
+function EmptyState({ tab }: { tab: MyReservationTab }) {
   return (
     <div className="grid gap-2 rounded-2xl border border-border bg-card p-6 text-center">
       <p className="font-medium">
-        {searched
-          ? "Aucune réservation ne correspond à cette recherche."
-          : tab === "current"
-            ? "Aucune réservation en cours."
-            : "Aucune réservation terminée."}
+        {tab === "current"
+          ? "Aucune réservation en cours."
+          : "Aucune réservation terminée."}
       </p>
-      {searched ? (
-        <>
-          <p className="text-sm text-muted-foreground">
-            Modifiez la recherche.
-          </p>
-          <p>
-            <Link
-              href={listHref(base, {
-                tab: tab === "past" ? "past" : undefined,
-              })}
-              className="underline"
-            >
-              Tout effacer
-            </Link>
-          </p>
-        </>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          {tab === "current"
-            ? "Vos réservations confirmées apparaîtront ici."
-            : "Vos réservations rendues ou annulées apparaîtront ici."}
-        </p>
-      )}
+      <p className="text-sm text-muted-foreground">
+        {tab === "current"
+          ? "Vos réservations confirmées apparaîtront ici."
+          : "Vos réservations rendues ou annulées apparaîtront ici."}
+      </p>
     </div>
   );
 }
@@ -189,7 +139,6 @@ function ReservationsSkeleton() {
     <div className="grid gap-4" role="status" aria-busy="true">
       <span className="sr-only">Chargement…</span>
       <Skeleton className="h-12 w-full rounded-[14px] bg-secondary" />
-      <Skeleton className="h-16 w-full rounded-xl bg-secondary" />
       {["one", "two", "three"].map((key) => (
         <div
           key={key}

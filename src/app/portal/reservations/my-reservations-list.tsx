@@ -15,7 +15,7 @@ const base = "/portal/reservations";
 // The loaded reservations of one tab, with their next pages. A phone shows a
 // card per reservation; a computer keeps a list of summaries beside the chosen
 // reservation (docs/design/redesign/README.md, screens → Coach). Both read the
-// same items, so a page, a status or a search never disagrees between them.
+// same items, so a page or a status never disagrees between them.
 export function MyReservationsList({
   initialItems,
   initialNextCursor,
@@ -28,7 +28,6 @@ export function MyReservationsList({
   filters: MyReservationFilters;
 }) {
   const query = {
-    q: filters.search || undefined,
     tab: filters.tab === "past" ? "past" : undefined,
   };
   const href = (page: number) => listHref(base, query, page);
@@ -39,7 +38,7 @@ export function MyReservationsList({
     loadPage: (cursor) =>
       loadMyReservationsPage({
         cursor,
-        filters: { search: filters.search, tab: filters.tab },
+        filters: { tab: filters.tab },
       }),
     pageHref: href,
     storageKey: `my-reservations:${JSON.stringify(query)}`,
