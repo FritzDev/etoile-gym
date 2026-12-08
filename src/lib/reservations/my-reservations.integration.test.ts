@@ -593,18 +593,13 @@ describe("removing a line", () => {
 });
 
 describe("the coach's reservation pages", () => {
-  test("defaults to the open tab and keeps the closed one in the address", () => {
-    expect(parseMyReservationFilters({})).toEqual({
-      tab: "current",
-      search: "",
-    });
-    expect(parseMyReservationFilters({ tab: "past" })).toEqual({
-      tab: "past",
-      search: "",
-    });
+  test("defaults to the open tab, keeps the closed one, and ignores an old search", () => {
+    expect(parseMyReservationFilters({})).toEqual({ tab: "current" });
+    expect(parseMyReservationFilters({ tab: "past" })).toEqual({ tab: "past" });
+    // The search left the screen (docs/DECISIONS.md, 060): an address that
+    // still carries `q` opens the full list of its tab.
     expect(parseMyReservationFilters({ tab: "bogus", q: "  tutu  " })).toEqual({
       tab: "current",
-      search: "tutu",
     });
   });
 
@@ -643,15 +638,10 @@ describe("the coach's reservation pages", () => {
     expect(downloaded.every((id) => id !== other.id)).toBe(true);
   });
 
-  test("splits the tabs by status and searches the team or a costume", async () => {
+  test("splits the tabs by status", async () => {
     const coach = await createCoach(db);
-    const variant = await createVariant(db, {
-      sizeValue: "7",
-      totalQty: 4,
-    });
     const first = await createReservation(db, coach.id, {
       teamName: "Poussines pirates",
-      lines: [{ variantId: variant.id, quantity: 1 }],
     });
     const second = await createReservation(db, coach.id, {
       teamName: "Benjamins acros",
@@ -703,23 +693,9 @@ describe("the coach's reservation pages", () => {
     expect(new Set(past.items.map(({ id }) => id))).toEqual(
       new Set([second.id, returned.id]),
     );
-
-    const byTeam = await readMyReservationsPages(
-      db,
-      { coachId: coach.id },
-      parseMyReservationFilters({ q: "poussines", tab: "current" }),
-    );
-    expect(byTeam.items.map(({ id }) => id)).toEqual([first.id]);
-
-    const byCostume = await readMyReservationsPages(
-      db,
-      { coachId: coach.id },
-      parseMyReservationFilters({ q: "short", tab: "current" }),
-    );
-    expect(byCostume.items.map(({ id }) => id)).toEqual([first.id]);
   });
 
-  test("counts each tab, and the search narrows both counts", async () => {
+  test("counts each tab", async () => {
     const coach = await createCoach(db);
     const other = await createCoach(db);
     for (const name of ["Poussines une", "Poussines deux"]) {
@@ -739,12 +715,6 @@ describe("the coach's reservation pages", () => {
       current: 3,
       past: 1,
     });
-    expect(
-      await countMyReservations(db, { coachId: coach.id }, "poussines"),
-    ).toEqual({ current: 2, past: 1 });
-    expect(
-      await countMyReservations(db, { coachId: coach.id }, "inconnue"),
-    ).toEqual({ current: 0, past: 0 });
   });
 
   test("the past tab keeps its own pages", async () => {
@@ -784,32 +754,6 @@ describe("the coach's reservation pages", () => {
     expect(
       new Set([...first.items, ...second.items].map(({ id }) => id)).size,
     ).toBe(3);
-  });
-
-  test("searches names without their accents, as the other lists do", async () => {
-    const coach = await createCoach(db);
-    const model = await createCostumeModel(db, { name: "Tutu étoilé" });
-    const variant = await createVariant(db, {
-      costumeModelId: model.id,
-      sizeValue: "S",
-      totalQty: 2,
-    });
-    const reservation = await createReservation(db, coach.id, {
-      teamName: "Poussines étoilées",
-      lines: [{ variantId: variant.id, quantity: 1 }],
-    });
-
-    for (const q of ["etoilees", "tutu etoile"]) {
-      const found = await readMyReservationsPages(
-        db,
-        { coachId: coach.id },
-        parseMyReservationFilters({ q }),
-      );
-      expect(
-        found.items.map(({ id }) => id),
-        q,
-      ).toEqual([reservation.id]);
-    }
   });
 });
 

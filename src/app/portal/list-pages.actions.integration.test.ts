@@ -100,7 +100,7 @@ const myReservationLoad = [
   actions.loadMyReservationsPage,
   {
     cursor: future,
-    filters: { search: "", tab: "current" },
+    filters: { tab: "current" },
   },
 ] as const;
 
@@ -187,7 +187,7 @@ describe("the list page actions", () => {
       (
         await actions.loadMyReservationsPage({
           cursor: future,
-          filters: { search: "a", tab: "past" },
+          filters: { tab: "past" },
         })
       ).status,
     ).toBe("ok");
@@ -196,7 +196,7 @@ describe("the list page actions", () => {
   test("the coached list refuses a visitor and serves a coach", async () => {
     const input = {
       cursor: future,
-      filters: { search: "", tab: "current" },
+      filters: { tab: "current" },
     };
     expect(await actions.loadMyReservationsPage(input)).toEqual({
       status: "refused",

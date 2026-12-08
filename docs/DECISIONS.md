@@ -534,3 +534,16 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
   « Gestion › Couleurs ». The list no longer reads the next sort order; the new page does, before
   its form. The Server Actions are unchanged. Navigation, access and end-to-end tests keep the
   route, its admin check, the back button and the return to the list.
+
+## 060 — The coach's reservations have no search
+
+- **Decision**: `/portal/reservations` drops the « Rechercher » block and the `q` parameter of its
+  address, with `ListFilterForm`, the server-side search and its empty state. This supersedes the
+  coach reservation line of 048, which gave that list a search on the team and costume names; the
+  list stays paginated as 048 says, with its two tabs and their counts.
+- **Why**: a coach has few reservations, so the search had nothing to narrow: on a phone it took a
+  row of the screen above the list for a field a coach would never fill.
+- **Consequences**: `myReservationSearchCondition` and the search argument of
+  `countMyReservations` are gone. The tabs, their counts and the pages keep working as before. An
+  address that still carries `q`, from a bookmark or a back link, opens the full list of its tab:
+  nothing reads the parameter. `MyReservationFilters` holds only the tab.

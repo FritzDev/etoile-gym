@@ -1,7 +1,9 @@
 // A coach checks their own reservations on a phone and on a computer: the two
-// tabs with their counts, the search, a page per tab, removing a line,
-// cancelling, and that another coach's reservations are not here. Cancelling
-// and removing still work once booking is closed (docs/DECISIONS.md, 010).
+// tabs with their counts, a page per tab, removing a line, cancelling, and that
+// another coach's reservations are not here. There is no search
+// (docs/DECISIONS.md, 060), but an old address that carries one still works.
+// Cancelling and removing still work once booking is closed
+// (docs/DECISIONS.md, 010).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
@@ -24,8 +26,6 @@ const cards = (page: Page) =>
 const cardOf = (page: Page, teamName: string) =>
   cards(page).filter({ hasText: teamName });
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
-const search = (page: Page) =>
-  main(page).getByPlaceholder("Équipe ou costume").filter({ visible: true });
 
 // A computer shows one reservation's detail beside the list; choosing a
 // summary card is what a phone already shows in full.
@@ -302,7 +302,7 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
   }
 });
 
-test("the tabs keep their counts, search and pages in the address", async ({
+test("the tabs keep their counts and pages in the address", async ({
   page,
   accounts,
 }) => {
@@ -331,9 +331,11 @@ test("the tabs keep their counts, search and pages in the address", async ({
   }
 
   await signIn(page, coach);
-  await page.goto(`/portal/reservations?q=${token}`);
+  // An address that still carries the removed search opens the full list of
+  // its tab, and the screen no longer draws a search at all.
+  await page.goto("/portal/reservations?q=aucune-chance");
   await expect(heading(page)).toBeVisible();
-  await expect(search(page)).toHaveValue(token);
+  await expect(main(page).getByRole("searchbox")).toHaveCount(0);
   await expect(currentTab(page)).toContainText("21");
   await expect(pastTab(page)).toContainText("21");
   await expect(cards(page)).toHaveCount(20);
@@ -346,13 +348,12 @@ test("the tabs keep their counts, search and pages in the address", async ({
   await expect(cards(page)).toHaveCount(21);
   await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
 
-  // The closed tab starts at its own first page, keeping the search.
+  // The closed tab starts at its own first page.
   await pastTab(page).click();
   await expect
     .poll(() => new URL(page.url()).searchParams.get("tab"))
     .toBe("past");
   expect(new URL(page.url()).searchParams.get("p")).toBeNull();
-  await expect(search(page)).toHaveValue(token);
   await expect(cards(page)).toHaveCount(20);
   await main(page)
     .getByRole("link", { name: "Voir plus" })
@@ -362,11 +363,10 @@ test("the tabs keep their counts, search and pages in the address", async ({
 
   // A reload rebuilds the same tab and the same loaded pages.
   await page.reload();
-  await expect(search(page)).toHaveValue(token);
   await expect(pastTab(page)).toHaveAttribute("aria-current", "page");
   await expect(cards(page)).toHaveCount(21);
 
-  // Going back to the open tab keeps the search and starts again at page one.
+  // Going back to the open tab starts again at page one.
   await currentTab(page).click();
   await expect
     .poll(() => new URL(page.url()).searchParams.get("tab"))
