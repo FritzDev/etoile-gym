@@ -816,6 +816,46 @@ test("a reset link changes nothing until used, then signs the coach out", async 
   await otherDevice.context().close();
 });
 
+test("Accès follows the link card, whatever the height of Informations", async ({
+  page,
+  accounts,
+}) => {
+  await signedInAdmin(page, accounts);
+  const coach = await accounts.newUser();
+  await openAccount(page, coach);
+
+  const link = main(page).getByRole("region", {
+    name: "Lien pour le mot de passe",
+  });
+  const info = main(page)
+    .getByRole("heading", { name: "Informations" })
+    .locator("xpath=ancestor::div[@data-slot='card'][1]");
+  const access = main(page).getByRole("region", { name: "Accès" });
+
+  const linkBox = await link.boundingBox();
+  const infoBox = await info.boundingBox();
+  const accessBox = await access.boundingBox();
+  expect(linkBox && infoBox && accessBox).toBeTruthy();
+  if (!linkBox || !infoBox || !accessBox) {
+    return;
+  }
+
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
+    // The form makes « Informations » taller than the link card: without the
+    // shared column, « Accès » would start below the form and leave a hole.
+    expect(infoBox.height).toBeGreaterThan(linkBox.height);
+    expect(accessBox.y - (linkBox.y + linkBox.height)).toBeGreaterThanOrEqual(
+      0,
+    );
+    expect(accessBox.y - (linkBox.y + linkBox.height)).toBeLessThan(32);
+    expect(accessBox.x).toBeCloseTo(linkBox.x, 0);
+  } else {
+    // The phone keeps the order link, Informations, Accès.
+    expect(linkBox.y).toBeLessThan(infoBox.y);
+    expect(infoBox.y).toBeLessThan(accessBox.y);
+  }
+});
+
 test("deactivating signs the coach out, and reactivating needs a new link", async ({
   page,
   accounts,
