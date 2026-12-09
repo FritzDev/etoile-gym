@@ -9,7 +9,7 @@ import type {
 } from "@/lib/reservations/my-reservations";
 import {
   CancelReservationButton,
-  RemoveLineButton,
+  ChangeLineButton,
 } from "./reservation-actions";
 
 // The date that says where the reservation sits in its life cycle. The mock's
@@ -205,7 +205,7 @@ function ReservationLines({
               </span>
               <span className="text-sm font-semibold">×{line.quantity}</span>
               {editable && !removed ? (
-                <RemoveLineButton
+                <ChangeLineButton
                   reservationId={reservation.id}
                   teamName={reservation.teamName}
                   line={line}

@@ -1,10 +1,11 @@
 // The coach's own reservations: what the list shows, and what frees stock
 // again before checkout ("Stock rules" in docs/TECHNICAL_PLAN.md;
-// docs/DECISIONS.md, 010 and 028). Server only. The Server Actions check the
-// session, the role and validate the input before calling these functions,
-// and wrap each call in one transaction (stock rule 6).
+// docs/DECISIONS.md, 010, 028 and 062). Server only. The Server Actions
+// check the session, the role and validate the input before calling these
+// functions, and wrap each call in one transaction (stock rule 6).
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { ReservationStatus } from "@/generated/prisma/enums";
+import { bookingWindowStatus } from "@/lib/booking/booking-window";
 import {
   compareVariantOrder,
   toVariantLabelFromRow,
@@ -441,6 +442,171 @@ export async function removeMyReservationLine(
     SET "status" = 'CANCELLED', "cancelledAt" = now(), "updatedAt" = now()
     WHERE "id" = ${reservationId} AND "status" = 'RESERVED'`;
   return { status: "removed", cancelled: true };
+}
+
+export type ChangeMyLineResult =
+  | StatusRefusal
+  // The line had already been removed: its quantity cannot change.
+  | { status: "already-removed" }
+  // The reservation is the coach's and RESERVED, but the line is not one
+  // of its lines: a stale page, or a crafted call. It names the line, not
+  // the reservation.
+  | { status: "line-not-found" }
+  // The quantity asked for is the one the line already holds: nothing
+  // changed, and no stock moved.
+  | { status: "unchanged" }
+  // Raising re-books the difference, under the same rules as a confirmation
+  // (docs/DECISIONS.md, 062). Each refusal below says which check failed,
+  // and nothing changed: booking is not open any more, the team is not the
+  // coach's any more or is deactivated, the costume is archived, or the
+  // stock is short.
+  | { status: "window-closed" }
+  | { status: "team-unavailable" }
+  | { status: "archived" }
+  | { status: "short" }
+  | { status: "changed" };
+
+export async function changeMyReservationLine(
+  client: Client,
+  {
+    coachId,
+    reservationId,
+    lineId,
+    quantity,
+  }: {
+    coachId: string;
+    reservationId: string;
+    lineId: string;
+    // The new quantity of the line, at least 1: the actions validate it
+    // with the same schema as the form.
+    quantity: number;
+  },
+): Promise<ChangeMyLineResult> {
+  // Stock rule 6: the reservation row first, with the expected status in
+  // the condition, which locks it. A cancellation, a checkout or another
+  // change that started meanwhile matches no row once this transaction
+  // holds the lock.
+  const [held] = await client.$queryRaw<{ teamId: string }[]>`
+    SELECT "teamId" AS "teamId"
+    FROM "Reservation"
+    WHERE "id" = ${reservationId} AND "coachId" = ${coachId}
+      AND "status" = 'RESERVED'
+    FOR UPDATE`;
+  if (!held) {
+    return refusalOf(client, { coachId, reservationId });
+  }
+
+  // Only a line that is still open can change. A removed line is history,
+  // and a line of another reservation is not this one's.
+  const line = await client.reservationLine.findFirst({
+    where: { id: lineId, reservationId, removedAt: null },
+    select: { variantId: true, quantity: true },
+  });
+  if (!line) {
+    const known = await client.reservationLine.findFirst({
+      where: { id: lineId, reservationId },
+      select: { id: true },
+    });
+    return known ? { status: "already-removed" } : { status: "line-not-found" };
+  }
+
+  if (quantity === line.quantity) {
+    return { status: "unchanged" };
+  }
+
+  // Raising re-books the difference, so it meets the confirmation's own
+  // checks, inside the transaction that already holds the reservation
+  // (docs/DECISIONS.md, 062). Lowering needs none of them: it only gives
+  // pieces back, like cancelling (010).
+  if (quantity > line.quantity) {
+    // The team must still be the coach's own and still active, as when the
+    // reservation was confirmed: its row is locked FOR SHARE, so a
+    // deactivation waits for this change (docs/DECISIONS.md, 034).
+    const [team] = await client.$queryRaw<{ name: string }[]>`
+      SELECT "t"."name" AS "name"
+      FROM "Team" "t"
+      JOIN "_CoachTeams" "ct" ON "ct"."A" = "t"."id"
+      WHERE "t"."id" = ${held.teamId} AND "ct"."B" = ${coachId}
+        AND "t"."deactivatedAt" IS NULL
+      FOR SHARE OF "t"`;
+    if (!team) {
+      return { status: "team-unavailable" };
+    }
+
+    // Booking must be open, read under lock as a confirmation reads it: an
+    // admin closing booking waits for this change.
+    const window = await bookingWindowStatus(client, { lock: true });
+    if (window.state !== "open") {
+      return { status: "window-closed" };
+    }
+
+    // The model row is locked FOR SHARE before the stock update and stays
+    // locked until the transaction ends, as in a confirmation's line: an
+    // archive waits, and a raise that waited for another transaction still
+    // sees the model as it was (docs/DECISIONS.md, 028).
+    const [row] = await client.$queryRaw<
+      { archivedAt: Date | null; modelArchivedAt: Date | null }[]
+    >`
+      SELECT "v"."archivedAt" AS "archivedAt",
+        "m"."archivedAt" AS "modelArchivedAt"
+      FROM "Variant" "v"
+      JOIN "CostumeModel" "m" ON "m"."id" = "v"."costumeModelId"
+      WHERE "v"."id" = ${line.variantId}
+      FOR SHARE OF "m"`;
+    if (!row) {
+      // A line points at a variant that exists: a missing row means the
+      // data was changed by hand, which no coach's request answers.
+      throw new Error("The line's variant is missing");
+    }
+
+    // The difference is a conditional decrement, never a read written back
+    // (stock rule 2): the update is authoritative, re-checking stock and
+    // archive under its own lock, whatever the read above saw.
+    const difference = quantity - line.quantity;
+    const taken = await client.variant.updateMany({
+      where: {
+        id: line.variantId,
+        availableQty: { gte: difference },
+        archivedAt: null,
+        costumeModel: { archivedAt: null },
+      },
+      data: { availableQty: { decrement: difference } },
+    });
+    if (taken.count === 0) {
+      // Not booked: say why, from the row the failed update left. The
+      // variant can have been archived since the read above, but the model
+      // cannot, because this transaction holds its FOR SHARE.
+      const [left] = await client.$queryRaw<
+        { availableQty: number; archivedAt: Date | null }[]
+      >`
+        SELECT "availableQty", "archivedAt" FROM "Variant"
+        WHERE "id" = ${line.variantId}`;
+      if (left && (left.archivedAt !== null || row.modelArchivedAt !== null)) {
+        return { status: "archived" };
+      }
+      return { status: "short" };
+    }
+  } else {
+    // The difference goes back (stock rule 7): a relative increment, never
+    // a read written back (stock rule 2).
+    await restoreStock(client, [
+      { variantId: line.variantId, quantity: line.quantity - quantity },
+    ]);
+  }
+
+  // The change is real from here, and only now do the rows' clocks move:
+  // the refused paths above leave them alone. The reservation lock keeps
+  // every other writer out, so the line's own condition is a guard, not
+  // the lock.
+  await client.$executeRaw`
+    UPDATE "ReservationLine"
+    SET "quantity" = ${quantity}
+    WHERE "id" = ${lineId} AND "removedAt" IS NULL`;
+  await client.$executeRaw`
+    UPDATE "Reservation"
+    SET "updatedAt" = now()
+    WHERE "id" = ${reservationId}`;
+  return { status: "changed" };
 }
 
 // Why a conditional update on a reservation matched no row: another coach's

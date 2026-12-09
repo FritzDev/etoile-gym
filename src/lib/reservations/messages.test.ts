@@ -41,6 +41,21 @@ describe("refusalMessage", () => {
     );
   });
 
+  test("says why a raise could not be booked", () => {
+    expect(refusalMessage("window-closed")).toBe(
+      "La période de réservation est fermée : la quantité ne peut plus être augmentée.",
+    );
+    expect(refusalMessage("team-unavailable")).toBe(
+      "Votre compte n’est plus rattaché à cette équipe, ou elle est désactivée.",
+    );
+    expect(refusalMessage("archived")).toBe(
+      "Ce costume est archivé : sa quantité ne peut plus être augmentée.",
+    );
+    expect(refusalMessage("short")).toBe(
+      "Il n’y a pas assez de stock disponible pour cette taille.",
+    );
+  });
+
   test("says the reservation is not out any more, or its form is stale", () => {
     expect(refusalMessage("not-checked-out")).toBe(
       "Cette réservation n’est plus marquée sortie. Rechargez la page.",
@@ -72,6 +87,10 @@ describe("refusalMessage", () => {
       "already-removed",
       "line-not-found",
       "invalid-lines",
+      "window-closed",
+      "team-unavailable",
+      "archived",
+      "short",
     ];
     for (const status of statuses) {
       expect(refusalMessage(status).trim()).not.toBe("");

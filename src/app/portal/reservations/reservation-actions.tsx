@@ -1,27 +1,43 @@
 "use client";
 
-import { useState } from "react";
+import { MinusIcon, PlusIcon } from "lucide-react";
+import { useEffect, useId, useState } from "react";
 import { closeInTransition } from "@/components/close-in-transition";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
+import { useHydrated } from "@/components/use-hydrated";
 import { refusalMessage } from "@/lib/reservations/messages";
 import type { MyReservationLine } from "@/lib/reservations/my-reservations";
 import {
   type CancelMyReservationActionResult,
+  type ChangeMyReservationLineActionResult,
   cancelMyReservation,
+  changeMyReservationLine,
   type RemoveMyReservationLineActionResult,
   removeMyReservationLine,
 } from "./actions";
 
-type OpenLine = Pick<MyReservationLine, "id" | "costumeModelName" | "label">;
+type OpenLine = Pick<
+  MyReservationLine,
+  "id" | "costumeModelName" | "label" | "quantity"
+>;
 
-// Removing one line of a RESERVED reservation. It asks first
-// (docs/DECISIONS.md, 010), then waits for the server: nothing is changed here
-// before the server has changed it (stock rule 10, no optimistic UI). The
-// refreshed page shows what the database says.
-export function RemoveLineButton({
+// Changing one line of a RESERVED reservation (docs/DECISIONS.md, 062):
+// « Modifier » opens the line with its quantity, and removing it stays a
+// separate, explicit action. Nothing changes here before the server has
+// changed it (stock rule 10, no optimistic UI): the dialog only holds a
+// draft, and the refreshed page shows what the database says.
+export function ChangeLineButton({
   reservationId,
   teamName,
   line,
@@ -30,16 +46,43 @@ export function RemoveLineButton({
   teamName: string;
   line: OpenLine;
 }) {
-  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  // The draft quantity, seeded from the line each time the dialog opens, so
+  // a dialog opened from an older render never offers a quantity the server
+  // no longer holds.
+  const [quantity, setQuantity] = useState(line.quantity);
+  // A tap lost before hydration would never open the dialog
+  // (docs/lessons-learned.md, L35): the trigger waits for it.
+  const hydrated = useHydrated();
 
-  async function remove() {
+  function edit(next: boolean) {
+    // An action is running: the dialog closes with its fresh render, and a
+    // stray Escape or overlay tap must not take it away first.
+    if (!next && pending) {
+      return;
+    }
+    setEditing(next);
+  }
+
+  // Removing the whole line asks first (docs/DECISIONS.md, 010), with
+  // today's behaviour: the editor closes so the question is the only thing
+  // on screen.
+  function askRemove() {
+    setEditing(false);
+    setConfirming(true);
+  }
+
+  async function save() {
     setPending(true);
-    let result: RemoveMyReservationLineActionResult;
+    let result: ChangeMyReservationLineActionResult;
     try {
-      result = await removeMyReservationLine({
+      result = await changeMyReservationLine({
         reservationId,
         lineId: line.id,
+        quantity,
       });
     } catch {
       setPending(false);
@@ -49,9 +92,45 @@ export function RemoveLineButton({
     if (leaveWithoutAccess(result.status)) {
       return;
     }
+    if (result.status === "changed" || result.status === "unchanged") {
+      closeInTransition(() => {
+        setPending(false);
+        setEditing(false);
+      });
+      // An unchanged answer means the line already held this quantity, by
+      // a change made elsewhere: say it, the same as the server's result.
+      toast.add({
+        title:
+          result.status === "changed"
+            ? "Quantité mise à jour."
+            : "La ligne a déjà cette quantité.",
+        type: result.status === "changed" ? "success" : "info",
+      });
+      return;
+    }
+    setPending(false);
+    toast.add({ title: refusalMessage(result.status), type: "error" });
+  }
+
+  async function remove() {
+    setRemoving(true);
+    let result: RemoveMyReservationLineActionResult;
+    try {
+      result = await removeMyReservationLine({
+        reservationId,
+        lineId: line.id,
+      });
+    } catch {
+      setRemoving(false);
+      toast.add({ title: refusalMessage("failed"), type: "error" });
+      return;
+    }
+    if (leaveWithoutAccess(result.status)) {
+      return;
+    }
     closeInTransition(() => {
-      setPending(false);
-      setOpen(false);
+      setRemoving(false);
+      setConfirming(false);
     });
     if (result.status === "removed") {
       toast.add({
@@ -72,32 +151,162 @@ export function RemoveLineButton({
         variant="outline"
         size="sm"
         className="min-h-11 shrink-0 px-2.5 text-[13px]"
-        disabled={pending}
-        aria-label={`Retirer « ${line.costumeModelName} — taille ${line.label} » de l’équipe ${teamName}`}
-        onClick={() => setOpen(true)}
+        disabled={pending || removing || !hydrated}
+        aria-label={`Modifier « ${line.costumeModelName} — taille ${line.label} » de l’équipe ${teamName}`}
+        onClick={() => {
+          setQuantity(line.quantity);
+          setEditing(true);
+        }}
       >
-        <span className="hidden lg:inline">Retirer la ligne</span>
-        <span className="lg:hidden">Retirer</span>
+        Modifier
       </Button>
 
+      <Dialog open={editing} onOpenChange={edit}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="break-words">Modifier la ligne</DialogTitle>
+            <DialogDescription>
+              Diminuer la quantité rend les pièces au stock. L’augmenter en
+              réserve d’autres, pendant la période de réservation et dans la
+              limite du stock disponible.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid gap-0.5 rounded-xl border border-border bg-muted px-3.5 py-3">
+            <span className="text-sm font-semibold break-words">
+              {line.costumeModelName}
+            </span>
+            <span className="text-[13px] text-muted-foreground">
+              Taille {line.label} · {teamName}
+            </span>
+          </div>
+
+          <form
+            method="post"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save();
+            }}
+            className="grid gap-3"
+          >
+            <QuantityField
+              quantity={quantity}
+              pending={pending}
+              onQuantity={setQuantity}
+            />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button
+                type="submit"
+                className="h-11"
+                // Saving the quantity the line already holds does nothing:
+                // the server would answer "unchanged", so the button stays
+                // off until the draft differs.
+                disabled={pending || quantity === line.quantity}
+              >
+                {pending ? "Enregistrement…" : "Enregistrer"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 border-status-danger-border text-status-danger-foreground hover:bg-status-danger hover:text-status-danger-foreground"
+                disabled={pending || removing}
+                onClick={askRemove}
+              >
+                Retirer la ligne
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <ConfirmDialog
-        open={open}
+        open={confirming}
         title="Retirer cette ligne ?"
         message="La quantité redevient disponible. La réservation reste ouverte."
         subject={line.costumeModelName}
         detail={`Taille ${line.label} · ${teamName}`}
         confirmLabel="Retirer la ligne"
         tone="danger"
-        pending={pending}
+        pending={removing}
         onConfirm={() => void remove()}
-        onCancel={() => setOpen(false)}
+        onCancel={() => setConfirming(false)}
       />
     </>
   );
 }
 
+// A stepper rather than a bare number, as the basket's: a coach on a phone
+// changes a quantity with the thumb, and the field still accepts a typed
+// value. Every target is at least 44 by 44 px. The stock is not known here,
+// so nothing caps the value: the server says why a raise is refused.
+function QuantityField({
+  quantity,
+  pending,
+  onQuantity,
+}: {
+  quantity: number;
+  pending: boolean;
+  onQuantity: (quantity: number) => void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState(String(quantity));
+
+  useEffect(() => {
+    setDraft(String(quantity));
+  }, [quantity]);
+
+  return (
+    <div className="flex items-center gap-1">
+      <Button
+        type="button"
+        variant="secondary"
+        size="icon-lg"
+        aria-label="Diminuer la quantité"
+        disabled={pending || quantity <= 1}
+        onClick={() => onQuantity(Math.max(1, quantity - 1))}
+        className="size-11 rounded-xl"
+      >
+        <MinusIcon />
+      </Button>
+      <Input
+        id={`${id}quantity`}
+        aria-label="Quantité"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        value={draft}
+        disabled={pending}
+        onChange={(event) => {
+          // Read the field here, never inside an updater
+          // (docs/lessons-learned.md, L28).
+          const value = event.currentTarget.value;
+          setDraft(value);
+          const typed = Number(value);
+          if (Number.isInteger(typed) && typed >= 1) {
+            onQuantity(typed);
+          }
+        }}
+        onBlur={() => setDraft(String(quantity))}
+        className="h-11 w-14 text-center text-base [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      />
+      <Button
+        type="button"
+        variant="secondary"
+        size="icon-lg"
+        aria-label="Augmenter la quantité"
+        disabled={pending}
+        onClick={() => onQuantity(quantity + 1)}
+        className="size-11 rounded-xl"
+      >
+        <PlusIcon />
+      </Button>
+    </div>
+  );
+}
+
 // Cancelling the whole RESERVED reservation, with the same rules as a line
-// removal: ask first, then let the server decide.
+// change: ask first, then let the server decide.
 export function CancelReservationButton({
   reservationId,
   teamName,

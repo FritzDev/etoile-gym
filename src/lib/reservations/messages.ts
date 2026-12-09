@@ -8,6 +8,7 @@ import type {
 } from "@/lib/reservations/admin-reservations";
 import type {
   CancelMyReservationResult,
+  ChangeMyLineResult,
   RemoveMyLineResult,
 } from "@/lib/reservations/my-reservations";
 import type { RecordReturnResult } from "@/lib/reservations/returns";
@@ -20,11 +21,11 @@ export const reservationStatusLabels: Record<ReservationStatus, string> = {
   CANCELLED: "Annulé",
 };
 
-// Every status the four actions answer when they did not do their work: the
-// engines' refusals (the results minus their success statuses), plus the ones
-// the Server Actions add before the engine runs. A refusal added to one of the
-// results reaches a call site that this union does not cover, and the Record
-// below fails to compile until the message is worded
+// Every status the reservation actions answer when they did not do their
+// work: the engines' refusals (the results minus their success statuses),
+// plus the ones the Server Actions add before the engine runs. A refusal
+// added to one of the results reaches a call site that this union does not
+// cover, and the Record below fails to compile until the message is worded
 // (docs/lessons-learned.md, L26).
 export type RefusalStatus =
   | "signed-out"
@@ -33,6 +34,11 @@ export type RefusalStatus =
   | "failed"
   | Exclude<CancelMyReservationResult, { status: "cancelled" }>["status"]
   | Exclude<RemoveMyLineResult, { status: "removed" }>["status"]
+  // A change that changes nothing is not a refusal: "unchanged" is left out.
+  | Exclude<
+      ChangeMyLineResult,
+      { status: "changed" } | { status: "unchanged" }
+    >["status"]
   | Exclude<CheckOutReservationResult, { status: "checked-out" }>["status"]
   | Exclude<CancelReservationResult, { status: "cancelled" }>["status"]
   | Exclude<RecordReturnResult, { status: "returned" }>["status"];
@@ -52,6 +58,14 @@ const refusals: Record<RefusalStatus, string> = {
   "already-removed": "Cette ligne a déjà été retirée. Rechargez la page.",
   "line-not-found":
     "Cette ligne n’est pas dans cette réservation. Rechargez la page.",
+  // The refusals of raising a line's quantity: each says which of the
+  // confirmation's checks failed (docs/DECISIONS.md, 062).
+  "window-closed":
+    "La période de réservation est fermée : la quantité ne peut plus être augmentée.",
+  "team-unavailable":
+    "Votre compte n’est plus rattaché à cette équipe, ou elle est désactivée.",
+  archived: "Ce costume est archivé : sa quantité ne peut plus être augmentée.",
+  short: "Il n’y a pas assez de stock disponible pour cette taille.",
   "signed-out": "Votre session a pris fin. Reconnectez-vous.",
   forbidden: "Vous n’avez plus accès à cette page.",
 };

@@ -1,9 +1,9 @@
 // A coach checks their own reservations on a phone and on a computer: the two
-// tabs with their counts, a page per tab, removing a line, cancelling, and that
-// another coach's reservations are not here. There is no search
-// (docs/DECISIONS.md, 060), but an old address that carries one still works.
-// Cancelling and removing still work once booking is closed
-// (docs/DECISIONS.md, 010).
+// tabs with their counts, a page per tab, changing a line's quantity,
+// removing a line, cancelling, and that another coach's reservations are not
+// here. There is no search (docs/DECISIONS.md, 060), but an old address that
+// carries one still works. Cancelling, removing and lowering still work once
+// booking is closed; a raise needs it open (docs/DECISIONS.md, 010 and 062).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
@@ -27,20 +27,28 @@ const cardOf = (page: Page, teamName: string) =>
   cards(page).filter({ hasText: teamName });
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
+// The line editor and the removal question each hold a button named
+// « Retirer la ligne »: each panel is addressed by its own title, so the one
+// closing never answers for the other (docs/lessons-learned.md, L45).
+const editDialog = (page: Page) =>
+  dialog(page).filter({ hasText: "Modifier la ligne" });
+const questionDialog = (page: Page) =>
+  dialog(page).filter({ hasText: "Retirer cette ligne ?" });
+
 // A computer shows one reservation's detail beside the list; choosing a
 // summary card is what a phone already shows in full.
 async function selectCard(page: Page, teamName: string) {
   await cardOf(page, teamName).locator("[data-summary]").click();
 }
 
-function removeButton(
+function modifyButton(
   page: Page,
   teamName: string,
   modelName: string,
   label: string,
 ) {
   return page.getByRole("button", {
-    name: `Retirer « ${modelName} — taille ${label} » de l’équipe ${teamName}`,
+    name: `Modifier « ${modelName} — taille ${label} » de l’équipe ${teamName}`,
   });
 }
 
@@ -164,15 +172,28 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
 
   // Removing a line asks first, and the refusal leaves everything as it was.
   await selectCard(page, teamOne);
-  const removeShort = removeButton(page, teamOne, modelName, shortLabel);
-  await removeShort.click();
-  await dialog(page).getByRole("button", { name: "Garder" }).click();
-  await expect(dialog(page)).toBeHidden();
-  await expect(removeShort).toBeVisible();
+  const editShort = modifyButton(page, teamOne, modelName, shortLabel);
+  await editShort.click();
+  const editor = editDialog(page);
+  await expect(editor.getByLabel("Quantité", { exact: true })).toHaveValue("2");
+  await editor
+    .getByRole("button", { name: "Retirer la ligne", exact: true })
+    .click();
+  const question = questionDialog(page);
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: "Garder" }).click();
+  await expect(question).toBeHidden();
+  await expect(editor).toBeHidden();
+  await expect(editShort).toBeVisible();
 
   // The line leaves, its stock comes back, and it stays in the history.
-  await removeShort.click();
-  await dialog(page).getByRole("button", { name: "Retirer la ligne" }).click();
+  await editShort.click();
+  await editDialog(page)
+    .getByRole("button", { name: "Retirer la ligne", exact: true })
+    .click();
+  await questionDialog(page)
+    .getByRole("button", { name: "Retirer la ligne" })
+    .click();
   await expect(dialog(page)).toBeHidden();
   await expect(
     toast(page, "Ligne retirée. La quantité redevient disponible.").last(),
@@ -184,7 +205,7 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
   await expect(
     one.locator(`li[data-line]`).filter({ hasText: shortLabel }),
   ).toHaveAttribute("data-removed", "true");
-  await expect(removeButton(page, teamOne, modelName, shortLabel)).toHaveCount(
+  await expect(modifyButton(page, teamOne, modelName, shortLabel)).toHaveCount(
     0,
   );
   await expect(one).toHaveAttribute("data-status", "RESERVED");
@@ -244,8 +265,13 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
 
   // Removing the last open line cancels the reservation with it.
   await selectCard(page, teamOne);
-  await removeButton(page, teamOne, modelName, longLabel).click();
-  await dialog(page).getByRole("button", { name: "Retirer la ligne" }).click();
+  await modifyButton(page, teamOne, modelName, longLabel).click();
+  await editDialog(page)
+    .getByRole("button", { name: "Retirer la ligne", exact: true })
+    .click();
+  await questionDialog(page)
+    .getByRole("button", { name: "Retirer la ligne" })
+    .click();
   await expect(
     toast(
       page,
@@ -300,6 +326,148 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
       ).availableQty,
     ).toBe(6);
   }
+});
+
+test("a coach changes a line's quantity, and a raise outside the rules is refused with its reason", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Justaucorps du gala ${token}`;
+  const teamName = `Minimes à modifier ${token}`;
+  const sizeLabel = "9 ans";
+  const coach = await accounts.newUser({ role: "COACH" });
+  // Booking is open, so a raise can book more.
+  const now = Date.now();
+  await accounts.client.bookingWindow.upsert({
+    where: { id: 1 },
+    update: {
+      opensAt: new Date(now - 60_000),
+      closesAt: new Date(now + 3_600_000),
+      closedAt: null,
+    },
+    create: {
+      id: 1,
+      opensAt: new Date(now - 60_000),
+      closesAt: new Date(now + 3_600_000),
+    },
+  });
+  const model = await accounts.client.costumeModel.create({
+    data: { name: modelName, category: "TOP" },
+  });
+  const variant = await accounts.client.variant.create({
+    data: {
+      costumeModelId: model.id,
+      sizeValue: "9",
+      sizeType: "AGE",
+      sortOrder: 0,
+      totalQty: 6,
+      availableQty: 6,
+    },
+  });
+  await bookFor(accounts, coach.id, teamName, [
+    { variantId: variant.id, quantity: 2 },
+  ]);
+
+  const available = async () =>
+    (
+      await accounts.client.variant.findUniqueOrThrow({
+        where: { id: variant.id },
+      })
+    ).availableQty;
+  const line = (page: Page) =>
+    cardOf(page, teamName)
+      .locator("li[data-line]")
+      .filter({ hasText: sizeLabel });
+
+  await signIn(page, coach);
+  await openReservations(page);
+  const edit = modifyButton(page, teamName, modelName, sizeLabel);
+
+  // Lowering by one gives the piece back, even without typing.
+  await edit.click();
+  const lowering = editDialog(page);
+  await expect(lowering.getByLabel("Quantité", { exact: true })).toHaveValue(
+    "2",
+  );
+  await lowering.getByRole("button", { name: "Diminuer la quantité" }).click();
+  await expect(lowering.getByLabel("Quantité", { exact: true })).toHaveValue(
+    "1",
+  );
+  await lowering
+    .getByRole("button", { name: "Enregistrer", exact: true })
+    .click();
+  await expect(lowering).toBeHidden();
+  await expect(toast(page, "Quantité mise à jour.").last()).toBeVisible();
+  await closeToasts(page);
+  await expect(line(page)).toContainText("×1");
+  expect(await available()).toBe(5);
+
+  // Raising by typing a number books the difference while booking is open.
+  await edit.click();
+  const raising = editDialog(page);
+  await raising.getByLabel("Quantité", { exact: true }).fill("4");
+  await raising
+    .getByRole("button", { name: "Enregistrer", exact: true })
+    .click();
+  await expect(raising).toBeHidden();
+  await expect(toast(page, "Quantité mise à jour.").last()).toBeVisible();
+  await closeToasts(page);
+  await expect(line(page)).toContainText("×4");
+  expect(await available()).toBe(2);
+
+  // A raise beyond the stock is refused, with its reason, and nothing
+  // changes: the dialog stays open and the coach closes it.
+  await edit.click();
+  const refused = editDialog(page);
+  await refused.getByLabel("Quantité", { exact: true }).fill("7");
+  await refused
+    .getByRole("button", { name: "Enregistrer", exact: true })
+    .click();
+  await expect(
+    toast(
+      page,
+      "Il n’y a pas assez de stock disponible pour cette taille.",
+    ).last(),
+  ).toBeVisible();
+  await closeToasts(page);
+  await refused.getByRole("button", { name: "Fermer" }).click();
+  await expect(refused).toBeHidden();
+  await expect(line(page)).toContainText("×4");
+  expect(await available()).toBe(2);
+
+  // Once booking is closed, a raise is refused; a lowering still works.
+  await accounts.client.bookingWindow.update({
+    where: { id: 1 },
+    data: { closedAt: new Date() },
+  });
+  await edit.click();
+  const closed = editDialog(page);
+  await closed.getByLabel("Quantité", { exact: true }).fill("5");
+  await closed
+    .getByRole("button", { name: "Enregistrer", exact: true })
+    .click();
+  await expect(
+    toast(
+      page,
+      "La période de réservation est fermée : la quantité ne peut plus être augmentée.",
+    ).last(),
+  ).toBeVisible();
+  await closeToasts(page);
+  await closed.getByRole("button", { name: "Fermer" }).click();
+  await expect(closed).toBeHidden();
+
+  await edit.click();
+  const reopened = editDialog(page);
+  await reopened.getByLabel("Quantité", { exact: true }).fill("2");
+  await reopened
+    .getByRole("button", { name: "Enregistrer", exact: true })
+    .click();
+  await expect(reopened).toBeHidden();
+  await expect(toast(page, "Quantité mise à jour.").last()).toBeVisible();
+  await closeToasts(page);
+  await expect(line(page)).toContainText("×2");
+  expect(await available()).toBe(4);
 });
 
 test("the tabs keep their counts and pages in the address", async ({

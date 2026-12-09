@@ -70,6 +70,7 @@ helps tell statuses apart (`docs/DECISIONS.md` → 041).
 | missing or damaged | Manquant ou abîmé | Booked minus returned; removed from stock |
 | returned quantity (`ReservationLine.returnedQty`) | Quantité rendue | How many of a line came back |
 | remove a line (`ReservationLine.removedAt`) | Retirer une ligne | Before checkout; the line stays in the history |
+| change a line's quantity (`ReservationLine.quantity`) | Modifier | Before checkout, on a reserved line: lowering gives pieces back to the stock, raising books more while booking is open (062) |
 | admin who checked out, who recorded the return (`checkedOutById`, `returnedById`) | — | Kept with the reservation |
 
 ## People and access
