@@ -283,7 +283,9 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   ).toBe(4);
 
   // Cancelling the other reservation asks too, and gives its stock back.
-  await main(page).getByRole("link", { name: "Réservations" }).click();
+  await main(page)
+    .getByRole("link", { name: "Retour aux réservations" })
+    .click();
   await expect(heading(page)).toBeVisible();
   await search(page, teamTwo);
   await expect(rowOf(page, teamTwo)).toHaveCount(1);
@@ -343,7 +345,9 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   const raced = await bookFor(accounts, coachTwo.id, racedTeam, [
     { variantId: largeVariant.id, quantity: 1 },
   ]);
-  await main(page).getByRole("link", { name: "Réservations" }).click();
+  await main(page)
+    .getByRole("link", { name: "Retour aux réservations" })
+    .click();
   await expect(heading(page)).toBeVisible();
   await search(page, racedTeam);
   await expect(rowOf(page, racedTeam)).toHaveCount(1);

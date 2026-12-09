@@ -74,7 +74,7 @@ async function Team({
   return (
     <div className="grid gap-3">
       <ManageCrumb label={team.name} />
-      <BackLink href={from} label="Équipes" />
+      <BackLink href={from} label="Retour aux équipes" />
       <TeamDetailScreen
         listKey={listKey}
         team={team}

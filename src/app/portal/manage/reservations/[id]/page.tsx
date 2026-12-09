@@ -99,7 +99,7 @@ async function Handout({
     <div className="grid gap-4">
       <ManageCrumb label={reservation.teamName} />
       <div>
-        <BackLink href={from} label="Réservations" />
+        <BackLink href={from} label="Retour aux réservations" />
       </div>
 
       <header
