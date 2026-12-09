@@ -12,6 +12,10 @@ import { refusalMessage } from "@/lib/catalogue/messages";
 import { archiveModel, restoreModel } from "../actions";
 import { runAction } from "../run-action";
 
+// What the control that started the action meant to do. The dialog asks to
+// archive; the card's one-tap branch restores.
+type Intent = "archive" | "restore";
+
 export function ModelArchiveButton({
   costumeModelId,
   name,
@@ -22,7 +26,7 @@ export function ModelArchiveButton({
   archived: boolean;
 }) {
   const hydrated = useHydrated();
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<Intent>();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -33,7 +37,7 @@ export function ModelArchiveButton({
 
   function finish() {
     closeInTransition(() => {
-      setPending(false);
+      setPending(undefined);
       setConfirming(false);
     });
   }
@@ -44,16 +48,23 @@ export function ModelArchiveButton({
     toast.add({ title: message, type: "error" });
   }
 
-  async function run() {
-    setPending(true);
+  // The intent comes from the control that started the action, not from the
+  // current prop: a fresh render can turn `archived` true under an open
+  // confirmation, whose button still means « Archiver ».
+  async function run(intent: Intent) {
+    setPending(intent);
     setError(undefined);
     await runAction(
-      () => (archived ? restoreModel : archiveModel)({ costumeModelId }),
+      () =>
+        (intent === "archive" ? archiveModel : restoreModel)({
+          costumeModelId,
+        }),
       (result) => {
         finish();
-        if (result.status === "restored" || result.status === "archived") {
+        if (result.status === "archived" || result.status === "restored") {
           toast.add({
-            title: archived ? "Costume restauré." : "Costume archivé.",
+            title:
+              intent === "archive" ? "Costume archivé." : "Costume restauré.",
             type: "success",
           });
         } else {
@@ -89,16 +100,16 @@ export function ModelArchiveButton({
               ? "h-11 w-full"
               : "h-11 w-full border-status-danger-border text-status-danger-foreground hover:bg-status-danger hover:text-status-danger-foreground"
           }
-          disabled={!hydrated || pending}
-          onClick={() => (archived ? void run() : setConfirming(true))}
+          disabled={!hydrated || pending !== undefined}
+          onClick={() => (archived ? void run("restore") : setConfirming(true))}
         >
-          {pending
-            ? archived
-              ? "Restauration…"
-              : "Archivage…"
-            : archived
-              ? "Restaurer le costume"
-              : "Archiver le costume"}
+          {pending === "restore"
+            ? "Restauration…"
+            : pending === "archive"
+              ? "Archivage…"
+              : archived
+                ? "Restaurer le costume"
+                : "Archiver le costume"}
         </Button>
       </div>
 
@@ -111,8 +122,8 @@ export function ModelArchiveButton({
         subject={name}
         confirmLabel="Archiver le costume"
         tone="danger"
-        pending={pending}
-        onConfirm={() => void run()}
+        pending={pending !== undefined}
+        onConfirm={() => void run("archive")}
         onCancel={() => setConfirming(false)}
       />
     </>
