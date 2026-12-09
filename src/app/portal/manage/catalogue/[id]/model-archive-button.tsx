@@ -102,19 +102,19 @@ export function ModelArchiveButton({
         </Button>
       </div>
 
-      {archived ? null : (
-        <ConfirmDialog
-          open={confirming}
-          title="Archiver ce costume ?"
-          message="Il disparaît du catalogue et ne peut plus être réservé. Ses tailles, son historique et les réservations en cours ne changent pas. Vous pourrez le réactiver."
-          subject={name}
-          confirmLabel="Archiver le costume"
-          tone="danger"
-          pending={pending}
-          onConfirm={() => void run()}
-          onCancel={() => setConfirming(false)}
-        />
-      )}
+      {/* Always mounted, so a successful archive closes the sheet instead of
+          tearing it out with the card it belongs to. */}
+      <ConfirmDialog
+        open={confirming}
+        title="Archiver ce costume ?"
+        message="Il disparaît du catalogue et ne peut plus être réservé. Ses tailles, son historique et les réservations en cours ne changent pas. Vous pourrez le restaurer."
+        subject={name}
+        confirmLabel="Archiver le costume"
+        tone="danger"
+        pending={pending}
+        onConfirm={() => void run()}
+        onCancel={() => setConfirming(false)}
+      />
     </>
   );
 }

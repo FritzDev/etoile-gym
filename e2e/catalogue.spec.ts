@@ -469,6 +469,36 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await expect(button(page, "Ajouter la taille")).toHaveCount(0);
   await expectNoSidewaysScroll(page);
 
+  // Restoring from the model's own page keeps its one-tap flow: no question,
+  // and the screen comes back unarchived.
+  await showTab(page, "Archivage");
+  await closeToasts(page);
+  await button(page, "Restaurer le costume").click();
+  await expect(shown(page, "Costume restauré.")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(confirmDialog(page)).toBeHidden();
+  await expect(
+    main(page)
+      .getByText(/· Archivé/)
+      .filter({ visible: true }),
+  ).toHaveCount(0);
+  // Archive it again through the question, so the list's menu restores it
+  // below.
+  await closeToasts(page);
+  await button(page, "Archiver le costume").click();
+  await expect(modelDialog).toBeVisible();
+  await closeToasts(page);
+  await modelDialog
+    .getByRole("button", { name: "Archiver le costume", exact: true })
+    .click();
+  await expect(shown(page, "Costume archivé.")).toBeVisible();
+  await expect(
+    main(page)
+      .getByText(/· Archivé/)
+      .filter({ visible: true }),
+  ).toBeVisible();
+
   await main(page).getByRole("link", { name: "Retour aux costumes" }).click();
   await expect(heading(page, "Costumes")).toBeVisible();
   // The list shows the active models by default: ask for the archived ones.

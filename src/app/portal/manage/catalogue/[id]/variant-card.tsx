@@ -251,19 +251,19 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
         </div>
       )}
 
-      {variant.archived ? null : (
-        <ConfirmDialog
-          open={confirmingArchive}
-          title="Archiver cette taille ?"
-          message="Elle disparaît du catalogue et ne peut plus être réservée. Son stock, son historique et les réservations en cours ne changent pas. Vous pourrez la réactiver."
-          subject={variant.label}
-          confirmLabel="Archiver la taille"
-          tone="danger"
-          pending={changingArchive}
-          onConfirm={() => void changeArchive()}
-          onCancel={() => setConfirmingArchive(false)}
-        />
-      )}
+      {/* Always mounted, so an archive of a size that stays listed closes the
+          sheet instead of tearing it out with the card. */}
+      <ConfirmDialog
+        open={confirmingArchive}
+        title="Archiver cette taille ?"
+        message="Elle disparaît du catalogue et ne peut plus être réservée. Son stock, son historique et les réservations en cours ne changent pas. Vous pourrez la restaurer."
+        subject={variant.label}
+        confirmLabel="Archiver la taille"
+        tone="danger"
+        pending={changingArchive}
+        onConfirm={() => void changeArchive()}
+        onCancel={() => setConfirmingArchive(false)}
+      />
     </li>
   );
 }
