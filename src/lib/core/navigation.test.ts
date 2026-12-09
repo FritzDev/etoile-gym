@@ -146,3 +146,17 @@ test.each([
 ] as const)("on %s the Gestion breadcrumb is %j", (pathname, expected) => {
   expect(manageBreadcrumb(pathname)).toEqual(expected);
 });
+
+test("a Gestion detail page names itself after its list", () => {
+  expect(
+    manageBreadcrumb("/portal/manage/catalogue/123", "Justaucorps"),
+  ).toEqual([
+    { href: "/portal/manage", label: "Gestion" },
+    { href: "/portal/manage/catalogue", label: "Costumes" },
+    { href: "/portal/manage/catalogue/123", label: "Justaucorps" },
+  ]);
+});
+
+test("the Gestion hub shows no trail, even when a page names itself", () => {
+  expect(manageBreadcrumb("/portal/manage", "Gestion")).toEqual([]);
+});

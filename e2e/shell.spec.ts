@@ -1,5 +1,6 @@
 // The portal's shell: the phone's four tabs, the computer's top bar and Gestion
 // side menu, the account menu and the font it serves (docs/DECISIONS.md, 055).
+import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
   type Accounts,
@@ -318,6 +319,55 @@ test("the Gestion trail belongs to the admin's chrome", async ({
   await expect(trail).toBeVisible();
   await expect(trail.getByRole("link", { name: "Gestion" })).toBeVisible();
   await expect(trail.getByText("Comptes", { exact: true })).toBeVisible();
+
+  // A detail page names itself last and keeps its list a link: only the last
+  // crumb is the current page (docs/DECISIONS.md, 061).
+  const token = randomUUID().slice(0, 8);
+  const name = `Justaucorps ${token}`;
+  const model = await createModel(accounts, name);
+  await page.goto(`/portal/manage/catalogue/${model.id}`);
+  await expect(trail.getByRole("link")).toHaveText(["Gestion", "Costumes"]);
+  await expect(trail.locator("[aria-current='page']")).toHaveText(name);
+
+  // Every Gestion detail page registers its own name, not only the costume one.
+  const accountName = `Compte ${token}`;
+  const account = await accounts.client.user.create({
+    data: { name: accountName, email: `trail-${token}@example.com` },
+  });
+  await page.goto(`/portal/manage/accounts/${account.id}`);
+  await expect(trail.getByRole("link")).toHaveText(["Gestion", "Comptes"]);
+  await expect(trail.locator("[aria-current='page']")).toHaveText(accountName);
+
+  const teamName = `Équipe ${token}`;
+  const team = await accounts.newTeam({ name: teamName });
+  await page.goto(`/portal/manage/teams/${team.id}`);
+  await expect(trail.getByRole("link")).toHaveText(["Gestion", "Équipes"]);
+  await expect(trail.locator("[aria-current='page']")).toHaveText(teamName);
+
+  const booker = await accounts.newUser({ role: "COACH" });
+  const reservationName = `Réservation ${token}`;
+  const reservation = await accounts.client.reservation.create({
+    data: {
+      coachId: booker.id,
+      teamId: team.id,
+      teamName: reservationName,
+      submissionId: randomUUID(),
+      confirmationResult: { lines: [] },
+    },
+  });
+  await page.goto(`/portal/manage/reservations/${reservation.id}`);
+  await expect(trail.getByRole("link")).toHaveText(["Gestion", "Réservations"]);
+  await expect(trail.locator("[aria-current='page']")).toHaveText(
+    reservationName,
+  );
+
+  // Leaving the detail page drops its crumb: the list is current again, even
+  // while Next.js keeps the page left behind in the document.
+  await page.getByRole("link", { name: "Retour aux réservations" }).click();
+  await expect(trail.getByRole("link")).toHaveText(["Gestion"]);
+  await expect(trail.locator("[aria-current='page']")).toHaveText(
+    "Réservations",
+  );
 
   await signOut(page);
   const coach = await accounts.newUser({ role: "COACH" });

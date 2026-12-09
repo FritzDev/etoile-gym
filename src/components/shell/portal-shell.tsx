@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Suspense } from "react";
+import { ManageCrumbProvider } from "./manage-crumb";
 import { ShellBreadcrumb } from "./shell-breadcrumb";
 
 // The stable frame around every portal screen. The chrome (the header, the side
@@ -19,10 +20,12 @@ export function PortalFrame({
     <div className="portal-frame min-h-dvh bg-muted">
       {chrome}
       <main className="portal-main">
-        <Suspense fallback={null}>
-          <ShellBreadcrumb />
-        </Suspense>
-        {children}
+        <ManageCrumbProvider>
+          <Suspense fallback={null}>
+            <ShellBreadcrumb />
+          </Suspense>
+          {children}
+        </ManageCrumbProvider>
       </main>
     </div>
   );

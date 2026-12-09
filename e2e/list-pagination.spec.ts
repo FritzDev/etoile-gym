@@ -131,7 +131,9 @@ test("the admin reservations list loads pages and comes back", async ({
     }),
   ).toBeVisible();
 
-  await main(page).getByRole("link", { name: "Réservations" }).click();
+  await main(page)
+    .getByRole("link", { name: "Retour aux réservations" })
+    .click();
   await expect(
     main(page)
       .getByPlaceholder("Coach, équipe ou costume")

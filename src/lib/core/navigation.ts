@@ -159,9 +159,12 @@ export function currentManageItem(
 }
 
 // The trail a Gestion page shows under the side menu. The hub itself has none:
-// it is the root of the trail. A detail page keeps its list's entry.
+// it is the root of the trail. A detail page keeps its list's entry, then names
+// itself last: only the page knows the name it shows, so it passes it here and
+// its list stays a link (docs/DECISIONS.md, 061).
 export function manageBreadcrumb(
   pathname: string,
+  page: string | null = null,
 ): { href: string; label: string }[] {
   if (!isManagePath(pathname) || pathname === "/portal/manage") {
     return [];
@@ -173,5 +176,6 @@ export function manageBreadcrumb(
   return [
     { href: "/portal/manage", label: "Gestion" },
     ...(item ? [{ href: item.href, label: item.label }] : []),
+    ...(page ? [{ href: pathname, label: page }] : []),
   ];
 }

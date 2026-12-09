@@ -115,11 +115,20 @@ describe("two operations on the same reservation at the same moment", () => {
     ]);
 
     // Whichever landed first, the other matched no RESERVED row: the two
-    // pieces came back once, and the reservation is cancelled.
-    expect(results.map(({ status }) => status).sort()).toEqual([
-      "cancelled",
-      "not-reserved",
-    ]);
+    // pieces came back once, and the reservation is cancelled. A removal that
+    // lands first removes the only line, so it answers "removed" and cancels
+    // the reservation itself (stock rule 7).
+    const statuses = results.map(({ status }) => status).sort();
+    expect([
+      ["cancelled", "not-reserved"],
+      ["not-reserved", "removed"],
+    ]).toContainEqual(statuses);
+    const removal = results[1];
+    if (removal.status === "removed") {
+      expect(removal.cancelled).toBe(true);
+    } else {
+      expect(removal).toEqual({ status: "not-reserved" });
+    }
     expect(await availableOf(variant.id)).toBe(5);
     expect(await statusOf(reservation.id)).toBe("CANCELLED");
   });

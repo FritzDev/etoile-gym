@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { ManageCrumb } from "@/components/shell/manage-crumb";
 import { requireAccess } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
 import { safeListHref } from "@/lib/core/list-url";
@@ -72,7 +73,8 @@ async function Team({
 
   return (
     <div className="grid gap-3">
-      <BackLink href={from} label="Équipes" />
+      <ManageCrumb label={team.name} />
+      <BackLink href={from} label="Retour aux équipes" />
       <TeamDetailScreen
         listKey={listKey}
         team={team}

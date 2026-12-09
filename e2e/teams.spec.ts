@@ -560,7 +560,8 @@ test("a team's coach search keeps the teams list it came from", async ({
   await main(page).getByRole("button", { name: "Rechercher" }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("a");
 
-  await main(page).getByRole("link", { name: "Équipes" }).click();
+  // The trail also links « Équipes »: the back link names itself as a return.
+  await main(page).getByRole("link", { name: "Retour aux équipes" }).click();
   await expect(heading(page, "Équipes")).toBeVisible();
   expect(new URL(page.url()).searchParams.get("q")).toBe(token);
   expect(new URL(page.url()).searchParams.get("p")).toBe("2");

@@ -547,3 +547,17 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
   `countMyReservations` are gone. The tabs, their counts and the pages keep working as before. An
   address that still carries `q`, from a bookmark or a back link, opens the full list of its tab:
   nothing reads the parameter. `MyReservationFilters` holds only the tab.
+
+## 061 — A Gestion detail page names itself in the breadcrumb
+
+- **Decision**: a Gestion detail page renders `<ManageCrumb label=… />`. The shell's trail appends
+  that name as the last, current crumb and keeps the section crumb a link, but only while the
+  registered address is the address shown. The name crosses from the page to the chrome through a
+  small client context (`ManageCrumbProvider`, `src/components/shell/manage-crumb.tsx`), registered
+  in a layout effect so the section is not painted as the current page on a client navigation.
+- **Why**: the trail is chrome, drawn outside the page, but the page is the only thing that knows
+  the name it shows. Without the address guard, a crumb the page just left would name the next
+  screen.
+- **Consequences**: a detail page has two links up, the section crumb and its own back link. Back
+  links name their return (« Retour aux équipes », « Retour aux réservations ») instead of repeating
+  the list's name, so the two never share an accessible name.

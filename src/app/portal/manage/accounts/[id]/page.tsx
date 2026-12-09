@@ -7,6 +7,7 @@ import { PageSkeleton } from "@/components/page-skeleton";
 import { PersonSummary } from "@/components/person-summary";
 import { RoundBackLink } from "@/components/round-back-link";
 import { Section } from "@/components/section";
+import { ManageCrumb } from "@/components/shell/manage-crumb";
 import { accountIdSchema } from "@/lib/accounts/account-schemas";
 import { findAccount } from "@/lib/accounts/accounts";
 import { linkKindFor, linkStatus } from "@/lib/accounts/messages";
@@ -57,6 +58,7 @@ async function Account({
   // may carry over to another.
   return (
     <div className="grid gap-4">
+      <ManageCrumb label={account.name} />
       <header className="flex items-start gap-3">
         <RoundBackLink href={from} label="Retour aux comptes" />
         <AccountAvatar name={account.name} className="size-11 lg:size-14" />
