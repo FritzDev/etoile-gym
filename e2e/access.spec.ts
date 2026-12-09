@@ -305,7 +305,9 @@ test("opening the app at another address does not blame the password", async ({
   accounts,
 }) => {
   const user = await accounts.newUser();
-  await page.goto("http://127.0.0.1:3100/sign-in");
+  const otherAddress = new URL(appUrl);
+  otherAddress.hostname = "127.0.0.1";
+  await page.goto(`${otherAddress.origin}/sign-in`);
   const answer = page.waitForResponse("**/api/auth/sign-in/email");
 
   await fillSignIn(page, user.email, user.password);

@@ -114,25 +114,25 @@ reset.
 
 ## Commands
 
-| Command                       | What it does                                                                                      |
-| ----------------------------- | ------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                    | Development server on port 3000                                                                   |
-| `pnpm build` / `pnpm start`   | Production build, and serving it                                                                  |
-| `pnpm check` / `pnpm format`  | Biome: check (warnings fail) / apply safe fixes and formatting                                    |
-| `pnpm typecheck`              | Route types, then `tsc`                                                                           |
-| `pnpm test`                   | Unit tests; no database needed                                                                    |
-| `pnpm test:integration`       | Integration tests on a real PostgreSQL and the local storage (`TEST_DATABASE_URL`)                |
-| `pnpm test:coverage`          | Both, with the coverage thresholds; needs PostgreSQL and the local storage (CI runs this)         |
-| `pnpm test:e2e`               | Playwright: production build, port 3100, `E2E_DATABASE_URL`; drops its schema, 3 browsers, serial |
-| `pnpm db:up` / `pnpm db:down` | Start PostgreSQL and the local S3 server / stop them; data is kept                                |
-| `pnpm storage:up`             | Start the local S3 server on 127.0.0.1:8333 and create the development and test buckets           |
-| `pnpm storage:buckets`        | Create the local buckets again without starting the server                                        |
-| `pnpm db:migrate`             | Create and apply a migration in development (`--name <name>`)                                     |
-| `pnpm db:check`               | Fail when `schema.prisma` and the committed migrations differ (CI runs it)                        |
-| `pnpm db:generate`            | Regenerate the Prisma client; **run it after `db:migrate`** (Prisma 7 does not)                   |
-| `pnpm db:deploy`              | Apply committed migrations                                                                        |
-| `pnpm db:seed`                | Add invented costumes and coaches to the marked local database                                    |
-| `pnpm admin:create`           | Create the first admin and print its activation link; interactive terminal only                   |
+| Command                       | What it does                                                                                       |
+| ----------------------------- | -------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                    | Development server on port 3000                                                                    |
+| `pnpm build` / `pnpm start`   | Production build, and serving it                                                                   |
+| `pnpm check` / `pnpm format`  | Biome: check (warnings fail) / apply safe fixes and formatting                                     |
+| `pnpm typecheck`              | Route types, then `tsc`                                                                            |
+| `pnpm test`                   | Unit tests; no database needed                                                                     |
+| `pnpm test:integration`       | Integration tests on a real PostgreSQL and the local storage (`TEST_DATABASE_URL`)                 |
+| `pnpm test:coverage`          | Both, with the coverage thresholds; needs PostgreSQL and the local storage (CI runs this)          |
+| `pnpm test:e2e`               | Playwright: production build, `E2E_PORT`, `E2E_DATABASE_URL`; drops its schema, 3 browsers, serial |
+| `pnpm db:up` / `pnpm db:down` | Start PostgreSQL and the local S3 server / stop them; data is kept                                 |
+| `pnpm storage:up`             | Start the local S3 server on 127.0.0.1:8333 and create the development and test buckets            |
+| `pnpm storage:buckets`        | Create the local buckets again without starting the server                                         |
+| `pnpm db:migrate`             | Create and apply a migration in development (`--name <name>`)                                      |
+| `pnpm db:check`               | Fail when `schema.prisma` and the committed migrations differ (CI runs it)                         |
+| `pnpm db:generate`            | Regenerate the Prisma client; **run it after `db:migrate`** (Prisma 7 does not)                    |
+| `pnpm db:deploy`              | Apply committed migrations                                                                         |
+| `pnpm db:seed`                | Add invented costumes and coaches to the marked local database                                     |
+| `pnpm admin:create`           | Create the first admin and print its activation link; interactive terminal only                    |
 
 `dev`, `build`, `start`, `typecheck` and `test:e2e` need a valid environment, so they need `.env` (or
 the variables themselves).
@@ -157,7 +157,9 @@ Every worktree shares one local PostgreSQL database, so the first checkout sets 
 - The test databases and the migration check's shadow database are shared too, so run database tests
   and `pnpm db:check` in one worktree at a time. `pnpm test:e2e` drops and recreates the `public`
   schema of the e2e database at every run, so anything kept there is lost and two e2e runs must not
-  overlap.
+  overlap. To run two suites at once, give each worktree its own port and database: set `E2E_PORT`
+  (3100 by default, never `pnpm dev`'s 3000) and point `E2E_DATABASE_URL` at a database whose name
+  ends in `_e2e`, such as `etoile_gym_144_e2e`. The first run creates that database.
 - The local S3 server and its development and test buckets are shared as well. Uploaded objects
   use a new random key per photo, and tests remove what they store, but keep the one-run-at-a-time
   rule.
