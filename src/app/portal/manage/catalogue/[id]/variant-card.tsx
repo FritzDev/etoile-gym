@@ -2,6 +2,7 @@
 
 import { type FormEvent, useState } from "react";
 import { closeInTransition } from "@/components/close-in-transition";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormError } from "@/components/form-message";
 import { Hint } from "@/components/hint";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,10 @@ import { runAction } from "../run-action";
 
 type Errors = CatalogueErrors & { form?: string };
 
+// What the control that started the action meant to do. The dialog asks to
+// archive; the card's one-tap branch restores.
+type Intent = "archive" | "restore";
+
 export function VariantCard({ variant }: { variant: VariantSummary }) {
   const hydrated = useHydrated();
   const [editing, setEditing] = useState(false);
@@ -33,7 +38,8 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
   // is open must not move it: the admin asked for a difference, not a total.
   const [previousTotal, setPreviousTotal] = useState<number>();
   const [saving, setSaving] = useState(false);
-  const [changingArchive, setChangingArchive] = useState(false);
+  const [changingArchive, setChangingArchive] = useState<Intent>();
+  const [confirmingArchive, setConfirmingArchive] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [archiveError, setArchiveError] = useState<string>();
 
@@ -42,6 +48,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
     setPreviousTotal(undefined);
     setErrors({});
     setArchiveError(undefined);
+    setConfirmingArchive(false);
   });
 
   function fail(found: Errors, message: string) {
@@ -92,19 +99,30 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
     );
   }
 
-  async function changeArchive() {
-    setChangingArchive(true);
+  function finishArchive() {
+    closeInTransition(() => {
+      setChangingArchive(undefined);
+      setConfirmingArchive(false);
+    });
+  }
+
+  // The intent comes from the control that started the action, not from the
+  // current prop: a fresh render can turn `archived` true under an open
+  // confirmation, whose button still means « Archiver ».
+  async function changeArchive(intent: Intent) {
+    setChangingArchive(intent);
     setArchiveError(undefined);
     await runAction(
       () =>
-        (variant.archived ? restoreVariant : archiveVariant)({
+        (intent === "archive" ? archiveVariant : restoreVariant)({
           variantId: variant.id,
         }),
       (result) => {
-        setChangingArchive(false);
+        finishArchive();
         if (result.status === "restored" || result.status === "archived") {
           toast.add({
-            title: variant.archived ? "Taille restaurée." : "Taille archivée.",
+            title:
+              intent === "archive" ? "Taille archivée." : "Taille restaurée.",
             type: "success",
           });
         } else {
@@ -114,7 +132,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
         }
       },
       (message) => {
-        setChangingArchive(false);
+        finishArchive();
         setArchiveError(message);
         toast.add({ title: message, type: "error" });
       },
@@ -208,7 +226,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
           <Button
             variant="outline"
             className="h-11"
-            disabled={!hydrated || changingArchive}
+            disabled={!hydrated || changingArchive !== undefined}
             onClick={() => {
               setPreviousTotal(variant.totalQty);
               setEditing(true);
@@ -223,19 +241,37 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
                 ? "h-11"
                 : "h-11 border-status-danger-border text-status-danger-foreground hover:bg-status-danger hover:text-status-danger-foreground"
             }
-            disabled={!hydrated || changingArchive}
-            onClick={changeArchive}
+            disabled={!hydrated || changingArchive !== undefined}
+            onClick={() =>
+              variant.archived
+                ? void changeArchive("restore")
+                : setConfirmingArchive(true)
+            }
           >
-            {changingArchive
-              ? variant.archived
-                ? "Restauration…"
-                : "Archivage…"
-              : variant.archived
-                ? "Restaurer la taille"
-                : "Archiver la taille"}
+            {changingArchive === "restore"
+              ? "Restauration…"
+              : changingArchive === "archive"
+                ? "Archivage…"
+                : variant.archived
+                  ? "Restaurer la taille"
+                  : "Archiver la taille"}
           </Button>
         </div>
       )}
+
+      {/* Always mounted, so an archive of a size that stays listed closes the
+          sheet instead of tearing it out with the card. */}
+      <ConfirmDialog
+        open={confirmingArchive}
+        title="Archiver cette taille ?"
+        message="Elle disparaît du catalogue et ne peut plus être réservée. Son stock, son historique et les réservations en cours ne changent pas. Vous pourrez la restaurer."
+        subject={variant.label}
+        confirmLabel="Archiver la taille"
+        tone="danger"
+        pending={changingArchive !== undefined}
+        onConfirm={() => void changeArchive("archive")}
+        onCancel={() => setConfirmingArchive(false)}
+      />
     </li>
   );
 }
