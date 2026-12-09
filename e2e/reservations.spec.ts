@@ -437,6 +437,12 @@ test("a coach changes a line's quantity, and a raise outside the rules is refuse
   await expect(line(page)).toContainText("×4");
   expect(await available()).toBe(2);
 
+  // A cleared field is a missing quantity, not the number 0: the schema's
+  // required message shows, the same as for text a number input reports as "".
+  await invalidField.fill("");
+  await expect(invalid.getByText("Saisissez une quantité.")).toBeVisible();
+  await expect(invalidSave).toBeDisabled();
+
   // A number no column can hold is the schema's own message on the field,
   // not the server's generic refusal.
   await invalidField.fill("2147483648");

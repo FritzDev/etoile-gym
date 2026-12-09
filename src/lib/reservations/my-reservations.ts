@@ -562,8 +562,9 @@ export async function changeMyReservationLine(
     // The difference is a conditional decrement, never a read written back
     // (stock rule 2): each pass is one decision, the update authoritative,
     // re-checking stock and archive under its own lock, whatever the read
-    // above saw. As in a confirmation's line (docs/DECISIONS.md, 061), a
-    // failed decrement is tried again, a bounded number of times.
+    // above saw. As in a confirmation's line (`bookLine` in confirmation.ts;
+    // docs/DECISIONS.md, 062), a failed decrement is tried again, a bounded
+    // number of times.
     const difference = quantity - line.quantity;
     for (let attempt = 0; ; attempt += 1) {
       const taken = await client.variant.updateMany({

@@ -58,12 +58,16 @@ export function ChangeLineButton({
   // schema (CLAUDE.md → Writes): a draft that fails never reaches the
   // server, and the field shows the schema's French message.
   const [draft, setDraft] = useState(String(line.quantity));
+  // A blank field is a missing quantity, not the number 0: a number input
+  // also reports non-numeric text as "", so both show the schema's own
+  // « Saisissez une quantité. » instead of the minimum's message.
   const parsed = changeMyReservationLineSchema.shape.quantity.safeParse(
-    Number(draft),
+    draft.trim() === "" ? undefined : Number(draft),
   );
   const fieldError = parsed.success ? null : parsed.error.issues[0]?.message;
-  // The steppers move from the last valid quantity the draft held, so a
-  // draft that failed does not take a step further into the invalid.
+  // The steppers step from the valid quantity the draft holds, and a draft
+  // that failed starts again from the saved one: the field shows the value
+  // a step lands on before anything is saved.
   const current = parsed.success ? parsed.data : line.quantity;
   // A tap lost before hydration would never open the dialog
   // (docs/lessons-learned.md, L35): the trigger waits for it.
