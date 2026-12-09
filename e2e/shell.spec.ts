@@ -1,5 +1,6 @@
 // The portal's shell: the phone's four tabs, the computer's top bar and Gestion
 // side menu, the account menu and the font it serves (docs/DECISIONS.md, 055).
+import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
   type Accounts,
@@ -318,6 +319,14 @@ test("the Gestion trail belongs to the admin's chrome", async ({
   await expect(trail).toBeVisible();
   await expect(trail.getByRole("link", { name: "Gestion" })).toBeVisible();
   await expect(trail.getByText("Comptes", { exact: true })).toBeVisible();
+
+  // A detail page names itself last and keeps its list a link: only the last
+  // crumb is the current page (docs/DECISIONS.md, 055).
+  const name = `Justaucorps ${randomUUID().slice(0, 8)}`;
+  const model = await createModel(accounts, name);
+  await page.goto(`/portal/manage/catalogue/${model.id}`);
+  await expect(trail.getByRole("link")).toHaveText(["Gestion", "Costumes"]);
+  await expect(trail.locator("[aria-current='page']")).toHaveText(name);
 
   await signOut(page);
   const coach = await accounts.newUser({ role: "COACH" });

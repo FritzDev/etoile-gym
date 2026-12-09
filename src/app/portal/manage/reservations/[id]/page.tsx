@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { PersonSummary } from "@/components/person-summary";
 import { ReservationStatusBadge } from "@/components/reservation-status-badge";
+import { ManageCrumb } from "@/components/shell/manage-crumb";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
@@ -96,6 +97,7 @@ async function Handout({
 
   return (
     <div className="grid gap-4">
+      <ManageCrumb label={reservation.teamName} />
       <div>
         <BackLink href={from} label="Réservations" />
       </div>
