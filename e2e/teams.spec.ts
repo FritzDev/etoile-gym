@@ -790,7 +790,7 @@ test("an admin adds a team from its own page and lands on it", async ({
   // Coming back to the add page through the links finds it ready: Next.js
   // keeps the page just left, hidden, with its DOM and its state.
   await main(page)
-    .getByRole("link", { name: "Équipes", exact: true })
+    .getByRole("link", { name: "Retour aux équipes" })
     .filter({ visible: true })
     .click();
   await expect(heading(page, "Équipes")).toBeVisible();
