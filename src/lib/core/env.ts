@@ -121,6 +121,14 @@ const testEnvSchema = z.object({
 
 const e2eEnvSchema = z.object({
   E2E_DATABASE_URL: disposableDatabaseUrl("_e2e"),
+  // The end-to-end server's port. Its own default keeps `pnpm dev`'s 3000
+  // free; a worktree sets its own, beside another suite on the machine.
+  E2E_PORT: z.coerce
+    .number({ error: missing("must be a port number") })
+    .int({ error: "must be a port number" })
+    .min(1, { error: "must be a port number" })
+    .max(65_535, { error: "must be a port number" })
+    .default(3100),
 });
 
 type Source = Record<string, string | undefined>;

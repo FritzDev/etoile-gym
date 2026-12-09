@@ -263,13 +263,23 @@ describe("parseEnv", () => {
 });
 
 describe.each([
-  { parse: parseTestEnv, name: "TEST_DATABASE_URL", suffix: "_test" },
-  { parse: parseE2eEnv, name: "E2E_DATABASE_URL", suffix: "_e2e" },
-] as const)("$name", ({ parse, name, suffix }) => {
+  {
+    parse: parseTestEnv,
+    name: "TEST_DATABASE_URL",
+    suffix: "_test",
+    defaults: {},
+  },
+  {
+    parse: parseE2eEnv,
+    name: "E2E_DATABASE_URL",
+    suffix: "_e2e",
+    defaults: { E2E_PORT: 3100 },
+  },
+] as const)("$name", ({ parse, name, suffix, defaults }) => {
   test(`accepts a database ending with ${suffix}`, () => {
     const value = `${url}${suffix}?schema=public`;
 
-    expect(parse({ [name]: value })).toEqual({ [name]: value });
+    expect(parse({ [name]: value })).toEqual({ [name]: value, ...defaults });
   });
 
   test("says that the variable is missing", () => {
@@ -295,4 +305,25 @@ describe.each([
     expect(message).toContain(name);
     expect(message).not.toContain("do-not-print");
   });
+});
+
+describe("parseE2eEnv E2E_PORT", () => {
+  const e2e = { E2E_DATABASE_URL: `${url}_e2e` };
+
+  test("defaults to the port the suite has always used", () => {
+    expect(parseE2eEnv(e2e).E2E_PORT).toBe(3100);
+  });
+
+  test("reads the port the environment sets", () => {
+    expect(parseE2eEnv({ ...e2e, E2E_PORT: "3200" }).E2E_PORT).toBe(3200);
+  });
+
+  test.each(["", "not-a-port", "0", "65536", "31.5"])(
+    "refuses a port that is not one: %s",
+    (value) => {
+      expect(() => parseE2eEnv({ ...e2e, E2E_PORT: value })).toThrow(
+        "E2E_PORT: must be a port number",
+      );
+    },
+  );
 });

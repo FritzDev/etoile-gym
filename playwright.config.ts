@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
+import { e2eAppUrl } from "./e2e/support/app-url.ts";
 import { parseE2eEnv, parseTestStorageEnv } from "./src/lib/core/env.ts";
 
 if (existsSync(".env")) {
@@ -7,8 +8,8 @@ if (existsSync(".env")) {
 }
 
 // Not the `pnpm dev` port, so a running dev server is never tested by mistake.
-const port = 3100;
-const baseURL = `http://localhost:${port}`;
+const baseURL = e2eAppUrl();
+const port = new URL(baseURL).port;
 const isCI = Boolean(process.env.CI);
 const { E2E_DATABASE_URL } = parseE2eEnv(process.env);
 const { TEST_STORAGE_BUCKET } = parseTestStorageEnv(process.env);

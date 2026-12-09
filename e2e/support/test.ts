@@ -7,11 +7,12 @@ import {
   setPasswordFromLink,
 } from "../../src/lib/auth/activation-link.ts";
 import { parseE2eEnv } from "../../src/lib/core/env.ts";
+import { e2eAppUrl } from "./app-url.ts";
 import { createClient } from "./database.ts";
 
 export { expect };
 
-export const appUrl = "http://localhost:3100";
+export const appUrl = e2eAppUrl();
 
 type Account = {
   role?: "ADMIN" | "COACH";
