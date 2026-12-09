@@ -13,7 +13,6 @@ import {
   linkAccount,
   listActiveTeamsForAccount,
   listLinkableAccounts,
-  listTeams,
   parseTeamFilters,
   readTeamAccountsPages,
   readTeamsPages,
@@ -137,7 +136,7 @@ describe("the database's team rules", () => {
 });
 
 describe("what an admin does with teams", () => {
-  test("creates a team and lists it with its coaches", async () => {
+  test("creates a team and counts its active accounts", async () => {
     const first = await createCoach(db);
     const second = await createCoach(db);
     const team = await createTeam(db, {
@@ -146,16 +145,13 @@ describe("what an admin does with teams", () => {
     });
 
     expect(team.name).toBe("Poussines");
-    expect(await listTeams(db)).toEqual([
+    const page = await readTeamsPages(db, { search: "", state: "all" });
+    expect(page.items).toEqual([
       {
         id: team.id,
         name: "Poussines",
         deactivated: false,
         accountCount: 2,
-        accounts: expect.arrayContaining([
-          { id: first.id, name: first.name },
-          { id: second.id, name: second.name },
-        ]),
       },
     ]);
   });
@@ -231,16 +227,13 @@ describe("what an admin does with teams", () => {
     });
 
     // An admin can book for a team like a coach (docs/DECISIONS.md, 049).
-    expect(await listTeams(db)).toEqual([
+    const page = await readTeamsPages(db, { search: "", state: "all" });
+    expect(page.items).toEqual([
       {
         id: team.id,
         name: "Poussines",
         deactivated: false,
         accountCount: 2,
-        accounts: expect.arrayContaining([
-          { id: coach.id, name: coach.name },
-          { id: promoted.id, name: promoted.name },
-        ]),
       },
     ]);
   });
@@ -282,12 +275,15 @@ describe("what an admin does with teams", () => {
       await setTeamDeactivated(db, { teamId: team.id, deactivated: true }),
     ).toEqual({ status: "already-deactivated" });
     expect(await listActiveTeamsForAccount(db, coach.id)).toEqual([]);
-    expect(await listTeams(db)).toContainEqual({
+    const deactivatedPage = await readTeamsPages(db, {
+      search: "",
+      state: "deactivated",
+    });
+    expect(deactivatedPage.items).toContainEqual({
       id: team.id,
       name: "Poussines",
       deactivated: true,
       accountCount: 1,
-      accounts: [{ id: coach.id, name: coach.name }],
     });
 
     expect(
@@ -369,12 +365,12 @@ describe("linking coaches from a team", () => {
       detail?.accounts.map(({ id, deactivated }) => ({ id, deactivated })),
     ).toEqual([{ id: coach.id, deactivated: true }]);
     // The team still lists the link, but the teams list counts active accounts.
-    expect(await listTeams(db)).toContainEqual({
+    const page = await readTeamsPages(db, { search: "", state: "active" });
+    expect(page.items).toContainEqual({
       id: team.id,
       name: "Poussines",
       deactivated: false,
       accountCount: 0,
-      accounts: [],
     });
   });
 
@@ -727,7 +723,7 @@ describe("the teams list pages", () => {
     expect(new Set(downloaded).size).toBe(downloaded.length);
   });
 
-  test("names the team's active accounts and counts its reservations", async () => {
+  test("counts the team's active accounts and reservations", async () => {
     const active = await createCoach(db);
     const inactive = await createCoach(db);
     await db.user.update({
@@ -745,7 +741,6 @@ describe("the teams list pages", () => {
       {
         id: team.id,
         accountCount: 1,
-        accounts: [{ id: active.id, name: active.name }],
       },
     ]);
     // The header counts every linked account, as the section lists them, names

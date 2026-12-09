@@ -113,6 +113,7 @@ helps tell statuses apart (`docs/DECISIONS.md` → 041).
 | new account (`/portal/manage/accounts/new`) | Ajouter un compte |
 | account (`/portal/manage/accounts/[id]`) | Compte |
 | teams (admin, `/portal/manage/teams`) | Équipes |
+| new team (`/portal/manage/teams/new`) | Ajouter une équipe |
 | team (admin, `/portal/manage/teams/[id]`) | Équipe |
 | colours (admin, `/portal/manage/colours`) | Couleurs |
 

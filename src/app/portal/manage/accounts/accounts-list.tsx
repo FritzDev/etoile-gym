@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { InitialsAvatar } from "@/components/initials-avatar";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { PersonSummary } from "@/components/person-summary";
 import { Button } from "@/components/ui/button";
@@ -28,7 +29,6 @@ import {
 import { itemHref, listHref } from "@/lib/core/list-url";
 import { ListMore, useListPages } from "../../list-pages";
 import { loadAccountsPage } from "../../list-pages.actions";
-import { AccountAvatar } from "./account-avatar";
 import { StateBadge } from "./account-badges";
 import { reactivateAccount } from "./actions";
 
@@ -141,7 +141,7 @@ function AccountRow({
           href={itemHref(base, account.id, from)}
           className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-3 hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50"
         >
-          <AccountAvatar name={account.name} />
+          <InitialsAvatar name={account.name} />
           <span className="grid min-w-0 flex-1 gap-1">
             <PersonSummary
               name={account.name}

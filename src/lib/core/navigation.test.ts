@@ -67,6 +67,7 @@ test.each([
   ["/portal/manage/accounts/new", false],
   ["/portal/manage/catalogue/new", false],
   ["/portal/manage/colours/new", false],
+  ["/portal/manage/teams/new", false],
   ["/portal/manage/teams/123", false],
   ["/sign-in", false],
 ] as const)("on %s the phone tab bar shows: %s", (pathname, expected) => {
@@ -140,6 +141,13 @@ test.each([
     [
       { href: "/portal/manage", label: "Gestion" },
       { href: "/portal/manage/colours", label: "Couleurs" },
+    ],
+  ],
+  [
+    "/portal/manage/teams/new",
+    [
+      { href: "/portal/manage", label: "Gestion" },
+      { href: "/portal/manage/teams", label: "Équipes" },
     ],
   ],
   ["/portal/catalogue", []],
