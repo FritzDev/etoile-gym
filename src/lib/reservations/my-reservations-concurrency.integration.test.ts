@@ -291,7 +291,7 @@ describe("two changes of one line at the same moment", () => {
 });
 
 describe("a change racing with a removal of the same line", () => {
-  test("whichever lands, the other is refused and the stock is whole", async () => {
+  test("the removal always lands; the change only when it held the row first", async () => {
     const coach = await createCoach(db);
     const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
@@ -310,18 +310,21 @@ describe("a change racing with a removal of the same line", () => {
       removeLine(input),
     ]);
 
-    // The removal always lands: if it went first, the change found the line
-    // already removed; if the change went first, the raised quantity was
-    // still an open line the removal then took out whole.
+    // The removal always lands, whatever the change did: if the change went
+    // first, the raised quantity was still an open line the removal then
+    // took out whole; if the removal went first, taking out the last line
+    // cancelled the reservation, and the change's SELECT then matched no
+    // RESERVED row. There is no already-removed here: no committed state
+    // ever holds the line removed while the reservation is still RESERVED.
     expect(removal.status).toBe("removed");
-    expect(["already-removed", "changed"]).toContain(change.status);
+    expect(["changed", "not-reserved"]).toContain(change.status);
     expect(await availableOf(variant.id)).toBe(5);
     expect(await statusOf(reservation.id)).toBe("CANCELLED");
   });
 });
 
 describe("a change racing with a checkout", () => {
-  test("started at the same moment, only one of them lands", async () => {
+  test("started at the same moment, the checkout lands either way; the change only when it held the row first", async () => {
     const admin = await createCoach(db);
     await openBooking();
     for (let round = 0; round < 8; round += 1) {
@@ -345,17 +348,20 @@ describe("a change racing with a checkout", () => {
         checkOut(reservation.id, admin.id),
       ]);
 
-      // Exactly one of the two landed. The change raised the quantity only
-      // when the checkout did not keep it.
+      // The checkout lands either way: a quantity change keeps the
+      // reservation RESERVED, so the checkout's conditional update matches
+      // the row even when it waited for the change's lock (stock rule 6
+      // names the status it expects, and a change does not change it).
+      // What the race decides is the change: it booked the extra piece only
+      // when its own SELECT held the row before the checkout took it.
+      expect(checkedOut).toBe(1);
+      expect(await statusOf(reservation.id)).toBe("CHECKED_OUT");
       if (change.status === "changed") {
-        expect(checkedOut).toBe(0);
         expect((await lineOf(reservation.id, variant.id)).quantity).toBe(3);
-        expect(await statusOf(reservation.id)).toBe("RESERVED");
         expect(await availableOf(variant.id)).toBe(2);
       } else {
         expect(change).toEqual({ status: "not-reserved" });
-        expect(checkedOut).toBe(1);
-        expect(await statusOf(reservation.id)).toBe("CHECKED_OUT");
+        expect((await lineOf(reservation.id, variant.id)).quantity).toBe(2);
         expect(await availableOf(variant.id)).toBe(3);
       }
     }
