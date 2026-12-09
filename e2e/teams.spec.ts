@@ -153,7 +153,7 @@ async function openTeam(page: Page, name: string) {
 }
 
 // Adding a team has its own page, as accounts and costumes do; creating it
-// opens the team's own screen (docs/DECISIONS.md, 061).
+// opens the team's own screen (docs/DECISIONS.md, 062).
 async function createTeam(page: Page, name: string) {
   await addTeamLink(page).click();
   await expect(heading(page, "Ajouter une équipe")).toBeVisible();
@@ -790,7 +790,7 @@ test("an admin adds a team from its own page and lands on it", async ({
   // Coming back to the add page through the links finds it ready: Next.js
   // keeps the page just left, hidden, with its DOM and its state.
   await main(page)
-    .getByRole("link", { name: "Équipes", exact: true })
+    .getByRole("link", { name: "Retour aux équipes" })
     .filter({ visible: true })
     .click();
   await expect(heading(page, "Équipes")).toBeVisible();
