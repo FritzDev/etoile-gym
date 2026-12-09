@@ -327,7 +327,10 @@ describe("a change racing with a checkout", () => {
     for (let round = 0; round < 8; round += 1) {
       const coach = await createCoach(db);
       const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+      // One team per round: the helper reuses a team by name, and a coach
+      // raises only for a team that is still their own (L58).
       const reservation = await createReservation(db, coach.id, {
+        teamName: `Équipe manche ${round}`,
         lines: [{ variantId: variant.id, quantity: 2 }],
       });
       const line = await lineOf(reservation.id, variant.id);
