@@ -1,9 +1,10 @@
 "use client";
 
 import { MinusIcon, PlusIcon } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { closeInTransition } from "@/components/close-in-transition";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { FieldError } from "@/components/form-message";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { refusalMessage } from "@/lib/reservations/messages";
+import { changeMyReservationLineSchema } from "@/lib/reservations/my-reservation-schemas";
 import type { MyReservationLine } from "@/lib/reservations/my-reservations";
 import {
   type CancelMyReservationActionResult,
@@ -50,10 +52,19 @@ export function ChangeLineButton({
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [removing, setRemoving] = useState(false);
-  // The draft quantity, seeded from the line each time the dialog opens, so
-  // a dialog opened from an older render never offers a quantity the server
-  // no longer holds.
-  const [quantity, setQuantity] = useState(line.quantity);
+  // The draft the field holds, seeded from the line each time the dialog
+  // opens, so a dialog opened from an older render never offers a quantity
+  // the server no longer holds. The dialog validates with the action's own
+  // schema (CLAUDE.md → Writes): a draft that fails never reaches the
+  // server, and the field shows the schema's French message.
+  const [draft, setDraft] = useState(String(line.quantity));
+  const parsed = changeMyReservationLineSchema.shape.quantity.safeParse(
+    Number(draft),
+  );
+  const fieldError = parsed.success ? null : parsed.error.issues[0]?.message;
+  // The steppers move from the last valid quantity the draft held, so a
+  // draft that failed does not take a step further into the invalid.
+  const current = parsed.success ? parsed.data : line.quantity;
   // A tap lost before hydration would never open the dialog
   // (docs/lessons-learned.md, L35): the trigger waits for it.
   const hydrated = useHydrated();
@@ -76,13 +87,18 @@ export function ChangeLineButton({
   }
 
   async function save() {
+    // A draft the schema refuses is never sent: the server cannot answer a
+    // quantity the field does not show.
+    if (!parsed.success) {
+      return;
+    }
     setPending(true);
     let result: ChangeMyReservationLineActionResult;
     try {
       result = await changeMyReservationLine({
         reservationId,
         lineId: line.id,
-        quantity,
+        quantity: parsed.data,
       });
     } catch {
       setPending(false);
@@ -154,7 +170,7 @@ export function ChangeLineButton({
         disabled={pending || removing || !hydrated}
         aria-label={`Modifier « ${line.costumeModelName} — taille ${line.label} » de l’équipe ${teamName}`}
         onClick={() => {
-          setQuantity(line.quantity);
+          setDraft(String(line.quantity));
           setEditing(true);
         }}
       >
@@ -191,9 +207,12 @@ export function ChangeLineButton({
             className="grid gap-3"
           >
             <QuantityField
-              quantity={quantity}
+              draft={draft}
+              current={current}
               pending={pending}
-              onQuantity={setQuantity}
+              error={fieldError}
+              onDraft={setDraft}
+              onStep={(next) => setDraft(String(next))}
             />
             <div className="grid gap-2 sm:grid-cols-2">
               <Button
@@ -201,8 +220,11 @@ export function ChangeLineButton({
                 className="h-11"
                 // Saving the quantity the line already holds does nothing:
                 // the server would answer "unchanged", so the button stays
-                // off until the draft differs.
-                disabled={pending || quantity === line.quantity}
+                // off until the draft differs. A draft the schema refuses
+                // cannot be sent either: its message is on the field.
+                disabled={
+                  pending || !parsed.success || parsed.data === line.quantity
+                }
               >
                 {pending ? "Enregistrement…" : "Enregistrer"}
               </Button>
@@ -239,68 +261,70 @@ export function ChangeLineButton({
 // A stepper rather than a bare number, as the basket's: a coach on a phone
 // changes a quantity with the thumb, and the field still accepts a typed
 // value. Every target is at least 44 by 44 px. The stock is not known here,
-// so nothing caps the value: the server says why a raise is refused.
+// so nothing caps the value: the schema's own bound answers, and the server
+// says why a raise is refused.
 function QuantityField({
-  quantity,
+  draft,
+  current,
   pending,
-  onQuantity,
+  error,
+  onDraft,
+  onStep,
 }: {
-  quantity: number;
+  draft: string;
+  current: number;
   pending: boolean;
-  onQuantity: (quantity: number) => void;
+  error: string | null;
+  onDraft: (draft: string) => void;
+  onStep: (quantity: number) => void;
 }) {
   const id = useId();
-  const [draft, setDraft] = useState(String(quantity));
-
-  useEffect(() => {
-    setDraft(String(quantity));
-  }, [quantity]);
+  const errorId = `${id}quantity-error`;
 
   return (
-    <div className="flex items-center gap-1">
-      <Button
-        type="button"
-        variant="secondary"
-        size="icon-lg"
-        aria-label="Diminuer la quantité"
-        disabled={pending || quantity <= 1}
-        onClick={() => onQuantity(Math.max(1, quantity - 1))}
-        className="size-11 rounded-xl"
-      >
-        <MinusIcon />
-      </Button>
-      <Input
-        id={`${id}quantity`}
-        aria-label="Quantité"
-        type="number"
-        inputMode="numeric"
-        min={1}
-        value={draft}
-        disabled={pending}
-        onChange={(event) => {
-          // Read the field here, never inside an updater
-          // (docs/lessons-learned.md, L28).
-          const value = event.currentTarget.value;
-          setDraft(value);
-          const typed = Number(value);
-          if (Number.isInteger(typed) && typed >= 1) {
-            onQuantity(typed);
-          }
-        }}
-        onBlur={() => setDraft(String(quantity))}
-        className="h-11 w-14 text-center text-base [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-      />
-      <Button
-        type="button"
-        variant="secondary"
-        size="icon-lg"
-        aria-label="Augmenter la quantité"
-        disabled={pending}
-        onClick={() => onQuantity(quantity + 1)}
-        className="size-11 rounded-xl"
-      >
-        <PlusIcon />
-      </Button>
+    <div className="grid gap-1">
+      <div className="flex items-center gap-1">
+        <Button
+          type="button"
+          variant="secondary"
+          size="icon-lg"
+          aria-label="Diminuer la quantité"
+          disabled={pending || current <= 1}
+          onClick={() => onStep(Math.max(1, current - 1))}
+          className="size-11 rounded-xl"
+        >
+          <MinusIcon />
+        </Button>
+        <Input
+          id={`${id}quantity`}
+          aria-label="Quantité"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          type="number"
+          inputMode="numeric"
+          min={1}
+          value={draft}
+          disabled={pending}
+          onChange={(event) => {
+            // Read the field here, never inside an updater
+            // (docs/lessons-learned.md, L28).
+            onDraft(event.currentTarget.value);
+          }}
+          className="h-11 w-14 text-center text-base [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        />
+        <Button
+          type="button"
+          variant="secondary"
+          size="icon-lg"
+          aria-label="Augmenter la quantité"
+          disabled={pending}
+          onClick={() => onStep(current + 1)}
+          className="size-11 rounded-xl"
+        >
+          <PlusIcon />
+        </Button>
+      </div>
+      <FieldError id={errorId} message={error ?? undefined} />
     </div>
   );
 }

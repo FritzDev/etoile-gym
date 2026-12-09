@@ -416,6 +416,37 @@ test("a coach changes a line's quantity, and a raise outside the rules is refuse
   await expect(line(page)).toContainText("×4");
   expect(await available()).toBe(2);
 
+  // A draft the schema refuses is never sent: typing a valid number and
+  // then an invalid one must not keep the valid one waiting in the state,
+  // and Enter sends nothing. Without the guard the stale number would be
+  // saved (the line would leave ×4).
+  await edit.click();
+  const invalid = editDialog(page);
+  const invalidField = invalid.getByLabel("Quantité", { exact: true });
+  await invalidField.fill("5");
+  await invalidField.fill("0");
+  await expect(
+    invalid.getByText("La quantité doit être supérieure à 0."),
+  ).toBeVisible();
+  const invalidSave = invalid.getByRole("button", {
+    name: "Enregistrer",
+    exact: true,
+  });
+  await expect(invalidSave).toBeDisabled();
+  await invalidField.press("Enter");
+  await expect(line(page)).toContainText("×4");
+  expect(await available()).toBe(2);
+
+  // A number no column can hold is the schema's own message on the field,
+  // not the server's generic refusal.
+  await invalidField.fill("2147483648");
+  await expect(invalid.getByText("La quantité est trop grande.")).toBeVisible();
+  await expect(invalidSave).toBeDisabled();
+  await invalid.getByRole("button", { name: "Fermer" }).click();
+  await expect(invalid).toBeHidden();
+  await expect(line(page)).toContainText("×4");
+  expect(await available()).toBe(2);
+
   // A raise beyond the stock is refused, with its reason, and nothing
   // changes: the dialog stays open and the coach closes it.
   await edit.click();

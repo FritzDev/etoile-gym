@@ -560,19 +560,25 @@ export async function changeMyReservationLine(
     }
 
     // The difference is a conditional decrement, never a read written back
-    // (stock rule 2): the update is authoritative, re-checking stock and
-    // archive under its own lock, whatever the read above saw.
+    // (stock rule 2): each pass is one decision, the update authoritative,
+    // re-checking stock and archive under its own lock, whatever the read
+    // above saw. As in a confirmation's line (docs/DECISIONS.md, 061), a
+    // failed decrement is tried again, a bounded number of times.
     const difference = quantity - line.quantity;
-    const taken = await client.variant.updateMany({
-      where: {
-        id: line.variantId,
-        availableQty: { gte: difference },
-        archivedAt: null,
-        costumeModel: { archivedAt: null },
-      },
-      data: { availableQty: { decrement: difference } },
-    });
-    if (taken.count === 0) {
+    for (let attempt = 0; ; attempt += 1) {
+      const taken = await client.variant.updateMany({
+        where: {
+          id: line.variantId,
+          availableQty: { gte: difference },
+          archivedAt: null,
+          costumeModel: { archivedAt: null },
+        },
+        data: { availableQty: { decrement: difference } },
+      });
+      if (taken.count === 1) {
+        break;
+      }
+
       // Not booked: say why, from the row the failed update left. The
       // variant can have been archived since the read above, but the model
       // cannot, because this transaction holds its FOR SHARE.
@@ -583,6 +589,14 @@ export async function changeMyReservationLine(
         WHERE "id" = ${line.variantId}`;
       if (left && (left.archivedAt !== null || row.modelArchivedAt !== null)) {
         return { status: "archived" };
+      }
+      if (left && left.availableQty >= difference && attempt < 2) {
+        // This re-read is a new statement, so under READ COMMITTED it can
+        // see stock an admin added and committed after the failed
+        // decrement: a single pass would answer "short" while the stock now
+        // covers the difference. The decrement decides again, a bounded
+        // number of times.
+        continue;
       }
       return { status: "short" };
     }
