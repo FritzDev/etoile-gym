@@ -84,6 +84,7 @@ describe("who may act on a reservation", () => {
   test("the module exports the my-reservations actions", () => {
     expect(Object.keys(actions).sort()).toEqual([
       "cancelMyReservation",
+      "changeMyReservationLine",
       "removeMyReservationLine",
     ]);
   });
@@ -101,6 +102,13 @@ describe("who may act on a reservation", () => {
       await actions.removeMyReservationLine({
         reservationId: reservation.id,
         lineId: await lineIdOf(reservation.id),
+      }),
+    ).toEqual({ status: "signed-out" });
+    expect(
+      await actions.changeMyReservationLine({
+        reservationId: reservation.id,
+        lineId: await lineIdOf(reservation.id),
+        quantity: 1,
       }),
     ).toEqual({ status: "signed-out" });
     expect(await stateOf(variant.id, reservation.id)).toEqual(before);
@@ -192,13 +200,150 @@ describe("who may act on a reservation", () => {
       reservationId: reservation.id,
       lineId: await lineIdOf(reservation.id),
     });
+    const change = await actions.changeMyReservationLine({
+      reservationId: reservation.id,
+      lineId: await lineIdOf(reservation.id),
+      quantity: 1,
+    });
 
     expect(cancel).toEqual({ status: "not-found" });
     expect(remove).toEqual({ status: "not-found" });
+    expect(change).toEqual({ status: "not-found" });
     expect(await stateOf(variant.id, reservation.id)).toEqual(before);
     expect(refresh).not.toHaveBeenCalled();
     // The signed-in coach's own id was never in the input: nothing to check.
     expect(coachId).not.toBe(other.id);
+  });
+});
+
+describe("changing a line's quantity", () => {
+  test("a coach lowers their own line, even once booking is closed", async () => {
+    const { id: coachId } = await signedIn("COACH");
+    const { variant, reservation } = await ownReservation(coachId);
+    // Booking has been over for an hour: lowering is still allowed
+    // (docs/DECISIONS.md, 010 and 062).
+    await db.bookingWindow.create({
+      data: {
+        opensAt: new Date(Date.now() - 7_200_000),
+        closesAt: new Date(Date.now() - 3_600_000),
+      },
+    });
+
+    const result = await actions.changeMyReservationLine({
+      reservationId: reservation.id,
+      lineId: await lineIdOf(reservation.id),
+      quantity: 1,
+    });
+
+    expect(result).toEqual({ status: "changed" });
+    expect(await stateOf(variant.id, reservation.id)).toEqual({
+      status: "RESERVED",
+      availableQty: 4,
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  test("a coach raises their own line while booking is open", async () => {
+    const { id: coachId } = await signedIn("COACH");
+    const { variant, reservation } = await ownReservation(coachId);
+    await db.bookingWindow.create({
+      data: {
+        opensAt: new Date(Date.now() - 60_000),
+        closesAt: new Date(Date.now() + 3_600_000),
+      },
+    });
+
+    const result = await actions.changeMyReservationLine({
+      reservationId: reservation.id,
+      lineId: await lineIdOf(reservation.id),
+      quantity: 3,
+    });
+
+    expect(result).toEqual({ status: "changed" });
+    expect(await stateOf(variant.id, reservation.id)).toEqual({
+      status: "RESERVED",
+      availableQty: 2,
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  test("a raise is refused once booking is closed, and nothing changes", async () => {
+    const { id: coachId } = await signedIn("COACH");
+    const { variant, reservation } = await ownReservation(coachId);
+    await db.bookingWindow.create({
+      data: {
+        opensAt: new Date(Date.now() - 7_200_000),
+        closesAt: new Date(Date.now() - 3_600_000),
+      },
+    });
+
+    const result = await actions.changeMyReservationLine({
+      reservationId: reservation.id,
+      lineId: await lineIdOf(reservation.id),
+      quantity: 3,
+    });
+
+    expect(result).toEqual({ status: "window-closed" });
+    expect(await stateOf(variant.id, reservation.id)).toEqual({
+      status: "RESERVED",
+      availableQty: 3,
+    });
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  test("an unchanged quantity is answered without a refresh", async () => {
+    const { id: coachId } = await signedIn("COACH");
+    const { variant, reservation } = await ownReservation(coachId);
+
+    const result = await actions.changeMyReservationLine({
+      reservationId: reservation.id,
+      lineId: await lineIdOf(reservation.id),
+      quantity: 2,
+    });
+
+    expect(result).toEqual({ status: "unchanged" });
+    expect(await stateOf(variant.id, reservation.id)).toEqual({
+      status: "RESERVED",
+      availableQty: 3,
+    });
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  test("a raise beyond the stock is refused, and nothing changes", async () => {
+    const { id: coachId } = await signedIn("COACH");
+    const other = await createCoach(db);
+    const { variant, reservation } = await ownReservation(other.id);
+    await db.bookingWindow.create({
+      data: {
+        opensAt: new Date(Date.now() - 60_000),
+        closesAt: new Date(Date.now() + 3_600_000),
+      },
+    });
+    // The signed-in coach holds two of the three pieces left; asking for
+    // two more is short.
+    const own = await createReservation(db, coachId, {
+      teamName: "Poussines — concurrentes",
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    const before = await stateOf(variant.id, reservation.id);
+
+    const result = await actions.changeMyReservationLine({
+      reservationId: own.id,
+      lineId: await lineIdOf(own.id),
+      quantity: 4,
+    });
+
+    expect(result).toEqual({ status: "short" });
+    // Neither reservation changed: the stock is still held the same way.
+    expect(await stateOf(variant.id, reservation.id)).toEqual(before);
+    expect(
+      (
+        await db.reservationLine.findFirstOrThrow({
+          where: { reservationId: own.id },
+        })
+      ).quantity,
+    ).toBe(2);
+    expect(refresh).not.toHaveBeenCalled();
   });
 });
 
@@ -225,6 +370,32 @@ describe("invalid input", () => {
         extra: "ignored",
       }),
     ).toMatchObject({ status: "not-found" });
+    // A quantity below 1, not a whole number, or not a number at all.
+    const lineInput = {
+      reservationId: reservation.id,
+      lineId: await lineIdOf(reservation.id),
+    };
+    expect(await actions.changeMyReservationLine(lineInput)).toEqual({
+      status: "invalid",
+    });
+    expect(
+      await actions.changeMyReservationLine({ ...lineInput, quantity: 0 }),
+    ).toEqual({
+      status: "invalid",
+    });
+    expect(
+      await actions.changeMyReservationLine({ ...lineInput, quantity: 1.5 }),
+    ).toEqual({ status: "invalid" });
+    expect(
+      await actions.changeMyReservationLine({ ...lineInput, quantity: "2" }),
+    ).toEqual({ status: "invalid" });
+    expect(
+      await actions.changeMyReservationLine({
+        ...lineInput,
+        quantity: 2,
+        extra: "ignored",
+      }),
+    ).toMatchObject({ status: "not-found" });
 
     expect(await stateOf(variant.id, reservation.id)).toEqual(before);
     expect(refresh).not.toHaveBeenCalled();
@@ -241,6 +412,23 @@ describe("failures", () => {
 
     expect(
       await actions.cancelMyReservation({ reservationId: reservation.id }),
+    ).toEqual({ status: "failed" });
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  test("a database failure during a change is answered the same way", async () => {
+    const { id: coachId } = await signedIn("COACH");
+    const { reservation } = await ownReservation(coachId);
+    vi.spyOn(db, "$transaction").mockRejectedValueOnce(
+      new Error("connection lost"),
+    );
+
+    expect(
+      await actions.changeMyReservationLine({
+        reservationId: reservation.id,
+        lineId: await lineIdOf(reservation.id),
+        quantity: 1,
+      }),
     ).toEqual({ status: "failed" });
     expect(refresh).not.toHaveBeenCalled();
   });

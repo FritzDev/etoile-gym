@@ -40,7 +40,7 @@ was handed out or what came back.
 | Basket | A coach collects sizes and quantities from several models for one of their teams. Nothing is held until confirmation |
 | Confirmation | Lines with enough stock are booked. A short line is not booked at all (no partial quantity) and stays in the basket with what is left |
 | Booking window | An admin sets when booking opens and closes, and can close it at any time. The app stays online all year; only new bookings are time-boxed |
-| My reservations | Until checkout, a coach can cancel a reservation or remove one line, even after the window has closed |
+| My reservations | Until checkout, a coach can cancel a reservation, remove one line or change a line's quantity. Cancelling, removing and lowering work even after the window has closed; a raise needs it open (062) |
 | Loan tracking | Each reservation goes through reserved → checked out → returned. At return, the admin records the quantity returned on each line |
 | Catalogue admin | Add, edit and archive models, sizes, quantities and photos |
 | Colours admin | Create colours, rename them, change their swatch and order, deactivate and reactivate them |
@@ -193,6 +193,12 @@ reserved or checked out.
 9. **Admin quantity edit**: the difference is applied to both quantities, and rejected if
    `availableQty` would drop below 0. A form opened earlier must not overwrite newer stock.
 10. **No optimistic UI** for these operations: the screen shows the server's result.
+11. **Change a reserved line's quantity** (docs/DECISIONS.md → 062): one transaction that locks the
+    reservation first, then a relative update. Lowering puts the difference back, whatever the booking
+    window says. Raising books the difference under the same checks a confirmation makes: booking
+    open, the team still the coach's and active, the costume not archived, within the stock — each
+    check inside the transaction, each refusal naming the one that failed. The minimum is 1;
+    removing the line is the separate action for 0.
 
 ## Users and permissions
 

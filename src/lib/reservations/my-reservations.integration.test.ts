@@ -7,7 +7,9 @@ import { db } from "@/lib/core/db";
 import { decodePageCursor } from "@/lib/core/pagination";
 import {
   type CancelMyReservationResult,
+  type ChangeMyLineResult,
   cancelMyReservation,
+  changeMyReservationLine,
   countMyReservations,
   listMyReservations,
   parseMyReservationFilters,
@@ -31,6 +33,17 @@ const cancel = (input: Parameters<typeof cancelMyReservation>[1]) =>
   db.$transaction((tx) => cancelMyReservation(tx, input));
 const removeLine = (input: Parameters<typeof removeMyReservationLine>[1]) =>
   db.$transaction((tx) => removeMyReservationLine(tx, input));
+const changeLine = (input: Parameters<typeof changeMyReservationLine>[1]) =>
+  db.$transaction((tx) => changeMyReservationLine(tx, input));
+
+// The booking window the raise reads, with the database's clock.
+const openBooking = () =>
+  db.bookingWindow.create({
+    data: {
+      opensAt: new Date(Date.now() - 60_000),
+      closesAt: new Date(Date.now() + 3_600_000),
+    },
+  });
 
 const availableOf = async (id: string) =>
   (await db.variant.findUniqueOrThrow({ where: { id } })).availableQty;
@@ -589,6 +602,417 @@ describe("removing a line", () => {
     expect(result).toEqual({ status: "not-reserved" });
     // The cancel already put the stock back; the removal adds nothing.
     expect(await availableOf(variant.id)).toBe(5);
+  });
+});
+
+describe("changing a line's quantity", () => {
+  test("lowering returns the difference to the stock, whatever the window says", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      teamName: "Poussines — pirates",
+      lines: [{ variantId: variant.id, quantity: 3 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    // Booking has been over for an hour: a lowering is still allowed
+    // (docs/DECISIONS.md, 010 and 062).
+    await db.bookingWindow.create({
+      data: {
+        opensAt: new Date(Date.now() - 7_200_000),
+        closesAt: new Date(Date.now() - 3_600_000),
+      },
+    });
+
+    const result = await changeLine({
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 1,
+    });
+
+    expect(result).toEqual({ status: "changed" });
+    // 5 - 3 booked, +2 back: 4.
+    expect(await availableOf(variant.id)).toBe(4);
+    expect((await linesOf(reservation.id))[0]?.quantity).toBe(1);
+    expect(await statusOf(reservation.id)).toBe("RESERVED");
+  });
+
+  test("raising books the difference while booking is open", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    await openBooking();
+
+    const result = await changeLine({
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 4,
+    });
+
+    expect(result).toEqual({ status: "changed" });
+    expect(await availableOf(variant.id)).toBe(1);
+    expect((await linesOf(reservation.id))[0]?.quantity).toBe(4);
+    expect(await statusOf(reservation.id)).toBe("RESERVED");
+  });
+
+  test("raising to exactly what is left books it all", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "M", totalQty: 4 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    await openBooking();
+
+    const result = await changeLine({
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 4,
+    });
+
+    expect(result).toEqual({ status: "changed" });
+    expect(await availableOf(variant.id)).toBe(0);
+  });
+
+  test("raising is refused once booking is closed, and nothing changes", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    // No window at all, and one closed by hand: a raise meets the same
+    // answer a confirmation would.
+    await db.bookingWindow.create({
+      data: {
+        opensAt: new Date(Date.now() - 60_000),
+        closesAt: new Date(Date.now() + 3_600_000),
+        closedAt: new Date(),
+      },
+    });
+
+    const result = await changeLine({
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 3,
+    });
+
+    expect(result).toEqual({ status: "window-closed" });
+    expect(await availableOf(variant.id)).toBe(3);
+    expect((await linesOf(reservation.id))[0]?.quantity).toBe(2);
+    expect(await statusOf(reservation.id)).toBe("RESERVED");
+  });
+
+  test("raising is refused when the coach's link to the team is gone, or the team is deactivated", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      teamName: "Équipe détachée",
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    await openBooking();
+    const input = {
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 2,
+    };
+
+    // The link is gone: the raise is refused as a confirmation would be
+    // (docs/DECISIONS.md, 034).
+    await db.team.update({
+      where: { id: reservation.teamId },
+      data: { coaches: { disconnect: [{ id: coach.id }] } },
+    });
+    const detached = await changeLine(input);
+    await db.team.update({
+      where: { id: reservation.teamId },
+      data: { coaches: { connect: [{ id: coach.id }] } },
+    });
+
+    // The team is deactivated.
+    await db.team.update({
+      where: { id: reservation.teamId },
+      data: { deactivatedAt: new Date() },
+    });
+    const deactivated = await changeLine(input);
+
+    expect(detached).toEqual({ status: "team-unavailable" });
+    expect(deactivated).toEqual({ status: "team-unavailable" });
+    expect(await availableOf(variant.id)).toBe(4);
+    expect((await linesOf(reservation.id))[0]?.quantity).toBe(1);
+    expect(await statusOf(reservation.id)).toBe("RESERVED");
+  });
+
+  test("raising is refused when the costume is archived, model or variant", async () => {
+    const coach = await createCoach(db);
+    const model = await createCostumeModel(db, { name: "Jupe d'exemple" });
+    const variant = await createVariant(db, {
+      costumeModelId: model.id,
+      sizeValue: "S",
+      totalQty: 5,
+    });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    await openBooking();
+    const input = {
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 2,
+    };
+
+    // The model is archived: no variant of it can be booked again.
+    await db.costumeModel.update({
+      where: { id: model.id },
+      data: { archivedAt: new Date() },
+    });
+    const modelArchived = await changeLine(input);
+    await db.costumeModel.update({
+      where: { id: model.id },
+      data: { archivedAt: null },
+    });
+
+    // The variant alone is archived.
+    await db.variant.update({
+      where: { id: variant.id },
+      data: { archivedAt: new Date() },
+    });
+    const variantArchived = await changeLine(input);
+
+    expect(modelArchived).toEqual({ status: "archived" });
+    expect(variantArchived).toEqual({ status: "archived" });
+    expect(await availableOf(variant.id)).toBe(4);
+    expect((await linesOf(reservation.id))[0]?.quantity).toBe(1);
+  });
+
+  test("raising is refused when the stock is short", async () => {
+    const coach = await createCoach(db);
+    const other = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    // Someone else holds the rest: only 1 piece is left.
+    await createReservation(db, other.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    await openBooking();
+
+    const result = await changeLine({
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 4,
+    });
+
+    expect(result).toEqual({ status: "short" });
+    expect(await availableOf(variant.id)).toBe(1);
+    expect((await linesOf(reservation.id))[0]?.quantity).toBe(2);
+    expect(await statusOf(reservation.id)).toBe("RESERVED");
+  });
+
+  test("a quantity the line already holds changes nothing, not even its date", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    await openBooking();
+
+    const result = await changeLine({
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 2,
+    });
+
+    expect(result).toEqual({ status: "unchanged" });
+    expect(await availableOf(variant.id)).toBe(3);
+    expect((await linesOf(reservation.id))[0]?.quantity).toBe(2);
+    const after = await db.reservation.findUniqueOrThrow({
+      where: { id: reservation.id },
+    });
+    // No change landed: the row's clock never moved either.
+    expect(after.updatedAt).toEqual(reservation.updatedAt);
+  });
+
+  test("a refused raise changes nothing on the reservation, not even its date", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    // A raise that lands moves the date; the refusals that follow must not,
+    // although each took the reservation's lock.
+    await openBooking();
+    const raised = await changeLine({
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 3,
+    });
+    const before = await db.reservation.findUniqueOrThrow({
+      where: { id: reservation.id },
+    });
+    // Past the millisecond the successful change wrote, so a refusal that
+    // wrongly stamped the row would show.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await db.bookingWindow.update({
+      where: { id: 1 },
+      data: { closedAt: new Date() },
+    });
+    const refused = await changeLine({
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 4,
+    });
+
+    expect(raised).toEqual({ status: "changed" });
+    expect(refused).toEqual({ status: "window-closed" });
+    const after = await db.reservation.findUniqueOrThrow({
+      where: { id: reservation.id },
+    });
+    expect(after.updatedAt).toEqual(before.updatedAt);
+    expect((await linesOf(reservation.id))[0]?.quantity).toBe(3);
+  });
+
+  test("another coach's reservation, or none, says not found; a line of another reservation is not one of this one's", async () => {
+    const coach = await createCoach(db);
+    const other = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 9 });
+    const own = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+    const someoneElses = await createReservation(db, other.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    const [otherLine] = await linesOf(someoneElses.id);
+    if (!otherLine) {
+      throw new Error("the other reservation needs a line");
+    }
+    const [ownLine] = await linesOf(own.id);
+    if (!ownLine) {
+      throw new Error("the own reservation needs a line");
+    }
+    await openBooking();
+
+    const results: ChangeMyLineResult[] = [
+      // The line exists, but not on this coach's reservation.
+      await changeLine({
+        coachId: coach.id,
+        reservationId: own.id,
+        lineId: otherLine.id,
+        quantity: 2,
+      }),
+      // A line that exists nowhere, on the coach's own reservation.
+      await changeLine({
+        coachId: coach.id,
+        reservationId: own.id,
+        lineId: randomUUID(),
+        quantity: 2,
+      }),
+      // The reservation exists, but it is not this coach's.
+      await changeLine({
+        coachId: coach.id,
+        reservationId: someoneElses.id,
+        lineId: otherLine.id,
+        quantity: 3,
+      }),
+      await changeLine({
+        coachId: coach.id,
+        reservationId: randomUUID(),
+        lineId: randomUUID(),
+        quantity: 2,
+      }),
+    ];
+
+    expect(results).toEqual([
+      { status: "line-not-found" },
+      { status: "line-not-found" },
+      { status: "not-found" },
+      { status: "not-found" },
+    ]);
+    expect(await availableOf(variant.id)).toBe(6);
+    expect((await linesOf(own.id))[0]?.quantity).toBe(1);
+    expect((await linesOf(someoneElses.id))[0]?.quantity).toBe(2);
+  });
+
+  test("a line already removed cannot change, and a change is refused once the reservation is no longer RESERVED", async () => {
+    const coach = await createCoach(db);
+    const first = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const second = await createVariant(db, { sizeValue: "M", totalQty: 5 });
+    // Two lines, so removing the first leaves the reservation RESERVED.
+    const reservation = await createReservation(db, coach.id, {
+      lines: [
+        { variantId: first.id, quantity: 2 },
+        { variantId: second.id, quantity: 1 },
+      ],
+    });
+    const lines = await linesOf(reservation.id);
+    const removedLine = lines.find(({ variantId }) => variantId === first.id);
+    if (!removedLine) {
+      throw new Error("the reservation needs its first line");
+    }
+    const input = {
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: removedLine.id,
+      quantity: 1,
+    };
+    await removeLine(input);
+
+    const removed = await changeLine(input);
+    await cancel({ coachId: coach.id, reservationId: reservation.id });
+    const cancelled = await changeLine(input);
+
+    expect(removed).toEqual({ status: "already-removed" });
+    expect(cancelled).toEqual({ status: "not-reserved" });
+    // The removal put its stock back; the changes added nothing. The second
+    // line's piece came back with the cancel.
+    expect(await availableOf(first.id)).toBe(5);
+    expect(await availableOf(second.id)).toBe(5);
+    expect(await statusOf(reservation.id)).toBe("CANCELLED");
   });
 });
 

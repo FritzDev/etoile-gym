@@ -561,3 +561,24 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
 - **Consequences**: a detail page has two links up, the section crumb and its own back link. Back
   links name their return (« Retour aux équipes », « Retour aux réservations ») instead of repeating
   the list's name, so the two never share an accessible name.
+
+## 062 — A reserved line is changed, not only removed
+
+- **Decision**: until checkout, each open line of a reserved reservation gets a « Modifier » action:
+  a dialog with a quantity stepper, « Enregistrer » and « Retirer la ligne ». Lowering the quantity
+  is allowed whatever the booking window says, like cancelling and removing. Raising it re-books the
+  difference under the same checks a confirmation makes, inside one transaction: booking open, the
+  team still the coach's own and active, the costume not archived, and within the stock. The
+  minimum is 1; removing the line, with its question and the cancellation of a last line, is
+  unchanged. This supersedes the removal-only part of 010, which offered a coach only removing a
+  line or cancelling the whole reservation.
+- **Why**: a team's needs change after the rush. Keeping fewer pieces meant removing the line and
+  booking a new one for the rest; keeping more meant a second reservation for the same team. Both
+  put stock back only to take it again, and a coach without the window left could not extend a set
+  at all.
+- **Consequences**: a new Server Action (`changeMyReservationLine`) validates the quantity with the
+  same schema as the form, locks the reservation row first (stock rule 6) and moves stock with
+  relative conditional updates, never a read written back (stock rule 2). A raise refused by any of
+  the confirmation's checks tells the coach which one failed and changes nothing, not even the
+  reservation's date. The history keeps the quantity's final value only: a change leaves no trace of
+  the earlier one.
