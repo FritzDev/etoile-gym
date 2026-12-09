@@ -947,7 +947,18 @@ test("deactivating signs the coach out, and reactivating needs a new link", asyn
   await setAccountState(page, "active");
   await (await findAccount(page, coach.email)).getByRole("link").click();
 
-  await expect(onScreen(page, "En attente d’activation")).toBeVisible();
+  // The list row shows the same status: wait for the account's own screen, so
+  // a row link whose click was lost cannot pass for the detail page (L13).
+  await expect(
+    main(page)
+      .getByRole("heading", { level: 1, name: coach.name })
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await expect(
+    main(page)
+      .getByRole("heading", { name: "Lien pour le mot de passe" })
+      .filter({ visible: true }),
+  ).toBeVisible();
   await coachPhone.goto("/sign-in");
   await fillSignIn(coachPhone, coach.email, coach.password);
   await expect(
