@@ -27,6 +27,15 @@ function ringOf(markup: string, index: number) {
   return markup.slice(start, markup.indexOf("</span>", start));
 }
 
+function labelOf(markup: string, index: number) {
+  const labels = [...markup.matchAll(/<label /g)];
+  const start = labels[index]?.index;
+  if (start === undefined) {
+    throw new Error(`no label at ${index}`);
+  }
+  return markup.slice(start, markup.indexOf(">", start));
+}
+
 describe("TeamPicker", () => {
   it("centres the chosen team's dot in its ring from lg", () => {
     const markup = render("a");
@@ -43,11 +52,19 @@ describe("TeamPicker", () => {
     const ring = ringOf(markup, 0);
 
     expect(ring).toContain("hidden");
+    expect(ring).toContain("lg:flex");
     expect(ring).not.toContain("data-team-dot");
     expect(markup.match(/type="radio"/g)).toHaveLength(2);
     expect(markup).toContain('value="a"');
     expect(markup).toContain("Poussines");
     expect(markup).toContain("Benjamins");
+
+    const chosen = render("a");
+    expect(labelOf(chosen, 0)).toContain("min-h-11");
+    expect(labelOf(chosen, 1)).toContain("min-h-11");
+    expect(labelOf(chosen, 0)).toContain("bg-primary");
+    expect(labelOf(chosen, 0)).toContain("text-primary-foreground");
+    expect(labelOf(chosen, 1)).not.toContain("bg-primary");
   });
 
   it("draws the dot only on the chosen team", () => {
