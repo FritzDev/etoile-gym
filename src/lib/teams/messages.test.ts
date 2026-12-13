@@ -33,6 +33,7 @@ describe("the words of the team screens", () => {
     expect(teamDeactivatedMessage).toContain("n’est plus proposée");
     expect(teamDeactivatedMessage).toContain("réservations déjà faites");
     expect(teamReactivatedMessage).toContain("coachs rattachés");
+    expect(teamReactivatedMessage).toContain("de nouveau la choisir");
   });
 
   test("linking and unlinking say what happened, and what unlink keeps", () => {

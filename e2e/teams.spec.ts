@@ -638,13 +638,46 @@ test("a team screen's back link keeps the teams list it came from", async ({
   accounts,
 }) => {
   const token = randomUUID().slice(0, 8);
+  const coach = await accounts.newUser();
   const names = Array.from(
     { length: 25 },
     (_, index) =>
       `Pagination équipe ${String(index + 1).padStart(2, "0")} ${token}`,
   );
-  for (const name of names) {
+  const last = names[names.length - 1];
+  for (const name of names.slice(0, -1)) {
     await accounts.newTeam({ name });
+  }
+  const team = await accounts.newTeam({ name: last, coachIds: [coach.id] });
+  // The last team gets a second page of reservations: loading it writes the
+  // team screen's address, which must keep the list it came from.
+  const model = await accounts.client.costumeModel.create({
+    data: { name: `Tutus équipe ${token}`, category: "BOTTOM" },
+  });
+  const variant = await accounts.client.variant.create({
+    data: {
+      costumeModelId: model.id,
+      sizeValue: "7",
+      sizeType: "AGE",
+      sortOrder: 0,
+      totalQty: 21,
+      availableQty: 21,
+    },
+  });
+  for (let index = 0; index < 21; index += 1) {
+    await accounts.client.reservation.create({
+      data: {
+        coachId: coach.id,
+        teamId: team.id,
+        teamName: team.name,
+        submissionId: randomUUID(),
+        confirmationResult: {},
+        createdAt: new Date(
+          Date.parse("2026-05-01T10:00:00Z") + index * 60_000,
+        ),
+        lines: { create: [{ variantId: variant.id, quantity: 1 }] },
+      },
+    });
   }
   await signIn(page, await accounts.newUser({ role: "ADMIN" }));
 
@@ -655,13 +688,22 @@ test("a team screen's back link keeps the teams list it came from", async ({
     .getByRole("link", { name: "Voir plus" })
     .scrollIntoViewIfNeeded();
   await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
-  const last = names[names.length - 1];
+  const from = `${new URL(page.url()).pathname}${new URL(page.url()).search}`;
   await teamRow(page, last).getByRole("link", { name: last }).click();
   await expect(heading(page, last)).toBeVisible();
 
   // The team screen has no search of its coaches, so the address keeps only
   // the list it came from (docs/DECISIONS.md, 064).
   await expect(main(page).getByRole("searchbox")).toHaveCount(0);
+  await expect(new URL(page.url()).searchParams.get("from")).toBe(from);
+
+  // A further page of the team's reservations writes the address: the list it
+  // came from is still there, so « Retour aux équipes » restores its filters
+  // and loaded pages (docs/DECISIONS.md, 044 and 064). Scrolling is what loads
+  // the next page, as L42 records.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect.poll(() => new URL(page.url()).searchParams.get("pr")).toBe("2");
+  await expect(new URL(page.url()).searchParams.get("from")).toBe(from);
 
   // The trail also links « Équipes »: the back link names itself as a return.
   await main(page).getByRole("link", { name: "Retour aux équipes" }).click();
