@@ -62,13 +62,17 @@ export function TeamPicker({
               />
               <span
                 aria-hidden="true"
+                data-team-ring
                 className={cn(
-                  "hidden size-4 shrink-0 rounded-full border-2 lg:block",
+                  "hidden size-4 shrink-0 items-center justify-center rounded-full border-2 lg:flex",
                   selected ? "border-primary" : "border-status-neutral-border",
                 )}
               >
                 {selected ? (
-                  <span className="block size-2 rounded-full bg-primary" />
+                  <span
+                    data-team-dot
+                    className="size-2 shrink-0 rounded-full bg-primary"
+                  />
                 ) : null}
               </span>
               <span className="min-w-0 break-words text-center">
