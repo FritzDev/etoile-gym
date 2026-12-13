@@ -7,7 +7,7 @@ import { ManageCrumb } from "@/components/shell/manage-crumb";
 import { requireAccess } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
 import { safeListHref } from "@/lib/core/list-url";
-import { parseListSearch, parsePageNumber } from "@/lib/core/pagination";
+import { parsePageNumber } from "@/lib/core/pagination";
 import { readAdminReservationsPages } from "@/lib/reservations/admin-reservations";
 import { teamIdSchema } from "@/lib/teams/team-schemas";
 import {
@@ -42,9 +42,6 @@ async function Team({
     notFound();
   }
   const query = await searchParams;
-  // The same trim and length limit as every other list, so the page and the
-  // action that loads the next one agree on the term.
-  const term = parseListSearch(query.q);
   const team = await findTeamSummary(db, id.data);
   if (!team) {
     notFound();
@@ -55,7 +52,7 @@ async function Team({
   const pageCount = parsePageNumber(query.p);
   const reservationPageCount = parsePageNumber(query.pr);
   const [page, reservations] = await Promise.all([
-    readTeamAccountsPages(db, { teamId: team.id, search: term }, pageCount),
+    readTeamAccountsPages(db, { teamId: team.id }, pageCount),
     // The team's reservations, most recent first: the existing
     // Reservation_list_team_created_idx serves this order
     // (docs/DECISIONS.md, 044 and 048).
@@ -81,7 +78,6 @@ async function Team({
         initialAccounts={page.items}
         initialNextCursor={page.nextCursor}
         loadedPages={page.pages}
-        search={term}
         from={fromParam}
         accounts={accounts}
         initialReservations={reservations.items}

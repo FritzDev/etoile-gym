@@ -602,3 +602,23 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
   count; `TeamSummary.accounts` and the unused non-paginated `listTeams` are gone. The boards remain
   the reference for the team screen itself. Tests that drove the inline form or the active row's
   menu now create from the new page and act from the team screen.
+
+## 064 — A team's attached people are its coaches, and the list has no search
+
+- **Decision**: the team screens and their messages call the people attached to a team its
+  « coachs »: « Coachs rattachés », « Rattacher un coach », « Retirer un coach », the counts, the
+  empty states and the confirmations. An admin is still attached from the same picker and counts as
+  one of the team's coaches in this wording. The attached list no longer has a search field or a `q`
+  parameter: its server-side conditions, the filters of `loadTeamAccountsPage` and their tests are
+  gone, while its pagination stays. The combobox that attaches a coach keeps its search on name and
+  e-mail. This supersedes the sentence of 049 that called the linked accounts « comptes », and the
+  team's line of 048 that gave the list a search on name and e-mail.
+- **Why**: a team has few coaches, so the search had almost nothing to narrow, and the field took the
+  first row of the section above the list. The picker already searches when an admin needs to find
+  an account that is not attached yet. Calling the attached people « comptes » hid the question the
+  screen answers, who coaches this team.
+- **Consequences**: an address that still carries `q`, from a bookmark or a back link, opens the
+  team with its full first page; nothing reads the parameter. The code keeps `account` where it
+  names the account itself (`Team.coaches`, `TeamAccount`, `linkAccount`, `unlinkAccount`), because
+  what is attached is an account; only the wording of the screens says coach. Admins keep the same
+  link and unlink rules, the same refusals and the same toast for each action.

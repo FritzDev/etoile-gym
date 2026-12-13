@@ -144,9 +144,9 @@ function EmptyState({ active }: { active: boolean }) {
 
 function accountCountLabel(count: number) {
   if (count === 0) {
-    return "Aucun compte rattaché.";
+    return "Aucun coach rattaché.";
   }
-  return `${count} compte${count > 1 ? "s" : ""} rattaché${count > 1 ? "s" : ""}.`;
+  return `${count} coach${count > 1 ? "s" : ""} rattaché${count > 1 ? "s" : ""}.`;
 }
 
 function TeamRow({ team, from }: { team: TeamSummary; from: string }) {

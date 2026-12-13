@@ -221,20 +221,10 @@ type AccountIdRow = { id: string; sortKey: string };
 async function readTeamAccountIdRows(
   client: Client,
   teamId: string,
-  search: string,
   cursor: PageCursor | null,
   take: number,
 ) {
   const conditions: Prisma.Sql[] = [Prisma.sql`ct."A" = ${teamId}`];
-  if (search !== "") {
-    conditions.push(Prisma.sql`(
-      strpos(
-        public."catalogue_name_key"(u."name"),
-        public."catalogue_name_key"(${search})
-      ) > 0
-      OR strpos(lower(u."email"), lower(${search})) > 0
-    )`);
-  }
   if (cursor !== null) {
     const key = String(cursor.key[0] ?? "");
     conditions.push(Prisma.sql`(
@@ -256,16 +246,12 @@ async function readTeamAccountIdRows(
 }
 
 // The accounts linked to a team, one page at a time. A deactivated account
-// stays linked until an admin removes it (docs/DECISIONS.md, 047).
+// stays linked until an admin removes it (docs/DECISIONS.md, 047). The list has
+// no search: a team has few coaches, and the picker that attaches one keeps its
+// own (docs/DECISIONS.md, 064).
 export async function readTeamAccountsPages(
   client: Client,
-  {
-    teamId,
-    search,
-  }: {
-    teamId: string;
-    search: string;
-  },
+  { teamId }: { teamId: string },
   pageCount = 1,
   cursor: PageCursor | null = null,
   pageSize: number = defaultPageSize,
@@ -274,7 +260,6 @@ export async function readTeamAccountsPages(
   const ids = await readTeamAccountIdRows(
     client,
     teamId,
-    search,
     cursor,
     readLimit(take),
   );

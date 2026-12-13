@@ -785,7 +785,7 @@ describe("the teams list pages", () => {
 });
 
 describe("a team's coaches pages", () => {
-  test("reads two members at a time, searches, and keeps a deactivated one", async () => {
+  test("reads two members at a time, in name order, and keeps a deactivated one", async () => {
     const team = await createTeam(db, { name: "Poussines tests" });
     const coach = (name: string, deactivated = false) =>
       db.user.create({
@@ -803,7 +803,7 @@ describe("a team's coaches pages", () => {
 
     const first = await readTeamAccountsPages(
       db,
-      { teamId: team.id, search: "" },
+      { teamId: team.id },
       1,
       null,
       2,
@@ -812,7 +812,7 @@ describe("a team's coaches pages", () => {
     const cursor = decodePageCursor(first.nextCursor, 1);
     const second = await readTeamAccountsPages(
       db,
-      { teamId: team.id, search: "" },
+      { teamId: team.id },
       1,
       cursor,
       2,
@@ -820,13 +820,23 @@ describe("a team's coaches pages", () => {
     expect(second.items.map(({ name }) => name)).toEqual(["Élodie", "Zoé"]);
     expect(second.items.some(({ deactivated }) => deactivated)).toBe(false);
 
-    const search = await readTeamAccountsPages(db, {
-      teamId: team.id,
-      search: "bruno",
-    });
+    // The list has no search: the two pages hold every linked account,
+    // deactivated ones included (docs/DECISIONS.md, 064).
+    const every = await readTeamAccountsPages(
+      db,
+      { teamId: team.id },
+      2,
+      null,
+      2,
+    );
     expect(
-      search.items.map(({ name, deactivated }) => ({ name, deactivated })),
-    ).toEqual([{ name: "Bruno", deactivated: true }]);
+      every.items.map(({ name, deactivated }) => ({ name, deactivated })),
+    ).toEqual([
+      { name: "Alpha", deactivated: false },
+      { name: "Bruno", deactivated: true },
+      { name: "Élodie", deactivated: false },
+      { name: "Zoé", deactivated: false },
+    ]);
     expect(await findTeamSummary(db, team.id)).toMatchObject({
       id: team.id,
       name: "Poussines tests",
