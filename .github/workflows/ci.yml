@@ -158,9 +158,12 @@ jobs:
     # 7m28s, against 18m23s of tests in the single job before. The cap covers
     # those, the build, and Playwright's system dependencies, which apt installs
     # on every run even when the browser cache hits. A normal install takes about
-    # 30 seconds, but on a slow mirror it has taken 25 minutes: leave room for
-    # both.
-    timeout-minutes: 45
+    # 30 seconds; a mirror that stalls has spent 25 minutes, then 44 of 45
+    # minutes on #161, and then all 60 on two shards. The install now uses only
+    # the mirrors that are not region-bound, fails over instead of waiting on
+    # one, and caches what it downloads, so the cap leaves a slow but working
+    # mirror the room to finish.
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:18
@@ -246,7 +249,58 @@ jobs:
         with:
           path: .next/cache
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-      - run: pnpm exec playwright install --with-deps chromium webkit
+      # apt fetches 138 MB of WebKit's system libraries on every run, even when
+      # the browser cache hits. The runner image points apt at the mirror nearest
+      # its cloud (configure-apt-sources.sh), and on #161 the runners whose first
+      # mirror was an AWS EC2 one crawled at up to 30 seconds a package: two
+      # shards spent their whole cap there while the same download took 2
+      # seconds for the others. Use only the mirrors that are not region-bound,
+      # and keep what apt downloads, so a bad mirror cannot cost the run.
+      - name: Restore apt packages
+        id: apt-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.apt-archives
+          key: apt-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Playwright browsers and system dependencies
+        run: |
+          printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3\n' \
+            https://archive.ubuntu.com/ubuntu/ \
+            http://azure.archive.ubuntu.com/ubuntu/ \
+            https://security.ubuntu.com/ubuntu/ \
+            | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+          sudo tee /etc/apt/apt.conf.d/99-ci >/dev/null <<EOF
+          Dir::Cache::archives "$HOME/.apt-archives";
+          Acquire::Retries "2";
+          Acquire::Retries::Delay "false";
+          Acquire::http::Timeout "30";
+          Acquire::https::Timeout "30";
+          Acquire::Languages "none";
+          EOF
+          mkdir -p "$HOME/.apt-archives/partial"
+          # apt 2.8 keeps waiting on a mirror in that list instead of using the
+          # next one while the retry delay is on, and a mirror that resets
+          # mid-download fails the install even though the next attempt finds a
+          # healthy server: retry the install itself too.
+          installed=false
+          for attempt in 1 2 3; do
+            if pnpm exec playwright install --with-deps chromium webkit; then
+              installed=true
+              break
+            fi
+            echo "::warning::Installing Playwright's system dependencies failed (attempt $attempt)."
+          done
+          # apt leaves `lock` (root:root 0640) and `partial` (_apt:root 0700)
+          # beside the packages, and the cache step tars this directory as the
+          # runner user: drop them, or the save fails and nothing is ever cached.
+          sudo rm -rf "$HOME/.apt-archives/partial" "$HOME/.apt-archives/lock"
+          [ "$installed" = true ] || exit 1
+      - name: Save apt packages
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/dev' && matrix.shard == 1 && steps.apt-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.apt-archives
+          key: apt-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Save Playwright browsers
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.ref == 'refs/heads/dev' && matrix.shard == 1 && steps.playwright-cache.outputs.cache-hit != 'true'

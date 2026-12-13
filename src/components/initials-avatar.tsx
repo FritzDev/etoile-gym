@@ -1,9 +1,8 @@
 import { cn } from "cn";
 import { initialsFor } from "@/lib/core/people";
 
-// A person's initials, as the boards of the account screens show them. The
-// name itself is read from the person summary; this is a decorative aid.
-export function AccountAvatar({
+// A name's initials in a round avatar: a decorative aid beside the name itself.
+export function InitialsAvatar({
   name,
   className,
 }: {
