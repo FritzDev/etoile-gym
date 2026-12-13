@@ -9,7 +9,6 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldError, FormError } from "@/components/form-message";
 import { Hint } from "@/components/hint";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
-import { ListFilterForm } from "@/components/list-filter-form";
 import { PersonSummary } from "@/components/person-summary";
 import { ReservationStatusBadge } from "@/components/reservation-status-badge";
 import { StatusBadge } from "@/components/status-badge";
@@ -63,15 +62,14 @@ type TeamHeader = Omit<TeamDetail, "accounts">;
 
 const base = "/portal/manage/teams";
 
-// The team's own screen: its accounts, who books for it, everything it booked,
-// and its state (docs/DECISIONS.md, 047 and 049).
+// The team's own screen: its coaches, who book for it, everything it booked,
+// and its state (docs/DECISIONS.md, 047, 049 and 064).
 export function TeamDetailScreen({
   team,
   listKey,
   initialAccounts,
   initialNextCursor,
   loadedPages,
-  search,
   from,
   accounts,
   initialReservations,
@@ -85,9 +83,8 @@ export function TeamDetailScreen({
   initialAccounts: TeamAccount[];
   initialNextCursor: string | null;
   loadedPages: number;
-  search: string;
-  // The teams list this screen was opened from, kept through a search and a
-  // page so the back link still restores its filters and loaded pages.
+  // The teams list this screen was opened from, kept through a page so the
+  // back link still restores its filters and loaded pages.
   from?: string;
   accounts: TeamAccountOption[];
   initialReservations: AdminReservation[];
@@ -104,7 +101,6 @@ export function TeamDetailScreen({
         initialAccounts={initialAccounts}
         initialNextCursor={initialNextCursor}
         loadedPages={loadedPages}
-        search={search}
         from={from}
         accounts={accounts}
         initialReservations={initialReservations}
@@ -120,7 +116,6 @@ function TeamDetailLists({
   initialAccounts,
   initialNextCursor,
   loadedPages,
-  search,
   from,
   accounts,
   initialReservations,
@@ -131,18 +126,17 @@ function TeamDetailLists({
   initialAccounts: TeamAccount[];
   initialNextCursor: string | null;
   loadedPages: number;
-  search: string;
   from?: string;
   accounts: TeamAccountOption[];
   initialReservations: AdminReservation[];
   initialReservationsNextCursor: string | null;
   loadedReservationPages: number;
 }) {
-  // Each list keeps its own page count: `p` for the accounts, `pr` for the
+  // Each list keeps its own page count: `p` for the coaches, `pr` for the
   // reservations (docs/DECISIONS.md, 048). A client load writes the address with
   // the other list's page count as this render received it.
   const path = `${base}/${team.id}`;
-  const shared = { q: search || undefined, from };
+  const shared = { from };
   // The address a client load writes names the other list's page count too, so
   // a reload restores both lists. A ref carries the live count: the two lists
   // are read side by side and cannot see each other's state at render time.
@@ -177,7 +171,7 @@ function TeamDetailLists({
     loadPage: (cursor) =>
       loadTeamAccountsPage({
         cursor,
-        filters: { teamId: team.id, search },
+        filters: { teamId: team.id },
       }),
     pageHref: (page) =>
       listHref(
@@ -191,8 +185,8 @@ function TeamDetailLists({
         },
         page,
       ),
-    storageKey: `team-accounts:${team.id}:${search}`,
-    failedMessage: "La suite des comptes n’a pas pu se charger.",
+    storageKey: `team-accounts:${team.id}`,
+    failedMessage: "La suite des coachs n’a pas pu se charger.",
   });
   accountPagesRef.current = accountsList.pages;
   reservationPagesRef.current = reservationsList.pages;
@@ -222,36 +216,16 @@ function TeamDetailLists({
       <section className="grid gap-3 rounded-2xl border border-border bg-card p-4 lg:p-5">
         <div className="flex items-baseline gap-1.5">
           <h2 className="font-heading text-[17px] font-semibold text-primary">
-            Comptes rattachés
+            Coachs rattachés
           </h2>
           <span className="text-sm text-muted-foreground">
             · {team.accountCount}
           </span>
         </div>
 
-        <ListFilterForm
-          key={search}
-          action={`${base}/${team.id}`}
-          search={search}
-          searchLabel="Rechercher un compte"
-          searchPlaceholder="Nom ou adresse e-mail"
-          // A search only replaces the account filters, so it keeps the
-          // reservations on the page they show (docs/DECISIONS.md, 048).
-          preserve={{
-            from,
-            pr:
-              reservationsList.pages > 1
-                ? String(reservationsList.pages)
-                : undefined,
-          }}
-          active={search !== ""}
-        />
-
         {accountsList.items.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            {search === ""
-              ? "Aucun compte rattaché pour l’instant."
-              : "Aucun compte ne correspond à cette recherche."}
+            Aucun coach rattaché pour l’instant.
           </p>
         ) : (
           <ul className="grid gap-2" aria-live="polite">
@@ -267,7 +241,7 @@ function TeamDetailLists({
 
         {team.deactivated ? (
           <Hint tone="warning">
-            Cette équipe est désactivée. Réactivez-la pour rattacher un compte.
+            Cette équipe est désactivée. Réactivez-la pour rattacher un coach.
           </Hint>
         ) : (
           <AddAccount
@@ -278,7 +252,7 @@ function TeamDetailLists({
         )}
 
         <p className="text-[13px] leading-relaxed text-muted-foreground">
-          Un compte rattaché réserve pour cette équipe. Le retirer ne touche pas
+          Un coach rattaché réserve pour cette équipe. Le retirer ne touche pas
           aux réservations déjà faites.
         </p>
       </section>
@@ -295,7 +269,7 @@ function TeamDetailLists({
 
         <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-3 border-b border-border pb-2 text-xs font-semibold text-muted-foreground lg:grid">
           <span>Costume</span>
-          <span>Compte</span>
+          <span>Coach</span>
           <span>Date</span>
           <span>Statut</span>
         </div>
@@ -433,7 +407,7 @@ function TeamHeaderBlock({ team }: { team: TeamHeader }) {
 
   const nameId = `${id}name`;
   const nameErrorId = `${nameId}-error`;
-  const countLabel = `${team.accountCount} compte${
+  const countLabel = `${team.accountCount} coach${
     team.accountCount > 1 ? "s" : ""
   }${
     team.deactivatedAccountCount > 0
@@ -618,7 +592,7 @@ function AccountRow({
         </span>
         {account.deactivated ? (
           <StatusBadge tone="neutral" className="self-start">
-            Compte désactivé
+            Coach désactivé
           </StatusBadge>
         ) : null}
       </div>
@@ -636,11 +610,11 @@ function AccountRow({
 
       <ConfirmDialog
         open={confirming}
-        title="Retirer ce compte de l’équipe ?"
-        message="Ce compte ne pourra plus réserver pour cette équipe. Les réservations déjà faites restent inchangées."
+        title="Retirer ce coach de l’équipe ?"
+        message="Ce coach ne pourra plus réserver pour cette équipe. Les réservations déjà faites restent inchangées."
         subject={account.name}
         detail={`${account.email} · ${roleLabels[account.role]}`}
-        confirmLabel="Retirer le compte"
+        confirmLabel="Retirer le coach"
         tone="danger"
         pending={pending}
         onConfirm={() => void unlink()}
@@ -708,15 +682,15 @@ function AddAccount({
   if (accounts.length === 0) {
     return (
       <div className="grid gap-2">
-        <p className="text-sm font-medium">Rattacher un compte</p>
-        <Hint>Aucun compte actif ne peut être rattaché pour l’instant.</Hint>
+        <p className="text-sm font-medium">Rattacher un coach</p>
+        <Hint>Aucun coach à rattacher pour l’instant.</Hint>
       </div>
     );
   }
 
   return (
     <div className="grid gap-2">
-      <Label htmlFor={id}>Rattacher un compte</Label>
+      <Label htmlFor={id}>Rattacher un coach</Label>
       <Combobox.Root<TeamAccountOption>
         items={accounts}
         value={null}
@@ -746,7 +720,7 @@ function AddAccount({
             className="h-11 w-full min-w-0 rounded-lg border border-input bg-transparent pr-11 pl-3 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50"
           />
           <Combobox.Trigger
-            aria-label="Afficher les comptes"
+            aria-label="Afficher les coachs"
             disabled={!hydrated || pending}
             className="absolute top-0 right-0 flex h-11 w-11 items-center justify-center rounded-r-lg text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
           >
@@ -767,7 +741,7 @@ function AddAccount({
             <Combobox.Popup className="z-50 max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
               <Combobox.Empty>
                 <p className="p-3 text-sm text-muted-foreground">
-                  Aucun compte trouvé.
+                  Aucun coach trouvé.
                 </p>
               </Combobox.Empty>
               <Combobox.List className="outline-none">

@@ -144,7 +144,7 @@ export async function loadTeamAccountsPage(
   const parsed = z
     .object({
       cursor: cursorSchema,
-      filters: z.object({ teamId: uuidSchema, search: searchSchema }),
+      filters: z.object({ teamId: uuidSchema }),
     })
     .safeParse(input);
   if (!parsed.success) {

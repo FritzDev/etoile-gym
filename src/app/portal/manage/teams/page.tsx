@@ -30,7 +30,7 @@ export default function TeamsPage({
             Équipes
           </h1>
           <p className="hidden text-sm text-muted-foreground lg:block">
-            Un compte ne peut réserver que pour les équipes qui lui sont
+            Un coach ne peut réserver que pour les équipes qui lui sont
             rattachées.
           </p>
         </div>

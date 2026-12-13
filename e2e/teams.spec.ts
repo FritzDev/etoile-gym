@@ -319,7 +319,7 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
   await expect(
     toast(
       page,
-      "Équipe réactivée. Les comptes rattachés peuvent de nouveau la choisir.",
+      "Équipe réactivée. Les coachs rattachés peuvent de nouveau la choisir.",
     ).last(),
   ).toBeVisible();
   // Reactivating keeps the filter: the row leaves the deactivated list.
@@ -331,7 +331,7 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
 
   // Link the renamed team to the coach, from the team's own screen.
   await openTeam(page, renamed);
-  const search = page.getByRole("combobox", { name: "Rattacher un compte" });
+  const search = page.getByRole("combobox", { name: "Rattacher un coach" });
   await search.click();
   await search.fill(coach.email);
   await page
@@ -339,7 +339,7 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
     .filter({ hasText: coach.email })
     .filter({ visible: true })
     .click();
-  await expect(toast(page, "Compte rattaché à l’équipe.").last()).toBeVisible();
+  await expect(toast(page, "Coach rattaché à l’équipe.").last()).toBeVisible();
   const linked = main(page).locator(`[data-team-account="${coach.id}"]`);
   await expect(linked).toBeVisible();
   await expect(linked).toContainText(coach.email);
@@ -381,11 +381,11 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
     .locator(`[data-team-account="${coach.id}"]`)
     .getByRole("button", { name: `Retirer ${coach.name} de l’équipe` })
     .click();
-  await dialog(page).getByRole("button", { name: "Retirer le compte" }).click();
+  await dialog(page).getByRole("button", { name: "Retirer le coach" }).click();
   await expect(
     toast(
       page,
-      "Compte retiré de l’équipe. Les réservations déjà faites restent inchangées.",
+      "Coach retiré de l’équipe. Les réservations déjà faites restent inchangées.",
     ).last(),
   ).toBeVisible();
   await expect(
@@ -454,6 +454,17 @@ test("an admin linked to a team books for it like a coach", async ({
     main(page).locator("[data-reservation]").filter({ hasText: teamName }),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
+
+  // An admin attached to a team is one of its coaches in the screen's wording
+  // (docs/DECISIONS.md, 049 and 064).
+  await page.goto(`/portal/manage/teams/${team.id}`);
+  await expect(heading(page, teamName)).toBeVisible();
+  await expect(
+    main(page).getByText("1 coach · 1 réservation", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("heading", { name: "Coachs rattachés" }),
+  ).toBeVisible();
 });
 
 test("the team's search offers every active account who is not linked, even one waiting for activation", async ({
@@ -483,7 +494,7 @@ test("the team's search offers every active account who is not linked, even one 
   await signIn(page, admin);
   await page.goto(`/portal/manage/teams/${team.id}`);
   await expect(heading(page, team.name)).toBeVisible();
-  const search = page.getByRole("combobox", { name: "Rattacher un compte" });
+  const search = page.getByRole("combobox", { name: "Rattacher un coach" });
 
   await search.click();
   await search.fill(linked.email);
@@ -622,7 +633,7 @@ test("a team deactivated while the basket holds it refuses the confirmation", as
   ).toBe(5);
 });
 
-test("a team's coach search keeps the teams list it came from", async ({
+test("a team screen's back link keeps the teams list it came from", async ({
   page,
   accounts,
 }) => {
@@ -648,10 +659,9 @@ test("a team's coach search keeps the teams list it came from", async ({
   await teamRow(page, last).getByRole("link", { name: last }).click();
   await expect(heading(page, last)).toBeVisible();
 
-  // Searching the team's coaches must not drop the list it came from.
-  await page.locator("input[name='q']").filter({ visible: true }).fill("a");
-  await main(page).getByRole("button", { name: "Rechercher" }).click();
-  await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("a");
+  // The team screen has no search of its coaches, so the address keeps only
+  // the list it came from (docs/DECISIONS.md, 064).
+  await expect(main(page).getByRole("searchbox")).toHaveCount(0);
 
   // The trail also links « Équipes »: the back link names itself as a return.
   await main(page).getByRole("link", { name: "Retour aux équipes" }).click();
@@ -718,21 +728,11 @@ test("a team's reservations are read newest first, by pages, and open the reserv
     newest.id,
   );
 
-  // The second page restores both lists: the accounts stay on their page and
+  // The second page restores both lists: the coaches stay on their page and
   // the reservations keep their own count in `pr` (docs/DECISIONS.md, 044).
   // Scrolling to the end is what loads the next page: a click on « Voir plus »
   // would race the skeleton that the load itself puts over the link (L42).
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  await expect.poll(() => new URL(page.url()).searchParams.get("pr")).toBe("2");
-  await expect(rows).toHaveCount(22);
-
-  // Searching the team's accounts keeps the reservations where they are.
-  const accountSearch = main(page).getByLabel("Rechercher un compte");
-  await accountSearch.fill(coach.email);
-  await main(page).getByRole("button", { name: "Rechercher" }).click();
-  await expect
-    .poll(() => new URL(page.url()).searchParams.get("q"))
-    .toBe(coach.email);
   await expect.poll(() => new URL(page.url()).searchParams.get("pr")).toBe("2");
   await expect(rows).toHaveCount(22);
 
@@ -843,7 +843,7 @@ test("an admin renames, deactivates and reactivates a team from its own screen",
   // link explicitly, so the two numbers one click apart cannot mislead.
   const card = await findTeam(page, name);
   await expect(
-    card.getByText("1 compte rattaché.", { exact: true }),
+    card.getByText("1 coach rattaché.", { exact: true }),
   ).toBeVisible();
   await card.getByRole("link", { name }).click();
   await expect(heading(page, name)).toBeVisible();
@@ -851,17 +851,23 @@ test("an admin renames, deactivates and reactivates a team from its own screen",
   // The header names the team's state and counts what the two sections list.
   await expect(main(page).getByText("Active", { exact: true })).toBeVisible();
   await expect(
-    main(page).getByText("2 comptes dont 1 désactivé · 1 réservation", {
+    main(page).getByText("2 coachs dont 1 désactivé · 1 réservation", {
       exact: true,
     }),
   ).toBeVisible();
   await expect(
-    main(page).getByRole("heading", { name: "Comptes rattachés" }),
+    main(page).getByRole("heading", { name: "Coachs rattachés" }),
+  ).toBeVisible();
+  // The attached list has no search of its own: the picker below is the only
+  // place that looks a coach up (docs/DECISIONS.md, 064).
+  await expect(main(page).getByRole("searchbox")).toHaveCount(0);
+  await expect(
+    main(page).getByRole("combobox", { name: "Rattacher un coach" }),
   ).toBeVisible();
   await expect(main(page).locator("[data-team-account]")).toHaveCount(2);
   await expect(
     main(page).locator(`[data-team-account="${gone.id}"]`),
-  ).toContainText("Compte désactivé");
+  ).toContainText("Coach désactivé");
   await expect(
     main(page).getByRole("heading", { name: "Réservations de l’équipe" }),
   ).toBeVisible();
@@ -901,15 +907,15 @@ test("an admin renames, deactivates and reactivates a team from its own screen",
   ).toBeVisible();
   await expect(
     main(page).getByText(
-      "Cette équipe est désactivée. Réactivez-la pour rattacher un compte.",
+      "Cette équipe est désactivée. Réactivez-la pour rattacher un coach.",
       { exact: true },
     ),
   ).toBeVisible();
   await expect(
-    page.getByRole("combobox", { name: "Rattacher un compte" }),
+    page.getByRole("combobox", { name: "Rattacher un coach" }),
   ).toHaveCount(0);
   await expect(
-    main(page).getByText("2 comptes dont 1 désactivé · 1 réservation", {
+    main(page).getByText("2 coachs dont 1 désactivé · 1 réservation", {
       exact: true,
     }),
   ).toBeVisible();
@@ -920,12 +926,12 @@ test("an admin renames, deactivates and reactivates a team from its own screen",
   await expect(
     toast(
       page,
-      "Équipe réactivée. Les comptes rattachés peuvent de nouveau la choisir.",
+      "Équipe réactivée. Les coachs rattachés peuvent de nouveau la choisir.",
     ).last(),
   ).toBeVisible();
   await expect(main(page).getByText("Active", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("combobox", { name: "Rattacher un compte" }),
+    page.getByRole("combobox", { name: "Rattacher un coach" }),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
 });

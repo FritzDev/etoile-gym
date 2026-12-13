@@ -68,7 +68,7 @@ const adminLoads = [
   [
     "loadTeamAccountsPage",
     actions.loadTeamAccountsPage,
-    { cursor: start, filters: { teamId: randomUUID(), search: "" } },
+    { cursor: start, filters: { teamId: randomUUID() } },
   ],
   [
     "loadColoursPage",
