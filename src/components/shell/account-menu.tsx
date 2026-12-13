@@ -1,7 +1,12 @@
 "use client";
 
 import { cn } from "cn";
-import { CalendarDaysIcon, SettingsIcon, XIcon } from "lucide-react";
+import {
+  CalendarDaysIcon,
+  CircleHelpIcon,
+  SettingsIcon,
+  XIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -16,6 +21,7 @@ import {
 import type { Role } from "@/generated/prisma/enums";
 import {
   accountMenuItemsFor,
+  guideMenuItem,
   type NavItem,
   roleLabels,
 } from "@/lib/core/navigation";
@@ -32,6 +38,7 @@ export type AccountUser = {
 const icons: Record<string, typeof CalendarDaysIcon> = {
   "/portal/manage": SettingsIcon,
   "/portal/reservations": CalendarDaysIcon,
+  [guideMenuItem.href]: CircleHelpIcon,
 };
 
 // The avatar that opens the account menu: a bottom sheet on a phone, a
@@ -51,6 +58,7 @@ export function AccountMenu({
   const entries: NavItem[] = [
     ...accountMenuItemsFor(user.role),
     { href: "/portal/reservations", label: "Mes réservations" },
+    guideMenuItem,
   ];
   // A link chosen here also leaves the menu: the page behind must not stay
   // inert under its open dialog.

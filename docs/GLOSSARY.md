@@ -132,6 +132,7 @@ helps tell statuses apart (`docs/DECISIONS.md` → 041).
 | categories (admin, `/portal/manage/categories`) | Catégories |
 | new category (`/portal/manage/categories/new`) | Ajouter une catégorie |
 | category (admin, `/portal/manage/categories/[id]`) | Catégorie |
+| user guide (`/portal/guide`) | Guide d’utilisation (in the account menu) |
 
 The management hub (`/portal/manage`) groups its pages into the same three sections as the Gestion
 side menu: **Pilotage** (dashboard, reservations, booking window, missing or damaged), **Catalogue**
