@@ -808,3 +808,243 @@ test("a size added in another tab appears on the open basket and survives an edi
   ).toHaveValue("2");
   await otherTab.close();
 });
+
+test("a stale team list does not make two open basket tabs rewrite each other", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Foulards du gala ${token}`;
+  const teamName = `Poussines — équipes ${token}`;
+  const otherTeamName = `Poussines — autre ${token}`;
+  const label = "6 ans";
+  const coach = await accounts.newUser({ role: "COACH" });
+  const firstTeam = await accounts.newTeam({
+    name: teamName,
+    coachIds: [coach.id],
+  });
+  await openBookingWindow(accounts);
+  const { model } = await createModel(accounts, modelName, [
+    { label, sizeValue: "6", totalQty: 5, availableQty: 5 },
+  ]);
+  await signIn(page, coach);
+  await addFromModel(page, model.id, modelName, label, 1);
+  await openBasket(page);
+  await expect(
+    main(page).getByRole("radio", { name: teamName, exact: true }),
+  ).toBeChecked();
+
+  // Count every write to the stored basket in each tab from here.
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    let writes = 0;
+    (window as unknown as { basketWrites: () => number }).basketWrites = () =>
+      writes;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.startsWith("basket:v1:")) {
+        writes += 1;
+      }
+      return original.call(this, key, value);
+    };
+  });
+
+  // The account's teams change while this tab still has its old list.
+  await accounts.client.team.update({
+    where: { id: firstTeam.id },
+    data: { coaches: { disconnect: { id: coach.id } } },
+  });
+  await accounts.newTeam({ name: otherTeamName, coachIds: [coach.id] });
+
+  const otherTab = await page.context().newPage();
+  await otherTab.addInitScript(() => {
+    const original = Storage.prototype.setItem;
+    let writes = 0;
+    (window as unknown as { basketWrites: () => number }).basketWrites = () =>
+      writes;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.startsWith("basket:v1:")) {
+        writes += 1;
+      }
+      return original.call(this, key, value);
+    };
+  });
+  await otherTab.goto("/portal/basket");
+  const otherMain = otherTab.getByRole("main");
+  await expect(
+    otherMain.getByRole("heading", { level: 1, name: "Panier" }),
+  ).toBeVisible();
+  await expect(
+    otherMain.getByText(
+      "Cette équipe n’est plus disponible. Choisissez une autre équipe.",
+    ),
+  ).toBeVisible();
+  // The stale tab keeps showing its own team without writing it back.
+  await expect(
+    main(page).getByRole("radio", { name: teamName, exact: true }),
+  ).toBeChecked();
+  await page.waitForTimeout(300);
+  const firstWrites = await page.evaluate(() =>
+    (window as unknown as { basketWrites: () => number }).basketWrites(),
+  );
+  const otherWrites = await otherTab.evaluate(() =>
+    (window as unknown as { basketWrites: () => number }).basketWrites(),
+  );
+  expect(otherWrites).toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as { basketWrites: () => number }).basketWrites(),
+    ),
+  ).toBe(firstWrites);
+  expect(
+    await otherTab.evaluate(() =>
+      (window as unknown as { basketWrites: () => number }).basketWrites(),
+    ),
+  ).toBe(otherWrites);
+  await otherTab.close();
+});
+
+test("a change saved by another tab while confirming keeps the retry's submission id", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Capelines du gala ${token}`;
+  const firstLabel = "6 ans";
+  const secondLabel = "8 ans";
+  const teamName = `Poussines — envoi ${token}`;
+  const coach = await accounts.newUser({ role: "COACH" });
+  const team = await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
+  await openBookingWindow(accounts);
+  const { model, variants } = await createModel(accounts, modelName, [
+    { label: firstLabel, sizeValue: "6", totalQty: 5, availableQty: 5 },
+    { label: secondLabel, sizeValue: "8", totalQty: 5, availableQty: 5 },
+  ]);
+  const firstVariant = variants[0];
+  const secondVariant = variants[1];
+  if (!firstVariant || !secondVariant) {
+    throw new Error("the test model needs two sizes");
+  }
+
+  await signIn(page, coach);
+  await addFromModel(page, model.id, modelName, firstLabel, 1);
+  await openBasket(page);
+  await chooseTeam(page, teamName);
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let heldSignal!: () => void;
+  const requestHeld = new Promise<void>((resolve) => {
+    heldSignal = resolve;
+  });
+  let confirmations = 0;
+  await page.route("**/portal/basket", async (route) => {
+    const request = route.request();
+    const body = request.postDataBuffer()?.toString("utf8") ?? "";
+    if (request.method() === "POST" && body.includes(team.id)) {
+      confirmations += 1;
+      if (confirmations === 1) {
+        heldSignal();
+        await held;
+        await route.fetch();
+        await route.fulfill({
+          status: 500,
+          contentType: "text/plain",
+          body: "the answer was lost",
+        });
+        return;
+      }
+    }
+    await route.continue();
+  });
+
+  await page.getByRole("button", { name: "Confirmer la réservation" }).click();
+  await requestHeld;
+  const basketKey = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((name) =>
+      name.startsWith("basket:v1:"),
+    );
+    if (!key) {
+      throw new Error("the basket key must be stored");
+    }
+    return key;
+  });
+  const submitted = await page.evaluate((key) => {
+    const value = localStorage.getItem(key);
+    if (!value) {
+      throw new Error("the basket must be stored");
+    }
+    return JSON.parse(value) as { submissionId: string | null };
+  }, basketKey);
+  const submissionId = submitted.submissionId;
+  if (!submissionId) {
+    throw new Error("the confirmation id must be stored");
+  }
+
+  // Another tab saves the basket with an added line, without the id.
+  const otherTab = await page.context().newPage();
+  await otherTab.goto("/portal/catalogue");
+  await otherTab.evaluate(
+    ({ key, value }) => localStorage.setItem(key, value),
+    {
+      key: basketKey,
+      value: JSON.stringify({
+        lines: [
+          {
+            variantId: firstVariant.id,
+            costumeModelName: modelName,
+            label: firstLabel,
+            quantity: 1,
+          },
+          {
+            variantId: secondVariant.id,
+            costumeModelName: modelName,
+            label: secondLabel,
+            quantity: 2,
+          },
+        ],
+        teamId: team.id,
+        submissionId: null,
+      }),
+    },
+  );
+  // The open tab ignores that storage event while the request is in flight.
+  await page.waitForTimeout(100);
+  await expect(basketLines(page)).toHaveCount(1);
+  release();
+
+  const lost =
+    "Pas de réponse du serveur. Réessayez : la même demande ne peut pas être réservée deux fois.";
+  await expect(toast(page, lost).last()).toBeVisible();
+  // Once the request ends it catches up with the other tab, keeping the id.
+  await expect(basketLines(page)).toHaveCount(2);
+  await expect
+    .poll(() =>
+      page.evaluate((key) => {
+        const value = localStorage.getItem(key);
+        if (!value) {
+          return null;
+        }
+        return (JSON.parse(value) as { submissionId: string | null })
+          .submissionId;
+      }, basketKey),
+    )
+    .toBe(submissionId);
+  await expect(
+    page.getByRole("button", { name: "Confirmer la réservation" }),
+  ).toBeEnabled();
+  await closeToasts(page);
+  await page.getByRole("button", { name: "Confirmer la réservation" }).click();
+  await expect(
+    main(page).locator('[data-result="already-booked"]'),
+  ).toBeVisible();
+  const reservations = await accounts.client.reservation.findMany({
+    where: { coachId: coach.id },
+    include: { lines: true },
+  });
+  expect(reservations).toHaveLength(1);
+  await expect(basketLines(page)).toHaveCount(1);
+  await otherTab.close();
+});
