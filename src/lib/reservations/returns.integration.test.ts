@@ -14,12 +14,7 @@ import {
   createVariant,
 } from "../../../tests/support/costume-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
-import {
-  listLosses,
-  parseLossFilters,
-  readLossesPages,
-  recordReturn,
-} from "./returns";
+import { parseLossFilters, readLossesPages, recordReturn } from "./returns";
 
 beforeEach(() => emptyDatabase(db));
 
@@ -398,7 +393,7 @@ describe("the list of all losses", () => {
       })),
     });
 
-    const losses = await listLosses(db);
+    const losses = (await readLossesPages(db, parseLossFilters({}))).items;
 
     // The fully returned line lost nothing and stays out.
     expect(losses).toHaveLength(2);
@@ -422,7 +417,7 @@ describe("the list of all losses", () => {
       admin.id,
     );
 
-    expect(await listLosses(db)).toEqual([]);
+    expect((await readLossesPages(db, parseLossFilters({}))).items).toEqual([]);
     await record({
       reservationId: reservation.id,
       adminId: admin.id,
@@ -432,7 +427,7 @@ describe("the list of all losses", () => {
       })),
     });
 
-    expect(await listLosses(db)).toEqual([]);
+    expect((await readLossesPages(db, parseLossFilters({}))).items).toEqual([]);
   }, 30_000);
 });
 

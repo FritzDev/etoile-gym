@@ -341,42 +341,6 @@ function toTeamAccount(account: {
   };
 }
 
-export async function findTeam(
-  client: Client,
-  teamId: string,
-): Promise<TeamDetail | null> {
-  const team = await client.team.findUnique({
-    where: { id: teamId },
-    select: {
-      id: true,
-      name: true,
-      deactivatedAt: true,
-      updatedAt: true,
-      coaches: { select: accountFields },
-      _count: { select: { reservations: true } },
-    },
-  });
-  if (!team) {
-    return null;
-  }
-  const counts = await readTeamAccountCounts(client, teamId);
-  return {
-    id: team.id,
-    name: team.name,
-    deactivated: team.deactivatedAt !== null,
-    version: team.updatedAt.toISOString(),
-    ...counts,
-    reservationCount: team._count.reservations,
-    accounts: team.coaches
-      .map(toTeamAccount)
-      .sort(
-        (a, b) =>
-          a.name.localeCompare(b.name, "fr") ||
-          a.email.localeCompare(b.email, "fr"),
-      ),
-  };
-}
-
 export type TeamAccountOption = {
   id: string;
   name: string;

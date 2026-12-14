@@ -341,39 +341,6 @@ export async function readLossesPages(
   };
 }
 
-// The list of all losses: every line of a recorded return whose quantity did
-// not all come back. A removed line was never handed out, so it is not a
-// loss; a fully returned line lost nothing, and the database keeps it out
-// of what is read. The database check for RETURNED guarantees the date and
-// the admin exist (docs/DECISIONS.md, 028).
-export async function listLosses(client: Client): Promise<LossLine[]> {
-  const rows = await client.reservationLine.findMany({
-    where: {
-      removedAt: null,
-      // Only a return sets a returned quantity, and only a line that lost
-      // something is a loss: the filter runs in the database, against the
-      // quantity of the same row.
-      returnedQty: {
-        not: null,
-        lt: client.reservationLine.fields.quantity,
-      },
-      reservation: { status: "RETURNED" },
-    },
-    select: lossSelect,
-    // Most recent return first, then ordered the way the screens next to it
-    // order lines (docs/lessons-learned.md, L25): by model, then by the
-    // variant's sort order. The database cannot rank a derived label, so
-    // `lossesOf` finishes the order with the value's rank and then the label;
-    // the stored value's text order is never used.
-    orderBy: [
-      { reservation: { returnedAt: "desc" } },
-      { variant: { costumeModel: { name: "asc" } } },
-      { variant: { sortOrder: "asc" } },
-    ],
-  });
-  return lossesOf(rows);
-}
-
 // What the rows above become on the screen: only the lines that lost
 // something, most recent return first, then ordered the way the screens next
 // to it order lines. A row the query should not have returned — one without a

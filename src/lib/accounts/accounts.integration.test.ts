@@ -6,7 +6,6 @@ import {
   deactivateAccount,
   editAccount,
   findAccount,
-  listAccounts,
   parseAccountFilters,
   reactivateAccount,
   readAccountsPages,
@@ -72,6 +71,9 @@ async function versionOf(userId: string) {
   const account = await findAccount(db, userId);
   return account?.version ?? "";
 }
+
+const allAccounts = async () =>
+  (await readAccountsPages(db, parseAccountFilters({ state: "all" }))).items;
 
 async function edit(
   actorId: string,
@@ -234,7 +236,7 @@ describe("a coach's teams", () => {
       { id: other.id, name: "Benjamins", deactivated: false },
       { id: team.id, name: "Poussines", deactivated: false },
     ]);
-    const listed = (await listAccounts(db)).find(({ id }) => id === coach.id);
+    const listed = (await allAccounts()).find(({ id }) => id === coach.id);
     expect(listed?.teams.map(({ name }) => name)).toEqual([
       "Benjamins",
       "Poussines",
@@ -416,7 +418,7 @@ describe("the three states", () => {
     const gone = await member("COACH", "Zoé Exemple");
     await deactivate(admin.id, gone.id);
 
-    const accounts = await listAccounts(db);
+    const accounts = await allAccounts();
 
     expect(
       accounts.map(({ name, state, link }) => [name, state, Boolean(link)]),
@@ -458,7 +460,7 @@ describe("the three states", () => {
     const admin = await member("ADMIN");
     await invited(admin.id);
 
-    const text = JSON.stringify(await listAccounts(db));
+    const text = JSON.stringify(await allAccounts());
     const token = await db.activationToken.findFirstOrThrow();
 
     expect(text).not.toContain("hashed:");
@@ -908,11 +910,11 @@ describe("an admin who has lost access can change nothing", () => {
       await member("ADMIN");
       const coach = await member();
       await lose(admin.id);
-      const before = await listAccounts(db);
+      const before = await allAccounts();
 
       expect(await run(admin.id, coach.id)).toEqual({ status: "forbidden" });
 
-      expect(await listAccounts(db)).toEqual(before);
+      expect(await allAccounts()).toEqual(before);
       expect(await db.activationToken.count()).toBe(0);
     });
   }

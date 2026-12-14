@@ -9,7 +9,6 @@ import { startingColours } from "@/lib/catalogue/colors";
 import {
   createColour,
   listActiveColours,
-  listColours,
   nextColourSortOrder,
   parseColourFilters,
   readColoursPages,
@@ -124,7 +123,9 @@ describe("what an admin does with colours", () => {
     });
 
     expect(result).toMatchObject({ status: "created" });
-    expect(await listColours(db)).toContainEqual({
+    expect(
+      (await readColoursPages(db, parseColourFilters({ state: "all" }))).items,
+    ).toContainEqual({
       id: result.status === "created" ? result.colourId : "",
       name,
       hex: "#123abc",
@@ -312,7 +313,9 @@ describe("what an admin does with colours", () => {
       (await listActiveColours(db)).some(({ id }) => id === created.colourId),
     ).toBe(false);
     expect(await listActiveColours(db)).toHaveLength(activeBefore.length - 1);
-    expect(await listColours(db)).toContainEqual(
+    expect(
+      (await readColoursPages(db, parseColourFilters({ state: "all" }))).items,
+    ).toContainEqual(
       expect.objectContaining({ id: created.colourId, deactivated: true }),
     );
 
@@ -403,7 +406,10 @@ describe("the colours list pages", () => {
     expect(byDefault.items.map(({ id }) => id)).toEqual([
       active.status === "created" ? active.colourId : "",
     ]);
-    expect((await listColours(db)).length).toBeGreaterThanOrEqual(19);
+    expect(
+      (await readColoursPages(db, parseColourFilters({ state: "all" }))).items
+        .length,
+    ).toBeGreaterThanOrEqual(19);
   });
 });
 
