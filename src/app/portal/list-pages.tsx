@@ -6,10 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { largestPageNumber } from "@/lib/core/pagination";
-
-export type ListPageResult<T> =
-  | { status: "ok"; items: T[]; nextCursor: string | null }
-  | { status: "refused" | "invalid" };
+import type { ListPageResult } from "./list-pages.actions";
 
 const loadMoreLabel = "Voir plus";
 
