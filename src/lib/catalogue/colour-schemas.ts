@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { normalizeNameText } from "@/lib/core/name-text";
 
-export const colourNameSchema = z
+const colourNameSchema = z
   .string({ error: "Saisissez le nom de la couleur." })
   .transform(normalizeNameText)
   .pipe(
@@ -15,7 +15,7 @@ export const colourNameSchema = z
   );
 
 // A native colour input sends #rrggbb; a typed one may use uppercase.
-export const colourHexSchema = z
+const colourHexSchema = z
   .string({ error: "Choisissez une nuance au format #rrggbb." })
   .transform((value) => value.trim().toLowerCase())
   .pipe(
@@ -28,7 +28,7 @@ export const colourHexSchema = z
 // refuses it with the name of the field.
 const largestInteger = 2_147_483_647;
 
-export const colourSortOrderSchema = z.preprocess(
+const colourSortOrderSchema = z.preprocess(
   (value) => {
     if (typeof value !== "string") {
       return value;
@@ -49,7 +49,7 @@ export const colourSchema = z.object({
   sortOrder: colourSortOrderSchema,
 });
 
-export const colourIdSchema = z.uuid();
+const colourIdSchema = z.uuid();
 export const colourTargetSchema = z.object({ colourId: colourIdSchema });
 
 export const colourUpdateSchema = colourSchema.extend({
