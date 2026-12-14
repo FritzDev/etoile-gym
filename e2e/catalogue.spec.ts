@@ -755,6 +755,70 @@ test("a running creation keeps the costume form locked when the admin leaves", a
   await closeToasts(page);
 });
 
+test("a creation that answers after the admin left starts the form again", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Tutus partis ${token}`;
+  await signedInAdmin(page, accounts);
+  await openCatalogue(page);
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/portal/manage/catalogue/new",
+    async (route) => {
+      if (route.request().method() === "POST") {
+        await held;
+      }
+      await route.continue();
+    },
+  );
+
+  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
+  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await field(page, "Nom").fill(name);
+  await page.getByRole("radio", { name: "Hauts" }).check();
+  await goOn(page);
+  await goOn(page);
+  await closeToasts(page);
+  await primary(page).click();
+  await expect(primary(page)).toBeDisabled();
+
+  // The admin goes elsewhere, and the creation answers while they are away.
+  await page
+    .getByRole("link", { name: "Etoile Gym Espace comité" })
+    .filter({ visible: true })
+    .click();
+  await expect(heading(page, "Bonjour Admin Exemple")).toBeVisible();
+  release();
+  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(page).toHaveURL("/portal");
+  await expect(
+    accounts.client.costumeModel.findFirstOrThrow({ where: { name } }),
+  ).resolves.toMatchObject({ name });
+
+  // Back on the kept page, the fields are blank and the form is unlocked. The
+  // page was hidden when it started again, so the fields must not rely on the
+  // form ref (React detaches it while hidden).
+  await closeToasts(page);
+  await page.goBack();
+  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await expect(primary(page)).toBeEnabled();
+  await expect(field(page, "Nom")).toHaveValue("");
+  await expect(
+    page.getByRole("radio", { name: "Hauts" }).filter({ visible: true }),
+  ).not.toBeChecked();
+  if ((page.viewportSize()?.width ?? 0) < 1024) {
+    await expect(main(page).getByText("Étape 1 sur 3")).toBeVisible();
+  }
+
+  await page.unroute((url) => url.pathname === "/portal/manage/catalogue/new");
+});
+
 test("an open quantity form keeps the total it showed when it opened", async ({
   page,
   accounts,

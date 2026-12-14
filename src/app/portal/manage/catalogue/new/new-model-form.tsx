@@ -93,6 +93,7 @@ export function NewModelForm({
   const [sizeErrors, setSizeErrors] = useState<Errors>({});
   const [sizeMessage, setSizeMessage] = useState<string>();
   const [fieldsKey, setFieldsKey] = useState(0);
+  const [modelKey, setModelKey] = useState(0);
   const [sizeType, setSizeType] = useState<SizeType>("AGE");
   const [preview, setPreview] = useState<Preview>({
     name: "",
@@ -111,16 +112,18 @@ export function NewModelForm({
 
   // Next.js keeps this page, hidden, with its state: a created costume left in
   // it would show its values, its sizes and its photo to the admin adding the
-  // next one. The fields reset through reset(); their state starts again here,
-  // since a controlled field's state is not cleared with its DOM.
+  // next one. The uncontrolled fields are remounted by their keys, never reset
+  // through the form ref: React detaches host refs while the page is hidden, so
+  // a reset after the admin left would leave the typed name and photo in the
+  // DOM (docs/lessons-learned.md, L62).
   function startAgain() {
-    form.current?.reset();
     setSizes([]);
     setPhoto(null);
     setStep(1);
     setSizeType("AGE");
     setPreview({ name: "", category: "BOTTOM", colourNames: [] });
     setFieldsKey((key) => key + 1);
+    setModelKey((key) => key + 1);
     setErrors({});
     setSizeErrors({});
     setSizeMessage(undefined);
@@ -490,6 +493,7 @@ export function NewModelForm({
             </h2>
             <FormError message={errors.form} />
             <ModelFields
+              key={modelKey}
               defaults={{ name: "", category: "BOTTOM", colors: [] }}
               colours={colours}
               errors={errors}
@@ -637,6 +641,7 @@ export function NewModelForm({
                 )}
               </label>
               <input
+                key={modelKey}
                 id={photoId}
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/avif,image/*"
