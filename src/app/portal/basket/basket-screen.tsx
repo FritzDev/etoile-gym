@@ -207,13 +207,23 @@ export function BasketScreen({
         return;
       }
       const storage = phoneStorage();
-      if (storage) {
-        setBasket(readBasket(storage, userId));
+      if (!storage) {
+        return;
+      }
+      const ids = teamIdsKey === "" ? [] : teamIdsKey.split(",");
+      const { basket: next, cleared } = reconcileBasketTeam(
+        readBasket(storage, userId),
+        ids,
+      );
+      currentBasket.current = next;
+      setBasket(next);
+      if (cleared) {
+        setTeamNotice(basketTeamChangedMessage);
       }
     }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [loaded, userId]);
+  }, [loaded, teamIdsKey, userId]);
 
   useEffect(() => {
     const storage = phoneStorage();
