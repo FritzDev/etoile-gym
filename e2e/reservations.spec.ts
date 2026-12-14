@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
   type Accounts,
+  appUrl,
   closeToasts,
   expect,
   expectNoSidewaysScroll,
@@ -326,6 +327,63 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
       ).availableQty,
     ).toBe(6);
   }
+});
+
+// A tap that lands before hydration is dropped: the trigger is disabled in the
+// server's HTML and only once React handles events does it open the question
+// (docs/lessons-learned.md, L35).
+test("the cancel trigger waits for hydration", async ({
+  page,
+  accounts,
+  browser,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const teamName = `Poussines à annuler ${token}`;
+  const coach = await accounts.newUser({ role: "COACH" });
+  const model = await accounts.client.costumeModel.create({
+    data: { name: `Tutus du gala ${token}`, category: "BOTTOM" },
+  });
+  const variant = await accounts.client.variant.create({
+    data: {
+      costumeModelId: model.id,
+      sizeValue: "5",
+      sizeType: "AGE",
+      sortOrder: 0,
+      totalQty: 4,
+      availableQty: 4,
+    },
+  });
+  await bookFor(accounts, coach.id, teamName, [
+    { variantId: variant.id, quantity: 1 },
+  ]);
+
+  await signIn(page, coach);
+  await openReservations(page);
+  await selectCard(page, teamName);
+  const trigger = cancelButton(page, teamName);
+  await expect(trigger).toBeEnabled();
+
+  // The server's HTML for a fresh load still carries the trigger, disabled.
+  const response = await page.request.get(
+    new URL("/portal/reservations", appUrl).toString(),
+  );
+  expect(response.ok()).toBe(true);
+  const noJs = await browser.newContext({ javaScriptEnabled: false });
+  const raw = await noJs.newPage();
+  await raw.setContent(await response.text());
+  // Next streams the screen in a hidden segment: address the triggers by their
+  // attribute, since the role query only sees what is shown. The phone card
+  // and the computer detail both sit in the HTML at this point.
+  const rawTriggers = await raw
+    .locator(
+      `button[aria-label="Annuler la réservation de l’équipe ${teamName}"]`,
+    )
+    .all();
+  expect(rawTriggers.length).toBeGreaterThan(0);
+  for (const rawTrigger of rawTriggers) {
+    await expect(rawTrigger).toBeDisabled();
+  }
+  await noJs.close();
 });
 
 test("a coach changes a line's quantity, and a raise outside the rules is refused with its reason", async ({
