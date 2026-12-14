@@ -747,3 +747,64 @@ test("the no-stock note stays clear of the phone's confirmation form", async ({
   }
   expect(doneHintBox.y).toBeGreaterThanOrEqual(pickerBox.y + pickerBox.height);
 });
+
+test("a size added in another tab appears on the open basket and survives an edit", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Chemises du gala ${token}`;
+  const firstLabel = "5 ans";
+  const secondLabel = "9 ans";
+  const coach = await accounts.newUser({ role: "COACH" });
+  const { model } = await createModel(accounts, modelName, [
+    { label: firstLabel, sizeValue: "5", totalQty: 5, availableQty: 5 },
+    { label: secondLabel, sizeValue: "9", totalQty: 5, availableQty: 5 },
+  ]);
+
+  await signIn(page, coach);
+  await addFromModel(page, model.id, modelName, firstLabel, 1);
+  await openBasket(page);
+  const firstLine = basketLines(page).filter({ hasText: firstLabel });
+  await expect(firstLine.getByText("5 disponibles")).toBeVisible();
+
+  // A second tab of the same phone adds another size to the same account.
+  const otherTab = await page.context().newPage();
+  await addFromModel(otherTab, model.id, modelName, secondLabel, 2);
+
+  // The open basket shows the new size and reads its stock, without a reload.
+  await expect(basketLines(page)).toHaveCount(2);
+  const addedLine = basketLines(page).filter({ hasText: secondLabel });
+  await expect(addedLine).toContainText(modelName);
+  await expect(addedLine.getByText("5 disponibles")).toBeVisible();
+  await expect(addedLine.getByLabel("Quantité", { exact: true })).toHaveValue(
+    "2",
+  );
+
+  // Changing a quantity here must keep what the other tab added.
+  await firstLine
+    .getByRole("button", { name: "Augmenter la quantité" })
+    .click();
+  await expect(firstLine.getByLabel("Quantité", { exact: true })).toHaveValue(
+    "2",
+  );
+  await expect(addedLine).toBeVisible();
+  await expect(addedLine.getByLabel("Quantité", { exact: true })).toHaveValue(
+    "2",
+  );
+
+  await page.reload();
+  await expect(heading(page, "Panier")).toBeVisible();
+  await expect(basketLines(page)).toHaveCount(2);
+  await expect(
+    basketLines(page)
+      .filter({ hasText: firstLabel })
+      .getByLabel("Quantité", { exact: true }),
+  ).toHaveValue("2");
+  await expect(
+    basketLines(page)
+      .filter({ hasText: secondLabel })
+      .getByLabel("Quantité", { exact: true }),
+  ).toHaveValue("2");
+  await otherTab.close();
+});

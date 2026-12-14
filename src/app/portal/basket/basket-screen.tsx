@@ -16,6 +16,7 @@ import { useLeaveScreen } from "@/components/use-leave-screen";
 import {
   applyConfirmationToStoredBasket,
   type Basket,
+  basketStorageKey,
   basketWithSubmissionId,
   readBasket,
   reconcileBasketTeam,
@@ -193,6 +194,26 @@ export function BasketScreen({
     }
     previousPathname.current = pathname;
   }, [pathname, loaded, userId]);
+
+  // Another tab can change this account's stored basket: show what it saved,
+  // and let the stock effect read any new size, so the next edit here keeps it
+  // instead of writing an older copy back.
+  useEffect(() => {
+    if (!loaded) {
+      return;
+    }
+    function onStorage(event: StorageEvent) {
+      if (event.key !== null && event.key !== basketStorageKey(userId)) {
+        return;
+      }
+      const storage = phoneStorage();
+      if (storage) {
+        setBasket(readBasket(storage, userId));
+      }
+    }
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [loaded, userId]);
 
   useEffect(() => {
     const storage = phoneStorage();
