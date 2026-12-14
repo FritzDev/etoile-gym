@@ -344,6 +344,9 @@ export function CancelReservationButton({
 }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
+  // A tap lost before hydration would never open the dialog
+  // (docs/lessons-learned.md, L35): the trigger waits for it.
+  const hydrated = useHydrated();
 
   async function cancel() {
     setPending(true);
@@ -378,7 +381,7 @@ export function CancelReservationButton({
         type="button"
         variant="outline"
         className="h-11 w-full border-status-danger-border text-status-danger-foreground hover:bg-status-danger hover:text-status-danger-foreground lg:w-auto"
-        disabled={pending}
+        disabled={pending || !hydrated}
         aria-label={`Annuler la réservation de l’équipe ${teamName}`}
         onClick={() => setOpen(true)}
       >
