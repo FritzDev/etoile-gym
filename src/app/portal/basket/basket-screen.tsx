@@ -16,6 +16,7 @@ import { useLeaveScreen } from "@/components/use-leave-screen";
 import {
   applyConfirmationToStoredBasket,
   type Basket,
+  basketStorageKey,
   basketWithSubmissionId,
   readBasket,
   reconcileBasketTeam,
@@ -112,6 +113,9 @@ export function BasketScreen({
   // A synchronous guard: two taps in the same tick would both pass a state
   // check, and a second request must never be sent.
   const sending = useRef(false);
+  // A basket taken from storage is shown, not written back: reconciling its
+  // team here must not overwrite what another tab saved.
+  const skipNextWrite = useRef(false);
   // The revision whose stock was last read, and the ids that read covered, so
   // removing a line does not read every remaining line again.
   const lastStockRevision = useRef<number | null>(null);
@@ -194,11 +198,54 @@ export function BasketScreen({
     previousPathname.current = pathname;
   }, [pathname, loaded, userId]);
 
+  // Another tab can change this account's stored basket: show what it saved,
+  // and let the stock effect read any new size, so the next edit here keeps it
+  // instead of writing an older copy back.
+  useEffect(() => {
+    if (!loaded) {
+      return;
+    }
+    function onStorage(event: StorageEvent) {
+      if (event.key !== null && event.key !== basketStorageKey(userId)) {
+        return;
+      }
+      // A confirmation in flight owns the basket until its answer arrives.
+      // Catch up with the other tab once the request ends.
+      if (sending.current) {
+        return;
+      }
+      const storage = phoneStorage();
+      if (!storage) {
+        return;
+      }
+      const ids = teamIdsKey === "" ? [] : teamIdsKey.split(",");
+      const { basket: next, cleared } = reconcileBasketTeam(
+        readBasket(storage, userId),
+        ids,
+      );
+      currentBasket.current = next;
+      // Reconciling the team is for this screen only: writing it back would
+      // make two tabs with different team lists clear and reselect forever.
+      skipNextWrite.current = true;
+      setBasket(next);
+      if (cleared) {
+        setTeamNotice(basketTeamChangedMessage);
+      }
+    }
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [loaded, teamIdsKey, userId]);
+
   useEffect(() => {
     const storage = phoneStorage();
-    if (loaded && storage) {
-      writeBasket(storage, userId, basket);
+    if (!loaded || !storage) {
+      return;
     }
+    if (skipNextWrite.current) {
+      skipNextWrite.current = false;
+      return;
+    }
+    writeBasket(storage, userId, basket);
   }, [basket, loaded, userId]);
 
   // One stable key: the ids, not the quantities or the order of the lines,
@@ -309,6 +356,27 @@ export function BasketScreen({
     setResult(null);
   }
 
+  // After a confirmation ends without booking, catch up with what another tab
+  // saved while this one was waiting, but keep this request's submission id so
+  // a retry cannot book the same lines twice (stock rule 5).
+  function syncAfterRequest(submissionId: string) {
+    const storage = phoneStorage();
+    if (!storage) {
+      return;
+    }
+    const ids = teamIdsKey === "" ? [] : teamIdsKey.split(",");
+    const { basket: stored, cleared } = reconcileBasketTeam(
+      readBasket(storage, userId),
+      ids,
+    );
+    const synced = basketWithSubmissionId(stored, submissionId);
+    currentBasket.current = synced;
+    setBasket(synced);
+    if (cleared) {
+      setTeamNotice(basketTeamChangedMessage);
+    }
+  }
+
   function fail(found: Errors, message: string) {
     setErrors(found);
     toast.add({ title: message, type: "error" });
@@ -362,6 +430,7 @@ export function BasketScreen({
     } catch {
       sending.current = false;
       setPending(false);
+      syncAfterRequest(parsed.data.submissionId);
       fail({ form: basketLostAnswerMessage }, basketLostAnswerMessage);
       return;
     }
@@ -373,15 +442,18 @@ export function BasketScreen({
     }
 
     if (answer.status === "failed") {
+      syncAfterRequest(parsed.data.submissionId);
       fail({ form: basketLostAnswerMessage }, basketLostAnswerMessage);
       return;
     }
     if (answer.status === "invalid") {
+      syncAfterRequest(parsed.data.submissionId);
       const message = "La demande n’est pas valable. Rechargez la page.";
       fail({ form: message }, message);
       return;
     }
     if (answer.status === "invalid-fields") {
+      syncAfterRequest(parsed.data.submissionId);
       const message =
         answer.errors.teamId ??
         answer.errors.basket ??
