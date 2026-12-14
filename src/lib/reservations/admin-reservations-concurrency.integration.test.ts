@@ -46,6 +46,12 @@ const availableOf = async (id: string) =>
 const statusOf = async (id: string) =>
   (await db.reservation.findUniqueOrThrow({ where: { id } })).status;
 
+// What the handout screen sends with a checkout.
+const versionOf = async (id: string) =>
+  (
+    await db.reservation.findUniqueOrThrow({ where: { id } })
+  ).updatedAt.toISOString();
+
 describe("two operations on the same reservation at the same moment", () => {
   test("a double checkout lands once, with one admin", async () => {
     const coach = await createCoach("Aline Martin");
@@ -57,8 +63,16 @@ describe("two operations on the same reservation at the same moment", () => {
     });
 
     const results = await Promise.all([
-      checkOut({ reservationId: reservation.id, adminId: first.id }),
-      checkOut({ reservationId: reservation.id, adminId: second.id }),
+      checkOut({
+        reservationId: reservation.id,
+        adminId: first.id,
+        version: await versionOf(reservation.id),
+      }),
+      checkOut({
+        reservationId: reservation.id,
+        adminId: second.id,
+        version: await versionOf(reservation.id),
+      }),
     ]);
 
     expect(results.map(({ status }) => status).sort()).toEqual([
@@ -103,7 +117,11 @@ describe("two operations on the same reservation at the same moment", () => {
       });
 
       const [checkout, cancellation] = await Promise.all([
-        checkOut({ reservationId: reservation.id, adminId: admin.id }),
+        checkOut({
+          reservationId: reservation.id,
+          adminId: admin.id,
+          version: await versionOf(reservation.id),
+        }),
         cancel({ reservationId: reservation.id }),
       ]);
 
@@ -156,11 +174,13 @@ describe("a rush of checkouts and cancellations", () => {
     // Half the reservations are handed out, the others are cancelled, all at
     // the same moment.
     const answers = await Promise.all([
-      ...booked
-        .slice(0, 4)
-        .map((reservation) =>
-          checkOut({ reservationId: reservation.id, adminId: admin.id }),
-        ),
+      ...booked.slice(0, 4).map(async (reservation) =>
+        checkOut({
+          reservationId: reservation.id,
+          adminId: admin.id,
+          version: await versionOf(reservation.id),
+        }),
+      ),
       ...booked
         .slice(4)
         .map((reservation) => cancel({ reservationId: reservation.id })),

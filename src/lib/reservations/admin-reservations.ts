@@ -60,6 +60,11 @@ export type AdminReservation = {
   // (docs/DECISIONS.md, 042).
   coachRole: Role;
   coachTeams: PersonTeam[];
+  // The reservation's own last change, sent back by the handout screen: a
+  // coach's line change that landed meanwhile (a removed line, or another
+  // quantity) moves it, so the checkout is refused as stale instead of
+  // handing out what the old page said (docs/DECISIONS.md, 065).
+  updatedAt: Date;
   lines: AdminReservationLine[];
 };
 
@@ -169,6 +174,7 @@ const reservationSelect = {
   cancelledAt: true,
   checkedOutAt: true,
   returnedAt: true,
+  updatedAt: true,
   coach: {
     select: {
       id: true,
@@ -400,24 +406,65 @@ export type StatusRefusal =
   // returned. Another admin changed it meanwhile: nothing changed here.
   | { status: "not-reserved" };
 
-export type CheckOutReservationResult =
+// Why a checkout matched no row. Beyond the status refusals, the reservation
+// can still be RESERVED but have changed since the page the admin acts from
+// was read: a coach removed a line or changed a quantity, which keeps it
+// RESERVED (docs/DECISIONS.md, 010 and 062). The lines on the old page are
+// not the ones the database holds, so the return would compare against the
+// wrong quantity: the checkout is refused as stale and the admin reloads
+// (docs/DECISIONS.md, 065).
+export type CheckOutRefusal =
   | StatusRefusal
+  // The reservation is RESERVED but its version is not the one the handout
+  // screen showed.
+  | { status: "stale" };
+
+export type CheckOutReservationResult =
+  | CheckOutRefusal
   | { status: "checked-out" };
 
-// Stock rule 6: the status change names the status it expects, which locks the
-// reservation row. The database's clock stamps the date and the signed-in
+// Stock rule 6: the status change names the status it expects and the version
+// the handout screen showed, which locks the reservation row: a coach's line
+// change that landed meanwhile moved "updatedAt", so the update matches no
+// row instead of handing out the old page's lines (docs/DECISIONS.md, 065).
+// A cancellation or a checkout that lands first matches no row either, and
+// never touches stock. The database's clock stamps the date and the signed-in
 // admin is recorded, as everywhere here.
 export async function checkOutReservation(
   client: Client,
-  { reservationId, adminId }: { reservationId: string; adminId: string },
+  {
+    reservationId,
+    adminId,
+    version,
+  }: {
+    reservationId: string;
+    adminId: string;
+    // The reservation's "updatedAt" as the handout screen loaded it, an ISO
+    // date the actions validate with their schema.
+    version: string;
+  },
 ): Promise<CheckOutReservationResult> {
   const changed = await client.$executeRaw`
     UPDATE "Reservation"
     SET "status" = 'CHECKED_OUT', "checkedOutAt" = now(),
         "checkedOutById" = ${adminId}, "updatedAt" = now()
-    WHERE "id" = ${reservationId} AND "status" = 'RESERVED'`;
+    WHERE "id" = ${reservationId} AND "status" = 'RESERVED'
+      AND "updatedAt" = ${new Date(version)}`;
   if (changed === 0) {
-    return statusRefusalOf(client, reservationId);
+    // Name which refusal, from the row the failed update left: no row, a
+    // status another admin changed, or a version the coach's own change
+    // moved. The row is not locked here: this only names a refusal for a
+    // change that has already been refused.
+    const reservation = await client.reservation.findUnique({
+      where: { id: reservationId },
+      select: { status: true },
+    });
+    if (!reservation) {
+      return { status: "not-found" };
+    }
+    return reservation.status === "RESERVED"
+      ? { status: "stale" }
+      : { status: "not-reserved" };
   }
   return { status: "checked-out" };
 }

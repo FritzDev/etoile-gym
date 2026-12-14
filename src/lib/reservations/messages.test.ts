@@ -27,6 +27,9 @@ describe("refusalMessage", () => {
     expect(refusalMessage("not-reserved")).toBe(
       "Cette réservation n’est plus réservée. Rechargez la page.",
     );
+    expect(refusalMessage("stale")).toBe(
+      "Cette réservation a été modifiée entre-temps. Rechargez la page.",
+    );
   });
 
   test("says the line was already removed", () => {
@@ -83,6 +86,7 @@ describe("refusalMessage", () => {
       "failed",
       "not-found",
       "not-reserved",
+      "stale",
       "not-checked-out",
       "already-removed",
       "line-not-found",

@@ -160,6 +160,7 @@ async function Handout({
                 reservationId={reservation.id}
                 teamName={reservation.teamName}
                 coachName={reservation.coachName}
+                version={reservation.updatedAt.toISOString()}
               />
             ) : null}
             <ReservationHistory reservation={reservation} />

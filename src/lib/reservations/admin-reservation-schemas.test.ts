@@ -11,17 +11,38 @@ describe("the admin reservation inputs", () => {
   test("accept a reservation id", () => {
     const reservationId = randomUUID();
 
-    expect(checkOutReservationSchema.parse({ reservationId })).toEqual({
-      reservationId,
-    });
     expect(cancelAdminReservationSchema.parse({ reservationId })).toEqual({
       reservationId,
     });
   });
 
+  test("accept a checkout that also names the version the screen showed", () => {
+    const reservationId = randomUUID();
+    const version = "2026-12-01T10:00:00.123Z";
+
+    expect(checkOutReservationSchema.parse({ reservationId, version })).toEqual(
+      { reservationId, version },
+    );
+    // A checkout without a version is a broken request: the screen always
+    // has one to send.
+    expect(checkOutReservationSchema.safeParse({ reservationId }).success).toBe(
+      false,
+    );
+  });
+
   test("refuse a broken request, not a field to correct", () => {
+    const version = "2026-12-01T10:00:00.123Z";
     expect(
-      checkOutReservationSchema.safeParse({ reservationId: "no" }).success,
+      checkOutReservationSchema.safeParse({
+        reservationId: "no",
+        version,
+      }).success,
+    ).toBe(false);
+    expect(
+      checkOutReservationSchema.safeParse({
+        reservationId: randomUUID(),
+        version: "today",
+      }).success,
     ).toBe(false);
     expect(
       cancelAdminReservationSchema.safeParse({ reservationId: 42 }).success,

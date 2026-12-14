@@ -9,6 +9,7 @@ import { refresh } from "next/cache";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as actions from "@/app/portal/manage/reservations/actions";
 import { db } from "@/lib/core/db";
+import { changeMyReservationLine } from "@/lib/reservations/my-reservations";
 import {
   cookieOf,
   createAccount,
@@ -65,6 +66,15 @@ async function reservationOfCoach(coachId: string) {
   });
   return { variant, reservation, lines };
 }
+
+// What the handout screen sends: the version its read of the reservation
+// showed.
+const versionOf = async (reservationId: string) =>
+  (
+    await db.reservation.findUniqueOrThrow({
+      where: { id: reservationId },
+    })
+  ).updatedAt.toISOString();
 
 const stateOf = async (variantId: string, reservationId: string) => ({
   availableQty: (
@@ -179,6 +189,7 @@ describe("an admin acts on a reservation", () => {
 
     const result = await actions.checkOutReservation({
       reservationId: reservation.id,
+      version: await versionOf(reservation.id),
     });
 
     expect(result).toEqual({ status: "checked-out" });
@@ -226,7 +237,10 @@ describe("an admin acts on a reservation", () => {
       },
     });
     const { variant, reservation, lines } = await reservationOfCoach(coach.id);
-    await actions.checkOutReservation({ reservationId: reservation.id });
+    await actions.checkOutReservation({
+      reservationId: reservation.id,
+      version: await versionOf(reservation.id),
+    });
     vi.mocked(refresh).mockClear();
 
     // One of the two pieces did not come back.
@@ -283,7 +297,10 @@ describe("an admin acts on a reservation", () => {
       },
     });
     const { variant, reservation } = await reservationOfCoach(coach.id);
-    await actions.checkOutReservation({ reservationId: reservation.id });
+    await actions.checkOutReservation({
+      reservationId: reservation.id,
+      version: await versionOf(reservation.id),
+    });
     vi.mocked(refresh).mockClear();
     const before = await stateOf(variant.id, reservation.id);
 
@@ -306,7 +323,10 @@ describe("an admin acts on a reservation", () => {
       },
     });
     const { variant, reservation, lines } = await reservationOfCoach(coach.id);
-    await actions.checkOutReservation({ reservationId: reservation.id });
+    await actions.checkOutReservation({
+      reservationId: reservation.id,
+      version: await versionOf(reservation.id),
+    });
     await actions.recordReturn(returnAnswerOf(reservation.id, lines));
     vi.mocked(refresh).mockClear();
     const before = await stateOf(variant.id, reservation.id);
@@ -327,12 +347,21 @@ describe("an admin acts on a reservation", () => {
       },
     });
     const { variant, reservation } = await reservationOfCoach(coach.id);
-    await actions.checkOutReservation({ reservationId: reservation.id });
+    // The version the admin's page showed, read before another admin checked
+    // the reservation out: the status names the refusal.
+    const version = await versionOf(reservation.id);
+    await actions.checkOutReservation({
+      reservationId: reservation.id,
+      version,
+    });
     vi.mocked(refresh).mockClear();
     const before = await stateOf(variant.id, reservation.id);
 
     expect(
-      await actions.checkOutReservation({ reservationId: reservation.id }),
+      await actions.checkOutReservation({
+        reservationId: reservation.id,
+        version,
+      }),
     ).toEqual({ status: "not-reserved" });
     expect(
       await actions.cancelReservation({ reservationId: reservation.id }),
@@ -343,11 +372,52 @@ describe("an admin acts on a reservation", () => {
     expect(refresh).toHaveBeenCalledTimes(2);
   });
 
+  test("refuses a stale checkout: a coach changed a line after the page was read", async () => {
+    await signedIn("ADMIN");
+    const coach = await db.user.create({
+      data: {
+        name: "Aline Martin",
+        email: `coach-${randomUUID()}@example.com`,
+      },
+    });
+    const { variant, reservation, lines } = await reservationOfCoach(coach.id);
+    const version = await versionOf(reservation.id);
+    const line = lines[0];
+    if (!line) {
+      throw new Error("the reservation needs its line");
+    }
+
+    // The coach lowers the line's quantity after the admin's page was read,
+    // as their own screen does: the reservation stays RESERVED.
+    await db.$transaction((tx) =>
+      changeMyReservationLine(tx, {
+        coachId: coach.id,
+        reservationId: reservation.id,
+        lineId: line.id,
+        quantity: 1,
+      }),
+    );
+    const before = await stateOf(variant.id, reservation.id);
+
+    expect(
+      await actions.checkOutReservation({
+        reservationId: reservation.id,
+        version,
+      }),
+    ).toEqual({ status: "stale" });
+    // Nothing was checked out, and the refusal re-read the page.
+    expect(await stateOf(variant.id, reservation.id)).toEqual(before);
+    expect(refresh).toHaveBeenCalledOnce();
+  }, 30_000);
+
   test("answers an unknown reservation with not found, and re-reads it", async () => {
     await signedIn("ADMIN");
 
     expect(
-      await actions.checkOutReservation({ reservationId: randomUUID() }),
+      await actions.checkOutReservation({
+        reservationId: randomUUID(),
+        version: new Date().toISOString(),
+      }),
     ).toEqual({ status: "not-found" });
     expect(
       await actions.cancelReservation({ reservationId: randomUUID() }),
@@ -367,6 +437,17 @@ describe("an admin acts on a reservation", () => {
     expect(await actions.checkOutReservation("text")).toEqual({
       status: "invalid",
     });
+    expect(
+      await actions.checkOutReservation({
+        reservationId: randomUUID(),
+      }),
+    ).toEqual({ status: "invalid" });
+    expect(
+      await actions.checkOutReservation({
+        reservationId: randomUUID(),
+        version: "today",
+      }),
+    ).toEqual({ status: "invalid" });
     expect(await actions.cancelReservation({ reservationId: "no" })).toEqual({
       status: "invalid",
     });
@@ -399,7 +480,10 @@ describe("an admin acts on a reservation", () => {
       .mockRejectedValueOnce(new Error("connection lost"));
 
     expect(
-      await actions.checkOutReservation({ reservationId: reservation.id }),
+      await actions.checkOutReservation({
+        reservationId: reservation.id,
+        version: await versionOf(reservation.id),
+      }),
     ).toEqual({ status: "failed" });
     expect(
       await actions.recordReturn(returnAnswerOf(reservation.id, lines)),

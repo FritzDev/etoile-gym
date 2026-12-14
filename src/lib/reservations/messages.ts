@@ -51,6 +51,7 @@ const refusals: Record<RefusalStatus, string> = {
   failed: "L’opération a échoué. Réessayez.",
   "not-found": "Réservation introuvable. Rechargez la page.",
   "not-reserved": "Cette réservation n’est plus réservée. Rechargez la page.",
+  stale: "Cette réservation a été modifiée entre-temps. Rechargez la page.",
   "not-checked-out":
     "Cette réservation n’est plus marquée sortie. Rechargez la page.",
   "invalid-lines":

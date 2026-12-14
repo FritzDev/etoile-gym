@@ -1,12 +1,13 @@
 // An admin finds what a team booked at the handout, checks it out after a
 // confirmation and cancels another reservation, restoring its stock. Search by
 // coach, team and costume, filter by status, and a coach cannot open the admin
-// screen (docs/TECHNICAL_PLAN.md, "Stock rules"; docs/DECISIONS.md, 010 and
-// 028).
+// screen (docs/TECHNICAL_PLAN.md, "Stock rules"; docs/DECISIONS.md, 010, 028
+// and 065).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
   type Accounts,
+  closeToasts,
   expect,
   expectNoSidewaysScroll,
   manageSectionLink,
@@ -380,6 +381,58 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expect(
     main(page).getByRole("button", { name: "Annuler la réservation" }),
   ).toHaveCount(0);
+
+  // A coach changed the lines after the admin's page was read: the checkout
+  // is refused as stale, so the admin hands out what the database holds, not
+  // what the old page said.
+  const staleTeam = `Poussines cirques ${token}`;
+  const stale = await bookFor(accounts, coachOne.id, staleTeam, [
+    { variantId: smallVariant.id, quantity: 2 },
+  ]);
+  await closeToasts(page);
+  await main(page)
+    .getByRole("link", { name: "Retour aux réservations" })
+    .click();
+  await expect(heading(page)).toBeVisible();
+  await search(page, staleTeam);
+  await expect(rowOf(page, staleTeam)).toHaveCount(1);
+  await rowOf(page, staleTeam)
+    .getByRole("link", { name: staleTeam, exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: staleTeam }),
+  ).toBeVisible();
+  // The coach lowers the line's quantity, as their own screen does: the
+  // reservation stays RESERVED and its clock moves.
+  await accounts.client.reservationLine.updateMany({
+    where: { reservationId: stale.id },
+    data: { quantity: 1 },
+  });
+  await accounts.client.variant.update({
+    where: { id: smallVariant.id },
+    data: { availableQty: { increment: 1 } },
+  });
+  await accounts.client.reservation.update({
+    where: { id: stale.id },
+    data: { updatedAt: new Date() },
+  });
+  await main(page).getByRole("button", { name: "Marquer sorti" }).click();
+  await dialog(page).getByRole("button", { name: "Marquer sorti" }).click();
+  await expect(
+    toast(
+      page,
+      "Cette réservation a été modifiée entre-temps. Rechargez la page.",
+    ).last(),
+  ).toBeVisible();
+  // Nothing was checked out: the refusal says to reload, and the page's
+  // status stays what the database holds.
+  expect(
+    (
+      await accounts.client.reservation.findUniqueOrThrow({
+        where: { id: stale.id },
+      })
+    ).status,
+  ).toBe("RESERVED");
 
   // A coach cannot open the admin screen, not even by typing its address.
   await signOut(page);
