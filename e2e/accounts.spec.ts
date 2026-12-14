@@ -145,6 +145,14 @@ async function findAccount(page: Page, email: string) {
       continue;
     }
     await expect(found).toBeVisible({ timeout: 15_000 });
+    // The search's transition is over when its field accepts input again: a
+    // row clicked during it can lose its navigation. Waiting on the row alone
+    // is not enough (docs/lessons-learned.md, L52).
+    await expect(
+      main(page)
+        .getByPlaceholder("Nom ou adresse e-mail")
+        .filter({ visible: true }),
+    ).toBeEnabled();
     return found;
   }
   throw new Error("the account search never took the term");

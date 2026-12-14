@@ -277,6 +277,14 @@ jobs:
           Acquire::https::Timeout "30";
           Acquire::Languages "none";
           EOF
+          # apt cannot skip a broken repository: one failing feed fails the whole
+          # `apt-get update`, and `--with-deps` then exits 100 before a browser is
+          # installed. The image's third-party feeds (Azure CLI's and Microsoft's
+          # prod one) are not needed to run the browsers, and on #163
+          # packages.microsoft.com answered 403 "no longer signed" on every shard.
+          # Keep only Ubuntu's own sources (ubuntu.sources), so an unused feed
+          # cannot decide whether the end-to-end tests run.
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f ! -name 'ubuntu*' -delete
           mkdir -p "$HOME/.apt-archives/partial"
           # apt 2.8 keeps waiting on a mirror in that list instead of using the
           # next one while the retry delay is on, and a mirror that resets
