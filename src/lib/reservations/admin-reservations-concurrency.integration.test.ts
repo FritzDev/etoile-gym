@@ -62,16 +62,20 @@ describe("two operations on the same reservation at the same moment", () => {
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
 
+    // Each version is read before the pair starts, so both checkouts begin
+    // in the same tick instead of the second one waiting on a read while
+    // the first already runs.
+    const version = await versionOf(reservation.id);
     const results = await Promise.all([
       checkOut({
         reservationId: reservation.id,
         adminId: first.id,
-        version: await versionOf(reservation.id),
+        version,
       }),
       checkOut({
         reservationId: reservation.id,
         adminId: second.id,
-        version: await versionOf(reservation.id),
+        version,
       }),
     ]);
 
@@ -116,11 +120,15 @@ describe("two operations on the same reservation at the same moment", () => {
         lines: [{ variantId: variant.id, quantity: 2 }],
       });
 
+      // The version is read first, so the checkout and the cancellation
+      // start in the same tick and the race decides, not a read's round
+      // trip.
+      const version = await versionOf(reservation.id);
       const [checkout, cancellation] = await Promise.all([
         checkOut({
           reservationId: reservation.id,
           adminId: admin.id,
-          version: await versionOf(reservation.id),
+          version,
         }),
         cancel({ reservationId: reservation.id }),
       ]);
@@ -171,19 +179,19 @@ describe("a rush of checkouts and cancellations", () => {
       booked.push(reservation);
     }
 
-    // Half the reservations are handed out, the others are cancelled, all at
-    // the same moment.
+    // Half the reservations are handed out, the others are cancelled, all
+    // at the same moment: the versions are read first, so no checkout
+    // starts behind its own read while the cancellations already run.
+    const versions = await Promise.all(booked.map(({ id }) => versionOf(id)));
     const answers = await Promise.all([
-      ...booked.slice(0, 4).map(async (reservation) =>
+      ...booked.slice(0, 4).map(({ id }, index) =>
         checkOut({
-          reservationId: reservation.id,
+          reservationId: id,
           adminId: admin.id,
-          version: await versionOf(reservation.id),
+          version: versions[index] ?? "",
         }),
       ),
-      ...booked
-        .slice(4)
-        .map((reservation) => cancel({ reservationId: reservation.id })),
+      ...booked.slice(4).map(({ id }) => cancel({ reservationId: id })),
     ]);
 
     // Every answer is one the screens can show.

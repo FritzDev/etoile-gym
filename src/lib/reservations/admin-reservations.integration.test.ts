@@ -434,6 +434,32 @@ describe("checking out", () => {
       }),
     ).toEqual({ status: "checked-out" });
   });
+
+  test("checks out on a connection whose TimeZone is not UTC", async () => {
+    const coach = await createUser("Aline Martin");
+    const admin = await createUser("Admin Exemple", "ADMIN");
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    const version = await versionOf(reservation.id);
+
+    // The version must name the same instant whatever the connection's
+    // TimeZone: a session set to Paris must not shift the comparison and
+    // answer stale to a checkout the page still allows.
+    const result = await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL TimeZone = 'Europe/Paris'`;
+      return checkOutReservation(tx, {
+        reservationId: reservation.id,
+        adminId: admin.id,
+        version,
+      });
+    });
+
+    expect(result).toEqual({ status: "checked-out" });
+    expect((await reservationOf(reservation.id)).status).toBe("CHECKED_OUT");
+    expect(await availableOf(variant.id)).toBe(3);
+  });
 });
 
 describe("cancelling", () => {

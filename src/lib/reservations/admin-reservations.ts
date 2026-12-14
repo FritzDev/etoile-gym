@@ -444,25 +444,27 @@ export async function checkOutReservation(
     version: string;
   },
 ): Promise<CheckOutReservationResult> {
+  // The version is sent as the validated ISO string, with its offset kept:
+  // the adapter would hand a Date to PostgreSQL as a UTC wall clock with no
+  // offset, which a connection whose TimeZone is not UTC would shift and
+  // never match. Cast to the column's type instead, so the comparison
+  // names the same instant whatever the session's zone.
   const changed = await client.$executeRaw`
     UPDATE "Reservation"
     SET "status" = 'CHECKED_OUT', "checkedOutAt" = now(),
         "checkedOutById" = ${adminId}, "updatedAt" = now()
     WHERE "id" = ${reservationId} AND "status" = 'RESERVED'
-      AND "updatedAt" = ${new Date(version)}`;
+      AND "updatedAt" = ${version}::timestamptz`;
   if (changed === 0) {
     // Name which refusal, from the row the failed update left: no row, a
     // status another admin changed, or a version the coach's own change
     // moved. The row is not locked here: this only names a refusal for a
     // change that has already been refused.
-    const reservation = await client.reservation.findUnique({
-      where: { id: reservationId },
-      select: { status: true },
-    });
-    if (!reservation) {
+    const status = await statusOfReservation(client, reservationId);
+    if (status === null) {
       return { status: "not-found" };
     }
-    return reservation.status === "RESERVED"
+    return status === "RESERVED"
       ? { status: "stale" }
       : { status: "not-reserved" };
   }
@@ -491,16 +493,26 @@ export async function cancelReservation(
   return { status: "cancelled" };
 }
 
-// Why a conditional update on a reservation matched no row. The row is not
-// locked here: this only names a refusal for a change that has already been
-// refused.
+// Why a conditional update on a reservation matched no row, read from the
+// row it left. The row is not locked here: this only names a refusal for a
+// change that has already been refused.
 async function statusRefusalOf(
   client: Client,
   reservationId: string,
 ): Promise<StatusRefusal> {
+  const status = await statusOfReservation(client, reservationId);
+  return status === null ? { status: "not-found" } : { status: "not-reserved" };
+}
+
+// The status the failed update left on the row, or null when no row has
+// that id: the one lookup every refusal names its answer from.
+async function statusOfReservation(
+  client: Client,
+  reservationId: string,
+): Promise<ReservationStatus | null> {
   const reservation = await client.reservation.findUnique({
     where: { id: reservationId },
     select: { status: true },
   });
-  return reservation ? { status: "not-reserved" } : { status: "not-found" };
+  return reservation?.status ?? null;
 }
