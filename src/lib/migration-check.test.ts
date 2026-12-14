@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vitest";
 import {
+  assertSchemaMatches,
   createDatabaseIfMissing,
   databaseName,
   MigrationCheckError,
   readDatabaseUrl,
+  schemaDiffArgs,
   shadowDatabaseUrl,
 } from "@/lib/migration-check";
 
@@ -164,5 +166,51 @@ describe("shadowDatabaseUrl", () => {
       "postgresql://user:password@localhost:5433/%C3%A9toile_gym_shadow",
     );
     expect(databaseName(shadowDatabaseUrl(app))).toBe("étoile_gym_shadow");
+  });
+});
+
+describe("assertSchemaMatches", () => {
+  test("reads the database from the Prisma config and compares it to the schema", () => {
+    expect(schemaDiffArgs).toContain("--from-config-datasource");
+    expect(schemaDiffArgs).toContain("--to-schema");
+    expect(schemaDiffArgs).toContain("prisma/schema.prisma");
+    expect(schemaDiffArgs).toContain("--exit-code");
+  });
+
+  test("accepts a database that matches the schema", () => {
+    expect(() =>
+      assertSchemaMatches("etoile_gym_test", { status: 0 }),
+    ).not.toThrow();
+  });
+
+  test("names the database and how to rebuild it when the schema differs", () => {
+    const message = errorMessage(() =>
+      assertSchemaMatches("etoile_gym_test", { status: 2 }),
+    );
+
+    expect(message).toContain('"etoile_gym_test"');
+    expect(message).toContain("does not match prisma/schema.prisma");
+    expect(message).toContain("Drop and recreate");
+  });
+
+  test("fails when the comparison could not run", () => {
+    const message = errorMessage(() =>
+      assertSchemaMatches("etoile_gym_test", {
+        status: null,
+        error: new Error("spawn pnpm ENOENT"),
+      }),
+    );
+
+    expect(message).toContain('"etoile_gym_test"');
+    expect(message).toContain("spawn pnpm ENOENT");
+  });
+
+  test.each([1, null])("fails when the comparison exits with %s", (status) => {
+    const message = errorMessage(() =>
+      assertSchemaMatches("etoile_gym_test", { status }),
+    );
+
+    expect(message).toContain('"etoile_gym_test"');
+    expect(message).toContain("failed with exit code");
   });
 });
