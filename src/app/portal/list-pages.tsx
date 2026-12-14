@@ -180,8 +180,6 @@ export function useListPages<T extends { id: string }>({
   };
 }
 
-export type ListPages = ReturnType<typeof useListPages<{ id: string }>>;
-
 // What every list adds under its rows: the skeleton of the next page, an
 // inline error with « Réessayer », and a real « Voir plus » link that works
 // without JavaScript. The visible link is also the sentinel.
