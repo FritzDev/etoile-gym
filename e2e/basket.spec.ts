@@ -657,20 +657,30 @@ test("the no-stock note stays clear of the phone's confirmation form", async ({
   const coach = await accounts.newUser({ role: "COACH" });
   await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
   await openBookingWindow(accounts);
-  const { model } = await createModel(accounts, modelName, [
+  const { model, variants } = await createModel(accounts, modelName, [
     { label: "8 ans", sizeValue: "8", totalQty: 5, availableQty: 5 },
     { label: "10 ans", sizeValue: "10", totalQty: 5, availableQty: 5 },
     { label: "12 ans", sizeValue: "12", totalQty: 5, availableQty: 5 },
   ]);
+  const shortVariant = variants[0];
+  if (!shortVariant) {
+    throw new Error("the test model needs a size");
+  }
 
   await signIn(page, coach);
   // Three lines, as a coach fills a basket: the screen is taller than the phone,
   // so a note at the end of the flow sits under the fixed form.
-  for (const label of ["8 ans", "10 ans", "12 ans"]) {
+  await addFromModel(page, model.id, modelName, "8 ans", 2);
+  for (const label of ["10 ans", "12 ans"]) {
     await addFromModel(page, model.id, modelName, label, 1);
   }
   await openBasket(page);
   await chooseTeam(page, teamName);
+  // Leave one line short so a confirmation keeps it, and the note, on screen.
+  await accounts.client.variant.update({
+    where: { id: shortVariant.id },
+    data: { availableQty: 1 },
+  });
   // Reload with the team still stored: this is the screen as a coach opens it.
   await page.reload();
   await expect(heading(page, "Panier")).toBeVisible();
@@ -700,7 +710,6 @@ test("the no-stock note stays clear of the phone's confirmation form", async ({
   }
   expect(hintBox.y).toBeGreaterThanOrEqual(0);
   expect(hintBox.y + hintBox.height).toBeLessThanOrEqual(formBox.y);
-  expect(hintBox.y + hintBox.height).toBeLessThanOrEqual(844);
 
   // A computer keeps the two-column layout: the note stays in the side panel
   // under the form, with no gap reserved for a phone's tab bar.
@@ -711,5 +720,30 @@ test("the no-stock note stays clear of the phone's confirmation form", async ({
     throw new Error("the note and the form must both have a box");
   }
   expect(wideHint.y).toBeGreaterThanOrEqual(wideForm.y + wideForm.height);
-  expect(wideHint.y - (wideForm.y + wideForm.height)).toBeLessThan(24);
+  const rowGap = await hint.evaluate((element) => {
+    const parent = element.parentElement;
+    if (!parent) {
+      throw new Error("the note must sit in the side panel");
+    }
+    return Number.parseFloat(getComputedStyle(parent).rowGap);
+  });
+  expect(wideHint.y - (wideForm.y + wideForm.height)).toBeLessThanOrEqual(
+    rowGap + 1,
+  );
+
+  // After a confirmation the form is gone but the note still sits under the
+  // picker on a phone, ahead of the lines.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await closeToasts(page);
+  await form.getByRole("button", { name: "Confirmer la réservation" }).click();
+  await expect(main(page).locator('[data-result="booked"]')).toBeVisible();
+  await expect(hint).toBeVisible();
+  const pickerBox = await main(page)
+    .getByRole("group", { name: "Pour quelle équipe ?" })
+    .boundingBox();
+  const doneHintBox = await hint.boundingBox();
+  if (!pickerBox || !doneHintBox) {
+    throw new Error("the picker and the note must both have a box");
+  }
+  expect(doneHintBox.y).toBeGreaterThanOrEqual(pickerBox.y + pickerBox.height);
 });

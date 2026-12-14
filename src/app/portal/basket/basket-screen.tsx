@@ -478,8 +478,11 @@ export function BasketScreen({
 
   // On a phone the lines come before the form in the DOM, so the tab order is
   // the order of what is confirmed; the form is fixed at the bottom anyway.
-  // On a computer the picker and the form share one side panel, split around
-  // the lines section, which stays in the first column.
+  // The no-stock hint is moved above the lines with order-* inside the
+  // contents wrapper, so the DOM order deliberately stays unchanged (a screen
+  // reader reaches the hint after the lines). On a computer the picker and the
+  // form share one side panel, split around the lines section, which stays in
+  // the first column.
   return (
     <div className="grid gap-4 pb-24 lg:pb-0">
       {noTeam ? (
