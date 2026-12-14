@@ -645,3 +645,105 @@ test("a lost answer is retried with the same submission, even after an edit", as
     ).availableQty,
   ).toBe(3);
 });
+
+test("the no-stock note stays clear of the phone's confirmation form", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Justaucorps du gala ${token}`;
+  const teamName = `Poussines — note ${token}`;
+  const coach = await accounts.newUser({ role: "COACH" });
+  await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
+  await openBookingWindow(accounts);
+  const { model, variants } = await createModel(accounts, modelName, [
+    { label: "8 ans", sizeValue: "8", totalQty: 5, availableQty: 5 },
+    { label: "10 ans", sizeValue: "10", totalQty: 5, availableQty: 5 },
+    { label: "12 ans", sizeValue: "12", totalQty: 5, availableQty: 5 },
+  ]);
+  const shortVariant = variants[0];
+  if (!shortVariant) {
+    throw new Error("the test model needs a size");
+  }
+
+  await signIn(page, coach);
+  // Three lines, as a coach fills a basket: the screen is taller than the phone,
+  // so a note at the end of the flow sits under the fixed form.
+  await addFromModel(page, model.id, modelName, "8 ans", 2);
+  for (const label of ["10 ans", "12 ans"]) {
+    await addFromModel(page, model.id, modelName, label, 1);
+  }
+  await openBasket(page);
+  await chooseTeam(page, teamName);
+  // Leave one line short so a confirmation keeps it, and the note, on screen.
+  await accounts.client.variant.update({
+    where: { id: shortVariant.id },
+    data: { availableQty: 1 },
+  });
+  // Reload with the team still stored: this is the screen as a coach opens it.
+  await page.reload();
+  await expect(heading(page, "Panier")).toBeVisible();
+
+  const hint = main(page)
+    .getByRole("note")
+    .filter({ hasText: "Le panier ne réserve rien" });
+  await expect(hint).toBeVisible();
+  // Next.js keeps the catalogue page, with its form, hidden: name the
+  // confirmation form by the button only it holds.
+  const form = main(page)
+    .locator("form")
+    .filter({
+      has: page.getByRole("button", { name: "Confirmer la réservation" }),
+    });
+  await expect(
+    form.getByRole("button", { name: "Confirmer la réservation" }),
+  ).toBeVisible();
+
+  // Nothing has been scrolled: this is the screen as it opens. The note is fully
+  // on the phone, above the form, so a coach reads it without scrolling.
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  const hintBox = await hint.boundingBox();
+  const formBox = await form.boundingBox();
+  if (!hintBox || !formBox) {
+    throw new Error("the note and the form must both have a box");
+  }
+  expect(hintBox.y).toBeGreaterThanOrEqual(0);
+  expect(hintBox.y + hintBox.height).toBeLessThanOrEqual(formBox.y);
+
+  // A computer keeps the two-column layout: the note stays in the side panel
+  // under the form, with no gap reserved for a phone's tab bar.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const wideHint = await hint.boundingBox();
+  const wideForm = await form.boundingBox();
+  if (!wideHint || !wideForm) {
+    throw new Error("the note and the form must both have a box");
+  }
+  expect(wideHint.y).toBeGreaterThanOrEqual(wideForm.y + wideForm.height);
+  const rowGap = await hint.evaluate((element) => {
+    const parent = element.parentElement;
+    if (!parent) {
+      throw new Error("the note must sit in the side panel");
+    }
+    return Number.parseFloat(getComputedStyle(parent).rowGap);
+  });
+  expect(wideHint.y - (wideForm.y + wideForm.height)).toBeLessThanOrEqual(
+    rowGap + 1,
+  );
+
+  // After a confirmation the form is gone but the note still sits under the
+  // picker on a phone, ahead of the lines.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await closeToasts(page);
+  await form.getByRole("button", { name: "Confirmer la réservation" }).click();
+  await expect(main(page).locator('[data-result="booked"]')).toBeVisible();
+  await expect(hint).toBeVisible();
+  const pickerBox = await main(page)
+    .getByRole("group", { name: "Pour quelle équipe ?" })
+    .boundingBox();
+  const doneHintBox = await hint.boundingBox();
+  if (!pickerBox || !doneHintBox) {
+    throw new Error("the picker and the note must both have a box");
+  }
+  expect(doneHintBox.y).toBeGreaterThanOrEqual(pickerBox.y + pickerBox.height);
+});
