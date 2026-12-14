@@ -93,6 +93,7 @@ export function NewModelForm({
   const [sizeErrors, setSizeErrors] = useState<Errors>({});
   const [sizeMessage, setSizeMessage] = useState<string>();
   const [fieldsKey, setFieldsKey] = useState(0);
+  const [modelKey, setModelKey] = useState(0);
   const [sizeType, setSizeType] = useState<SizeType>("AGE");
   const [preview, setPreview] = useState<Preview>({
     name: "",
@@ -100,11 +101,50 @@ export function NewModelForm({
     colourNames: [],
   });
   const form = useRef<HTMLFormElement>(null);
+  // How many times this screen has been left since the creation started
+  // (docs/lessons-learned.md, L62): an answer that arrives after the admin went
+  // elsewhere must not move them.
+  const departures = useRef(0);
+  // A creation has answered, so the page kept, hidden, with the costume in it
+  // must start again when it is left. A creation still running keeps the form
+  // locked: leaving does not unlock a page the next visit could submit twice.
+  const created = useRef(false);
 
-  useLeaveScreen(() => {
+  // Next.js keeps this page, hidden, with its state: a created costume left in
+  // it would show its values, its sizes and its photo to the admin adding the
+  // next one. The uncontrolled fields are remounted by their keys, never reset
+  // through the form ref: React detaches host refs while the page is hidden, so
+  // a reset after the admin left would leave the typed name and photo in the
+  // DOM (docs/lessons-learned.md, L62).
+  function startAgain() {
+    setSizes([]);
+    setPhoto(null);
+    setStep(1);
+    setSizeType("AGE");
+    setPreview({ name: "", category: "BOTTOM", colourNames: [] });
+    setFieldsKey((key) => key + 1);
+    setModelKey((key) => key + 1);
     setErrors({});
     setSizeErrors({});
     setSizeMessage(undefined);
+  }
+
+  // The form stays locked after a creation until this page is left, so a
+  // second tap while the costume's page loads cannot create it twice; this is
+  // also what starts the kept page again for the next costume. The created
+  // values stay on screen until the page is actually left, so a slow
+  // navigation never shows an empty form with a button stuck on « Création… ».
+  useLeaveScreen(() => {
+    departures.current += 1;
+    setErrors({});
+    setSizeErrors({});
+    setSizeMessage(undefined);
+    if (!created.current) {
+      return;
+    }
+    created.current = false;
+    startAgain();
+    setPending(false);
   });
 
   useEffect(() => {
@@ -246,6 +286,8 @@ export function NewModelForm({
 
     setPending(true);
     setErrors({});
+    // The screen the admin is on when the creation answers.
+    const shown = departures.current;
     let result: CreateModelResult;
     try {
       result = await createModel(parsed.data);
@@ -319,7 +361,19 @@ export function NewModelForm({
       });
     }
     toast.add({ title: "Costume créé.", type: "success" });
-    router.push(`/portal/manage/catalogue/${costumeModelId}`);
+    if (departures.current === shown) {
+      // Ready for the next costume: the page is kept, hidden, with its state,
+      // so the reset waits for the page to be left (useLeaveScreen) and the
+      // created values stay visible until then. `pending` stays set so a second
+      // tap cannot resubmit it.
+      created.current = true;
+      router.push(`/portal/manage/catalogue/${costumeModelId}`);
+      return;
+    }
+    // The admin left while the costume was created: do not move them, and
+    // start the hidden page again here, since its own leave has already run.
+    startAgain();
+    setPending(false);
   }
 
   function primary() {
@@ -439,6 +493,7 @@ export function NewModelForm({
             </h2>
             <FormError message={errors.form} />
             <ModelFields
+              key={modelKey}
               defaults={{ name: "", category: "BOTTOM", colors: [] }}
               colours={colours}
               errors={errors}
@@ -586,6 +641,7 @@ export function NewModelForm({
                 )}
               </label>
               <input
+                key={modelKey}
                 id={photoId}
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/avif,image/*"

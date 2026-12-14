@@ -46,16 +46,28 @@ async function openBookingWindow(page: Page, accounts: Accounts) {
   await expect(heading(page, "Période de réservation")).toBeVisible();
 }
 
+// The question is opened from the page's own button. A pointer click can be
+// lost while the sheet it just dismissed settles: the control moves between
+// Playwright's hit test and its dispatch, and the click raises no error. The
+// button is enabled and the question is client state, so call its own click,
+// as the toast and sign-in buttons do (docs/lessons-learned.md, L29).
+async function openCloseQuestion(page: Page) {
+  const trigger = button(page, "Fermer les réservations");
+  await expect(trigger).toBeVisible();
+  await expect(trigger).toBeEnabled();
+  await trigger.dispatchEvent("click");
+  await expect(dialog(page)).toBeVisible();
+  await expect(
+    dialog(page).getByRole("heading", { name: "Fermer les réservations ?" }),
+  ).toBeVisible();
+}
+
 // Closing by hand asks first: the question says what stays true, and keeping
 // the reservations leaves the window as it was.
 async function closeBooking(page: Page, state: "open" | "closed" = "open") {
   // A toast from the save just made can sit over the sheet's buttons.
   await closeToasts(page);
-  await button(page, "Fermer les réservations").click();
-  await expect(dialog(page)).toBeVisible();
-  await expect(
-    dialog(page).getByRole("heading", { name: "Fermer les réservations ?" }),
-  ).toBeVisible();
+  await openCloseQuestion(page);
   await dialogButton(page, "Garder").click();
   await expect(dialog(page)).toBeHidden();
   await expect(
@@ -67,8 +79,7 @@ async function closeBooking(page: Page, state: "open" | "closed" = "open") {
     ),
   ).toBeVisible();
 
-  await button(page, "Fermer les réservations").click();
-  await expect(dialog(page)).toBeVisible();
+  await openCloseQuestion(page);
   await dialogButton(page, "Fermer les réservations").click();
   await expect(shown(page, "Réservations fermées.")).toBeVisible();
 }

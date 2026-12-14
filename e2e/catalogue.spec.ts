@@ -610,6 +610,215 @@ test("the new costume form keeps what was typed and sends its photo", async ({
   ).toBeVisible();
 });
 
+test("the new costume form starts again after a costume is created", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Tutus remis à zéro ${token}`;
+  await signedInAdmin(page, accounts);
+  await openCatalogue(page);
+
+  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
+  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await field(page, "Nom").fill(name);
+  await page.getByRole("radio", { name: "Hauts" }).check();
+  await page.getByRole("checkbox", { name: "Rouge", exact: true }).check();
+  await goOn(page);
+  await field(page, "Type de taille").selectOption("AGE");
+  await field(page, "Taille").selectOption("9");
+  await field(page, "Stock total").fill("2");
+  await button(page, "Ajouter cette taille").click();
+  await goOn(page);
+  const photoInput = main(page)
+    .locator('input[type="file"]')
+    .filter({ visible: true });
+  await photoInput.setInputFiles({
+    name: "costume.jpg",
+    mimeType: "image/jpeg",
+    buffer: await costumeJpeg({ r: 60, g: 110, b: 190 }),
+  });
+  await closeToasts(page);
+  await primary(page).click();
+  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(heading(page, name)).toBeVisible();
+
+  // Back to the form through the app's own links: Next.js keeps the page left
+  // behind, with its state, so it must not show the costume just created nor
+  // stay locked on « Création… ».
+  await main(page).getByRole("link", { name: "Retour aux costumes" }).click();
+  await expect(heading(page, "Costumes")).toBeVisible();
+  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
+  await expect(heading(page, "Nouveau costume")).toBeVisible();
+
+  const next = primary(page);
+  await expect(next).toBeEnabled();
+  await expect(next).toHaveText(/^(Continuer|Créer le costume)$/);
+  await expect(field(page, "Nom")).toHaveValue("");
+  await expect(
+    page.getByRole("radio", { name: "Hauts" }).filter({ visible: true }),
+  ).not.toBeChecked();
+  await expect(
+    page
+      .getByRole("checkbox", { name: "Rouge", exact: true })
+      .filter({ visible: true }),
+  ).not.toBeChecked();
+  // The phone comes back on the first step, as a new costume starts.
+  if ((page.viewportSize()?.width ?? 0) < 1024) {
+    await expect(main(page).getByText("Étape 1 sur 3")).toBeVisible();
+  }
+
+  // Its size and its photo are gone: fill the first step only to reach the
+  // next ones, and find the sizes list empty and the photo prompt back.
+  await field(page, "Nom").fill(`${name} bis`);
+  await goOn(page);
+  await expect(
+    main(page)
+      .getByText(
+        "Aucune taille pour l’instant. Vous pourrez aussi en ajouter après la création.",
+        { exact: true },
+      )
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("listitem").filter({ hasText: "9 ans" }),
+  ).toHaveCount(0);
+  await goOn(page);
+  await expect(
+    main(page)
+      .getByText("Prendre une photo", { exact: true })
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("button", { name: "Retirer la photo choisie" }),
+  ).toHaveCount(0);
+});
+
+test("a running creation keeps the costume form locked when the admin leaves", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Tutus en attente ${token}`;
+  await signedInAdmin(page, accounts);
+  await openCatalogue(page);
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/portal/manage/catalogue/new",
+    async (route) => {
+      if (route.request().method() === "POST") {
+        await held;
+      }
+      await route.continue();
+    },
+  );
+
+  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
+  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await field(page, "Nom").fill(name);
+  await page.getByRole("radio", { name: "Hauts" }).check();
+  // On a phone the creation is the last step's button.
+  await goOn(page);
+  await goOn(page);
+  await closeToasts(page);
+  await primary(page).click();
+  await expect(primary(page)).toBeDisabled();
+  await expect(primary(page)).toHaveText("Création…");
+
+  // The admin goes elsewhere while the creation is still running, then comes
+  // back to the kept page with the browser's back button.
+  await page
+    .getByRole("link", { name: "Etoile Gym Espace comité" })
+    .filter({ visible: true })
+    .click();
+  await expect(heading(page, "Bonjour Admin Exemple")).toBeVisible();
+  await page.goBack();
+  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await expect(primary(page)).toBeDisabled();
+  await expect(primary(page)).toHaveText("Création…");
+
+  // The answer starts the page again, and does not move an admin who left.
+  release();
+  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(page).toHaveURL("/portal/manage/catalogue/new");
+  await expect(primary(page)).toBeEnabled();
+  await expect(field(page, "Nom")).toHaveValue("");
+  await expect(
+    accounts.client.costumeModel.findFirstOrThrow({ where: { name } }),
+  ).resolves.toMatchObject({ name });
+
+  await page.unroute((url) => url.pathname === "/portal/manage/catalogue/new");
+  await closeToasts(page);
+});
+
+test("a creation that answers after the admin left starts the form again", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Tutus partis ${token}`;
+  await signedInAdmin(page, accounts);
+  await openCatalogue(page);
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/portal/manage/catalogue/new",
+    async (route) => {
+      if (route.request().method() === "POST") {
+        await held;
+      }
+      await route.continue();
+    },
+  );
+
+  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
+  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await field(page, "Nom").fill(name);
+  await page.getByRole("radio", { name: "Hauts" }).check();
+  await goOn(page);
+  await goOn(page);
+  await closeToasts(page);
+  await primary(page).click();
+  await expect(primary(page)).toBeDisabled();
+
+  // The admin goes elsewhere, and the creation answers while they are away.
+  await page
+    .getByRole("link", { name: "Etoile Gym Espace comité" })
+    .filter({ visible: true })
+    .click();
+  await expect(heading(page, "Bonjour Admin Exemple")).toBeVisible();
+  release();
+  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(page).toHaveURL("/portal");
+  await expect(
+    accounts.client.costumeModel.findFirstOrThrow({ where: { name } }),
+  ).resolves.toMatchObject({ name });
+
+  // Back on the kept page, the fields are blank and the form is unlocked. The
+  // page was hidden when it started again, so the fields must not rely on the
+  // form ref (React detaches it while hidden).
+  await closeToasts(page);
+  await page.goBack();
+  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await expect(primary(page)).toBeEnabled();
+  await expect(field(page, "Nom")).toHaveValue("");
+  await expect(
+    page.getByRole("radio", { name: "Hauts" }).filter({ visible: true }),
+  ).not.toBeChecked();
+  if ((page.viewportSize()?.width ?? 0) < 1024) {
+    await expect(main(page).getByText("Étape 1 sur 3")).toBeVisible();
+  }
+
+  await page.unroute((url) => url.pathname === "/portal/manage/catalogue/new");
+});
+
 test("an open quantity form keeps the total it showed when it opened", async ({
   page,
   accounts,
