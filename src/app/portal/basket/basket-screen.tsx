@@ -520,7 +520,7 @@ export function BasketScreen({
           </div>
         ) : null}
 
-        <section className="order-2 min-w-0 lg:order-none lg:col-start-1 lg:row-span-2 lg:row-start-1">
+        <section className="order-3 min-w-0 lg:order-none lg:col-start-1 lg:row-span-2 lg:row-start-1">
           <h2 ref={linesHeading} tabIndex={-1} className="sr-only outline-none">
             Lignes du panier
           </h2>
@@ -564,9 +564,13 @@ export function BasketScreen({
         </section>
 
         {hasSideBottom ? (
+          // On a phone this wrapper dissolves into the grid, so the hint it
+          // holds can sit above the lines instead of under the fixed form,
+          // which would hide its last line (the form is out of the flow there).
+          // A computer keeps the one side panel under the picker.
           <div
             className={cn(
-              "order-3 lg:order-none lg:col-start-2 lg:row-start-2 lg:grid lg:gap-4 lg:border lg:border-border lg:bg-card lg:px-5 lg:py-5",
+              "contents lg:order-none lg:col-start-2 lg:row-start-2 lg:grid lg:gap-4 lg:border lg:border-border lg:bg-card lg:px-5 lg:py-5",
               hasPicker ? "lg:rounded-b-2xl lg:border-t-0" : "lg:rounded-2xl",
             )}
           >
@@ -609,7 +613,11 @@ export function BasketScreen({
             ) : null}
 
             {showHint ? (
-              <Hint className="text-[13px]">{basketHoldsNoStockMessage}</Hint>
+              // Above the lines on a phone: the fixed form covers the bottom of
+              // the screen, so a note after them is only readable by scrolling.
+              <Hint className="order-2 text-[13px] lg:order-none">
+                {basketHoldsNoStockMessage}
+              </Hint>
             ) : null}
           </div>
         ) : null}

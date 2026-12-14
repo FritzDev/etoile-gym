@@ -645,3 +645,71 @@ test("a lost answer is retried with the same submission, even after an edit", as
     ).availableQty,
   ).toBe(3);
 });
+
+test("the no-stock note stays clear of the phone's confirmation form", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Justaucorps du gala ${token}`;
+  const teamName = `Poussines — note ${token}`;
+  const coach = await accounts.newUser({ role: "COACH" });
+  await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
+  await openBookingWindow(accounts);
+  const { model } = await createModel(accounts, modelName, [
+    { label: "8 ans", sizeValue: "8", totalQty: 5, availableQty: 5 },
+    { label: "10 ans", sizeValue: "10", totalQty: 5, availableQty: 5 },
+    { label: "12 ans", sizeValue: "12", totalQty: 5, availableQty: 5 },
+  ]);
+
+  await signIn(page, coach);
+  // Three lines, as a coach fills a basket: the screen is taller than the phone,
+  // so a note at the end of the flow sits under the fixed form.
+  for (const label of ["8 ans", "10 ans", "12 ans"]) {
+    await addFromModel(page, model.id, modelName, label, 1);
+  }
+  await openBasket(page);
+  await chooseTeam(page, teamName);
+  // Reload with the team still stored: this is the screen as a coach opens it.
+  await page.reload();
+  await expect(heading(page, "Panier")).toBeVisible();
+
+  const hint = main(page)
+    .getByRole("note")
+    .filter({ hasText: "Le panier ne réserve rien" });
+  await expect(hint).toBeVisible();
+  // Next.js keeps the catalogue page, with its form, hidden: name the
+  // confirmation form by the button only it holds.
+  const form = main(page)
+    .locator("form")
+    .filter({
+      has: page.getByRole("button", { name: "Confirmer la réservation" }),
+    });
+  await expect(
+    form.getByRole("button", { name: "Confirmer la réservation" }),
+  ).toBeVisible();
+
+  // Nothing has been scrolled: this is the screen as it opens. The note is fully
+  // on the phone, above the form, so a coach reads it without scrolling.
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  const hintBox = await hint.boundingBox();
+  const formBox = await form.boundingBox();
+  if (!hintBox || !formBox) {
+    throw new Error("the note and the form must both have a box");
+  }
+  expect(hintBox.y).toBeGreaterThanOrEqual(0);
+  expect(hintBox.y + hintBox.height).toBeLessThanOrEqual(formBox.y);
+  expect(hintBox.y + hintBox.height).toBeLessThanOrEqual(844);
+
+  // A computer keeps the two-column layout: the note stays in the side panel
+  // under the form, with no gap reserved for a phone's tab bar.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const wideHint = await hint.boundingBox();
+  const wideForm = await form.boundingBox();
+  if (!wideHint || !wideForm) {
+    throw new Error("the note and the form must both have a box");
+  }
+  expect(wideHint.y).toBeGreaterThanOrEqual(wideForm.y + wideForm.height);
+  expect(wideHint.y - (wideForm.y + wideForm.height)).toBeLessThan(24);
+});
