@@ -14,8 +14,14 @@ export const reservationStatusSchema = z.enum([
 
 export const reservationIdSchema = z.uuid();
 
+// The checkout also names the reservation's version, as the handout screen
+// loaded it: a coach's line change that landed meanwhile (a removed line, or
+// another quantity) moves "updatedAt", and the checkout is refused as stale
+// rather than handing out what the old page said (docs/DECISIONS.md, 065).
+// The screen reloads and sends the new version.
 export const checkOutReservationSchema = z.object({
   reservationId: reservationIdSchema,
+  version: z.iso.datetime(),
 });
 
 export const cancelAdminReservationSchema = z.object({

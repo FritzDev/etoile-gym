@@ -28,10 +28,15 @@ export function AdminReservationActions({
   reservationId,
   teamName,
   coachName,
+  version,
 }: {
   reservationId: string;
   teamName: string;
   coachName: string;
+  // The reservation's own last change, as the page loaded it: the checkout
+  // is refused as stale when a coach changed the lines in between
+  // (docs/DECISIONS.md, 065).
+  version: string;
 }) {
   const [confirming, setConfirming] = useState<Target | null>(null);
   const [pending, setPending] = useState(false);
@@ -45,7 +50,7 @@ export function AdminReservationActions({
     setPending(true);
     let result: CheckOutReservationActionResult;
     try {
-      result = await checkOutReservation({ reservationId });
+      result = await checkOutReservation({ reservationId, version });
     } catch {
       fail(refusalMessage("failed"));
       return;

@@ -15,6 +15,7 @@ import {
   readAdminReservation,
   readAdminReservationsPages,
 } from "@/lib/reservations/admin-reservations";
+import { changeMyReservationLine } from "@/lib/reservations/my-reservations";
 import {
   createCostumeModel,
   createReservation,
@@ -29,6 +30,15 @@ const cancel = (input: Parameters<typeof cancelReservation>[1]) =>
   db.$transaction((tx) => cancelReservation(tx, input));
 const checkOut = (input: Parameters<typeof checkOutReservation>[1]) =>
   db.$transaction((tx) => checkOutReservation(tx, input));
+
+// What the handout screen sends: the version its read of the reservation
+// showed.
+const versionOf = async (reservationId: string) =>
+  (
+    await db.reservation.findUniqueOrThrow({
+      where: { id: reservationId },
+    })
+  ).updatedAt.toISOString();
 
 function createUser(name: string, role: "COACH" | "ADMIN" = "COACH") {
   return db.user.create({
@@ -163,7 +173,11 @@ describe("the admin list", () => {
       teamName: "Benjamins — acros",
       lines: [{ variantId: variant.id, quantity: 1 }],
     });
-    await checkOut({ reservationId: checkedOut.id, adminId: admin.id });
+    await checkOut({
+      reservationId: checkedOut.id,
+      adminId: admin.id,
+      version: await versionOf(checkedOut.id),
+    });
 
     const idsOf = async (status: "RESERVED" | "CHECKED_OUT" | null) =>
       (
@@ -268,6 +282,8 @@ describe("the admin list", () => {
       ],
       checkedOutAt: null,
       checkedOutByName: null,
+      // The version the handout screen sends back with a checkout.
+      updatedAt: expect.any(Date),
     });
     expect(read?.lines).toHaveLength(1);
     expect(await readAdminReservation(db, randomUUID())).toBeNull();
@@ -286,6 +302,7 @@ describe("checking out", () => {
     const result = await checkOut({
       reservationId: reservation.id,
       adminId: admin.id,
+      version: await versionOf(reservation.id),
     });
 
     expect(result).toEqual({ status: "checked-out" });
@@ -306,13 +323,19 @@ describe("checking out", () => {
     const reservation = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 3 }],
     });
-    await checkOut({ reservationId: reservation.id, adminId: first.id });
+    const version = await versionOf(reservation.id);
+    await checkOut({
+      reservationId: reservation.id,
+      adminId: first.id,
+      version,
+    });
     const before = await reservationOf(reservation.id);
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     const again = await checkOut({
       reservationId: reservation.id,
       adminId: second.id,
+      version,
     });
 
     expect(again).toEqual({ status: "not-reserved" });
@@ -326,25 +349,116 @@ describe("checking out", () => {
     const admin = await createUser("Admin Exemple", "ADMIN");
 
     expect(
-      await checkOut({ reservationId: randomUUID(), adminId: admin.id }),
+      await checkOut({
+        reservationId: randomUUID(),
+        adminId: admin.id,
+        version: new Date().toISOString(),
+      }),
     ).toEqual({ status: "not-found" });
   });
 
-  test("refuses a reservation that is no longer RESERVED", async () => {
+  test("refuses a reservation that is no longer RESERVED, even with the version it was read at", async () => {
     const coach = await createUser("Aline Martin");
     const admin = await createUser("Admin Exemple", "ADMIN");
     const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
+    // The version the admin's page showed, read before the cancellation
+    // moved both the status and the clock: the status names the refusal.
+    const version = await versionOf(reservation.id);
     await cancel({ reservationId: reservation.id });
 
     const results: CheckOutReservationResult[] = [
-      await checkOut({ reservationId: reservation.id, adminId: admin.id }),
+      await checkOut({
+        reservationId: reservation.id,
+        adminId: admin.id,
+        version,
+      }),
     ];
 
     expect(results).toEqual([{ status: "not-reserved" }]);
     expect((await reservationOf(reservation.id)).status).toBe("CANCELLED");
+  });
+
+  test("refuses a stale page: the coach's line change after the handout was read checks nothing out", async () => {
+    const coach = await createUser("Aline Martin");
+    const admin = await createUser("Admin Exemple", "ADMIN");
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    // What the admin's page showed, read before the coach changed a line.
+    const read = await readAdminReservation(db, reservation.id);
+    if (!read) {
+      throw new Error("the reservation needs its read");
+    }
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs its line");
+    }
+
+    // The coach lowers the line's quantity after the page was read, as their
+    // own screen does: the reservation stays RESERVED and its clock moves.
+    await db.$transaction((tx) =>
+      changeMyReservationLine(tx, {
+        coachId: coach.id,
+        reservationId: reservation.id,
+        lineId: line.id,
+        quantity: 1,
+      }),
+    );
+
+    const result = await checkOut({
+      reservationId: reservation.id,
+      adminId: admin.id,
+      version: read.updatedAt.toISOString(),
+    });
+
+    expect(result).toEqual({ status: "stale" });
+    // Nothing was checked out: the old page's quantity would have made the
+    // return count pieces the coach never took.
+    const row = await reservationOf(reservation.id);
+    expect(row.status).toBe("RESERVED");
+    expect(row.checkedOutAt).toBeNull();
+    expect(row.checkedOutById).toBeNull();
+    // The lowered quantity's stock is back, and the checkout holds nothing.
+    expect(await availableOf(variant.id)).toBe(4);
+    // The page the admin reloads carries the new version, and that one
+    // checks out.
+    expect(
+      await checkOut({
+        reservationId: reservation.id,
+        adminId: admin.id,
+        version: await versionOf(reservation.id),
+      }),
+    ).toEqual({ status: "checked-out" });
+  });
+
+  test("checks out on a connection whose TimeZone is not UTC", async () => {
+    const coach = await createUser("Aline Martin");
+    const admin = await createUser("Admin Exemple", "ADMIN");
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    const version = await versionOf(reservation.id);
+
+    // The version must name the same instant whatever the connection's
+    // TimeZone: a session set to Paris must not shift the comparison and
+    // answer stale to a checkout the page still allows.
+    const result = await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL TimeZone = 'Europe/Paris'`;
+      return checkOutReservation(tx, {
+        reservationId: reservation.id,
+        adminId: admin.id,
+        version,
+      });
+    });
+
+    expect(result).toEqual({ status: "checked-out" });
+    expect((await reservationOf(reservation.id)).status).toBe("CHECKED_OUT");
+    expect(await availableOf(variant.id)).toBe(3);
   });
 });
 
@@ -427,7 +541,11 @@ describe("cancelling", () => {
     const reservation = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
-    await checkOut({ reservationId: reservation.id, adminId: admin.id });
+    await checkOut({
+      reservationId: reservation.id,
+      adminId: admin.id,
+      version: await versionOf(reservation.id),
+    });
 
     const result: CancelReservationResult = await cancel({
       reservationId: reservation.id,

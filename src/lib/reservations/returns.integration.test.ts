@@ -29,6 +29,14 @@ const checkOut = (input: Parameters<typeof checkOutReservation>[1]) =>
 const record = (input: Parameters<typeof recordReturn>[1]) =>
   db.$transaction((tx) => recordReturn(tx, input));
 
+// What the handout screen sends with a checkout.
+const versionOf = async (reservationId: string) =>
+  (
+    await db.reservation.findUniqueOrThrow({
+      where: { id: reservationId },
+    })
+  ).updatedAt.toISOString();
+
 function createUser(name: string, role: "COACH" | "ADMIN" = "COACH") {
   return db.user.create({
     data: {
@@ -86,7 +94,11 @@ async function checkedOutReservation(coachId: string, adminId: string) {
     where: { id: gone.id },
     data: { availableQty: { increment: 4 } },
   });
-  await checkOut({ reservationId: reservation.id, adminId });
+  await checkOut({
+    reservationId: reservation.id,
+    adminId,
+    version: await versionOf(reservation.id),
+  });
   const lines = await db.reservationLine.findMany({
     where: { reservationId: reservation.id, removedAt: null },
     orderBy: { variantId: "asc" },
@@ -492,7 +504,11 @@ describe("the losses list pages", () => {
       teamName: "Poussines — pirates",
       lines: variants.map(({ id }) => ({ variantId: id, quantity: 1 })),
     });
-    await checkOut({ reservationId: reservation.id, adminId: admin.id });
+    await checkOut({
+      reservationId: reservation.id,
+      adminId: admin.id,
+      version: await versionOf(reservation.id),
+    });
     const lines = await db.reservationLine.findMany({
       where: { reservationId: reservation.id },
     });

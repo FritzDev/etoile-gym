@@ -622,3 +622,22 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
   names the account itself (`Team.coaches`, `TeamAccount`, `linkAccount`, `unlinkAccount`), because
   what is attached is an account; only the wording of the screens says coach. Admins keep the same
   link and unlink rules, the same refusals and the same toast for each action.
+
+## 065 — A checkout refuses a handout the database no longer holds
+
+- **Decision**: the handout screen sends the reservation's `updatedAt` — its version — with
+  « Marquer sorti », and the checkout's conditional update (stock rule 6) matches that version as
+  well as the RESERVED status. A coach's line change that landed meanwhile — a removed line, or
+  another quantity (010 and 062) — moves the version while the reservation stays RESERVED, so the
+  checkout answers `stale`, with a French message asking to reload, and nothing is handed out. A
+  cancellation still names itself `not-reserved`: it moved the status, and the status names the
+  refusal. The version is read with the reservation (`readAdminReservation`), not by a new query.
+- **Why**: the checkout matched only the status, so an admin acting from a page loaded before a
+  coach's change handed out one count while the database recorded another. The return then
+  compared against the wrong quantity: pieces were counted missing, or extra pieces left
+  unrecorded, and the losses list was wrong.
+- **Consequences**: every path that changes a RESERVED reservation's lines must move its
+  `updatedAt` (docs/lessons-learned.md, L40); removing and changing a line already do. A request
+  without a version is a broken request, answered `invalid` as any other crafted input. The
+  handout screen shows the stale refusal as a toast, and integration tests prove it, and the
+  status precedence, on a real PostgreSQL.
