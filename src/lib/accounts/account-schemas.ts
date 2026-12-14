@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { emailSchema, nameSchema } from "@/lib/auth/auth-schemas";
 
-export const roleSchema = z.enum(["ADMIN", "COACH"], {
+const roleSchema = z.enum(["ADMIN", "COACH"], {
   error: "Choisissez un rôle.",
 });
 
