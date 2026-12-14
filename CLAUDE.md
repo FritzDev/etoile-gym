@@ -91,7 +91,7 @@ first commit, and check that `.husky/_` and `src/generated/prisma` exist; the de
   or `page.goto()`, whose failures are printed: use `e2e/support/links.ts`. A page that opened a
   link keeps the token in its address, so check it with `expectAddress()`, never `toHaveURL()`.
 - **Layout**: business logic goes in a domain folder of `src/lib/`: `core/` (database, environment,
-  log, dates, utils, navigation, the access guard), `auth/`, `accounts/`, `catalogue/`, `seed/`.
+  log, dates, navigation, the access guard), `auth/`, `accounts/`, `catalogue/`, `seed/`.
   French UI messages live in `<domain>/messages.ts` when the server and the screens share them;
   text only one screen uses stays in its app folder. Client-only helpers stay next to their screens
   in `src/app/`. No barrel files. Server Actions live in files named `actions.ts` or

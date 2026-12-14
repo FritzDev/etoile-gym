@@ -122,7 +122,7 @@ export function isManagePath(pathname: string): boolean {
   );
 }
 
-export function isTabScreen(pathname: string): boolean {
+function isTabScreen(pathname: string): boolean {
   return tabScreens.has(pathname);
 }
 

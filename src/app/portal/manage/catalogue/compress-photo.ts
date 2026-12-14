@@ -1,7 +1,7 @@
 // The browser shrinks a phone photo before it is sent. The host refuses a
 // request above about 4.5 MB, and common phone photos are larger, so the
 // original is never posted: a 1600 px JPEG is prepared here (decision 032).
-export const maxSendBytes = 3.5 * 1024 * 1024;
+const maxSendBytes = 3.5 * 1024 * 1024;
 
 const longestSide = 1600;
 const qualities = [0.85, 0.7, 0.55, 0.4] as const;
