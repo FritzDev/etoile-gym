@@ -101,10 +101,14 @@ export function NewModelForm({
   });
   const form = useRef<HTMLFormElement>(null);
 
+  // The form stays locked after a creation until this page is left, so a
+  // second tap while the costume's page loads cannot create it twice; this is
+  // also what unlocks the kept page for the next costume.
   useLeaveScreen(() => {
     setErrors({});
     setSizeErrors({});
     setSizeMessage(undefined);
+    setPending(false);
   });
 
   useEffect(() => {
@@ -223,6 +227,23 @@ export function NewModelForm({
     setSizes((current) => current.filter((_, position) => position !== index));
   }
 
+  // Next.js keeps this page, hidden, with its state: a created costume left in
+  // it would show its values, its sizes and its photo to the admin adding the
+  // next one. The fields reset through reset(); their state starts again here,
+  // since a controlled field's state is not cleared with its DOM.
+  function startAgain() {
+    form.current?.reset();
+    setSizes([]);
+    setPhoto(null);
+    setStep(1);
+    setSizeType("AGE");
+    setPreview({ name: "", category: "BOTTOM", colourNames: [] });
+    setFieldsKey((key) => key + 1);
+    setErrors({});
+    setSizeErrors({});
+    setSizeMessage(undefined);
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     // A second Enter can arrive before the creation's answer: the fields are
@@ -318,6 +339,10 @@ export function NewModelForm({
         type: "error",
       });
     }
+    // Ready for the next costume: the page is kept, hidden, with its state, so
+    // it starts blank before the costume's own screen opens. `pending` stays
+    // set until this page is left, so a second tap cannot resubmit it.
+    startAgain();
     toast.add({ title: "Costume créé.", type: "success" });
     router.push(`/portal/manage/catalogue/${costumeModelId}`);
   }
