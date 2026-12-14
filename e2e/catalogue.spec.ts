@@ -694,6 +694,67 @@ test("the new costume form starts again after a costume is created", async ({
   ).toHaveCount(0);
 });
 
+test("a running creation keeps the costume form locked when the admin leaves", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Tutus en attente ${token}`;
+  await signedInAdmin(page, accounts);
+  await openCatalogue(page);
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/portal/manage/catalogue/new",
+    async (route) => {
+      if (route.request().method() === "POST") {
+        await held;
+      }
+      await route.continue();
+    },
+  );
+
+  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
+  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await field(page, "Nom").fill(name);
+  await page.getByRole("radio", { name: "Hauts" }).check();
+  // On a phone the creation is the last step's button.
+  await goOn(page);
+  await goOn(page);
+  await closeToasts(page);
+  await primary(page).click();
+  await expect(primary(page)).toBeDisabled();
+  await expect(primary(page)).toHaveText("Création…");
+
+  // The admin goes elsewhere while the creation is still running, then comes
+  // back to the kept page with the browser's back button.
+  await page
+    .getByRole("link", { name: "Etoile Gym Espace comité" })
+    .filter({ visible: true })
+    .click();
+  await expect(heading(page, "Bonjour Admin Exemple")).toBeVisible();
+  await page.goBack();
+  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await expect(primary(page)).toBeDisabled();
+  await expect(primary(page)).toHaveText("Création…");
+
+  // The answer starts the page again, and does not move an admin who left.
+  release();
+  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(page).toHaveURL("/portal/manage/catalogue/new");
+  await expect(primary(page)).toBeEnabled();
+  await expect(field(page, "Nom")).toHaveValue("");
+  await expect(
+    accounts.client.costumeModel.findFirstOrThrow({ where: { name } }),
+  ).resolves.toMatchObject({ name });
+
+  await page.unroute((url) => url.pathname === "/portal/manage/catalogue/new");
+  await closeToasts(page);
+});
+
 test("an open quantity form keeps the total it showed when it opened", async ({
   page,
   accounts,
