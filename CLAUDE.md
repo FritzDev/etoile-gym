@@ -104,8 +104,8 @@ first commit, and check that `.husky/_` and `src/generated/prisma` exist; the de
 
 Dependabot (`.github/dependabot.yml`) updates npm, GitHub Actions and the images in `compose.yaml`.
 It cannot read images named directly in `.github/workflows/ci.yml`: bump the gitleaks digest by hand
-together with the version in `README.md`, `.husky/pre-commit` and its comment in `ci.yml`, and keep
-the workflow's PostgreSQL service images and SeaweedFS digest in step with `compose.yaml`.
+together with the version in `README.md` and its comment in `ci.yml`, and keep the workflow's
+PostgreSQL service images and SeaweedFS digest in step with `compose.yaml`.
 
 ## Work tracking
 
