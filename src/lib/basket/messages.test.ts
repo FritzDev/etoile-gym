@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   basketAvailabilityFailedMessage,
+  basketChooseTeamMessage,
   basketEmptyMessage,
   basketEmptyTitle,
   basketHoldsNoStockMessage,
@@ -38,5 +39,11 @@ test("a coach with no team is told to ask a manager and cannot book", () => {
   expect(basketNoTeamTitle).toBe("Aucune équipe ne vous est attribuée");
   expect(basketNoTeamMessage).toBe(
     "Demandez à un gestionnaire de vous rattacher à une équipe pour pouvoir réserver.",
+  );
+});
+
+test("confirming without a team asks the coach to choose one", () => {
+  expect(basketChooseTeamMessage).toBe(
+    "Choisissez l’équipe pour laquelle vous réservez.",
   );
 });

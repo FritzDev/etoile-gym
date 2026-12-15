@@ -1,14 +1,15 @@
 "use client";
 
 import { cn } from "cn";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { FieldError } from "@/components/form-message";
 import { Hint } from "@/components/hint";
 import { useHydrated } from "@/components/use-hydrated";
 
-// The team the reservation is for. A phone shows one chip per team, a computer
-// one choice per row with its dot (docs/design/redesign, Basket). The radio
-// inputs keep the choice announceable and give every chip a 44 px target.
+// The team the reservation is for: one chip per team, on a phone and on a
+// computer (docs/design/redesign, Basket). The radio inputs keep the choice
+// announceable and give every chip a 44 px target; the chosen chip is told
+// apart by its thicker border and light tint, with no radio dot.
 export function TeamPicker({
   teams,
   teamId,
@@ -27,10 +28,22 @@ export function TeamPicker({
   const id = useId();
   const hydrated = useHydrated();
   const disabled = pending || !hydrated;
+  const group = useRef<HTMLFieldSetElement>(null);
+
+  // An error under the chips sends focus back to the group so a keyboard or
+  // screen-reader user hears it, whether the team is missing or refused.
+  useEffect(() => {
+    if (error) {
+      group.current?.focus();
+    }
+  }, [error]);
 
   return (
     <fieldset
-      className="grid min-w-0 gap-2"
+      ref={group}
+      tabIndex={-1}
+      className="grid min-w-0 gap-2 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      aria-invalid={error ? true : undefined}
       aria-describedby={error ? `${id}error` : undefined}
     >
       <legend className="mb-2 text-[13px] font-semibold text-muted-foreground lg:text-base lg:text-primary">
@@ -43,10 +56,10 @@ export function TeamPicker({
             <label
               key={team.id}
               className={cn(
-                "flex min-h-11 cursor-pointer items-center justify-center gap-2.5 rounded-xl border px-3 py-2 text-sm transition-colors",
+                "flex min-h-11 cursor-pointer items-center justify-center rounded-xl border px-3 py-2 text-sm transition-colors",
                 "has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50",
                 selected
-                  ? "border-primary bg-primary font-semibold text-primary-foreground lg:border-2 lg:bg-card lg:text-primary"
+                  ? "border-2 border-primary bg-secondary font-semibold text-primary"
                   : "border-border bg-card font-medium text-primary hover:bg-muted",
                 disabled && "cursor-not-allowed opacity-50",
               )}
@@ -56,25 +69,11 @@ export function TeamPicker({
                 name="teamId"
                 value={team.id}
                 checked={selected}
+                aria-checked={selected}
                 disabled={disabled}
                 onChange={() => onChange(team.id)}
                 className="sr-only"
               />
-              <span
-                aria-hidden="true"
-                data-team-ring
-                className={cn(
-                  "hidden size-4 shrink-0 items-center justify-center rounded-full border-2 lg:flex",
-                  selected ? "border-primary" : "border-status-neutral-border",
-                )}
-              >
-                {selected ? (
-                  <span
-                    data-team-dot
-                    className="size-2 shrink-0 rounded-full bg-primary"
-                  />
-                ) : null}
-              </span>
               <span className="min-w-0 break-words text-center">
                 {team.name}
               </span>

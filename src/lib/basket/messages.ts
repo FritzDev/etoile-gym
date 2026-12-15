@@ -28,3 +28,6 @@ export const basketNoTeamMessage =
 
 export const basketTeamChangedMessage =
   "Cette équipe n’est plus disponible. Choisissez une autre équipe.";
+
+export const basketChooseTeamMessage =
+  "Choisissez l’équipe pour laquelle vous réservez.";

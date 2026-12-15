@@ -323,6 +323,89 @@ test("a basket with a short line books the rest and keeps what is left", async (
   await expect(basketLines(page).first()).toContainText(shortLabel);
 });
 
+test("no team is chosen by default, and confirming without one asks for it", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Tutus choix équipe ${token}`;
+  const teamName = `Poussines — choix ${token}`;
+  const label = "7 ans";
+  const coach = await accounts.newUser({ role: "COACH" });
+  await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
+  await openBookingWindow(accounts);
+  const { model } = await createModel(accounts, modelName, [
+    { label, sizeValue: "7", totalQty: 5, availableQty: 5 },
+  ]);
+
+  await signIn(page, coach);
+  await addFromModel(page, model.id, modelName, label, 1);
+  await openBasket(page);
+
+  const group = main(page).getByRole("group", {
+    name: "Pour quelle équipe ?",
+  });
+  const radio = group.getByRole("radio", { name: teamName, exact: true });
+  const confirm = page.getByRole("button", {
+    name: "Confirmer la réservation",
+  });
+
+  // A single team is not chosen for the coach, and the button stays enabled so
+  // a tap can explain what is missing.
+  await expect(radio).not.toBeChecked();
+  await expect(radio).toHaveAttribute("aria-checked", "false");
+  await expect(confirm).toBeEnabled();
+  await expect(
+    main(page).locator("[data-team-ring], [data-team-dot]"),
+  ).toHaveCount(0);
+
+  await confirm.click();
+  const message = "Choisissez l’équipe pour laquelle vous réservez.";
+  await expect(toast(page, message).last()).toBeVisible();
+  await expect(group.getByText(message, { exact: true })).toBeVisible();
+  await expect(group).toHaveAttribute("aria-invalid", "true");
+  const describedBy = await group.getAttribute("aria-describedby");
+  if (!describedBy) {
+    throw new Error("the team group must describe its error");
+  }
+  await expect(group.locator(`[id="${describedBy}"]`)).toHaveText(message);
+  await expect(group).toBeFocused();
+  expect(
+    await accounts.client.reservation.count({ where: { coachId: coach.id } }),
+  ).toBe(0);
+
+  // Choosing a team clears the error at once and marks the chip with a thicker
+  // border, on a phone and on a computer.
+  await chooseTeam(page, teamName);
+  await expect(group.getByText(message, { exact: true })).toHaveCount(0);
+  await expect(group).not.toHaveAttribute("aria-invalid");
+  await expect(radio).toHaveAttribute("aria-checked", "true");
+  const chosenLabel = radio.locator("xpath=ancestor::label[1]");
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect
+      .poll(() =>
+        chosenLabel.evaluate(
+          (element) => getComputedStyle(element).borderTopWidth,
+        ),
+      )
+      .toBe("2px");
+  }
+
+  // A valid stored team is kept on the next load, and confirming books for it.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.reload();
+  await expect(heading(page, "Panier")).toBeVisible();
+  await expect(radio).toBeChecked();
+  await confirm.click();
+  await expect(main(page).locator('[data-result="booked"]')).toBeVisible();
+  const reservations = await accounts.client.reservation.findMany({
+    where: { coachId: coach.id },
+  });
+  expect(reservations).toHaveLength(1);
+  expect(reservations[0]?.teamName).toBe(teamName);
+});
+
 test("the costume and basket screens stop at the stock", async ({
   page,
   accounts,
@@ -831,9 +914,12 @@ test("a stale team list does not make two open basket tabs rewrite each other", 
   await signIn(page, coach);
   await addFromModel(page, model.id, modelName, label, 1);
   await openBasket(page);
-  await expect(
-    main(page).getByRole("radio", { name: teamName, exact: true }),
-  ).toBeChecked();
+  const teamRadio = main(page).getByRole("radio", {
+    name: teamName,
+    exact: true,
+  });
+  await expect(teamRadio).not.toBeChecked();
+  await chooseTeam(page, teamName);
 
   // Count every write to the stored basket in each tab from here.
   await page.evaluate(() => {
@@ -879,10 +965,8 @@ test("a stale team list does not make two open basket tabs rewrite each other", 
       "Cette équipe n’est plus disponible. Choisissez une autre équipe.",
     ),
   ).toBeVisible();
-  // The stale tab keeps showing its own team without writing it back.
-  await expect(
-    main(page).getByRole("radio", { name: teamName, exact: true }),
-  ).toBeChecked();
+  // The stale tab drops its team with the cleared basket, without writing back.
+  await expect(teamRadio).not.toBeChecked();
   await page.waitForTimeout(300);
   const firstWrites = await page.evaluate(() =>
     (window as unknown as { basketWrites: () => number }).basketWrites(),

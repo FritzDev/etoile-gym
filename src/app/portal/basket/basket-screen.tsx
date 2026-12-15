@@ -28,6 +28,7 @@ import {
 import type { BasketAvailabilityLine } from "@/lib/basket/basket-availability";
 import {
   basketAvailabilityFailedMessage,
+  basketChooseTeamMessage,
   basketEmptyMessage,
   basketEmptyTitle,
   basketHoldsNoStockMessage,
@@ -388,6 +389,13 @@ export function BasketScreen({
       return;
     }
 
+    // No team is chosen by default: the button stays enabled, but a tap without
+    // a team books nothing and sends focus back to the chips (decision 068).
+    if (basket.teamId === null) {
+      fail({ teamId: basketChooseTeamMessage }, basketChooseTeamMessage);
+      return;
+    }
+
     const lines = basket.lines.map(({ variantId, quantity }) => ({
       variantId,
       quantity,
@@ -534,7 +542,6 @@ export function BasketScreen({
     loaded &&
     !pending &&
     basket.lines.length > 0 &&
-    basket.teamId !== null &&
     bookingWindow.state === "open";
   const selectedTeam = teams.find((team) => team.id === basket.teamId);
   const linePieces = basket.lines.reduce(
