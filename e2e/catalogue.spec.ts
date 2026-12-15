@@ -247,9 +247,14 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
     "3",
   );
 
-  // A reservation lands while the form is open: saving keeps it.
+  // A reservation lands while the form is open: saving keeps it. Wait for
+  // the previous save's refresh to settle and clear its toast before
+  // reopening the form, so the click is not lost to a render replacing it.
+  await closeToasts(page);
+  await page.waitForLoadState("networkidle");
   const edited = await sizeCard(page, "7 ans");
   await edited.getByRole("button", { name: "Modifier la taille" }).click();
+  await expect(edited.getByLabel("Stock total")).toBeVisible();
   const variant = await accounts.client.variant.findFirstOrThrow({
     where: { costumeModelId: modelId, sizeValue: "7" },
   });
