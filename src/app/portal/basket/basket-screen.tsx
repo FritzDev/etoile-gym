@@ -28,6 +28,7 @@ import {
 import type { BasketAvailabilityLine } from "@/lib/basket/basket-availability";
 import {
   basketAvailabilityFailedMessage,
+  basketChooseTeamMessage,
   basketEmptyMessage,
   basketEmptyTitle,
   basketHoldsNoStockMessage,
@@ -105,6 +106,9 @@ export function BasketScreen({
   });
   const [bookingWindow, setBookingWindow] = useState(windowStatus);
   const [errors, setErrors] = useState<Errors>({});
+  // Bumped on every failed submit that names the team, so an identical repeat
+  // message still moves focus back to the chips.
+  const [teamFocusSignal, setTeamFocusSignal] = useState(0);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<ResultView | null>(null);
   // Bumped when the stock must be read again while the line ids stay the same:
@@ -377,12 +381,22 @@ export function BasketScreen({
 
   function fail(found: Errors, message: string) {
     setErrors(found);
+    if (found.teamId) {
+      setTeamFocusSignal((signal) => signal + 1);
+    }
     toast.add({ title: message, type: "error" });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending.current || !loaded) {
+      return;
+    }
+
+    // No team is chosen by default: the button stays enabled, but a tap without
+    // a team books nothing and sends focus back to the chips (decision 068).
+    if (basket.teamId === null) {
+      fail({ teamId: basketChooseTeamMessage }, basketChooseTeamMessage);
       return;
     }
 
@@ -532,7 +546,6 @@ export function BasketScreen({
     loaded &&
     !pending &&
     basket.lines.length > 0 &&
-    basket.teamId !== null &&
     bookingWindow.state === "open";
   const selectedTeam = teams.find((team) => team.id === basket.teamId);
   const linePieces = basket.lines.reduce(
@@ -581,6 +594,7 @@ export function BasketScreen({
               pending={pending}
               error={errors.teamId}
               notice={teamNotice}
+              focusSignal={teamFocusSignal}
               onChange={changeTeam}
             />
           </div>

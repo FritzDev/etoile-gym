@@ -186,19 +186,14 @@ export function setBasketTeamId(basket: Basket, teamId: string | null): Basket {
 
 // What the coach may still book for: a team removed from the coach, or
 // deactivated, leaves the basket without a team and the screen asks for
-// another one (docs/DECISIONS.md, 034). With a single team it is preselected.
+// another one (docs/DECISIONS.md, 034). No team is chosen by default, not even
+// with a single team (docs/DECISIONS.md, 068).
 export function reconcileBasketTeam(
   basket: Basket,
   availableTeamIds: string[],
 ): { basket: Basket; cleared: boolean } {
   if (basket.teamId !== null && !availableTeamIds.includes(basket.teamId)) {
     return { basket: { ...basket, teamId: null }, cleared: true };
-  }
-  if (basket.teamId === null && availableTeamIds.length === 1) {
-    return {
-      basket: { ...basket, teamId: availableTeamIds[0] ?? null },
-      cleared: false,
-    };
   }
   return { basket, cleared: false };
 }

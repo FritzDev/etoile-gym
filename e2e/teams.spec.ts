@@ -347,7 +347,7 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
   await expectNoSidewaysScroll(page);
   await closeToasts(page);
 
-  // The coach books for that only team: it is preselected.
+  // The coach books for that only team: no team is chosen by default.
   await signOut(page);
   await signIn(page, coach);
   await addToBasket(page, model.id, modelName, label);
@@ -355,9 +355,13 @@ test("an admin keeps teams, links a coach, and the coach books for it", async ({
   const team = await accounts.client.team.findFirstOrThrow({
     where: { name: renamed },
   });
-  await expect(
-    main(page).getByRole("radio", { name: renamed, exact: true }),
-  ).toBeChecked();
+  const teamRadio = main(page).getByRole("radio", {
+    name: renamed,
+    exact: true,
+  });
+  await expect(teamRadio).not.toBeChecked();
+  await teamRadio.locator("xpath=ancestor::label[1]").click();
+  await expect(teamRadio).toBeChecked();
   await page.getByRole("button", { name: "Confirmer la réservation" }).click();
   const result = main(page).locator('[data-result="booked"]');
   await expect(result).toBeVisible();
@@ -436,9 +440,12 @@ test("an admin linked to a team books for it like a coach", async ({
   await signIn(page, admin);
   await addToBasket(page, model.id, modelName, label);
   await openBasket(page);
-  await expect(
-    main(page).getByRole("radio", { name: teamName, exact: true }),
-  ).toBeChecked();
+  const teamRadio = main(page).getByRole("radio", {
+    name: teamName,
+    exact: true,
+  });
+  await teamRadio.locator("xpath=ancestor::label[1]").click();
+  await expect(teamRadio).toBeChecked();
   await page.getByRole("button", { name: "Confirmer la réservation" }).click();
   await expect(main(page).locator('[data-result="booked"]')).toBeVisible();
   await closeToasts(page);
@@ -604,9 +611,12 @@ test("a team deactivated while the basket holds it refuses the confirmation", as
   await signIn(page, coach);
   await addToBasket(page, model.id, modelName, label);
   await openBasket(page);
-  await expect(
-    main(page).getByRole("radio", { name: teamName, exact: true }),
-  ).toBeChecked();
+  const teamRadio = main(page).getByRole("radio", {
+    name: teamName,
+    exact: true,
+  });
+  await teamRadio.locator("xpath=ancestor::label[1]").click();
+  await expect(teamRadio).toBeChecked();
   await closeToasts(page);
 
   // The admin deactivates it after the basket was loaded.
@@ -619,9 +629,7 @@ test("a team deactivated while the basket holds it refuses the confirmation", as
   const message =
     "Cette équipe n’est plus disponible. Choisissez une autre équipe.";
   await expect(toast(page, message).last()).toBeVisible();
-  await expect(
-    main(page).getByRole("radio", { name: teamName, exact: true }),
-  ).not.toBeChecked();
+  await expect(teamRadio).not.toBeChecked();
   expect(
     await accounts.client.reservation.count({ where: { coachId: coach.id } }),
   ).toBe(0);

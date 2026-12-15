@@ -187,16 +187,21 @@ describe("the basket in memory", () => {
     expect(basketWithSubmissionId(basket(), null).submissionId).toBeNull();
   });
 
-  test("preselects a single team, and clears one that is no longer offered", () => {
+  test("keeps a valid team, clears one no longer offered, and chooses none by default", () => {
     expect(reconcileBasketTeam(emptyBasket(), [first, second])).toEqual({
       basket: emptyBasket(),
       cleared: false,
     });
+    // A single offered team is still not chosen for the coach.
     expect(reconcileBasketTeam(emptyBasket(), [first])).toEqual({
-      basket: { ...emptyBasket(), teamId: first },
+      basket: emptyBasket(),
       cleared: false,
     });
     expect(reconcileBasketTeam(basket(), [teamId, second])).toEqual({
+      basket: basket(),
+      cleared: false,
+    });
+    expect(reconcileBasketTeam(basket(), [teamId])).toEqual({
       basket: basket(),
       cleared: false,
     });
