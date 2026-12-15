@@ -3,6 +3,7 @@
 // ("Stock rules" in docs/TECHNICAL_PLAN.md; docs/DECISIONS.md, 010 and 028).
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
+import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { db } from "@/lib/core/db";
 import { decodePageCursor } from "@/lib/core/pagination";
 import {
@@ -133,10 +134,13 @@ describe("the list of one's own reservations", () => {
     // with labels whose text order would put « 10 ans » before « 8 ans »
     // and interleave the models.
     const zorro = await db.costumeModel.create({
-      data: { name: "Zorro d'exemple", category: "BOTTOM" },
+      data: { name: "Zorro d'exemple", categoryId: startingCategoryIds.BOTTOM },
     });
     const abracadabra = await db.costumeModel.create({
-      data: { name: "Abracadabra d'exemple", category: "TOP" },
+      data: {
+        name: "Abracadabra d'exemple",
+        categoryId: startingCategoryIds.TOP,
+      },
     });
     const ten = await createVariant(db, {
       costumeModelId: zorro.id,

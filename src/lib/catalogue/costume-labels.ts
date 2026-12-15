@@ -1,14 +1,7 @@
 // The French words shared by the catalogue screens. Terms follow
-// docs/GLOSSARY.md: one word per thing, never a synonym.
-import type { Category, SizeType } from "@/generated/prisma/enums";
-
-export const categoryLabels: Record<Category, string> = {
-  BOTTOM: "Bas",
-  TOP: "Hauts",
-  DRESS_JUMPSUIT: "Robes & combis",
-};
-
-export const categories = Object.keys(categoryLabels) as Category[];
+// docs/GLOSSARY.md: one word per thing, never a synonym. A category's name and
+// symbol come from its row, never from here (docs/DECISIONS.md, 067).
+import type { SizeType } from "@/generated/prisma/enums";
 
 export const sizeTypeLabels: Record<SizeType, string> = {
   AGE: "Âge",

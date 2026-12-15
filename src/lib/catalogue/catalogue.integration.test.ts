@@ -13,6 +13,7 @@ import {
   setVariantArchived,
   updateVariant,
 } from "@/lib/catalogue/catalogue";
+import { startingCategoryIds } from "@/lib/catalogue/categories";
 import {
   type StartingColourKey,
   startingColourIds,
@@ -34,6 +35,14 @@ const colour = (key: StartingColourKey) => startingColourIds[key];
 const stored = (id: string) => db.variant.findUniqueOrThrow({ where: { id } });
 const modelOf = (id: string) =>
   db.costumeModel.findUniqueOrThrow({ where: { id } });
+// The model as the screens read it: its category row, never the legacy column.
+const categoryOf = async (id: string) => {
+  const found = await findModel(db, id);
+  if (!found) {
+    throw new Error(`the model ${id} is missing`);
+  }
+  return found.category;
+};
 
 async function variantFields(id: string) {
   const variant = await stored(id);
@@ -142,9 +151,12 @@ async function quantityOut(variantId: string) {
 
 describe("reading the catalogue", () => {
   test("models come in French order, archived or not", async () => {
-    await addModel(db, { name: "Zèbre", category: "TOP" });
-    await addModel(db, { name: "Étoile", category: "BOTTOM" });
-    await addModel(db, { name: "Alpha", category: "TOP" });
+    await addModel(db, { name: "Zèbre", category: startingCategoryIds.TOP });
+    await addModel(db, {
+      name: "Étoile",
+      category: startingCategoryIds.BOTTOM,
+    });
+    await addModel(db, { name: "Alpha", category: startingCategoryIds.TOP });
 
     const models = (
       await readModelPages(db, parseModelFilters({ state: "all" }))
@@ -163,8 +175,14 @@ describe("reading the catalogue", () => {
   });
 
   test("models with the same name keep a steady order", async () => {
-    const first = await addModel(db, { name: "Tutus", category: "TOP" });
-    const second = await addModel(db, { name: "Tutus", category: "BOTTOM" });
+    const first = await addModel(db, {
+      name: "Tutus",
+      category: startingCategoryIds.TOP,
+    });
+    const second = await addModel(db, {
+      name: "Tutus",
+      category: startingCategoryIds.BOTTOM,
+    });
     if (first.status !== "created" || second.status !== "created") {
       throw new Error("setup");
     }
@@ -223,34 +241,38 @@ describe("models", () => {
   test("are created with the one spelling and edited", async () => {
     const created = await addModel(db, {
       name: "  Tutus\u200B\u00A0 rouges ",
-      category: "BOTTOM",
+      category: startingCategoryIds.BOTTOM,
     });
     if (created.status !== "created") {
       throw new Error(created.status);
     }
     expect(await modelOf(created.costumeModelId)).toMatchObject({
       name: "Tutus rouges",
-      category: "BOTTOM",
+    });
+    expect(await categoryOf(created.costumeModelId)).toMatchObject({
+      id: startingCategoryIds.BOTTOM,
     });
 
     expect(
       await editModel(db, {
         costumeModelId: created.costumeModelId,
         name: "Tutus écarlates",
-        category: "TOP",
+        category: startingCategoryIds.TOP,
         colors: [],
       }),
     ).toEqual({ status: "updated" });
     expect(await modelOf(created.costumeModelId)).toMatchObject({
       name: "Tutus écarlates",
-      category: "TOP",
+    });
+    expect(await categoryOf(created.costumeModelId)).toMatchObject({
+      id: startingCategoryIds.TOP,
     });
 
     expect(
       await editModel(db, {
         costumeModelId: randomUUID(),
         name: "Inconnu",
-        category: "TOP",
+        category: startingCategoryIds.TOP,
         colors: [],
       }),
     ).toEqual({ status: "not-found" });
@@ -259,7 +281,7 @@ describe("models", () => {
   test("keep their colours in the list's order, and an edit replaces them", async () => {
     const created = await addModel(db, {
       name: "Tutus",
-      category: "BOTTOM",
+      category: startingCategoryIds.BOTTOM,
       colors: [colour("BLUE"), colour("RED")],
     });
     if (created.status !== "created") {
@@ -283,7 +305,7 @@ describe("models", () => {
       await editModel(db, {
         costumeModelId: created.costumeModelId,
         name: "Tutus",
-        category: "BOTTOM",
+        category: startingCategoryIds.BOTTOM,
         colors: [colour("GREEN")],
       }),
     ).toEqual({ status: "updated" });
@@ -304,11 +326,70 @@ describe("models", () => {
     expect(
       await addModel(db, {
         name: "Tutus",
-        category: "BOTTOM",
+        category: startingCategoryIds.BOTTOM,
         colors: [startingColourIds.RED],
       }),
     ).toEqual({ status: "color-unavailable" });
     expect(await db.costumeModel.count()).toBe(0);
+  });
+
+  test("refuse a category that is not active", async () => {
+    await db.costumeCategory.update({
+      where: { id: startingCategoryIds.TOP },
+      data: { deactivatedAt: new Date() },
+    });
+
+    expect(
+      await addModel(db, {
+        name: "Tutus",
+        category: startingCategoryIds.TOP,
+      }),
+    ).toEqual({ status: "category-unavailable" });
+    expect(
+      await editModel(db, {
+        costumeModelId: randomUUID(),
+        name: "Inconnu",
+        category: startingCategoryIds.TOP,
+        colors: [],
+      }),
+    ).toEqual({ status: "not-found" });
+    expect(await db.costumeModel.count()).toBe(0);
+  });
+
+  test("keep a deactivated category they already have, but no other", async () => {
+    const created = await addModel(db, {
+      name: "Tutus",
+      category: startingCategoryIds.TOP,
+    });
+    if (created.status !== "created") {
+      throw new Error(created.status);
+    }
+    await db.costumeCategory.updateMany({
+      data: { deactivatedAt: new Date() },
+    });
+
+    // The model's own deactivated category can be kept.
+    expect(
+      await editModel(db, {
+        costumeModelId: created.costumeModelId,
+        name: "Tutus",
+        category: startingCategoryIds.TOP,
+        colors: [],
+      }),
+    ).toEqual({ status: "updated" });
+    // Another deactivated category cannot be newly chosen.
+    expect(
+      await editModel(db, {
+        costumeModelId: created.costumeModelId,
+        name: "Tutus",
+        category: startingCategoryIds.BOTTOM,
+        colors: [],
+      }),
+    ).toEqual({ status: "category-unavailable" });
+    // The model keeps its category.
+    expect(await categoryOf(created.costumeModelId)).toMatchObject({
+      id: startingCategoryIds.TOP,
+    });
   });
 
   test("keep a deactivated colour they already have, and can remove it", async () => {
@@ -327,7 +408,7 @@ describe("models", () => {
       await editModel(db, {
         costumeModelId: model.id,
         name: "Short d'exemple",
-        category: "BOTTOM",
+        category: startingCategoryIds.BOTTOM,
         colors: [startingColourIds.RED],
       }),
     ).toEqual({ status: "updated" });
@@ -336,7 +417,7 @@ describe("models", () => {
       await editModel(db, {
         costumeModelId: model.id,
         name: "Short d'exemple",
-        category: "BOTTOM",
+        category: startingCategoryIds.BOTTOM,
         colors: [],
       }),
     ).toEqual({ status: "updated" });
@@ -346,7 +427,7 @@ describe("models", () => {
       await editModel(db, {
         costumeModelId: model.id,
         name: "Short d'exemple",
-        category: "BOTTOM",
+        category: startingCategoryIds.BOTTOM,
         colors: [startingColourIds.RED],
       }),
     ).toEqual({ status: "color-unavailable" });
@@ -785,7 +866,7 @@ describe("the admin models pages", () => {
     for (const name of ["D", "B", "A", "C"]) {
       const result = await addModel(db, {
         name: `${name} ${token}`,
-        category: "TOP",
+        category: startingCategoryIds.TOP,
       });
       if (result.status !== "created") {
         throw new Error(result.status);
@@ -799,7 +880,7 @@ describe("the admin models pages", () => {
     // An active model with the same token must stay out of this list.
     const active = await addModel(db, {
       name: `Active ${token}`,
-      category: "BOTTOM",
+      category: startingCategoryIds.BOTTOM,
     });
 
     const filters = parseModelFilters({ q: token, state: "archived" });
@@ -825,20 +906,56 @@ describe("the admin models pages", () => {
 
     const tops = await readModelPages(
       db,
-      parseModelFilters({ q: token, category: "BOTTOM", state: "archived" }),
+      parseModelFilters({
+        q: token,
+        category: startingCategoryIds.BOTTOM,
+        state: "archived",
+      }),
     );
     expect(tops.items).toEqual([]);
+  });
+
+  test("ignores an old or unknown category value, and reads a category id", async () => {
+    // A shared link may carry the old enum value (`?category=TOP`): the list
+    // still opens, unfiltered (docs/DECISIONS.md, 067).
+    expect(parseModelFilters({ category: "TOP" }).category).toBeNull();
+    expect(parseModelFilters({ category: "not-an-id" }).category).toBeNull();
+    expect(
+      parseModelFilters({ category: startingCategoryIds.BOTTOM }).category,
+    ).toBe(startingCategoryIds.BOTTOM);
+
+    const token = randomUUID().slice(0, 8);
+    const bottom = await addModel(db, {
+      name: `Bas ${token}`,
+      category: startingCategoryIds.BOTTOM,
+    });
+    await addModel(db, {
+      name: `Haut ${token}`,
+      category: startingCategoryIds.TOP,
+    });
+
+    const page = await readModelPages(
+      db,
+      parseModelFilters({
+        q: token,
+        category: startingCategoryIds.BOTTOM,
+        state: "all",
+      }),
+    );
+    expect(page.items.map(({ id }) => id)).toEqual(
+      bottom.status === "created" ? [bottom.costumeModelId] : [],
+    );
   });
 
   test("reads active models by default and every state on request", async () => {
     const token = randomUUID().slice(0, 8);
     const active = await addModel(db, {
       name: `Actif ${token}`,
-      category: "TOP",
+      category: startingCategoryIds.TOP,
     });
     const archived = await addModel(db, {
       name: `Archivé ${token}`,
-      category: "TOP",
+      category: startingCategoryIds.TOP,
     });
     if (active.status !== "created" || archived.status !== "created") {
       throw new Error("setup");

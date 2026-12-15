@@ -3,7 +3,11 @@
 // seed-data.test.ts compares the costumes with the mock. Nothing here is
 // imported from docs/.
 // Also loaded by scripts run with Node: relative imports, with their extension.
-import type { Category, SizeType } from "../../generated/prisma/enums.ts";
+import type { SizeType } from "../../generated/prisma/enums.ts";
+import {
+  type StartingCategoryKey,
+  startingCategoryIds,
+} from "../catalogue/categories.ts";
 import type { StartingColourKey } from "../catalogue/colors.ts";
 
 // The ids are fixed: they are how a second run recognises a row. They come from
@@ -16,13 +20,15 @@ const seedId = (group: "8001" | "8002" | "8003" | "8004", number: number) =>
 // (docs/DECISIONS.md, 036). A costume whose colour is only in its name still
 // gets it here, so that the colour filter finds it. A variant's size is a value
 // of the fixed list of its type (decision 035); colours belong to the model
-// (decision 045).
+// (decision 045). A costume's category is a row admins keep: the seed links it
+// to one of the rows the migration creates and creates no category
+// (docs/DECISIONS.md, 067).
 type Size = [number: number, sizeValue: string, totalQty: number];
 
 function costume(
   number: number,
   name: string,
-  category: Category,
+  category: StartingCategoryKey,
   sizeType: SizeType,
   colours: StartingColourKey[],
   sizes: Size[],
@@ -30,7 +36,7 @@ function costume(
   return {
     id: seedId("8001", number),
     name,
-    category,
+    categoryId: startingCategoryIds[category],
     colours,
     variants: sizes.map(([size, sizeValue, totalQty], sortOrder) => ({
       id: seedId("8002", number * 100 + size),

@@ -305,7 +305,9 @@ export async function chooseCatalogueCategory(
     name: label === "all" ? "Tous" : label,
     exact: true,
   });
-  if ((await chip.count()) > 0) {
+  // The chips stay in the document on a computer, hidden behind the sidebar:
+  // only a chip on screen is a phone's (docs/lessons-learned.md, L6).
+  if (await chip.first().isVisible()) {
     await chip.click();
     return;
   }

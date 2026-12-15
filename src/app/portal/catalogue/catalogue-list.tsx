@@ -13,7 +13,6 @@ import type {
   CatalogueFilters,
   CatalogueListItem,
 } from "@/lib/catalogue/catalogue-browse";
-import { categoryLabels } from "@/lib/catalogue/costume-labels";
 import { availableCountLabel } from "@/lib/catalogue/messages";
 import { stockTone } from "@/lib/catalogue/stock-tone";
 import { loadCataloguePage } from "./actions";
@@ -300,7 +299,7 @@ function ModelCard({
             {model.name}
           </span>
           <span className="text-xs text-muted-foreground">
-            {categoryLabels[model.category]}
+            {model.category.symbol} {model.category.name}
           </span>
           {model.colours.length === 0 ? null : (
             <span className="line-clamp-2 text-xs text-muted-foreground">

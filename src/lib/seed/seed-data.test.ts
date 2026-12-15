@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
+import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { startingColours } from "@/lib/catalogue/colors";
 import { sizeValues, variantLabel } from "@/lib/catalogue/sizes";
 import { seedCoaches, seedCostumes, seedTeams } from "@/lib/seed/seed-data";
@@ -35,6 +36,19 @@ function mockCostumes(): MockCostume[] {
 
 const categories = { B: "BOTTOM", H: "TOP", R: "DRESS_JUMPSUIT" } as const;
 
+// The mock's category letter, found back from the row's id: the seed links its
+// models to the rows the migration creates (docs/DECISIONS.md, 067).
+const categoryKeyOf = (categoryId: string) => {
+  for (const [key, id] of Object.entries(startingCategoryIds)) {
+    if (id === categoryId) {
+      return key;
+    }
+  }
+  throw new Error(
+    `The seed names a category row that does not exist: ${categoryId}`,
+  );
+};
+
 const variants = seedCostumes.flatMap((costume) => costume.variants);
 
 describe("the seeded costumes match the mock", () => {
@@ -52,9 +66,9 @@ describe("the seeded costumes match the mock", () => {
     }));
 
     expect(
-      seedCostumes.map(({ name, category, variants }) => ({
+      seedCostumes.map(({ name, categoryId, variants }) => ({
         name,
-        category,
+        category: categoryKeyOf(categoryId),
         quantities: variants.map(({ totalQty }) => totalQty),
       })),
     ).toEqual(expected);

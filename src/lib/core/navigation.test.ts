@@ -48,6 +48,7 @@ test("groups the Gestion side menu into three sections", () => {
     "/portal/manage/booking-window",
     "/portal/manage/losses",
     "/portal/manage/catalogue",
+    "/portal/manage/categories",
     "/portal/manage/colours",
     "/portal/manage/accounts",
     "/portal/manage/teams",
@@ -67,6 +68,9 @@ test.each([
   ["/portal/manage/accounts/new", false],
   ["/portal/manage/catalogue/new", false],
   ["/portal/manage/colours/new", false],
+  ["/portal/manage/categories", true],
+  ["/portal/manage/categories/new", false],
+  ["/portal/manage/categories/123", false],
   ["/portal/manage/teams/new", false],
   ["/portal/manage/teams/123", false],
   ["/sign-in", false],
@@ -148,6 +152,20 @@ test.each([
     [
       { href: "/portal/manage", label: "Gestion" },
       { href: "/portal/manage/teams", label: "Équipes" },
+    ],
+  ],
+  [
+    "/portal/manage/categories/new",
+    [
+      { href: "/portal/manage", label: "Gestion" },
+      { href: "/portal/manage/categories", label: "Catégories" },
+    ],
+  ],
+  [
+    "/portal/manage/categories/123",
+    [
+      { href: "/portal/manage", label: "Gestion" },
+      { href: "/portal/manage/categories", label: "Catégories" },
     ],
   ],
   ["/portal/catalogue", []],

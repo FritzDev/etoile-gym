@@ -9,7 +9,9 @@ import {
   hasActiveModelFilters,
   parseModelFilters,
   readModelPages,
+  resolveModelCategory,
 } from "@/lib/catalogue/catalogue";
+import { listActiveCategories } from "@/lib/catalogue/category-list";
 import { db } from "@/lib/core/db";
 import { parsePageNumber } from "@/lib/core/pagination";
 import { CatalogueModels } from "./catalogue-model-list";
@@ -34,7 +36,15 @@ async function Catalogue({
 }) {
   await requireAccess("ADMIN");
   const params = (await searchParams) ?? {};
-  const filters = parseModelFilters(params);
+  const parsed = parseModelFilters(params);
+  // The category chips are the active categories, in their order; an unknown
+  // or old id in the address is ignored, so the list still opens
+  // (docs/DECISIONS.md, 067).
+  const categories = await listActiveCategories(db);
+  const filters = {
+    ...parsed,
+    category: resolveModelCategory(categories, parsed.category)?.id ?? null,
+  };
   const pageNumber = parsePageNumber(params.p);
   const activeFilters = hasActiveModelFilters(filters);
   const page = await readModelPages(db, filters, pageNumber);
@@ -65,7 +75,11 @@ async function Catalogue({
         </Link>
       </header>
 
-      <CostumeFilters filters={filters} active={activeFilters} />
+      <CostumeFilters
+        filters={filters}
+        categories={categories}
+        active={activeFilters}
+      />
 
       <CatalogueModels
         key={listKey}

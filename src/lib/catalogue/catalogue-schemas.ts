@@ -8,7 +8,10 @@ import { largestColourCount } from "@/lib/catalogue/colors";
 import { isSizeValue } from "@/lib/catalogue/sizes";
 import { normalizeNameText } from "@/lib/core/name-text";
 
-export const categorySchema = z.enum(["BOTTOM", "TOP", "DRESS_JUMPSUIT"], {
+// A form sends the stable id of a category row, never its name
+// (docs/DECISIONS.md, 067). An unknown or old value is ignored by the pages
+// that read the address; the Server Actions refuse it.
+export const categorySchema = z.uuid({
   error: "Choisissez une catégorie.",
 });
 

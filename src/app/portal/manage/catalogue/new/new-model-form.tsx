@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
-import type { Category, SizeType } from "@/generated/prisma/enums";
+import type { SizeType } from "@/generated/prisma/enums";
 import {
   type CatalogueErrors,
   catalogueFieldErrors,
@@ -20,8 +20,9 @@ import {
   costumeModelSchema,
   newVariantSchema,
 } from "@/lib/catalogue/catalogue-schemas";
+import type { CategoryRef } from "@/lib/catalogue/categories";
 import type { ColourRef } from "@/lib/catalogue/colors";
-import { categoryLabels, sizeTypeLabels } from "@/lib/catalogue/costume-labels";
+import { sizeTypeLabels } from "@/lib/catalogue/costume-labels";
 import { refusalMessage } from "@/lib/catalogue/messages";
 import { variantLabel } from "@/lib/catalogue/sizes";
 import {
@@ -52,9 +53,24 @@ type SizeDraft = {
 
 type Preview = {
   name: string;
-  category: Category;
+  // The id of the chosen category, or null when nothing is chosen yet: no
+  // category is hardcoded as the default (docs/DECISIONS.md, 067).
+  category: string | null;
   colourNames: string[];
 };
+
+// The preview's category line: the row's current symbol and name, never a
+// hardcoded label (docs/DECISIONS.md, 067).
+function previewCategoryLabel(
+  categories: readonly CategoryRef[],
+  categoryId: string | null,
+) {
+  const found =
+    categoryId === null
+      ? null
+      : (categories.find(({ id }) => id === categoryId) ?? null);
+  return found === null ? "sans catégorie" : `${found.symbol} ${found.name}`;
+}
 
 function stringValues(data: FormData, name: string) {
   return data
@@ -76,9 +92,12 @@ function useIsDesktop() {
 
 export function NewModelForm({
   colours,
+  categories,
   formId,
 }: {
   colours: readonly ColourRef[];
+  // The active categories, in their order (docs/DECISIONS.md, 067).
+  categories: readonly CategoryRef[];
   formId: string;
 }) {
   const hydrated = useHydrated();
@@ -97,7 +116,7 @@ export function NewModelForm({
   const [sizeType, setSizeType] = useState<SizeType>("AGE");
   const [preview, setPreview] = useState<Preview>({
     name: "",
-    category: "BOTTOM",
+    category: null,
     colourNames: [],
   });
   const form = useRef<HTMLFormElement>(null);
@@ -121,7 +140,7 @@ export function NewModelForm({
     setPhoto(null);
     setStep(1);
     setSizeType("AGE");
-    setPreview({ name: "", category: "BOTTOM", colourNames: [] });
+    setPreview({ name: "", category: null, colourNames: [] });
     setFieldsKey((key) => key + 1);
     setModelKey((key) => key + 1);
     setErrors({});
@@ -175,7 +194,7 @@ export function NewModelForm({
     const chosen = new Set(stringValues(data, "colors"));
     setPreview({
       name: String(data.get("name") ?? "").trim(),
-      category: category.success ? category.data : "BOTTOM",
+      category: category.success ? category.data : null,
       colourNames: colours
         .filter(({ id }) => chosen.has(id))
         .map(({ name }) => name),
@@ -494,7 +513,8 @@ export function NewModelForm({
             <FormError message={errors.form} />
             <ModelFields
               key={modelKey}
-              defaults={{ name: "", category: "BOTTOM", colors: [] }}
+              defaults={{ name: "", category: null, colors: [] }}
+              categories={categories}
               colours={colours}
               errors={errors}
             />
@@ -680,7 +700,7 @@ export function NewModelForm({
                   {preview.name || "Nouveau costume"}
                 </span>
                 <span className="text-[13px] text-muted-foreground">
-                  {categoryLabels[preview.category]} ·{" "}
+                  {previewCategoryLabel(categories, preview.category)} ·{" "}
                   {preview.colourNames.length > 0
                     ? preview.colourNames.join(", ")
                     : "aucune couleur"}{" "}

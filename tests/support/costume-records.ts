@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "../../src/generated/prisma/client.ts";
 import type { SizeType } from "../../src/generated/prisma/enums.ts";
+import { startingCategoryIds } from "../../src/lib/catalogue/categories.ts";
 import {
   type StartingColourKey,
   startingColourIds,
@@ -57,7 +58,7 @@ export async function createCostumeModel(
   return client.costumeModel.create({
     data: {
       name,
-      category,
+      categoryId: startingCategoryIds[category],
       colours: {
         create: colours.map((key) => ({ colourId: startingColourIds[key] })),
       },

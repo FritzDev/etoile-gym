@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { useHydrated } from "@/components/use-hydrated";
 import { useListNavigation } from "@/components/use-list-navigation";
 import type { ModelFilters } from "@/lib/catalogue/catalogue";
-import { categories, categoryLabels } from "@/lib/catalogue/costume-labels";
+import type { CategoryRef } from "@/lib/catalogue/categories";
 import { listHref } from "@/lib/core/list-url";
 
 const base = "/portal/manage/catalogue";
@@ -28,9 +28,13 @@ function queryOf(filters: ModelFilters) {
 // no navigation for the router (docs/lessons-learned.md, L36).
 export function CostumeFilters({
   filters,
+  categories,
   active,
 }: {
   filters: ModelFilters;
+  // The active categories, in their order: a category an admin creates
+  // appears here without a deployment (docs/DECISIONS.md, 067).
+  categories: readonly CategoryRef[];
   active: boolean;
 }) {
   const id = useId();
@@ -148,11 +152,11 @@ export function CostumeFilters({
         />
         {categories.map((category) => (
           <CategoryChip
-            key={category}
+            key={category.id}
             filters={filters}
             category={category}
             disabled={isPending}
-            current={filters.category === category}
+            current={filters.category === category.id}
           />
         ))}
       </div>
@@ -179,11 +183,15 @@ function CategoryChip({
   disabled,
 }: {
   filters: ModelFilters;
-  category: ModelFilters["category"];
+  category: CategoryRef | null;
   current: boolean;
   disabled: boolean;
 }) {
-  const href = listHref(base, queryOf({ ...filters, category }), 1);
+  const href = listHref(
+    base,
+    queryOf({ ...filters, category: category?.id ?? null }),
+    1,
+  );
   return (
     <Link
       href={href}
@@ -198,7 +206,16 @@ function CategoryChip({
         disabled && "pointer-events-none opacity-60",
       )}
     >
-      {category === null ? "Toutes" : categoryLabels[category]}
+      {category === null ? (
+        "Toutes"
+      ) : (
+        <>
+          <span aria-hidden="true" className="mr-0.5">
+            {category.symbol}
+          </span>
+          {category.name}
+        </>
+      )}
     </Link>
   );
 }

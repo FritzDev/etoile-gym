@@ -18,7 +18,6 @@ import {
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import type { ModelFilters, ModelListItem } from "@/lib/catalogue/catalogue";
-import { categoryLabels } from "@/lib/catalogue/costume-labels";
 import { refusalMessage } from "@/lib/catalogue/messages";
 import { itemHref, listHref } from "@/lib/core/list-url";
 import { ListMore, useListPages } from "../../list-pages";
@@ -174,7 +173,7 @@ function ModelRow({ model, from }: { model: ModelListItem; from: string }) {
               {model.name}
             </span>
             <span className="text-xs text-muted-foreground sm:text-[13px]">
-              {categoryLabels[model.category]} ·{" "}
+              {model.category.symbol} {model.category.name} ·{" "}
               {variantCountLabel(model.variantCount)}
             </span>
           </span>

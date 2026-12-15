@@ -25,12 +25,9 @@ import type {
   CatalogueFilters,
   CatalogueSizeGroup,
 } from "@/lib/catalogue/catalogue-browse";
+import type { CategoryRef } from "@/lib/catalogue/categories";
 import type { ColourOption } from "@/lib/catalogue/colors";
-import {
-  categories,
-  categoryLabels,
-  sizeTypeLabels,
-} from "@/lib/catalogue/costume-labels";
+import { sizeTypeLabels } from "@/lib/catalogue/costume-labels";
 import { activeFilterCount } from "@/lib/catalogue/filter-state";
 import { countCatalogueResults } from "./actions";
 import { catalogueHref } from "./catalogue-url";
@@ -65,10 +62,12 @@ export function CatalogueFilterSheet({
   filters,
   sizes,
   colours,
+  categories,
 }: {
   filters: CatalogueFilters;
   sizes: CatalogueSizeGroup[];
   colours: ColourOption[];
+  categories: readonly CategoryRef[];
 }) {
   const router = useRouter();
   const hydrated = useHydrated();
@@ -152,6 +151,7 @@ export function CatalogueFilterSheet({
   function clear() {
     setDraft((current) => ({
       ...current,
+      category: null,
       size: null,
       color: null,
       availability: "all",
@@ -193,7 +193,8 @@ export function CatalogueFilterSheet({
               Filtres
             </DialogTitle>
             <DialogDescription className="sr-only">
-              Choisissez la disponibilité, la taille et la couleur.
+              Choisissez la catégorie, la disponibilité, la taille et la
+              couleur.
             </DialogDescription>
             <Button
               type="button"
@@ -208,6 +209,50 @@ export function CatalogueFilterSheet({
           </div>
 
           <div className="grid max-h-[60dvh] gap-5 overflow-y-auto px-5 pt-3 pb-5">
+            <section className="grid gap-2.5">
+              <h2 className="text-sm font-semibold">Catégorie</h2>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  aria-pressed={draft.category === null}
+                  onClick={() =>
+                    setDraft((current) => ({ ...current, category: null }))
+                  }
+                  className={cn(
+                    chipBase,
+                    "min-w-14",
+                    draft.category === null ? chipSelected : chipIdle,
+                  )}
+                >
+                  Toutes les catégories
+                </button>
+                {categories.map((category) => {
+                  const selected = draft.category === category.id;
+                  return (
+                    <button
+                      key={category.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() =>
+                        setDraft((current) => ({
+                          ...current,
+                          category: selected ? null : category.id,
+                        }))
+                      }
+                      className={cn(
+                        chipBase,
+                        "min-w-14",
+                        selected ? chipSelected : chipIdle,
+                      )}
+                    >
+                      <span aria-hidden="true">{category.symbol}</span>
+                      {category.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
             <section className="grid gap-2.5">
               <h2 className="text-sm font-semibold">Disponibilité</h2>
               <div className="grid grid-cols-3 gap-1 rounded-xl bg-secondary p-1">
@@ -371,10 +416,12 @@ export function CatalogueFilterSidebar({
   filters,
   sizes,
   colours,
+  categories,
 }: {
   filters: CatalogueFilters;
   sizes: CatalogueSizeGroup[];
   colours: ColourOption[];
+  categories: readonly CategoryRef[];
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -438,11 +485,20 @@ export function CatalogueFilterSidebar({
 
       <fieldset className="grid gap-2">
         <legend className="text-[13px] font-semibold">Catégorie</legend>
-        {[{ value: "", label: "Toutes les catégories" }]
+        {(
+          [{ value: "", label: "Toutes les catégories", symbol: null }] as {
+            value: string;
+            label: string;
+            symbol: string | null;
+          }[]
+        )
           .concat(
             categories.map((category) => ({
-              value: category,
-              label: categoryLabels[category],
+              value: category.id,
+              label: category.name,
+              // The symbol is decorative: the radio's name is the word alone,
+              // the way a colour's swatch is (docs/DECISIONS.md, 022).
+              symbol: category.symbol,
             })),
           )
           .map((option) => (
@@ -451,6 +507,7 @@ export function CatalogueFilterSidebar({
               name="category"
               value={option.value}
               label={option.label}
+              symbol={option.symbol}
               checked={choices.category === option.value}
               onChange={() => choose("category", option.value)}
             />
@@ -573,6 +630,7 @@ function RadioChip({
   name,
   value,
   label,
+  symbol,
   checked,
   onChange,
   swatch,
@@ -582,6 +640,8 @@ function RadioChip({
   name: string;
   value: string;
   label: string;
+  // A category's symbol: decorative, never part of the radio's name.
+  symbol?: string | null;
   checked: boolean;
   onChange: () => void;
   swatch?: string;
@@ -605,7 +665,10 @@ function RadioChip({
         )}
       >
         {swatch ? <ColourSwatch hex={swatch} className="size-4.5" /> : null}
-        {label}
+        {symbol ? <span aria-hidden="true">{symbol}</span> : null}
+        {/* The label is its own element: a symbol or a swatch beside it must
+            not become part of its text. */}
+        <span>{label}</span>
       </span>
     </label>
   );

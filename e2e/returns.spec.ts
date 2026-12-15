@@ -5,6 +5,7 @@
 // (docs/TECHNICAL_PLAN.md, "Stock rules"; docs/DECISIONS.md, 010 and 028).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import {
   type Accounts,
   addCostumeToBasket,
@@ -53,7 +54,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   // end-to-end test reads from the shared database
   // (docs/lessons-learned.md, L21).
   const model = await accounts.client.costumeModel.create({
-    data: { name: modelName, category: "BOTTOM" },
+    data: { name: modelName, categoryId: startingCategoryIds.BOTTOM },
   });
   const variant = await accounts.client.variant.create({
     data: {

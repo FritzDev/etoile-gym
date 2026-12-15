@@ -7,6 +7,7 @@ import {
   parseCatalogueFilters,
   readCatalogueFilterOptions,
   readCataloguePages,
+  resolveCatalogueCategory,
   resolveCatalogueColor,
   resolveCatalogueSize,
 } from "@/lib/catalogue/catalogue-browse";
@@ -48,16 +49,21 @@ async function Catalogue({
   // 044).
   const pageNumber = parsePageNumber(params.p);
   // Filters read the whole catalogue, never only the page on screen.
-  const { sizes, colours } = await readCatalogueFilterOptions(db);
+  const { sizes, colours, categories } = await readCatalogueFilterOptions(db);
   // Show the catalogue's own values in the controls, and ignore a size that no
-  // active variant offers or a colour that no active model has: the list and
-  // the controls must agree.
+  // active variant offers, a colour that no active model has or a category no
+  // active row matches: the list and the controls must agree.
   const resolvedSize = resolveCatalogueSize(sizes, parsed.size);
   const resolvedColour = resolveCatalogueColor(colours, parsed.color);
+  const resolvedCategory = resolveCatalogueCategory(
+    categories,
+    parsed.category,
+  );
   const filters = {
     ...parsed,
     size: resolvedSize?.value ?? null,
     color: resolvedColour?.id ?? null,
+    category: resolvedCategory?.id ?? null,
   };
   // Read at request time, never from a cache: a coach sees the stock as it is
   // when the screen opens (docs/DECISIONS.md, 021). The filters are one read:
@@ -85,9 +91,10 @@ async function Catalogue({
             filters={filters}
             sizes={sizes}
             colours={colours}
+            categories={categories}
           />
         </div>
-        <CatalogueCategoryChips filters={filters} />
+        <CatalogueCategoryChips filters={filters} categories={categories} />
       </header>
 
       <div className="grid items-start gap-4 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-6">
@@ -95,6 +102,7 @@ async function Catalogue({
           filters={filters}
           sizes={sizes}
           colours={colours}
+          categories={categories}
         />
 
         <section className="grid min-w-0 gap-3">

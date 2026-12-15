@@ -3,7 +3,10 @@
 // is read again on every load.
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import type { Category } from "../src/generated/prisma/enums.ts";
+import {
+  type StartingCategoryKey,
+  startingCategoryIds,
+} from "../src/lib/catalogue/categories.ts";
 import {
   type StartingColourKey,
   startingColourIds,
@@ -30,13 +33,13 @@ async function createCatalogue(accounts: Accounts, token: string) {
   const client = accounts.client;
   const model = (
     name: string,
-    category: Category,
+    category: StartingCategoryKey,
     colours: StartingColourKey[] = [],
   ) =>
     client.costumeModel.create({
       data: {
         name: `${name} ${token}`,
-        category,
+        categoryId: startingCategoryIds[category],
         colours: {
           create: colours.map((key) => ({ colourId: startingColourIds[key] })),
         },

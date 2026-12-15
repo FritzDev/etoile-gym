@@ -6,15 +6,11 @@ import { FieldError } from "@/components/form-message";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useHydrated } from "@/components/use-hydrated";
-import type { Category, SizeType } from "@/generated/prisma/enums";
+import type { SizeType } from "@/generated/prisma/enums";
 import type { CatalogueErrors } from "@/lib/catalogue/catalogue-schemas";
+import type { CategoryRef } from "@/lib/catalogue/categories";
 import type { ColourRef } from "@/lib/catalogue/colors";
-import {
-  categories,
-  categoryLabels,
-  sizeTypeLabels,
-  sizeTypes,
-} from "@/lib/catalogue/costume-labels";
+import { sizeTypeLabels, sizeTypes } from "@/lib/catalogue/costume-labels";
 import {
   sizeValueLabel,
   sizeValueRank,
@@ -22,17 +18,25 @@ import {
 } from "@/lib/catalogue/sizes";
 
 // The fields of the forms that create and edit a costume model. A model
-// carries zero, one or several colours (docs/DECISIONS.md, 045).
+// carries zero, one or several colours (docs/DECISIONS.md, 045) and exactly one
+// category (docs/DECISIONS.md, 067). No category is checked by default: an
+// admin chooses one, so nothing is hardcoded.
 export function ModelFields({
   defaults,
+  categories,
   colours,
   errors,
 }: {
   defaults: {
     name: string;
-    category: Category;
+    // The id of the model's category, or null when nothing is chosen yet.
+    category: string | null;
     colors: readonly { id: string }[];
   };
+  // The categories a form may offer: the active ones, plus for an edit the
+  // deactivated category the model already has, which can be kept or left but
+  // never newly chosen (docs/DECISIONS.md, 067).
+  categories: readonly CategoryRef[];
   // The colours a form may offer. A new model gets the active ones only; an
   // edit also keeps the deactivated colours the model already has.
   colours: readonly ColourRef[];
@@ -66,19 +70,23 @@ export function ModelFields({
       >
         <legend className="mb-1 text-sm font-medium">Catégorie</legend>
         <div className="flex flex-wrap gap-2">
-          {categories.map((value) => (
+          {categories.map((category) => (
             <label
-              key={value}
+              key={category.id}
               className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-3.5 text-[13px] has-checked:border-primary has-checked:bg-primary has-checked:font-semibold has-checked:text-primary-foreground"
             >
               <input
                 type="radio"
                 name="category"
-                value={value}
-                defaultChecked={defaults.category === value}
+                value={category.id}
+                defaultChecked={defaults.category === category.id}
                 className="size-4 shrink-0 accent-primary"
               />
-              <span className="font-medium">{categoryLabels[value]}</span>
+              <span aria-hidden="true">{category.symbol}</span>
+              <span className="font-medium break-words">
+                {category.name}
+                {category.active ? null : " (désactivée)"}
+              </span>
             </label>
           ))}
         </div>

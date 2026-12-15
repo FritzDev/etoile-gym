@@ -6,6 +6,7 @@
 // booking is closed; a raise needs it open (docs/DECISIONS.md, 010 and 062).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import {
   type Accounts,
   appUrl,
@@ -127,7 +128,7 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
   const coach = await accounts.newUser({ role: "COACH" });
   await closeBooking(accounts);
   const model = await accounts.client.costumeModel.create({
-    data: { name: modelName, category: "BOTTOM" },
+    data: { name: modelName, categoryId: startingCategoryIds.BOTTOM },
   });
   const short = await accounts.client.variant.create({
     data: {
@@ -341,7 +342,10 @@ test("the reservation controls wait for hydration", async ({
   const teamName = `Poussines à annuler ${token}`;
   const coach = await accounts.newUser({ role: "COACH" });
   const model = await accounts.client.costumeModel.create({
-    data: { name: `Tutus du gala ${token}`, category: "BOTTOM" },
+    data: {
+      name: `Tutus du gala ${token}`,
+      categoryId: startingCategoryIds.BOTTOM,
+    },
   });
   const variant = await accounts.client.variant.create({
     data: {
@@ -419,7 +423,7 @@ test("a coach changes a line's quantity, and a raise outside the rules is refuse
     },
   });
   const model = await accounts.client.costumeModel.create({
-    data: { name: modelName, category: "TOP" },
+    data: { name: modelName, categoryId: startingCategoryIds.TOP },
   });
   const variant = await accounts.client.variant.create({
     data: {
@@ -654,7 +658,10 @@ test("a coach sees only their own reservations", async ({ page, accounts }) => {
   const other = await accounts.newUser({ role: "COACH" });
   const admin = await accounts.newUser({ role: "ADMIN" });
   const model = await accounts.client.costumeModel.create({
-    data: { name: `Tutus du gala ${token}`, category: "BOTTOM" },
+    data: {
+      name: `Tutus du gala ${token}`,
+      categoryId: startingCategoryIds.BOTTOM,
+    },
   });
   const variant = await accounts.client.variant.create({
     data: {

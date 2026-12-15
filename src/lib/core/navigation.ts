@@ -83,6 +83,7 @@ export const manageGroups: readonly ManageGroup[] = [
     title: "Catalogue",
     items: [
       { href: "/portal/manage/catalogue", label: "Costumes" },
+      { href: "/portal/manage/categories", label: "Catégories" },
       { href: "/portal/manage/colours", label: "Couleurs" },
     ],
   },
@@ -109,6 +110,7 @@ const manageListScreens = new Set([
   "/portal/manage",
   "/portal/manage/reservations",
   "/portal/manage/catalogue",
+  "/portal/manage/categories",
   "/portal/manage/accounts",
   "/portal/manage/teams",
   "/portal/manage/colours",

@@ -4,6 +4,7 @@
 // (docs/DECISIONS.md, 034 and 047).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import {
   type Accounts,
   addCostumeToBasket,
@@ -217,7 +218,7 @@ async function createVariant(
   sizeValue: string,
 ) {
   const model = await accounts.client.costumeModel.create({
-    data: { name, category: "BOTTOM" },
+    data: { name, categoryId: startingCategoryIds.BOTTOM },
   });
   const variant = await accounts.client.variant.create({
     data: {
@@ -652,7 +653,10 @@ test("a team screen's back link keeps the teams list it came from", async ({
   // The last team gets a second page of reservations: loading it writes the
   // team screen's address, which must keep the list it came from.
   const model = await accounts.client.costumeModel.create({
-    data: { name: `Tutus équipe ${token}`, category: "BOTTOM" },
+    data: {
+      name: `Tutus équipe ${token}`,
+      categoryId: startingCategoryIds.BOTTOM,
+    },
   });
   const variant = await accounts.client.variant.create({
     data: {
@@ -726,7 +730,10 @@ test("a team's reservations are read newest first, by pages, and open the reserv
     coachIds: [coach.id],
   });
   const model = await accounts.client.costumeModel.create({
-    data: { name: `Tutus équipe ${token}`, category: "BOTTOM" },
+    data: {
+      name: `Tutus équipe ${token}`,
+      categoryId: startingCategoryIds.BOTTOM,
+    },
   });
   const variant = await accounts.client.variant.create({
     data: {
