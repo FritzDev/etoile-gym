@@ -16,7 +16,7 @@ import {
   MigrationCheckError,
   readDatabaseUrl,
   shadowDatabaseUrl,
-} from "../src/lib/migration-check.ts";
+} from "../src/lib/core/migration-check.ts";
 
 // Variables already set, for example to reach another database, win over .env.
 if (existsSync(".env")) {

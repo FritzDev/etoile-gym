@@ -14,7 +14,7 @@ import {
 import {
   createDatabaseIfMissing,
   databaseName,
-} from "../src/lib/migration-check.ts";
+} from "../src/lib/core/migration-check.ts";
 import { emptyDatabase } from "../tests/support/empty-database.ts";
 import { createClient } from "./support/database.ts";
 

@@ -11,7 +11,7 @@ import {
   createDatabaseIfMissing,
   databaseName,
   schemaDiffArgs,
-} from "../../src/lib/migration-check.ts";
+} from "../../src/lib/core/migration-check.ts";
 import { testDatabaseUrl } from "./test-database-url.ts";
 
 // The schema Prisma migrates into: its `?schema=` parameter, `public` when the
