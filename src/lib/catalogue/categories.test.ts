@@ -54,4 +54,11 @@ describe("sortCategories", () => {
 
     expect(sortCategories([first, second])).toEqual([second, first]);
   });
+
+  test("orders categories that share a rank and a name by their id", () => {
+    const first = { id: "a", name: "Abeille", sortOrder: 3 };
+    const second = { id: "b", name: "Abeille", sortOrder: 3 };
+
+    expect(sortCategories([second, first])).toEqual([first, second]);
+  });
 });

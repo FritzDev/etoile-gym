@@ -89,6 +89,19 @@ describe("categorySchema", () => {
       });
     }
   });
+
+  test("keeps the first message of a field and ignores other paths", () => {
+    expect(
+      categoryFieldErrors({
+        issues: [
+          { path: ["name"], message: "premier" },
+          { path: ["name"], message: "second" },
+          { path: ["direction"], message: "pas un champ du formulaire" },
+          { path: [0], message: "pas un nom de champ" },
+        ],
+      }),
+    ).toEqual({ name: "premier" });
+  });
 });
 
 describe("categoryUpdateSchema", () => {

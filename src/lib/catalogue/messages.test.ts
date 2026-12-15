@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
   availableCountLabel,
+  categoryNameTakenMessage,
+  categoryRefusalMessage,
   colourNameTakenMessage,
   colourRefusalMessage,
   editLabelTakenMessage,
@@ -112,6 +114,20 @@ describe("editLabelTakenMessage", () => {
   test("rejects an active twin", () => {
     expect(editLabelTakenMessage({ archived: false, label: "10 ans" })).toBe(
       "Cette taille existe déjà pour ce costume.",
+    );
+  });
+});
+
+describe("categoryRefusals", () => {
+  test("names a category refusal and its name-taken cases", () => {
+    expect(categoryRefusalMessage("first-category")).toBe(
+      "C’est déjà la première catégorie.",
+    );
+    expect(categoryNameTakenMessage(false)).toBe(
+      "Une catégorie porte déjà ce nom.",
+    );
+    expect(categoryNameTakenMessage(true)).toBe(
+      "Une catégorie désactivée porte déjà ce nom. Réactivez-la pour la réutiliser.",
     );
   });
 });
