@@ -478,30 +478,37 @@ describe("the losses list pages", () => {
     // The cursor must name the same instant whatever the connection's
     // TimeZone: a session set to Paris must not shift the comparison and
     // skip a loss between two pages.
-    const downloaded = await db.$transaction(async (tx) => {
-      await tx.$executeRaw`SET LOCAL TimeZone = 'Europe/Paris'`;
-      const ids: string[] = [];
-      let cursor: PageCursor | null = null;
-      do {
-        const page = await readLossesPages(
-          tx,
-          parseLossFilters({}),
-          1,
-          cursor,
-          2,
-        );
-        ids.push(...page.items.map(({ id }) => id));
-        cursor = decodePageCursor(page.nextCursor, 3, [
-          "date",
-          "string",
-          "number",
-        ]);
-      } while (cursor !== null);
-      return ids;
-    });
+    const { downloaded, firstPageCursor } = await db.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SET LOCAL TimeZone = 'Europe/Paris'`;
+        const ids: string[] = [];
+        let cursor: PageCursor | null = null;
+        let firstPageCursor: PageCursor | null = null;
+        do {
+          const page = await readLossesPages(
+            tx,
+            parseLossFilters({}),
+            1,
+            cursor,
+            2,
+          );
+          ids.push(...page.items.map(({ id }) => id));
+          cursor = decodePageCursor(page.nextCursor, 3, [
+            "date",
+            "string",
+            "number",
+          ]);
+          firstPageCursor ??= cursor;
+        } while (cursor !== null);
+        return { downloaded: ids, firstPageCursor };
+      },
+    );
 
     expect(downloaded).toHaveLength(lineIds.length);
     expect(new Set(downloaded)).toEqual(new Set(lineIds));
+    expect(firstPageCursor?.key[0]).toEqual(
+      new Date(Date.UTC(2026, 0, 1, 9, 50)),
+    );
   }, 60_000);
 
   test("reads two lines at a time without a duplicate, and searches the coach", async () => {

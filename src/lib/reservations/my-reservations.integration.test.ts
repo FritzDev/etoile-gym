@@ -1084,28 +1084,35 @@ describe("the coach's reservation pages", () => {
     // The cursor must name the same instant whatever the connection's
     // TimeZone: a session set to Paris must not shift the comparison and
     // skip a reservation between two pages.
-    const downloaded = await db.$transaction(async (tx) => {
-      await tx.$executeRaw`SET LOCAL TimeZone = 'Europe/Paris'`;
-      const ids: string[] = [];
-      let cursor: PageCursor | null = null;
-      do {
-        const page = await readMyReservationsPages(
-          tx,
-          { coachId: coach.id },
-          filters,
-          1,
-          cursor,
-          2,
-        );
-        ids.push(...page.items.map(({ id }) => id));
-        cursor = decodePageCursor(page.nextCursor, 1);
-      } while (cursor !== null);
-      return ids;
-    });
+    const { downloaded, firstPageCursor } = await db.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SET LOCAL TimeZone = 'Europe/Paris'`;
+        const ids: string[] = [];
+        let cursor: PageCursor | null = null;
+        let firstPageCursor: PageCursor | null = null;
+        do {
+          const page = await readMyReservationsPages(
+            tx,
+            { coachId: coach.id },
+            filters,
+            1,
+            cursor,
+            2,
+          );
+          ids.push(...page.items.map(({ id }) => id));
+          cursor = decodePageCursor(page.nextCursor, 1);
+          firstPageCursor ??= cursor;
+        } while (cursor !== null);
+        return { downloaded: ids, firstPageCursor };
+      },
+    );
 
     expect(downloaded).toHaveLength(reservations.length);
     expect(new Set(downloaded)).toEqual(
       new Set(reservations.map(({ id }) => id)),
+    );
+    expect(firstPageCursor?.key[0]).toEqual(
+      new Date(Date.UTC(2026, 0, 1, 9, 50)),
     );
   });
 
