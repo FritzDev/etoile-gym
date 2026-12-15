@@ -3,7 +3,7 @@ import { CheckIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 import type { Ref } from "react";
 import { StatusBadge } from "@/components/status-badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
 import type { StatusTone } from "@/lib/core/status-tones";
@@ -44,11 +44,9 @@ const outcomeLabels: Record<LineOutcome["status"], string> = {
 // UI). Each line says what was booked or why it was not.
 export function ConfirmationResult({
   result,
-  onVerify,
   headingRef,
 }: {
   result: ResultView;
-  onVerify: () => void;
   // Focus lands on the heading when the result replaces the form.
   headingRef?: Ref<HTMLHeadingElement>;
 }) {
@@ -143,14 +141,6 @@ export function ConfirmationResult({
           >
             Voir mes réservations
           </Link>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onVerify}
-            className="h-12 flex-1 px-4 text-base sm:flex-none"
-          >
-            Vérifier le panier
-          </Button>
         </div>
       </CardContent>
     </Card>

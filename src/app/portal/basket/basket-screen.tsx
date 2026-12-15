@@ -120,13 +120,11 @@ export function BasketScreen({
   // removing a line does not read every remaining line again.
   const lastStockRevision = useRef<number | null>(null);
   const readVariantIds = useRef<Set<string>>(new Set());
-  // The result replaces the form, and « Vérifier le panier » replaces the
-  // result: focus has to go somewhere on both swaps instead of the document.
+  // The result replaces the form: focus has to go somewhere on that swap
+  // instead of the document.
   const resultHeading = useRef<HTMLHeadingElement>(null);
-  const linesHeading = useRef<HTMLHeadingElement>(null);
 
-  // The heading only exists once the result is rendered: focus it there. The
-  // verify button moves focus back itself, before it unmounts.
+  // The heading only exists once the result is rendered: focus it there.
   useEffect(() => {
     if (result) {
       resultHeading.current?.focus();
@@ -564,14 +562,7 @@ export function BasketScreen({
       ) : null}
 
       {result ? (
-        <ConfirmationResult
-          result={result}
-          onVerify={() => {
-            setResult(null);
-            linesHeading.current?.focus();
-          }}
-          headingRef={resultHeading}
-        />
+        <ConfirmationResult result={result} headingRef={resultHeading} />
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-6 lg:gap-y-0">
@@ -596,9 +587,7 @@ export function BasketScreen({
         ) : null}
 
         <section className="order-3 min-w-0 lg:order-none lg:col-start-1 lg:row-span-2 lg:row-start-1">
-          <h2 ref={linesHeading} tabIndex={-1} className="sr-only outline-none">
-            Lignes du panier
-          </h2>
+          <h2 className="sr-only">Lignes du panier</h2>
           {!loaded ? (
             <BasketSkeleton />
           ) : basket.lines.length === 0 ? (
