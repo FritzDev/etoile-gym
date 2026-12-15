@@ -28,6 +28,7 @@ import { normalizeNameText } from "@/lib/core/name-text";
 import {
   defaultPageSize,
   encodePageCursor,
+  firstListValue,
   type PageCursor,
   type PageSlice,
   readLimit,
@@ -454,22 +455,18 @@ export async function readCatalogueFilterOptions(
 
 // --- Filters -----------------------------------------------------------------
 
-function firstValue(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
-}
-
 // An invalid value is ignored rather than refused: a link shared with an old
 // category must still open the catalogue.
 export function parseCatalogueFilters(
   input: CatalogueFiltersInput,
 ): CatalogueFilters {
-  const category = categorySchema.safeParse(firstValue(input.category));
-  const color = colorSchema.safeParse(firstValue(input.color));
-  const availability = firstValue(input.availability);
-  const size = normalizeNameText(firstValue(input.size) ?? "").slice(0, 10);
+  const category = categorySchema.safeParse(firstListValue(input.category));
+  const color = colorSchema.safeParse(firstListValue(input.color));
+  const availability = firstListValue(input.availability);
+  const size = normalizeNameText(firstListValue(input.size) ?? "").slice(0, 10);
 
   return {
-    search: normalizeNameText(firstValue(input.q) ?? "").slice(0, 100),
+    search: normalizeNameText(firstListValue(input.q) ?? "").slice(0, 100),
     category: category.success ? category.data : null,
     size: size === "" ? null : size,
     color: color.success ? color.data : null,
