@@ -34,26 +34,6 @@ export async function nextColourSortOrder(client: Client) {
   return (highest._max.sortOrder ?? -1) + 1;
 }
 
-export async function listColours(client: Client): Promise<ColourSummary[]> {
-  const rows = await client.colour.findMany({
-    select: {
-      id: true,
-      name: true,
-      hex: true,
-      sortOrder: true,
-      deactivatedAt: true,
-      _count: { select: { models: true } },
-    },
-  });
-  return rows
-    .map(({ deactivatedAt, _count, ...colour }) => ({
-      ...colour,
-      deactivated: deactivatedAt !== null,
-      modelCount: _count.models,
-    }))
-    .sort(compareColours);
-}
-
 // --- Reading a page -----------------------------------------------------------
 
 export type ColourStateFilter = "all" | "active" | "deactivated";

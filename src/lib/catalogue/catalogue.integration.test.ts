@@ -5,7 +5,6 @@ import {
   addVariant,
   editModel,
   findModel,
-  listModels,
   nextVariantSortOrder,
   parseModelFilters,
   parseVariantState,
@@ -147,7 +146,9 @@ describe("reading the catalogue", () => {
     await addModel(db, { name: "Étoile", category: "BOTTOM" });
     await addModel(db, { name: "Alpha", category: "TOP" });
 
-    const models = await listModels(db);
+    const models = (
+      await readModelPages(db, parseModelFilters({ state: "all" }))
+    ).items;
 
     expect(models.map(({ name }) => name)).toEqual([
       "Alpha",
@@ -168,7 +169,9 @@ describe("reading the catalogue", () => {
       throw new Error("setup");
     }
 
-    const models = await listModels(db);
+    const models = (
+      await readModelPages(db, parseModelFilters({ state: "all" }))
+    ).items;
 
     expect(models.map(({ id }) => id)).toEqual(
       [first.costumeModelId, second.costumeModelId].sort((a, b) =>
@@ -269,7 +272,9 @@ describe("models", () => {
         ({ name }) => name,
       ),
     ).toEqual(["Rouge", "Bleu"]);
-    expect((await listModels(db))[0]).toMatchObject({
+    expect(
+      (await readModelPages(db, parseModelFilters({ state: "all" }))).items[0],
+    ).toMatchObject({
       id: created.costumeModelId,
       colours: expect.any(Array),
     });

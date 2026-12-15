@@ -120,17 +120,6 @@ function toVariant(variant: StoredVariant): VariantSummary {
   };
 }
 
-// French order, which the database may not give with accented names.
-const byName = (a: ModelSummary, b: ModelSummary) =>
-  a.name.localeCompare(b.name, "fr") || a.id.localeCompare(b.id);
-
-// --- Reading -----------------------------------------------------------------
-
-export async function listModels(client: Client) {
-  const models = await client.costumeModel.findMany({ select: modelFields });
-  return models.map(toModel).sort(byName);
-}
-
 // --- Reading a page -----------------------------------------------------------
 
 export type ModelStateFilter = "all" | "active" | "archived";

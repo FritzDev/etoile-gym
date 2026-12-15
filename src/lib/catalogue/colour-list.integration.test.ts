@@ -9,7 +9,6 @@ import { startingColours } from "@/lib/catalogue/colors";
 import {
   createColour,
   listActiveColours,
-  listColours,
   nextColourSortOrder,
   parseColourFilters,
   readColoursPages,
@@ -21,8 +20,12 @@ import { decodePageCursor } from "@/lib/core/pagination";
 import { createCostumeModel } from "../../../tests/support/costume-records";
 import { refusalOf } from "../../../tests/support/database-refusal";
 import { emptyDatabase } from "../../../tests/support/empty-database";
+import { readWholeList } from "../../../tests/support/whole-list";
 
 beforeEach(() => emptyDatabase(db));
+
+const allColours = (filters: ReturnType<typeof parseColourFilters>) =>
+  readWholeList((pageSize) => readColoursPages(db, filters, 1, null, pageSize));
 
 const insertColour = (name: string, { hex = "#123456", sortOrder = 50 } = {}) =>
   refusalOf(
@@ -124,7 +127,9 @@ describe("what an admin does with colours", () => {
     });
 
     expect(result).toMatchObject({ status: "created" });
-    expect(await listColours(db)).toContainEqual({
+    expect(
+      await allColours(parseColourFilters({ state: "all" })),
+    ).toContainEqual({
       id: result.status === "created" ? result.colourId : "",
       name,
       hex: "#123abc",
@@ -312,7 +317,9 @@ describe("what an admin does with colours", () => {
       (await listActiveColours(db)).some(({ id }) => id === created.colourId),
     ).toBe(false);
     expect(await listActiveColours(db)).toHaveLength(activeBefore.length - 1);
-    expect(await listColours(db)).toContainEqual(
+    expect(
+      await allColours(parseColourFilters({ state: "all" })),
+    ).toContainEqual(
       expect.objectContaining({ id: created.colourId, deactivated: true }),
     );
 
@@ -403,28 +410,26 @@ describe("the colours list pages", () => {
     expect(byDefault.items.map(({ id }) => id)).toEqual([
       active.status === "created" ? active.colourId : "",
     ]);
-    expect((await listColours(db)).length).toBeGreaterThanOrEqual(19);
+    // The whole list, not just the first page: the deactivated colour is in it.
+    const all = await allColours(parseColourFilters({ state: "all" }));
+    expect(all.length).toBeGreaterThanOrEqual(19);
+    expect(all).toContainEqual(
+      expect.objectContaining({ id: inactive.colourId, deactivated: true }),
+    );
   });
 });
 
 describe("the colours list without a search", () => {
   test("reads the active colours by default, and every state on request", async () => {
-    const byDefault = await readColoursPages(db, parseColourFilters({}));
-    expect(byDefault.items.length).toBeGreaterThanOrEqual(17);
-    expect(byDefault.items.every(({ deactivated }) => !deactivated)).toBe(true);
-    expect(byDefault.pages).toBe(1);
+    const byDefault = await allColours(parseColourFilters({}));
+    expect(byDefault.length).toBeGreaterThanOrEqual(17);
+    expect(byDefault.every(({ deactivated }) => !deactivated)).toBe(true);
 
-    const all = await readColoursPages(
-      db,
-      parseColourFilters({ state: "all" }),
-    );
-    expect(all.items.length).toBeGreaterThanOrEqual(17);
+    const all = await allColours(parseColourFilters({ state: "all" }));
+    expect(all.length).toBeGreaterThanOrEqual(17);
 
-    const active = await readColoursPages(
-      db,
-      parseColourFilters({ state: "active" }),
-    );
-    expect(active.items.every(({ deactivated }) => !deactivated)).toBe(true);
+    const active = await allColours(parseColourFilters({ state: "active" }));
+    expect(active.every(({ deactivated }) => !deactivated)).toBe(true);
 
     const empty = await readColoursPages(
       db,

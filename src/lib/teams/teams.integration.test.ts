@@ -8,7 +8,6 @@ import { db } from "@/lib/core/db";
 import { decodePageCursor } from "@/lib/core/pagination";
 import {
   createTeam as addTeam,
-  findTeam,
   findTeamSummary,
   linkAccount,
   listActiveTeamsForAccount,
@@ -50,7 +49,7 @@ async function member(
 }
 
 const versionOf = async (teamId: string) =>
-  (await findTeam(db, teamId))?.version ?? "";
+  (await findTeamSummary(db, teamId))?.version ?? "";
 
 const insertTeam = (name: string) =>
   refusalOf(
@@ -324,14 +323,15 @@ describe("linking coaches from a team", () => {
       data: { deactivatedAt: new Date() },
     });
 
-    const detail = await findTeam(db, team.id);
+    const detail = await findTeamSummary(db, team.id);
     expect(detail).toMatchObject({
       id: team.id,
       name: "Poussines",
       deactivated: false,
     });
-    expect(detail?.accounts.map(({ id }) => id)).toEqual([linked.id]);
-    expect(detail?.accounts[0]?.teams.map(({ name }) => name)).toEqual([
+    const accounts = await readTeamAccountsPages(db, { teamId: team.id });
+    expect(accounts.items.map(({ id }) => id)).toEqual([linked.id]);
+    expect(accounts.items[0]?.teams.map(({ name }) => name)).toEqual([
       "Benjamins",
       "Poussines",
     ]);
@@ -360,9 +360,9 @@ describe("linking coaches from a team", () => {
       data: { deactivatedAt: new Date() },
     });
 
-    const detail = await findTeam(db, team.id);
+    const accounts = await readTeamAccountsPages(db, { teamId: team.id });
     expect(
-      detail?.accounts.map(({ id, deactivated }) => ({ id, deactivated })),
+      accounts.items.map(({ id, deactivated }) => ({ id, deactivated })),
     ).toEqual([{ id: coach.id, deactivated: true }]);
     // The team still lists the link, but the teams list counts active accounts.
     const page = await readTeamsPages(db, { search: "", state: "active" });
@@ -747,11 +747,6 @@ describe("the teams list pages", () => {
     // how many are deactivated, and counts every reservation the team made
     // (docs/DECISIONS.md, 047).
     expect(await findTeamSummary(db, team.id)).toMatchObject({
-      accountCount: 2,
-      deactivatedAccountCount: 1,
-      reservationCount: 1,
-    });
-    expect(await findTeam(db, team.id)).toMatchObject({
       accountCount: 2,
       deactivatedAccountCount: 1,
       reservationCount: 1,
