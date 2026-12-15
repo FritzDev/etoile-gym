@@ -915,6 +915,8 @@ describe("what the database holds", () => {
         "BookingWindow_single_row_check",
         "Colour_hex_check",
         "Colour_name_check",
+        "CostumeCategory_name_check",
+        "CostumeCategory_symbol_check",
         "CostumeModel_name_check",
         "Reservation_confirmationResult_check",
         "Reservation_status_dates_check",
@@ -952,6 +954,9 @@ describe("what the database holds", () => {
         // partial indexes above cannot serve its order (050 migration).
         "CostumeModel (catalogue_name_key(name), id)",
         "CostumeModel unique (id)",
+        // The category filter of the admin catalogue and of the coach
+        // catalogue (categories migration).
+        'CostumeModel ("categoryId")',
         'Reservation unique ("coachId", "submissionId")',
         "Reservation unique (id)",
         'Reservation (status, "createdAt")',

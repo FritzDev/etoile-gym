@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { refresh } from "next/cache";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as actions from "@/app/portal/manage/catalogue/actions";
+import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { largestColourCount, startingColourIds } from "@/lib/catalogue/colors";
 import { db } from "@/lib/core/db";
 import {
@@ -107,14 +108,14 @@ const requests: Record<
   createModel: () =>
     actions.createModel({
       name: "Nouveau costume",
-      category: "TOP",
+      category: startingCategoryIds.TOP,
       colors: [startingColourIds.RED],
     }),
   updateModel: ({ modelId }) =>
     actions.updateModel({
       costumeModelId: modelId,
       name: "Nom modifié",
-      category: "TOP",
+      category: startingCategoryIds.TOP,
       colors: [startingColourIds.BLUE],
     }),
   archiveModel: ({ modelId }) =>
@@ -310,7 +311,7 @@ describe("admin actions", () => {
 
     const model = await actions.createModel({
       name: "  Tutus\u200B rouges ",
-      category: "BOTTOM",
+      category: startingCategoryIds.BOTTOM,
       colors: [startingColourIds.RED],
     });
     if (model.status !== "created") {
@@ -345,7 +346,7 @@ describe("admin actions", () => {
       await actions.updateModel({
         costumeModelId: model.id,
         name: "Short d'exemple",
-        category: "BOTTOM",
+        category: startingCategoryIds.BOTTOM,
         colors: [
           startingColourIds.BLUE,
           startingColourIds.RED,
@@ -365,7 +366,7 @@ describe("admin actions", () => {
       await actions.updateModel({
         costumeModelId: model.id,
         name: "Short d'exemple",
-        category: "BOTTOM",
+        category: startingCategoryIds.BOTTOM,
         colors: [randomUUID()],
       }),
     ).toEqual({
@@ -385,7 +386,7 @@ describe("admin actions", () => {
       await actions.updateModel({
         costumeModelId: model.id,
         name: "Short d'exemple",
-        category: "BOTTOM",
+        category: startingCategoryIds.BOTTOM,
         colors: [startingColourIds.RED],
       }),
     ).toEqual({ status: "updated" });
@@ -394,7 +395,7 @@ describe("admin actions", () => {
       await actions.updateModel({
         costumeModelId: model.id,
         name: "Short d'exemple",
-        category: "BOTTOM",
+        category: startingCategoryIds.BOTTOM,
         colors: [startingColourIds.RED, startingColourIds.BLUE],
       }),
     ).toEqual({
@@ -408,7 +409,7 @@ describe("admin actions", () => {
       await actions.updateModel({
         costumeModelId: model.id,
         name: "Short d'exemple",
-        category: "BOTTOM",
+        category: startingCategoryIds.BOTTOM,
         colors: [],
       }),
     ).toEqual({ status: "updated" });
@@ -426,7 +427,7 @@ describe("admin actions", () => {
     expect(
       await actions.createModel({
         name: "Costume",
-        category: "BOTTOM",
+        category: startingCategoryIds.BOTTOM,
         colors: [randomUUID()],
       }),
     ).toEqual({
@@ -442,7 +443,7 @@ describe("admin actions", () => {
       await actions.updateModel({
         costumeModelId: model.id,
         name: "Costume",
-        category: "BOTTOM",
+        category: startingCategoryIds.BOTTOM,
         colors: [randomUUID()],
       }),
     ).toEqual({
@@ -460,7 +461,7 @@ describe("admin actions", () => {
     expect(
       await actions.createModel({
         name: "Costume",
-        category: "BOTTOM",
+        category: startingCategoryIds.BOTTOM,
         colors: Array.from({ length: largestColourCount + 1 }, () =>
           randomUUID(),
         ),
@@ -612,7 +613,7 @@ describe("admin actions", () => {
       await actions.updateModel({
         costumeModelId: randomUUID(),
         name: "Inconnu",
-        category: "TOP",
+        category: startingCategoryIds.TOP,
         colors: [],
       }),
     ).toEqual({ status: "not-found" });

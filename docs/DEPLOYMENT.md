@@ -161,6 +161,11 @@ rules.
   photos.
 - An app rollback over a migration only works if the older code runs on the newer schema: the same
   rule as above.
+- The 067 category migration breaks that rule once this release has written costumes: the previous
+  release reads the legacy `category` column as a required enum, and this release's writes leave it
+  empty. No trigger can fill it back, because a costume may carry a category the old enum never had
+  (docs/DECISIONS.md → 067). Restore the database branch (above) instead, taken before the release
+  wrote anything.
 - Beyond the restore window, use the nightly backup on the NAS (`docs/TECHNICAL_PLAN.md` → Hosting
   and operations).
 

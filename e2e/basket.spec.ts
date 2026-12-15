@@ -5,6 +5,7 @@
 // once booking is closed.
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import {
   type Accounts,
   addCostumeToBasket,
@@ -51,7 +52,7 @@ async function createModel(
   }[],
 ) {
   const model = await accounts.client.costumeModel.create({
-    data: { name, category: "BOTTOM" },
+    data: { name, categoryId: startingCategoryIds.BOTTOM },
   });
   const created = [];
   for (const [sortOrder, variant] of variants.entries()) {

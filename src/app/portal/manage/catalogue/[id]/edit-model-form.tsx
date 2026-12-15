@@ -7,12 +7,12 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
-import type { Category } from "@/generated/prisma/enums";
 import {
   type CatalogueErrors,
   catalogueFieldErrors,
   costumeModelUpdateSchema,
 } from "@/lib/catalogue/catalogue-schemas";
+import type { CategoryRef } from "@/lib/catalogue/categories";
 import type { ColourRef } from "@/lib/catalogue/colors";
 import { refusalMessage } from "@/lib/catalogue/messages";
 import { type UpdateModelResult, updateModel } from "../actions";
@@ -26,14 +26,19 @@ export function EditModelForm({
   name,
   category,
   defaultColors,
+  categories,
   colours,
   formId,
   showSubmit = true,
 }: {
   costumeModelId: string;
   name: string;
-  category: Category;
+  // The id of the model's category.
+  category: string;
   defaultColors: readonly { id: string }[];
+  // The categories the form offers: the active ones, plus the model's own
+  // deactivated one (docs/DECISIONS.md, 067).
+  categories: readonly CategoryRef[];
   colours: readonly ColourRef[];
   // The screen may own the submit button, fixed at the bottom of a phone.
   formId?: string;
@@ -118,6 +123,7 @@ export function EditModelForm({
       <FormError message={errors.form} />
       <ModelFields
         defaults={{ name, category, colors: defaultColors }}
+        categories={categories}
         colours={colours}
         errors={errors}
       />

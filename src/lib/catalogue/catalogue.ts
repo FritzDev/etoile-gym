@@ -3,8 +3,10 @@
 // Actions check the session, the role and validate the input before calling
 // these functions.
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
-import type { Category, SizeType } from "@/generated/prisma/enums";
+import type { SizeType } from "@/generated/prisma/enums";
 import { categorySchema } from "@/lib/catalogue/catalogue-schemas";
+import type { CategoryRef } from "@/lib/catalogue/categories";
+import { categoryFields, toCategoryRef } from "@/lib/catalogue/category-list";
 import type { ColourRef } from "@/lib/catalogue/colors";
 import {
   colourFields,
@@ -29,7 +31,9 @@ type Client = PrismaClient | Prisma.TransactionClient;
 export type ModelSummary = {
   id: string;
   name: string;
-  category: Category;
+  // The model's category as the screens show it: the row's current name and
+  // symbol, never a stored label (docs/DECISIONS.md, 067).
+  category: CategoryRef;
   // The key of the model's photo, or null when it has none.
   photoKey: string | null;
   // The model's colours in the list's order, deactivated ones included.
@@ -65,7 +69,7 @@ export type ModelDetails = ModelSummary & { variants: VariantSummary[] };
 const modelFields = {
   id: true,
   name: true,
-  category: true,
+  category: { select: categoryFields },
   photoKey: true,
   archivedAt: true,
   colours: { select: { colour: { select: colourFields } } },
@@ -90,7 +94,7 @@ function toModel(model: StoredModel): ModelSummary {
   return {
     id,
     name,
-    category,
+    category: toCategoryRef(category),
     photoKey,
     colours: toColourRefs(colours),
     archived: archivedAt !== null,
@@ -126,7 +130,8 @@ export type ModelStateFilter = "all" | "active" | "archived";
 
 export type ModelFilters = {
   search: string;
-  category: Category | null;
+  // The stable id of a category row.
+  category: string | null;
   state: ModelStateFilter;
 };
 
@@ -135,7 +140,8 @@ export type ModelFiltersInput = {
 };
 
 // An invalid value is ignored rather than refused: a shared link with an old
-// category still opens the list.
+// category (`?category=TOP`) still opens the list. The page resolves the id
+// against the active categories, the way the coach catalogue resolves a colour.
 export function parseModelFilters(input: ModelFiltersInput): ModelFilters {
   const category = categorySchema.safeParse(firstListValue(input.category));
   const state = firstListValue(input.state);
@@ -148,6 +154,17 @@ export function parseModelFilters(input: ModelFiltersInput): ModelFilters {
     state:
       state === "all" || state === "archived" ? state : ("active" as const),
   };
+}
+
+// The category the list filters on, as the chips offer it: an id no active
+// category has is ignored, so the list opens unfiltered.
+export function resolveModelCategory(
+  categories: readonly CategoryRef[],
+  categoryId: string | null,
+) {
+  return categoryId === null
+    ? null
+    : (categories.find(({ id }) => id === categoryId) ?? null);
 }
 
 export function hasActiveModelFilters(filters: ModelFilters) {
@@ -179,7 +196,7 @@ async function readModelIdRows(
     ) > 0`);
   }
   if (filters.category !== null) {
-    conditions.push(Prisma.sql`m."category"::text = ${filters.category}`);
+    conditions.push(Prisma.sql`m."categoryId" = ${filters.category}`);
   }
   if (cursor !== null) {
     const key = String(cursor.key[0] ?? "");
@@ -344,22 +361,54 @@ async function unavailableColourIds(
   return colourIds.filter((id) => !allowedIds.has(id));
 }
 
+// The id a model may carry: an active category, plus, for an edit, the
+// deactivated one the model already has, so an admin can keep or leave it but
+// never newly choose it (docs/DECISIONS.md, 067). The row is locked FOR SHARE:
+// a deactivation waits for the write, and one that committed while the write
+// waited is seen here.
+async function categoryUnavailable(
+  client: Prisma.TransactionClient,
+  categoryId: string,
+  costumeModelId?: string,
+) {
+  const allowed = await (costumeModelId === undefined
+    ? client.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "CostumeCategory"
+        WHERE "id" = ${categoryId} AND "deactivatedAt" IS NULL
+        FOR SHARE`
+    : client.$queryRaw<{ id: string }[]>`
+        SELECT "c"."id" AS "id" FROM "CostumeCategory" "c"
+        WHERE "c"."id" = ${categoryId}
+          AND (
+            "c"."deactivatedAt" IS NULL
+            OR "c"."id" = (
+              SELECT "m"."categoryId" FROM "CostumeModel" "m"
+              WHERE "m"."id" = ${costumeModelId}
+            )
+          )
+        FOR SHARE OF "c"`);
+  return allowed.length === 0;
+}
+
 export async function addModel(
   client: PrismaClient,
   {
     name,
     category,
     colors = [],
-  }: { name: string; category: Category; colors?: string[] },
+  }: { name: string; category: string; colors?: string[] },
 ) {
   return client.$transaction(async (tx) => {
+    if (await categoryUnavailable(tx, category)) {
+      return { status: "category-unavailable" as const };
+    }
     if ((await unavailableColourIds(tx, colors)).length > 0) {
       return { status: "color-unavailable" as const };
     }
     const model = await tx.costumeModel.create({
       data: {
         name: normalizeNameText(name),
-        category,
+        categoryId: category,
         colours: { create: colors.map((colourId) => ({ colourId })) },
       },
       select: { id: true },
@@ -378,7 +427,7 @@ export async function editModel(
   }: {
     costumeModelId: string;
     name: string;
-    category: Category;
+    category: string;
     colors: string[];
   },
 ) {
@@ -387,6 +436,9 @@ export async function editModel(
     if (!model) {
       return { status: "not-found" as const };
     }
+    if (await categoryUnavailable(tx, category, costumeModelId)) {
+      return { status: "category-unavailable" as const };
+    }
     if ((await unavailableColourIds(tx, colors, costumeModelId)).length > 0) {
       return { status: "color-unavailable" as const };
     }
@@ -394,7 +446,7 @@ export async function editModel(
       where: { id: costumeModelId },
       data: {
         name: normalizeNameText(name),
-        category,
+        categoryId: category,
         colours: {
           deleteMany: {},
           create: colors.map((colourId) => ({ colourId })),

@@ -10,12 +10,14 @@ export type Refusal = {
 export type CreateModelResult =
   | Refusal
   | { status: "invalid-fields"; errors: CatalogueErrors }
-  | { status: "created"; costumeModelId: string };
+  | { status: "created"; costumeModelId: string }
+  | { status: "category-unavailable" };
 
 export type UpdateModelResult =
   | Refusal
   | { status: "invalid-fields"; errors: CatalogueErrors }
-  | { status: "updated" | "not-found" };
+  | { status: "updated" | "not-found" }
+  | { status: "category-unavailable" };
 
 export type ModelArchiveResult =
   | Refusal

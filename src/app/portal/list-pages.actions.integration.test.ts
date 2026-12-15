@@ -6,6 +6,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as actions from "@/app/portal/list-pages.actions";
+import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { db } from "@/lib/core/db";
 import { encodePageCursor } from "@/lib/core/pagination";
 import {
@@ -74,6 +75,11 @@ const adminLoads = [
     "loadColoursPage",
     actions.loadColoursPage,
     { cursor: colourStart, filters: { search: "", state: "all" } },
+  ],
+  [
+    "loadCategoriesPage",
+    actions.loadCategoriesPage,
+    { cursor: colourStart, filters: { state: "all" } },
   ],
   [
     "loadModelsPage",
@@ -165,7 +171,7 @@ describe("the list page actions", () => {
 
     const filters = {
       search: "a",
-      category: "TOP" as const,
+      category: startingCategoryIds.TOP,
       state: "archived" as const,
     };
     expect(

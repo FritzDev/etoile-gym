@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { basketStorageKey } from "../src/lib/basket/basket.ts";
+import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import { formatDateTime } from "../src/lib/core/dates.ts";
 import {
   type Accounts,
@@ -82,7 +83,7 @@ test("the home shows the open window, the two counts and the coach's own reserva
 
   const modelName = `Tutus du gala ${token}`;
   const model = await accounts.client.costumeModel.create({
-    data: { name: modelName, category: "BOTTOM" },
+    data: { name: modelName, categoryId: startingCategoryIds.BOTTOM },
   });
   const variant = await accounts.client.variant.create({
     data: {
@@ -299,7 +300,10 @@ test("the reservations tile marks the teams the three cards cannot show", async 
   });
 
   const model = await accounts.client.costumeModel.create({
-    data: { name: `Tutus du défilé ${token}`, category: "BOTTOM" },
+    data: {
+      name: `Tutus du défilé ${token}`,
+      categoryId: startingCategoryIds.BOTTOM,
+    },
   });
   const variant = await accounts.client.variant.create({
     data: {

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState, useTransition } from "react";
 import type { CatalogueFilters } from "@/lib/catalogue/catalogue-browse";
-import { categories, categoryLabels } from "@/lib/catalogue/costume-labels";
+import type { CategoryRef } from "@/lib/catalogue/categories";
 import { catalogueHref, catalogueQuery } from "./catalogue-url";
 
 // The search is one GET form: it keeps the other filters in hidden fields and
@@ -109,17 +109,30 @@ export function CatalogueSearch({ filters }: { filters: CatalogueFilters }) {
 }
 
 // The phone's category chips. They are links, so a category is one tap and
-// works without JavaScript; the search and the other filters are kept.
+// works without JavaScript; the search and the other filters are kept. The
+// chips are the active categories in their order, and carry the category's id,
+// so a category an admin creates appears without a deployment
+// (docs/DECISIONS.md, 067).
 export function CatalogueCategoryChips({
   filters,
+  categories,
 }: {
   filters: CatalogueFilters;
+  categories: readonly CategoryRef[];
 }) {
-  const options = [
-    { value: null, label: "Tous" },
+  const options: {
+    value: string | null;
+    label: string;
+    symbol: string | null;
+  }[] = [
+    { value: null, label: "Tous", symbol: null },
     ...categories.map((category) => ({
-      value: category,
-      label: categoryLabels[category],
+      value: category.id,
+      label: category.name,
+      // The symbol tells the categories apart at a glance; the link's name
+      // stays the word alone, the way a colour's swatch does
+      // (docs/DECISIONS.md, 022).
+      symbol: category.symbol,
     })),
   ];
 
@@ -148,6 +161,11 @@ export function CatalogueCategoryChips({
                 : "border-border bg-background font-medium text-primary",
             )}
           >
+            {option.symbol === null ? null : (
+              <span aria-hidden="true" className="mr-1">
+                {option.symbol}
+              </span>
+            )}
             {option.label}
           </Link>
         );

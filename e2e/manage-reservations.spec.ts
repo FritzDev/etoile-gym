@@ -5,6 +5,7 @@
 // and 065).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import {
   type Accounts,
   closeToasts,
@@ -95,10 +96,10 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   const admin = await accounts.newUser({ role: "ADMIN" });
 
   const modelA = await accounts.client.costumeModel.create({
-    data: { name: modelOne, category: "BOTTOM" },
+    data: { name: modelOne, categoryId: startingCategoryIds.BOTTOM },
   });
   const modelB = await accounts.client.costumeModel.create({
-    data: { name: modelTwo, category: "BOTTOM" },
+    data: { name: modelTwo, categoryId: startingCategoryIds.BOTTOM },
   });
   const smallVariant = await accounts.client.variant.create({
     data: {

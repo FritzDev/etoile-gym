@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { beforeEach, describe, expect, test } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
-import type { Category } from "@/generated/prisma/enums";
 import {
   countCatalogueModels,
   parseCatalogueFilters,
@@ -11,6 +10,10 @@ import {
   readCataloguePage,
   readCataloguePages,
 } from "@/lib/catalogue/catalogue-browse";
+import {
+  type StartingCategoryKey,
+  startingCategoryIds,
+} from "@/lib/catalogue/categories";
 import { startingColourIds } from "@/lib/catalogue/colors";
 import { db } from "@/lib/core/db";
 import { decodePageCursor } from "@/lib/core/pagination";
@@ -25,8 +28,10 @@ beforeEach(() => emptyDatabase(db));
 
 const noFilters = parseCatalogueFilters({});
 
-function model(name: string, category: Category = "BOTTOM") {
-  return db.costumeModel.create({ data: { name, category } });
+function model(name: string, category: StartingCategoryKey = "BOTTOM") {
+  return db.costumeModel.create({
+    data: { name, categoryId: startingCategoryIds[category] },
+  });
 }
 
 async function archiveModel(id: string) {
@@ -415,7 +420,7 @@ describe("the list's filters", () => {
 
     const page = await readCataloguePage(
       db,
-      parseCatalogueFilters({ category: "DRESS_JUMPSUIT" }),
+      parseCatalogueFilters({ category: startingCategoryIds.DRESS_JUMPSUIT }),
     );
 
     expect(page.items.map(({ id }) => id)).toEqual([robes.id]);
@@ -534,7 +539,7 @@ describe("the result count", () => {
     expect(
       await countCatalogueModels(
         db,
-        parseCatalogueFilters({ category: "TOP" }),
+        parseCatalogueFilters({ category: startingCategoryIds.TOP }),
       ),
     ).toBe(25);
     expect(

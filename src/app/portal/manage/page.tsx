@@ -194,6 +194,7 @@ function ManageSections({
       </ManageSection>
       <ManageSection title="Catalogue">
         <ManageLink href="/portal/manage/catalogue" label="Costumes" />
+        <ManageLink href="/portal/manage/categories" label="Catégories" />
         <ManageLink href="/portal/manage/colours" label="Couleurs" />
       </ManageSection>
       <ManageSection title="Club">

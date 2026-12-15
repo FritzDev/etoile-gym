@@ -115,10 +115,10 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
   });
   const existingModelIds = new Set(existingModels.map(({ id }) => id));
   const models = await transaction.costumeModel.createMany({
-    data: seedCostumes.map(({ id, name, category }) => ({
+    data: seedCostumes.map(({ id, name, categoryId }) => ({
       id,
       name,
-      category,
+      categoryId,
     })),
     skipDuplicates: true,
   });

@@ -10,7 +10,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
 import { readCatalogueModel } from "@/lib/catalogue/catalogue-browse";
 import { costumeModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
-import { categoryLabels } from "@/lib/catalogue/costume-labels";
 import { availableCountLabel } from "@/lib/catalogue/messages";
 import { stockTone } from "@/lib/catalogue/stock-tone";
 import { db } from "@/lib/core/db";
@@ -80,7 +79,7 @@ async function Model({
         <div className="grid min-w-0 gap-5">
           <div className="grid gap-2">
             <p className="text-sm font-medium text-muted-foreground">
-              {categoryLabels[model.category]}
+              {model.category.symbol} {model.category.name}
             </p>
             <h1 className="font-heading text-2xl font-bold tracking-tight break-words text-primary lg:text-[32px]">
               {model.name}

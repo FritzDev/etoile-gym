@@ -141,8 +141,9 @@ Names are indicative; the authentication tables follow Better Auth.
 | `User` | name, email (unique), role (`ADMIN`, `COACH`), deactivation date, teams (coaches and admins) |
 | `Team` | name (unique ignoring case and accents), deactivation date; many-to-many with accounts |
 | `Colour` | French name (unique ignoring case and accents, at most 50 characters), `#rrggbb` swatch, sort order, deactivation date; never deleted while a costume model has it |
+| `CostumeCategory` | French name (unique ignoring case and accents, at most 50 characters), symbol (one emoji), sort order, deactivation date; never deleted while a costume model has it (`docs/DECISIONS.md` → 067) |
 | `ActivationToken` | user, token hash, expiry, date used |
-| `CostumeModel` | name, category (`BOTTOM`, `TOP`, `DRESS_JUMPSUIT`), photo key, archive date, colours (rows of `Colour`) |
+| `CostumeModel` | name, category (required foreign key to `CostumeCategory`), photo key, archive date, colours (rows of `Colour`); the legacy `category` enum column stays until a later release drops it |
 | `Variant` | model, `sizeValue` (fixed list of its type, required, unique per model), `sizeType`, `sortOrder`, `totalQty`, `availableQty`, archive date |
 | `CostumeModelColour` | model, colour (foreign key, deletes restricted); at most once per model |
 | `BookingWindow` | single row: `opensAt`, `closesAt`, `closedAt` (closed by an admin) |

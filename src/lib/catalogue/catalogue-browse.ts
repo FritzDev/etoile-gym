@@ -12,8 +12,14 @@ import {
   type PrismaClient,
   Prisma as PrismaModule,
 } from "@/generated/prisma/client";
-import type { Category, SizeType } from "@/generated/prisma/enums";
+import type { SizeType } from "@/generated/prisma/enums";
 import { categorySchema, colorSchema } from "@/lib/catalogue/catalogue-schemas";
+import type { CategoryRef } from "@/lib/catalogue/categories";
+import {
+  categoryFields,
+  listActiveCategories,
+  toCategoryRef,
+} from "@/lib/catalogue/category-list";
 import type { ColourOption, ColourRef } from "@/lib/catalogue/colors";
 import {
   colourFields,
@@ -52,7 +58,9 @@ export type CatalogueVariant = {
 export type CatalogueModel = {
   id: string;
   name: string;
-  category: Category;
+  // The model's category as the screens show it: the row's current name and
+  // symbol, never a stored label (docs/DECISIONS.md, 067).
+  category: CategoryRef;
   // The key of the model's photo, or null when it has none.
   photoKey: string | null;
   // The model's colours in the list's order, deactivated ones included.
@@ -65,7 +73,7 @@ export type CatalogueModel = {
 export type CatalogueListItem = {
   id: string;
   name: string;
-  category: Category;
+  category: CategoryRef;
   // The list shows the thumbnail at this key; null means no photo.
   photoKey: string | null;
   // The model's active colour names, in the list's order.
@@ -81,7 +89,8 @@ export type AvailabilityFilter = "all" | "available" | "sold-out";
 
 export type CatalogueFilters = {
   search: string;
-  category: Category | null;
+  // The stable id of a category row.
+  category: string | null;
   size: string | null;
   // The stable id of a colour row.
   color: string | null;
@@ -122,7 +131,7 @@ export const sizeTypeOrder: readonly SizeType[] = [
 const modelSelect = {
   id: true,
   name: true,
-  category: true,
+  category: { select: categoryFields },
   photoKey: true,
   colours: { select: { colour: { select: colourFields } } },
   variants: {
@@ -161,7 +170,7 @@ function toModel(model: StoredModel): CatalogueModel {
   return {
     id: model.id,
     name: model.name,
-    category: model.category,
+    category: toCategoryRef(model.category),
     photoKey: model.photoKey,
     colours: toColourRefs(model.colours),
     variants,
@@ -195,7 +204,11 @@ export async function readCatalogueModel(
 type ListingRow = {
   id: string;
   name: string;
-  category: Category;
+  categoryId: string;
+  categoryName: string;
+  categorySymbol: string;
+  categorySortOrder: number;
+  categoryDeactivatedAt: Date | null;
   photoKey: string | null;
   colours: string[];
   // The same expression the order and the cursor use.
@@ -226,7 +239,11 @@ function availabilityCondition(availability: AvailabilityFilter) {
 function toListItem({
   id,
   name,
-  category,
+  categoryId,
+  categoryName,
+  categorySymbol,
+  categorySortOrder,
+  categoryDeactivatedAt,
   photoKey,
   colours,
   availableQty,
@@ -235,7 +252,13 @@ function toListItem({
   return {
     id,
     name,
-    category,
+    category: toCategoryRef({
+      id: categoryId,
+      name: categoryName,
+      symbol: categorySymbol,
+      sortOrder: categorySortOrder,
+      deactivatedAt: categoryDeactivatedAt,
+    }),
     photoKey,
     colours,
     availableQty,
@@ -272,7 +295,7 @@ function listingConditions(
     );
   }
   if (filters.category !== null) {
-    conditions.push(PrismaModule.sql`m."category"::text = ${filters.category}`);
+    conditions.push(PrismaModule.sql`m."categoryId" = ${filters.category}`);
   }
   if (filters.search !== "") {
     // The search term goes through `catalogue_name_key` too, the function the
@@ -336,16 +359,21 @@ async function readListingRows(
     SELECT
       m."id",
       m."name",
-      m."category",
+      c."id" AS "categoryId",
+      c."name" AS "categoryName",
+      c."symbol" AS "categorySymbol",
+      c."sortOrder" AS "categorySortOrder",
+      c."deactivatedAt" AS "categoryDeactivatedAt",
       m."photoKey",
       ${listingColours},
       public.catalogue_name_key(m."name") AS "sortKey",
       COALESCE(SUM(v."availableQty"), 0)::int AS "availableQty",
       COUNT(v."id")::int AS "matchedVariants"
     FROM "CostumeModel" m
+    JOIN "CostumeCategory" c ON c."id" = m."categoryId"
     LEFT JOIN "Variant" v ON ${PrismaModule.join(variantConditions, " AND ")}
     WHERE ${PrismaModule.join(conditions, " AND ")}
-    GROUP BY m."id"
+    GROUP BY m."id", c."id"
     ${havingClause}
     ORDER BY public.catalogue_name_key(m."name"), m."id"
     LIMIT ${readLimit(take)}
@@ -419,13 +447,17 @@ export async function readCataloguePages(
 
 // --- Filter options ----------------------------------------------------------
 
-// The sizes and colours the selects offer, read from the whole catalogue, not
-// from the page on screen: a filter must stay usable for a model it would bring
-// from another page.
+// The sizes, colours and categories the selects offer, read from the whole
+// catalogue, not from the page on screen: a filter must stay usable for a model
+// it would bring from another page.
 export async function readCatalogueFilterOptions(
   client: PrismaClient,
-): Promise<{ sizes: CatalogueSizeGroup[]; colours: ColourOption[] }> {
-  const [sizeRows, colourRows] = await Promise.all([
+): Promise<{
+  sizes: CatalogueSizeGroup[];
+  colours: ColourOption[];
+  categories: CategoryRef[];
+}> {
+  const [sizeRows, colourRows, categories] = await Promise.all([
     client.$queryRaw<{ sizeType: SizeType; sizeValue: string }[]>(
       PrismaModule.sql`
         SELECT DISTINCT v."sizeType", v."sizeValue"
@@ -445,18 +477,22 @@ export async function readCatalogueFilterOptions(
       select: { id: true, name: true, hex: true, sortOrder: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }, { id: "asc" }],
     }),
+    // The categories are a list admins keep: every active one is offered, in
+    // its order, whatever the catalogue holds (docs/DECISIONS.md, 067).
+    listActiveCategories(client),
   ]);
 
   return {
     sizes: groupCatalogueSizes(sizeRows),
     colours: colourRows,
+    categories,
   };
 }
 
 // --- Filters -----------------------------------------------------------------
 
 // An invalid value is ignored rather than refused: a link shared with an old
-// category must still open the catalogue.
+// category (`?category=TOP`) must still open the catalogue.
 export function parseCatalogueFilters(
   input: CatalogueFiltersInput,
 ): CatalogueFilters {
@@ -546,4 +582,18 @@ export function resolveCatalogueColor(
   return colorId === null
     ? null
     : (offered.find(({ id }) => id === colorId) ?? null);
+}
+
+// --- Categories ---------------------------------------------------------------
+
+// A shared address may name a category that is no longer offered: ignore it
+// instead of filtering the list while the chips show « Tous »
+// (docs/DECISIONS.md, 067).
+export function resolveCatalogueCategory(
+  offered: readonly CategoryRef[],
+  categoryId: string | null,
+): CategoryRef | null {
+  return categoryId === null
+    ? null
+    : (offered.find(({ id }) => id === categoryId) ?? null);
 }

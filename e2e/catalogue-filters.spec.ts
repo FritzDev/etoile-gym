@@ -4,6 +4,7 @@
 // Catalogue and Filters).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import {
   type Accounts,
   closeToasts,
@@ -21,7 +22,7 @@ async function createModels(accounts: Accounts, token: string) {
     const model = await accounts.client.costumeModel.create({
       data: {
         name: `Filtre ${String(index).padStart(2, "0")} ${token}`,
-        category: "TOP",
+        categoryId: startingCategoryIds.TOP,
       },
     });
     await accounts.client.variant.create({

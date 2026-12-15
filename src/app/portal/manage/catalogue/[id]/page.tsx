@@ -13,9 +13,10 @@ import {
   parseVariantState,
 } from "@/lib/catalogue/catalogue";
 import { costumeModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
+import { sortCategories } from "@/lib/catalogue/categories";
+import { listActiveCategories } from "@/lib/catalogue/category-list";
 import { sortColours } from "@/lib/catalogue/colors";
 import { listActiveColours } from "@/lib/catalogue/colour-list";
-import { categoryLabels } from "@/lib/catalogue/costume-labels";
 import { db } from "@/lib/core/db";
 import { safeListHref } from "@/lib/core/list-url";
 import { AddVariantForm } from "./add-variant-form";
@@ -56,18 +57,27 @@ async function Model({
   }
   const fromParam = typeof search.from === "string" ? search.from : undefined;
   const from = safeListHref(fromParam, "/portal/manage/catalogue");
-  // The forms offer active colours only; a deactivated colour already on the
-  // model stays offered so it can be kept or removed, never newly added.
-  const [activeColours, nextSortOrder, activeVariantCount] = await Promise.all([
-    listActiveColours(db),
-    nextVariantSortOrder(db, model.id),
-    db.variant.count({
-      where: { costumeModelId: model.id, archivedAt: null },
-    }),
-  ]);
+  // The forms offer active colours and categories only; a deactivated one
+  // already on the model stays offered so it can be kept or removed, never
+  // newly added (docs/DECISIONS.md, 036 and 067).
+  const [activeColours, activeCategories, nextSortOrder, activeVariantCount] =
+    await Promise.all([
+      listActiveColours(db),
+      listActiveCategories(db),
+      nextVariantSortOrder(db, model.id),
+      db.variant.count({
+        where: { costumeModelId: model.id, archivedAt: null },
+      }),
+    ]);
   const modelColours = sortColours([
     ...activeColours,
     ...model.colours.filter(({ active }) => !active),
+  ]);
+  // The model's category, deactivated ones included: the edit form starts
+  // ticked on it, and an option marked « (désactivée) » can be kept or left.
+  const modelCategories = sortCategories([
+    ...activeCategories,
+    ...(model.category.active ? [] : [model.category]),
   ]);
   // The model's colours, deactivated ones included: the edit form starts
   // ticked on them, and an option marked « (désactivée) » can be unticked.
@@ -75,7 +85,7 @@ async function Model({
   const saveFormId = `costume-${model.id}`;
   const sizeLabel = `taille${activeVariantCount > 1 ? "s" : ""}`;
   const meta = [
-    categoryLabels[model.category],
+    `${model.category.symbol} ${model.category.name}`,
     `${activeVariantCount} ${sizeLabel}`,
     model.archived ? "Archivé" : null,
   ]
@@ -107,8 +117,9 @@ async function Model({
             <EditModelForm
               costumeModelId={model.id}
               name={model.name}
-              category={model.category}
+              category={model.category.id}
               defaultColors={defaultColors}
+              categories={modelCategories}
               colours={modelColours}
               formId={saveFormId}
               showSubmit={false}

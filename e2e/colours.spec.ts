@@ -3,6 +3,7 @@
 // deactivated colour stays on the costume that has it (docs/DECISIONS.md, 045).
 import { randomUUID } from "node:crypto";
 import type { Locator, Page, Request } from "@playwright/test";
+import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import { startingColourIds } from "../src/lib/catalogue/colors.ts";
 import {
   type Accounts,
@@ -120,7 +121,7 @@ async function createModelWithColour(
   const model = await accounts.client.costumeModel.create({
     data: {
       name,
-      category: "BOTTOM",
+      categoryId: startingCategoryIds.BOTTOM,
       colours: { create: [{ colourId }] },
     },
   });

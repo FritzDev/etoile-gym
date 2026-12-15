@@ -9,6 +9,7 @@ import {
   loadCataloguePage,
 } from "@/app/portal/catalogue/actions";
 import { parseCatalogueFilters } from "@/lib/catalogue/catalogue-browse";
+import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { db } from "@/lib/core/db";
 import { encodePageCursor } from "@/lib/core/pagination";
 import {
@@ -57,7 +58,7 @@ async function createModels(count: number) {
     await db.costumeModel.create({
       data: {
         name: `Costume ${String(index).padStart(2, "0")}`,
-        category: "TOP",
+        categoryId: startingCategoryIds.TOP,
       },
     });
   }

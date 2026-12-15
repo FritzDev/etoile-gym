@@ -3,6 +3,7 @@
 // (docs/DECISIONS.md, 041 and 055; docs/design/redesign/README.md, Gestion).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import { formatDate } from "../src/lib/core/dates.ts";
 import {
   type Accounts,
@@ -171,6 +172,7 @@ test("the phone layout shows the counters, the booking chip and the three sectio
     ["Période de réservation", "/portal/manage/booking-window"],
     ["Manquants ou abîmés", "/portal/manage/losses"],
     ["Costumes", "/portal/manage/catalogue"],
+    ["Catégories", "/portal/manage/categories"],
     ["Couleurs", "/portal/manage/colours"],
     ["Comptes", "/portal/manage/accounts"],
     ["Équipes", "/portal/manage/teams"],
@@ -202,10 +204,16 @@ test("the computer layout lists the reservations that still need an action", asy
     data: { name: coachName },
   });
   const firstModel = await accounts.client.costumeModel.create({
-    data: { name: `Tutus rouges ${token}`, category: "BOTTOM" },
+    data: {
+      name: `Tutus rouges ${token}`,
+      categoryId: startingCategoryIds.BOTTOM,
+    },
   });
   const secondModel = await accounts.client.costumeModel.create({
-    data: { name: `Jupes kaki ${token}`, category: "BOTTOM" },
+    data: {
+      name: `Jupes kaki ${token}`,
+      categoryId: startingCategoryIds.BOTTOM,
+    },
   });
   const firstVariant = await accounts.client.variant.create({
     data: {

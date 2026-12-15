@@ -2,6 +2,7 @@
 // side menu, the account menu and the font it serves (docs/DECISIONS.md, 055).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import {
   type Accounts,
   accountDialog,
@@ -25,7 +26,7 @@ const heading = (page: Page, name: string | RegExp) =>
 
 async function createModel(accounts: Accounts, name: string) {
   const model = await accounts.client.costumeModel.create({
-    data: { name, category: "TOP" },
+    data: { name, categoryId: startingCategoryIds.TOP },
   });
   await accounts.client.variant.create({
     data: {
@@ -253,6 +254,7 @@ test("the admin's account menu is a drop-down that leads to Gestion", async ({
     "Période de réservation",
     "Manquants ou abîmés",
     "Costumes",
+    "Catégories",
     "Couleurs",
     "Comptes",
     "Équipes",
@@ -343,6 +345,14 @@ test("the Gestion trail belongs to the admin's chrome", async ({
   await page.goto(`/portal/manage/teams/${team.id}`);
   await expect(trail.getByRole("link")).toHaveText(["Gestion", "Équipes"]);
   await expect(trail.locator("[aria-current='page']")).toHaveText(teamName);
+
+  const categoryName = `Catégorie ${token}`;
+  const category = await accounts.client.costumeCategory.create({
+    data: { name: categoryName, symbol: "🎩", sortOrder: 50 },
+  });
+  await page.goto(`/portal/manage/categories/${category.id}`);
+  await expect(trail.getByRole("link")).toHaveText(["Gestion", "Catégories"]);
+  await expect(trail.locator("[aria-current='page']")).toHaveText(categoryName);
 
   const booker = await accounts.newUser({ role: "COACH" });
   const reservationName = `Réservation ${token}`;

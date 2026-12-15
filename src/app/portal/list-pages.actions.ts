@@ -14,6 +14,11 @@ import {
 } from "@/lib/catalogue/catalogue";
 import { categorySchema } from "@/lib/catalogue/catalogue-schemas";
 import {
+  type CategorySummary,
+  parseCategoryFilters,
+  readCategoryPages,
+} from "@/lib/catalogue/category-list";
+import {
   type ColourSummary,
   parseColourFilters,
   readColoursPages,
@@ -71,6 +76,7 @@ const searchStateFiltersSchema = z.object({
   state: stateSchema,
 });
 const teamAccountsFiltersSchema = z.object({ teamId: teamIdSchema });
+const stateOnlyFiltersSchema = z.object({ state: stateSchema });
 const modelsFiltersSchema = z.object({
   search: searchSchema,
   category: categorySchema.nullable(),
@@ -87,6 +93,8 @@ const lossesFiltersSchema = z.object({ search: searchSchema });
 const nameKey: CursorValueType[] = ["string"];
 const dateKey: CursorValueType[] = ["date"];
 const colourKey: CursorValueType[] = ["number", "string"];
+// The categories share the colours' cursor shape: a sort order then a name key.
+const categoryKey = colourKey;
 const lossKey: CursorValueType[] = ["date", "string", "number"];
 
 async function readListPage<T extends { id: string }, Filters>(
@@ -192,6 +200,25 @@ export async function loadColoursPage(
         state: filters.state,
       });
       return readColoursPages(db, parsed, 1, cursor);
+    },
+  );
+}
+
+// The categories, one page at a time. An admin only.
+export async function loadCategoriesPage(
+  input: unknown,
+): Promise<ListPageResult<CategorySummary>> {
+  const access = await checkAccess("ADMIN");
+  if (!access.allowed) {
+    return { status: "refused" };
+  }
+  return readListPage(
+    input,
+    stateOnlyFiltersSchema,
+    categoryKey,
+    (filters, cursor) => {
+      const parsed = parseCategoryFilters({ state: filters.state });
+      return readCategoryPages(db, parsed, 1, cursor);
     },
   );
 }

@@ -3,6 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import { type Accounts, expect, signIn, test, toast } from "./support/test.ts";
 
 const main = (page: Page) => page.getByRole("main");
@@ -18,7 +19,7 @@ async function createModels(
     await accounts.client.costumeModel.create({
       data: {
         name: `${prefix} ${String(index).padStart(2, "0")} ${token}`,
-        category: "TOP",
+        categoryId: startingCategoryIds.TOP,
       },
     });
   }
@@ -50,10 +51,10 @@ test("the catalogue reads pages and scrolls without a duplicate or a gap", async
   // A row arrives on each side of the cursor: the one before it must not
   // repeat a row nor hide one, the one after it belongs to the next page.
   await accounts.client.costumeModel.create({
-    data: { name: `Aaa avant ${token}`, category: "TOP" },
+    data: { name: `Aaa avant ${token}`, categoryId: startingCategoryIds.TOP },
   });
   await accounts.client.costumeModel.create({
-    data: { name: `Zzz après ${token}`, category: "TOP" },
+    data: { name: `Zzz après ${token}`, categoryId: startingCategoryIds.TOP },
   });
 
   // Nearing the bottom loads the next page.

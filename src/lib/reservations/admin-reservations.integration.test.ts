@@ -3,6 +3,7 @@
 // ("Stock rules" in docs/TECHNICAL_PLAN.md; docs/DECISIONS.md, 010 and 028).
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
+import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { db } from "@/lib/core/db";
 import { decodePageCursor, type PageCursor } from "@/lib/core/pagination";
 import {
@@ -130,7 +131,7 @@ describe("the admin list", () => {
   test("orders tied lines by list rank, then label, as the other screens do", async () => {
     const coach = await createUser("Aline Martin");
     const model = await db.costumeModel.create({
-      data: { name: "Zorro d'exemple", category: "BOTTOM" },
+      data: { name: "Zorro d'exemple", categoryId: startingCategoryIds.BOTTOM },
     });
     const variant = (data: NonNullable<Parameters<typeof createVariant>[1]>) =>
       createVariant(db, { costumeModelId: model.id, sortOrder: 0, ...data });
@@ -201,7 +202,10 @@ describe("the admin list", () => {
     const aline = await createUser("Aline Martin");
     const bruno = await createUser("Bruno Petit");
     const model = await db.costumeModel.create({
-      data: { name: "Tutu étoilé", category: "DRESS_JUMPSUIT" },
+      data: {
+        name: "Tutu étoilé",
+        categoryId: startingCategoryIds.DRESS_JUMPSUIT,
+      },
     });
     const variant = await createVariant(db, {
       costumeModelId: model.id,
@@ -220,7 +224,10 @@ describe("the admin list", () => {
     // search for its name must not bring the team back.
     const camille = await createUser("Camille Roux");
     const removedModel = await db.costumeModel.create({
-      data: { name: "Tutu rose", category: "DRESS_JUMPSUIT" },
+      data: {
+        name: "Tutu rose",
+        categoryId: startingCategoryIds.DRESS_JUMPSUIT,
+      },
     });
     const removedVariant = await createVariant(db, {
       costumeModelId: removedModel.id,

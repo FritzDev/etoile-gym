@@ -4,6 +4,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import sharp from "sharp";
+import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import {
   type Accounts,
   closeToasts,
@@ -669,8 +670,13 @@ test("the new costume form starts again after a costume is created", async ({
   }
 
   // Its size and its photo are gone: fill the first step only to reach the
-  // next ones, and find the sizes list empty and the photo prompt back.
+  // next ones, and find the sizes list empty and the photo prompt back. No
+  // category is checked by default: choose one to move on.
   await field(page, "Nom").fill(`${name} bis`);
+  await page
+    .getByRole("radio", { name: "Hauts" })
+    .filter({ visible: true })
+    .check();
   await goOn(page);
   await expect(
     main(page)
@@ -881,13 +887,13 @@ test("the admin catalogue filters by status and comes back to it", async ({
   const token = randomUUID().slice(0, 8);
   const activeName = `Actif unique ${token}`;
   await accounts.client.costumeModel.create({
-    data: { name: activeName, category: "TOP" },
+    data: { name: activeName, categoryId: startingCategoryIds.TOP },
   });
   for (let index = 1; index <= 25; index += 1) {
     await accounts.client.costumeModel.create({
       data: {
         name: `Pagination archivé ${String(index).padStart(2, "0")} ${token}`,
-        category: "BOTTOM",
+        categoryId: startingCategoryIds.BOTTOM,
         archivedAt: new Date(),
       },
     });
@@ -939,11 +945,11 @@ test("a typed term goes when « Tout effacer » changes another filter", async (
 }) => {
   const token = randomUUID().slice(0, 8);
   await accounts.client.costumeModel.create({
-    data: { name: `Haut ${token}`, category: "TOP" },
+    data: { name: `Haut ${token}`, categoryId: startingCategoryIds.TOP },
   });
   await signIn(page, await accounts.newUser({ role: "ADMIN" }));
 
-  await page.goto(`${cataloguePath}?category=TOP`);
+  await page.goto(`${cataloguePath}?category=${startingCategoryIds.TOP}`);
   const search = main(page)
     .getByPlaceholder("Nom du costume")
     .filter({ visible: true });

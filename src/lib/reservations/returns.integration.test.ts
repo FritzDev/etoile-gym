@@ -3,6 +3,7 @@
 // docs/TECHNICAL_PLAN.md, rules 4, 6 and 8; docs/DECISIONS.md, 010 and 028).
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
+import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { db } from "@/lib/core/db";
 import { decodePageCursor, type PageCursor } from "@/lib/core/pagination";
 import {
@@ -563,7 +564,7 @@ describe("the losses list pages", () => {
       "Mésange bleue",
     ]) {
       const model = await db.costumeModel.create({
-        data: { name, category: "TOP" },
+        data: { name, categoryId: startingCategoryIds.TOP },
       });
       variants.push(
         await createVariant(db, {
