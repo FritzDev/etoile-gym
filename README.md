@@ -142,6 +142,13 @@ committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs th
 migration check, the tests with coverage, a production build and the end-to-end tests in four
 Playwright shards, behind the required check `Build and end-to-end tests`.
 
+Dependabot (`.github/dependabot.yml`) updates npm, GitHub Actions and the images in `compose.yaml`
+(PostgreSQL and SeaweedFS). Images named directly in a workflow — the gitleaks digest in the secret
+scan, the PostgreSQL service images and the SeaweedFS container — are not visible to Dependabot and
+are bumped by hand: change the gitleaks digest together with the version noted above and in the
+comment in `ci.yml`; keep the PostgreSQL and SeaweedFS pins in
+`ci.yml` equal to `compose.yaml`.
+
 ## Working in a Git worktree
 
 Every worktree shares one local PostgreSQL database, so the first checkout sets it up for all:
