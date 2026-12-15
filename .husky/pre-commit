@@ -1,7 +1,7 @@
 # Blocks a commit that contains a secret or fails Biome. Husky runs this with `sh -e`.
 
 if ! command -v gitleaks >/dev/null 2>&1; then
-  echo "pre-commit: gitleaks is not installed (macOS: brew install gitleaks). Commit blocked." >&2
+  echo "pre-commit: gitleaks 8.30.1 is not installed (macOS: brew install gitleaks). Commit blocked." >&2
   exit 1
 fi
 sh scripts/scan-secrets.sh gitleaks git --pre-commit --staged .

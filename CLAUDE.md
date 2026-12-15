@@ -100,6 +100,13 @@ first commit, and check that `.husky/_` and `src/generated/prisma` exist; the de
 - **Environment variables**: a new variable goes into `.env.example`, the env validation schema and
   the hosting settings.
 
+## Dependency updates
+
+Dependabot (`.github/dependabot.yml`) updates npm, GitHub Actions and the images in `compose.yaml`.
+It cannot read images named directly in `.github/workflows/ci.yml`: bump the gitleaks digest by hand
+together with the version in `README.md`, `.husky/pre-commit` and its comment in `ci.yml`, and keep
+the workflow's PostgreSQL service images and SeaweedFS digest in step with `compose.yaml`.
+
 ## Work tracking
 
 Work is tracked in GitHub issues and run with fritz-factory (`docs/DECISIONS.md` → 029). The
