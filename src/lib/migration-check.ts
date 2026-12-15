@@ -113,6 +113,6 @@ export function assertSchemaMatches(
     );
   }
   throw new MigrationCheckError(
-    `The test database "${database}" does not match prisma/schema.prisma after applying the migrations. Drop and recreate "${database}" and run the tests again so the setup rebuilds it from the migrations.`,
+    `The test database "${database}" still does not match prisma/schema.prisma after applying the migrations: prisma/schema.prisma has a change without a matching migration, or a migration does not match the schema. Run \`pnpm db:check\` and add the missing migration.`,
   );
 }

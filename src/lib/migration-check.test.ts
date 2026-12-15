@@ -183,14 +183,16 @@ describe("assertSchemaMatches", () => {
     ).not.toThrow();
   });
 
-  test("names the database and how to rebuild it when the schema differs", () => {
+  test("names the database and the missing migration when the schema differs", () => {
     const message = errorMessage(() =>
       assertSchemaMatches("etoile_gym_test", { status: 2 }),
     );
 
     expect(message).toContain('"etoile_gym_test"');
     expect(message).toContain("does not match prisma/schema.prisma");
-    expect(message).toContain("Drop and recreate");
+    expect(message).toContain("pnpm db:check");
+    expect(message).toContain("missing migration");
+    expect(message).not.toContain("Drop and recreate");
   });
 
   test("fails when the comparison could not run", () => {
