@@ -20,16 +20,18 @@ permissions:
   contents: read
 
 # Dummy values shared by every job: logs are public, no real secret here. They live
-# once at workflow level so a variable cannot drift between jobs (L14).
+# once at workflow level so a variable cannot drift between jobs (L14). Every job
+# receives them, including secrets and e2e-gate, which ignore them on purpose.
 env:
   # Throwaway database that lives only for this run.
   DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym
   # Not a secret: it only signs the sessions of this throwaway run.
   BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
   BETTER_AUTH_URL: http://localhost:3100
-  # Dummy local storage settings: the checks never reach the server, and the
-  # credentials must be the ones in docker/seaweedfs/s3.json: a mismatch makes
-  # the server answer 403 and the test setup aborts.
+  # Dummy local storage settings: the static job never reaches the server, but the
+  # tests and e2e jobs do. The credentials must match docker/seaweedfs/s3.json,
+  # which the storage container mounts: a mismatch makes the server answer 403
+  # and the test setup aborts.
   STORAGE_ENDPOINT: http://127.0.0.1:8333
   STORAGE_REGION: us-east-1
   STORAGE_BUCKET: etoile-gym-dev
@@ -117,7 +119,9 @@ jobs:
       - name: Migrations match the schema
         run: pnpm db:check
       # The same S3 API as production, only reachable from this machine. The
-      # tests create the test bucket themselves (docs/DECISIONS.md, 032).
+      # tests create the test bucket themselves (docs/DECISIONS.md, 032). E2e
+      # reuses this step through the anchor, along with the Postgres service and
+      # the setup steps above, so a change here reaches all four e2e shards too.
       - &start-storage
         name: Start object storage
         run: |
