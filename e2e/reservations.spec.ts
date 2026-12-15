@@ -329,10 +329,10 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
   }
 });
 
-// A tap that lands before hydration is dropped: the trigger is disabled in the
-// server's HTML and only once React handles events does it open the question
-// (docs/lessons-learned.md, L35).
-test("the cancel trigger waits for hydration", async ({
+// A tap that lands before hydration is dropped: the summary and the trigger
+// are disabled in the server's HTML and only once React handles events do they
+// select the reservation and open the question (docs/lessons-learned.md, L35).
+test("the reservation controls wait for hydration", async ({
   page,
   accounts,
   browser,
@@ -359,11 +359,13 @@ test("the cancel trigger waits for hydration", async ({
 
   await signIn(page, coach);
   await openReservations(page);
+  const summary = cardOf(page, teamName).locator("[data-summary]");
+  await expect(summary).toBeEnabled();
   await selectCard(page, teamName);
   const trigger = cancelButton(page, teamName);
   await expect(trigger).toBeEnabled();
 
-  // The server's HTML for a fresh load still carries the trigger, disabled.
+  // The server's HTML for a fresh load still carries the controls, disabled.
   const response = await page.request.get(
     new URL("/portal/reservations", appUrl).toString(),
   );
@@ -371,9 +373,15 @@ test("the cancel trigger waits for hydration", async ({
   const noJs = await browser.newContext({ javaScriptEnabled: false });
   const raw = await noJs.newPage();
   await raw.setContent(await response.text());
-  // Next streams the screen in a hidden segment: address the triggers by their
+  // Next streams the screen in a hidden segment: address the controls by their
   // attribute, since the role query only sees what is shown. The phone card
   // and the computer detail both sit in the HTML at this point.
+  const rawSummary = raw
+    .locator("[data-reservation]")
+    .filter({ hasText: teamName })
+    .locator("[data-summary]");
+  await expect(rawSummary).toHaveCount(1);
+  await expect(rawSummary).toBeDisabled();
   const rawTriggers = await raw
     .locator(
       `button[aria-label="Annuler la réservation de l’équipe ${teamName}"]`,

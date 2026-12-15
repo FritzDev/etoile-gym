@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { useEffect, useState } from "react";
 import { ReservationStatusBadge } from "@/components/reservation-status-badge";
+import { useHydrated } from "@/components/use-hydrated";
 import { pieceCount } from "@/lib/catalogue/costume-labels";
 import { formatDateTime } from "@/lib/core/dates";
 import type {
@@ -85,6 +86,9 @@ export function ReservationCard({
 }) {
   const editable = reservation.status === "RESERVED";
   const selectable = useSelectableSummary();
+  // A tap lost before hydration would leave the detail panel on another
+  // reservation (docs/lessons-learned.md, L35): the summary waits for it.
+  const hydrated = useHydrated();
 
   return (
     <article
@@ -100,6 +104,7 @@ export function ReservationCard({
       <button
         type="button"
         data-summary
+        disabled={!hydrated}
         aria-pressed={selectable ? selected : undefined}
         onClick={onSelect}
         className="flex min-h-11 w-full items-start justify-between gap-3 text-left"
