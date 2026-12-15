@@ -22,6 +22,7 @@ import {
 } from "../../../tests/support/auth-requests";
 import { createTeam } from "../../../tests/support/costume-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
+import { readWholeList } from "../../../tests/support/whole-list";
 
 beforeEach(() => emptyDatabase(db));
 
@@ -73,16 +74,16 @@ async function versionOf(userId: string) {
 }
 
 // Every account, not only the first page: these assertions cover the whole list.
-const allAccounts = async () =>
-  (
-    await readAccountsPages(
+const allAccounts = () =>
+  readWholeList((pageSize) =>
+    readAccountsPages(
       db,
       parseAccountFilters({ state: "all" }),
       1,
       null,
-      1000,
-    )
-  ).items;
+      pageSize,
+    ),
+  );
 
 async function edit(
   actorId: string,
