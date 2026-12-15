@@ -236,6 +236,12 @@ test("a basket with a short line books the rest and keeps what is left", async (
   await expect(shortResult).toContainText(
     "Il en reste 2, vous en demandiez 3. Vérifiez le panier.",
   );
+  await expect(
+    result.getByRole("link", { name: "Voir mes réservations" }),
+  ).toBeVisible();
+  await expect(
+    result.getByRole("button", { name: "Vérifier le panier" }),
+  ).toHaveCount(0);
 
   // The booked line left; the short one stayed with what was left.
   await expect(basketLines(page)).toHaveCount(1);
@@ -246,14 +252,6 @@ test("a basket with a short line books the rest and keeps what is left", async (
   );
   await expect(remaining).not.toContainText(enoughLabel);
   await expectNoSidewaysScroll(page);
-
-  // « Vérifier le panier » brings the form back: focus returns to the lines
-  // instead of the document.
-  await page.getByRole("button", { name: "Vérifier le panier" }).click();
-  await expect(result).toBeHidden();
-  await expect(
-    main(page).getByRole("heading", { level: 2, name: "Lignes du panier" }),
-  ).toBeFocused();
 
   const reservations = await accounts.client.reservation.findMany({
     where: { coachId: coach.id },
