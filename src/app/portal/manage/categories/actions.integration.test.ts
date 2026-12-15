@@ -222,6 +222,15 @@ describe("an admin creates, renames, reorders, deactivates and reactivates", () 
     expect(await db.costumeCategory.count()).toBe(startingCategories.length);
   });
 
+  test("refuses a creation that is not an object", async () => {
+    await signedIn("ADMIN");
+
+    // No field can be named, so the form must not be told one is: the request
+    // itself was invalid.
+    expect(await actions.createCategory(null)).toEqual({ status: "invalid" });
+    expect(await db.costumeCategory.count()).toBe(startingCategories.length);
+  });
+
   test("refuses an update of an unknown category", async () => {
     await signedIn("ADMIN");
 

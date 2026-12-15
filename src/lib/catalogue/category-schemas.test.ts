@@ -26,8 +26,14 @@ describe("categorySchema", () => {
       "❤️",
       "👍🏽",
       "👨‍👩‍👧‍👦",
-      // A flag is two regional indicators, still one emoji.
+      // A flag is two regional indicators, still one emoji, and a nation's
+      // own flag a tag sequence.
       "🇫🇷",
+      "🏴󠁧󠁢󠁥󠁮󠁧󠁿",
+      // A keycap is a digit or # or * with its enclosing key.
+      "1️⃣",
+      "#️⃣",
+      "*\uFE0F\u20E3",
     ]) {
       expect(
         categorySchema.safeParse({ name: "Catégorie", symbol }).success,

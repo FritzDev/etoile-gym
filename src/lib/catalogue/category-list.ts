@@ -47,8 +47,10 @@ export type CategorySummary = {
 };
 
 // The order a new category starts at, read from the whole list: the page on
-// screen may not hold the highest one.
-export async function nextCategorySortOrder(client: Client) {
+// screen may not hold the highest one. Read under the order lock, inside the
+// creation's transaction, or two admins creating at once read the same highest
+// and build two rows that share an order a move then swaps with itself.
+async function nextCategorySortOrder(client: Client) {
   const highest = await client.costumeCategory.aggregate({
     _max: { sortOrder: true },
   });
@@ -220,6 +222,15 @@ async function lockName(tx: Prisma.TransactionClient, name: string) {
       hashtext("category_name_key"(${name})))`;
 }
 
+// Every operation that reads or writes the orders takes this lock, so two
+// admins acting at the same moment still get the list's own rules: a creation
+// cannot read the highest order while a move swaps it. $executeRaw, because the
+// lock returns no column.
+async function lockOrder(tx: Prisma.TransactionClient) {
+  await tx.$executeRaw`
+    SELECT pg_advisory_xact_lock(hashtext('etoile-gym:category-order'))`;
+}
+
 function hasCode(error: unknown, code: string) {
   return (
     typeof error === "object" &&
@@ -245,18 +256,17 @@ export type CreateCategoryResult =
   | { status: "created"; categoryId: string }
   | { status: "name-taken"; deactivated: boolean; categoryId: string };
 
-// A new category goes last (docs/DECISIONS.md, 067).
+// A new category goes last (docs/DECISIONS.md, 067). The order is read inside
+// the transaction, under the same lock the moves take, so two admins creating
+// different categories at the same moment get different orders.
 export async function createCategory(
   client: PrismaClient,
-  {
-    name,
-    symbol,
-    sortOrder,
-  }: { name: string; symbol: string; sortOrder: number },
+  { name, symbol }: { name: string; symbol: string },
 ): Promise<CreateCategoryResult> {
   try {
     return await client.$transaction(async (tx) => {
       await lockName(tx, name);
+      await lockOrder(tx);
       const existing = await findByName(tx, name);
       if (existing) {
         return {
@@ -266,7 +276,7 @@ export async function createCategory(
         };
       }
       const category = await tx.costumeCategory.create({
-        data: { name, symbol, sortOrder },
+        data: { name, symbol, sortOrder: await nextCategorySortOrder(tx) },
         select: { id: true },
       });
       return { status: "created" as const, categoryId: category.id };
@@ -366,17 +376,27 @@ export type CategoryMoveResult =
 // Reordering swaps the category's sort order with its neighbour's, in the
 // order the screens show (sort order, name key, id). Two admins moving rows at
 // the same moment wait for one another: the lock serializes every move, so a
-// swap never reads a half-applied one. The neighbour is read from the whole
-// list, not the page on screen. The two orders are always distinct: the
-// migration starts the list on distinct ones and a new category takes the
-// highest plus one, so a swap never has to invent a value.
+// swap never reads a half-applied one. The neighbour is read among the rows the
+// list's state filter shows, not the whole table nor the page on screen: a
+// deactivated row between two active ones is not the visible neighbour of
+// either, so a move must skip it, and the first visible row cannot move past
+// a hidden one. The two orders are always distinct: the migration starts the
+// list on distinct ones and a new category takes the highest plus one under
+// the same lock, so a swap never has to invent a value.
 export async function moveCategory(
   client: PrismaClient,
-  { categoryId, direction }: { categoryId: string; direction: "up" | "down" },
+  {
+    categoryId,
+    direction,
+    state,
+  }: {
+    categoryId: string;
+    direction: "up" | "down";
+    state: CategoryStateFilter;
+  },
 ): Promise<CategoryMoveResult> {
   return client.$transaction(async (tx) => {
-    await tx.$executeRaw`
-      SELECT pg_advisory_xact_lock(hashtext('etoile-gym:category-order'))`;
+    await lockOrder(tx);
     const [category] = await tx.$queryRaw<
       { id: string; name: string; sortOrder: number }[]
     >`
@@ -386,6 +406,12 @@ export async function moveCategory(
     if (!category) {
       return { status: "not-found" as const };
     }
+    const stateCondition =
+      state === "active"
+        ? Prisma.sql`AND "deactivatedAt" IS NULL`
+        : state === "deactivated"
+          ? Prisma.sql`AND "deactivatedAt" IS NOT NULL`
+          : Prisma.empty;
     const before = Prisma.sql`(
       "sortOrder",
       "category_name_key"("name"),
@@ -398,7 +424,7 @@ export async function moveCategory(
     ) > (${category.sortOrder}::int, "category_name_key"(${category.name}), ${category.id})`;
     const [neighbour] = await tx.$queryRaw<{ id: string; sortOrder: number }[]>`
       SELECT "id", "sortOrder" FROM "CostumeCategory"
-      WHERE ${direction === "up" ? before : after}
+      WHERE ${direction === "up" ? before : after} ${stateCondition}
       ORDER BY "sortOrder" ${direction === "up" ? Prisma.sql`DESC` : Prisma.sql`ASC`},
         "category_name_key"("name") ${direction === "up" ? Prisma.sql`DESC` : Prisma.sql`ASC`},
         "id" ${direction === "up" ? Prisma.sql`DESC` : Prisma.sql`ASC`}

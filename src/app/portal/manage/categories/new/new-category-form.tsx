@@ -27,18 +27,36 @@ export function NewCategoryForm() {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<CategoryFormErrors>({});
-  const form = useRef<HTMLFormElement>(null);
   // Remounting the fields after a reset shows the next category's defaults.
   const [fieldsKey, setFieldsKey] = useState(0);
   // How many times this screen has been left since the submit: a late answer
   // must not move an admin who went elsewhere (docs/lessons-learned.md, L62).
   const departures = useRef(0);
+  // A creation has answered, so the page kept, hidden, with the category in it
+  // must start again when it is left. A creation still running keeps the form
+  // locked: leaving does not unlock a page the next visit could submit twice.
+  const created = useRef(false);
+
+  // Next.js keeps this page, hidden, with its state: a created category left
+  // in it would show its name to the admin adding the next one. The
+  // uncontrolled fields are remounted by their key, never reset through the
+  // form ref: React detaches host refs while the page is hidden, so a reset
+  // after the admin left would leave the typed name in the DOM.
+  function startAgain() {
+    setFieldsKey((key) => key + 1);
+    setErrors({});
+  }
 
   useLeaveScreen(() => {
     departures.current += 1;
     setErrors({});
-    // The button stays disabled until the list is shown, then it is ready for
-    // a later visit.
+    // The button stays locked until the creation has answered, then the list
+    // is shown and the page is ready for a later visit.
+    if (!created.current) {
+      return;
+    }
+    created.current = false;
+    startAgain();
     setPending(false);
   });
 
@@ -69,15 +87,22 @@ export function NewCategoryForm() {
         return;
       }
       if (result.status === "created") {
-        // Ready for the next category; `pending` stays on until the list is
-        // shown, so a second tap cannot answer « name taken ».
-        form.current?.reset();
-        setFieldsKey((key) => key + 1);
         toast.add({ title: categoryCreatedMessage, type: "success" });
         if (departures.current === shown) {
+          // Ready for the next category: the page is kept, hidden, with its
+          // state, so the fields start again when it is left, and `pending`
+          // stays on until then, so a second tap cannot answer « name taken ».
+          created.current = true;
           // Back to the list the new row now belongs to, at its end.
           router.push(categoriesHref);
+          return;
         }
+        // The admin left while the category was created: do not move them, and
+        // start the hidden page again here, since its own leave has already
+        // run.
+        startAgain();
+        setPending(false);
+        return;
       } else if (result.status === "invalid-fields") {
         fail(result.errors, Object.values(result.errors)[0] ?? "");
       } else if (result.status === "name-taken") {
@@ -96,13 +121,7 @@ export function NewCategoryForm() {
   return (
     // method="post": if the browser ever sends this form itself, what was typed
     // must not end up in the address and in server logs.
-    <form
-      ref={form}
-      method="post"
-      noValidate
-      onSubmit={submit}
-      className="grid gap-4"
-    >
+    <form method="post" noValidate onSubmit={submit} className="grid gap-4">
       <FormError message={errors.form} />
       <CategoryFields
         key={fieldsKey}

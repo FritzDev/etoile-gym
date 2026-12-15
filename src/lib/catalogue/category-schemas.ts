@@ -22,11 +22,12 @@ const categoryNameSchema = z
       }),
   );
 
-// One emoji: a flag pair, or a pictograph with its variation selector or skin
-// tone, possibly joined to others by a ZWJ sequence (a family, a kiss). Anything
-// with two separate emoji, a plain word or a blank is refused.
+// One emoji: a flag pair, a keycap (1️⃣, #️⃣), a tag-sequence flag such as the
+// England one, or a pictograph with its variation selector or skin tone,
+// possibly joined to others by a ZWJ sequence (a family, a kiss). Anything with
+// two separate emoji, a plain word or a blank is refused.
 const emojiPattern =
-  /^(?:\p{RI}\p{RI}|\p{Extended_Pictographic}(?:[\u{FE0E}\u{FE0F}]|[\u{1F3FB}-\u{1F3FF}])?(?:\u{200D}\p{Extended_Pictographic}(?:[\u{FE0E}\u{FE0F}]|[\u{1F3FB}-\u{1F3FF}])?)*)$/u;
+  /^(?:\p{RI}\p{RI}|[0-9#*]\uFE0F?\u20E3|\u{1F3F4}(?:[\u{E0020}-\u{E007E}])+\u{E007F}|\p{Extended_Pictographic}(?:[\u{FE0E}\u{FE0F}]|[\u{1F3FB}-\u{1F3FF}])?(?:\u{200D}\p{Extended_Pictographic}(?:[\u{FE0E}\u{FE0F}]|[\u{1F3FB}-\u{1F3FF}])?)*)$/u;
 
 const categorySymbolSchema = z
   .string({ error: "Choisissez un symbole (un emoji)." })
@@ -61,10 +62,13 @@ export const categoryUpdateSchema = categorySchema.extend({
   categoryId: categoryIdSchema,
 });
 
-// Which way a category moves in the list.
+// Which way a category moves in the list, and among which rows: the state
+// filter of the list the admin sees. The default is the list's own default
+// (active rows), so a call that names no state never swaps with a hidden row.
 export const categoryMoveSchema = z.object({
   categoryId: categoryIdSchema,
   direction: z.enum(["up", "down"]),
+  state: z.enum(["all", "active", "deactivated"]).default("active"),
 });
 
 export type CategoryErrors = {

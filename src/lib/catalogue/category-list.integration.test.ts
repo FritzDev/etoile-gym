@@ -13,7 +13,6 @@ import {
   createCategory,
   listActiveCategories,
   moveCategory,
-  nextCategorySortOrder,
   parseCategoryFilters,
   readCategoryPages,
   setCategoryDeactivated,
@@ -149,7 +148,6 @@ describe("what an admin does with categories", () => {
     const result = await createCategory(db, {
       name,
       symbol: "🧢",
-      sortOrder: await nextCategorySortOrder(db),
     });
 
     expect(result).toMatchObject({ status: "created" });
@@ -171,7 +169,6 @@ describe("what an admin does with categories", () => {
     await createCategory(db, {
       name,
       symbol: "👖",
-      sortOrder: await nextCategorySortOrder(db),
     });
 
     for (const taken of [
@@ -183,7 +180,6 @@ describe("what an admin does with categories", () => {
         await createCategory(db, {
           name: taken,
           symbol: "🎀",
-          sortOrder: 60,
         }),
       ).toMatchObject({ status: "name-taken" });
     }
@@ -197,15 +193,40 @@ describe("what an admin does with categories", () => {
     const holding = holdName(name);
 
     try {
-      expect(
-        await createCategory(db, { name, symbol: "🎀", sortOrder: 60 }),
-      ).toMatchObject({ status: "name-taken", deactivated: false });
+      expect(await createCategory(db, { name, symbol: "🎀" })).toMatchObject({
+        status: "name-taken",
+        deactivated: false,
+      });
     } finally {
       await holding;
     }
     expect(await db.costumeCategory.count()).toBe(
       startingCategories.length + 1,
     );
+  });
+
+  test("two categories created at the same moment take different orders", async () => {
+    const names = [`Course A ${randomUUID()}`, `Course B ${randomUUID()}`];
+
+    const results = await Promise.all(
+      names.map((name) => createCategory(db, { name, symbol: "🧢" })),
+    );
+
+    expect(results).toMatchObject([
+      { status: "created" },
+      { status: "created" },
+    ]);
+    // Both go last, each with its own order: two admins creating at the same
+    // moment must not build two rows a move would swap with itself.
+    const rows = await db.costumeCategory.findMany({
+      where: { name: { in: names } },
+      orderBy: { sortOrder: "asc" },
+      select: { sortOrder: true },
+    });
+    expect(rows).toEqual([
+      { sortOrder: startingCategories.length },
+      { sortOrder: startingCategories.length + 1 },
+    ]);
   });
 
   test("renames and changes the symbol, which shows where the model is", async () => {
@@ -243,7 +264,6 @@ describe("what an admin does with categories", () => {
     const created = await createCategory(db, {
       name: `Catégorie ${randomUUID()}`,
       symbol: "🧢",
-      sortOrder: 20,
     });
     if (created.status !== "created") {
       throw new Error(created.status);
@@ -327,7 +347,11 @@ describe("reordering", () => {
     const top = startingCategoryIds.TOP;
 
     expect(
-      await moveCategory(db, { categoryId: top, direction: "up" }),
+      await moveCategory(db, {
+        categoryId: top,
+        direction: "up",
+        state: "all",
+      }),
     ).toEqual({ status: "moved" });
     expect(
       (await allCategories(parseCategoryFilters({ state: "all" }))).map(
@@ -340,7 +364,11 @@ describe("reordering", () => {
       startingCategoryIds.ACCESSORIES,
     ]);
     expect(
-      await moveCategory(db, { categoryId: top, direction: "down" }),
+      await moveCategory(db, {
+        categoryId: top,
+        direction: "down",
+        state: "all",
+      }),
     ).toEqual({ status: "moved" });
     expect(
       (await allCategories(parseCategoryFilters({ state: "all" }))).map(
@@ -354,18 +382,21 @@ describe("reordering", () => {
       await moveCategory(db, {
         categoryId: startingCategoryIds.BOTTOM,
         direction: "up",
+        state: "active",
       }),
     ).toEqual({ status: "first-category" });
     expect(
       await moveCategory(db, {
         categoryId: startingCategoryIds.ACCESSORIES,
         direction: "down",
+        state: "active",
       }),
     ).toEqual({ status: "last-category" });
     expect(
       await moveCategory(db, {
         categoryId: randomUUID(),
         direction: "up",
+        state: "active",
       }),
     ).toEqual({ status: "not-found" });
     // Nothing moved.
@@ -376,18 +407,82 @@ describe("reordering", () => {
     ).toEqual(startingCategories.map(({ id }) => id));
   });
 
+  test("an active row swaps with its visible neighbour, skipping a deactivated one", async () => {
+    // A deactivated row sits between two active ones: the default list hides
+    // it, so it is not the visible neighbour of either.
+    await setCategoryDeactivated(db, {
+      categoryId: startingCategoryIds.TOP,
+      deactivated: true,
+    });
+
+    expect(
+      await moveCategory(db, {
+        categoryId: startingCategoryIds.DRESS_JUMPSUIT,
+        direction: "up",
+        state: "active",
+      }),
+    ).toEqual({ status: "moved" });
+    expect(
+      (await allCategories(parseCategoryFilters({}))).map(({ id }) => id),
+    ).toEqual([
+      startingCategoryIds.DRESS_JUMPSUIT,
+      startingCategoryIds.BOTTOM,
+      startingCategoryIds.ACCESSORIES,
+    ]);
+    // The deactivated row kept its place between them.
+    expect(
+      (await allCategories(parseCategoryFilters({ state: "all" }))).map(
+        ({ id }) => id,
+      ),
+    ).toEqual([
+      startingCategoryIds.DRESS_JUMPSUIT,
+      startingCategoryIds.TOP,
+      startingCategoryIds.BOTTOM,
+      startingCategoryIds.ACCESSORIES,
+    ]);
+    // The first visible row cannot move past a hidden deactivated one. Put
+    // the deactivated row above it, moving the deactivated row among all.
+    expect(
+      await moveCategory(db, {
+        categoryId: startingCategoryIds.TOP,
+        direction: "up",
+        state: "all",
+      }),
+    ).toEqual({ status: "moved" });
+    expect(
+      await moveCategory(db, {
+        categoryId: startingCategoryIds.DRESS_JUMPSUIT,
+        direction: "up",
+        state: "active",
+      }),
+    ).toEqual({ status: "first-category" });
+  });
+
   test("reorders a deactivated category too: it comes back where it left", async () => {
     const middle = startingCategoryIds.DRESS_JUMPSUIT;
     await setCategoryDeactivated(db, { categoryId: middle, deactivated: true });
 
     expect(
-      await moveCategory(db, { categoryId: middle, direction: "up" }),
+      await moveCategory(db, {
+        categoryId: middle,
+        direction: "up",
+        state: "all",
+      }),
     ).toEqual({ status: "moved" });
     expect(
       (await allCategories(parseCategoryFilters({ state: "deactivated" }))).map(
         ({ id }) => id,
       ),
     ).toEqual([middle]);
+    // Among the deactivated rows alone it is the first: no neighbour to swap
+    // with, even though active rows sit above it.
+    expect(
+      await moveCategory(db, {
+        categoryId: middle,
+        direction: "up",
+        state: "deactivated",
+      }),
+    ).toEqual({ status: "first-category" });
     // The list's order itself is the sort order: the row moved above Hauts.
     expect(
       (

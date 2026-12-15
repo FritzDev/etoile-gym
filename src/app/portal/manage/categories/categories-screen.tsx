@@ -122,6 +122,7 @@ function CategoriesList({
           <CategoryRow
             key={category.id}
             category={category}
+            state={filters.state}
             from={href(list.pages)}
           />
         ))}
@@ -164,9 +165,13 @@ function modelCountLabel(count: number) {
 
 function CategoryRow({
   category,
+  state,
   from,
 }: {
   category: CategorySummary;
+  // The rows this list shows: the move swaps the category with its neighbour
+  // among them, never with a row the filter hides.
+  state: CategoryFilters["state"];
   from: string;
 }) {
   const hydrated = useHydrated();
@@ -185,8 +190,8 @@ function CategoryRow({
     toast.add({ title: message, type: "error" });
   }
 
-  // Moving a row reads the whole list, not the page on screen, so the move is
-  // the same whatever the address holds. The fresh render reorders the rows.
+  // Moving a row swaps it with its neighbour among the rows this list shows,
+  // not the page on screen. The fresh render reorders the rows.
   async function move(direction: "up" | "down") {
     setPending(true);
     setError(undefined);
@@ -194,6 +199,7 @@ function CategoryRow({
       const result = await moveCategory({
         categoryId: category.id,
         direction,
+        state,
       });
       if (leaveWithoutAccess(result.status)) {
         return;

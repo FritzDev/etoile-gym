@@ -53,19 +53,16 @@ export async function createCategory(
   }
   const parsed = categorySchema.safeParse(input);
   if (!parsed.success) {
-    return {
-      status: "invalid-fields",
-      errors: categoryFieldErrors(parsed.error),
-    };
+    // An input that is not even an object has no field to name: the form
+    // would show a blank refusal, so say the request itself was invalid.
+    const errors = categoryFieldErrors(parsed.error);
+    return Object.keys(errors).length > 0
+      ? { status: "invalid-fields", errors }
+      : { status: "invalid" };
   }
 
   return attempt("Category creation failed", async () => {
-    // A new category goes last (docs/DECISIONS.md, 067).
-    const sortOrder = await categories.nextCategorySortOrder(db);
-    const result = await categories.createCategory(db, {
-      ...parsed.data,
-      sortOrder,
-    });
+    const result = await categories.createCategory(db, parsed.data);
     if (result.status === "created") {
       refresh();
     }
@@ -153,7 +150,11 @@ export async function moveCategory(
   }
 
   return attempt("Category move failed", async () => {
-    const result = await categories.moveCategory(db, parsed.data);
+    const result = await categories.moveCategory(db, {
+      categoryId: parsed.data.categoryId,
+      direction: parsed.data.direction,
+      state: parsed.data.state,
+    });
     refresh();
     return result;
   });

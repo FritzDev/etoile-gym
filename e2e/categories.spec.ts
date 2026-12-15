@@ -308,6 +308,66 @@ test("a deactivated category stays on its costume, but no costume can newly take
   ).toBeVisible();
 });
 
+test("a running creation keeps the category form locked when the admin leaves", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Chapeaux partis ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openCategories(page);
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/portal/manage/categories/new",
+    async (route) => {
+      if (route.request().method() === "POST") {
+        await held;
+      }
+      await route.continue();
+    },
+  );
+
+  await main(page).getByRole("link", { name: "Ajouter une catégorie" }).click();
+  await expect(heading(page, "Ajouter une catégorie")).toBeVisible();
+  await main(page).getByLabel("Nom de la catégorie").fill(name);
+  await main(page).getByLabel("Symbole").fill("🎩");
+  // By type, not by name: the button's accessible name becomes « Création… »
+  // while the creation runs, so a locator built on its resting name stops
+  // matching.
+  const submit = main(page).locator("form button[type='submit']");
+  await submit.click();
+  await expect(submit).toBeDisabled();
+  await expect(submit).toHaveText("Création…");
+
+  // The admin goes elsewhere while the creation is still running, then comes
+  // back to the kept page with the browser's back button: it must not offer to
+  // create the same name twice (docs/lessons-learned.md, L62).
+  await main(page).getByRole("link", { name: "Retour aux catégories" }).click();
+  await expect(heading(page, "Catégories")).toBeVisible();
+  await page.goBack();
+  await expect(heading(page, "Ajouter une catégorie")).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await expect(submit).toHaveText("Création…");
+
+  // The answer starts the page again, and does not move an admin who left.
+  release();
+  await expect(toast(page, "Catégorie créée.").last()).toBeVisible();
+  await expect(page).toHaveURL("/portal/manage/categories/new");
+  await expect(submit).toBeEnabled();
+  await expect(main(page).getByLabel("Nom de la catégorie")).toHaveValue("");
+  await expect(
+    accounts.client.costumeCategory.findFirstOrThrow({ where: { name } }),
+  ).resolves.toMatchObject({ name });
+
+  await page.unroute((url) => url.pathname === "/portal/manage/categories/new");
+  await closeToasts(page);
+});
+
 test("the categories list is reached from the Gestion side menu on a computer", async ({
   page,
   accounts,
