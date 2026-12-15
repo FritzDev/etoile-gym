@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import { db } from "@/lib/core/db";
-import { decodePageCursor } from "@/lib/core/pagination";
+import { decodePageCursor, type PageCursor } from "@/lib/core/pagination";
 import {
   type CancelMyReservationResult,
   type ChangeMyLineResult,
@@ -1060,6 +1060,60 @@ describe("the coach's reservation pages", () => {
     const downloaded = [...first.items, ...second.items].map(({ id }) => id);
     expect(new Set(downloaded).size).toBe(3);
     expect(downloaded.every((id) => id !== other.id)).toBe(true);
+  });
+
+  test("pages every reservation once on a connection whose TimeZone is not UTC", async () => {
+    const coach = await createCoach(db);
+    const reservations = [];
+    for (const [index, teamName] of [
+      "Équipe A",
+      "Équipe B",
+      "Équipe C",
+    ].entries()) {
+      const reservation = await createReservation(db, coach.id, { teamName });
+      await db.reservation.update({
+        where: { id: reservation.id },
+        data: {
+          createdAt: new Date(Date.UTC(2026, 0, 1, 10, -index * 10)),
+        },
+      });
+      reservations.push(reservation);
+    }
+    const filters = parseMyReservationFilters({});
+
+    // The cursor must name the same instant whatever the connection's
+    // TimeZone: a session set to Paris must not shift the comparison and
+    // skip a reservation between two pages.
+    const { downloaded, firstPageCursor } = await db.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SET LOCAL TimeZone = 'Europe/Paris'`;
+        const ids: string[] = [];
+        let cursor: PageCursor | null = null;
+        let firstPageCursor: PageCursor | null = null;
+        do {
+          const page = await readMyReservationsPages(
+            tx,
+            { coachId: coach.id },
+            filters,
+            1,
+            cursor,
+            2,
+          );
+          ids.push(...page.items.map(({ id }) => id));
+          cursor = decodePageCursor(page.nextCursor, 1);
+          firstPageCursor ??= cursor;
+        } while (cursor !== null);
+        return { downloaded: ids, firstPageCursor };
+      },
+    );
+
+    expect(downloaded).toHaveLength(reservations.length);
+    expect(new Set(downloaded)).toEqual(
+      new Set(reservations.map(({ id }) => id)),
+    );
+    expect(firstPageCursor?.key[0]).toEqual(
+      new Date(Date.UTC(2026, 0, 1, 9, 50)),
+    );
   });
 
   test("splits the tabs by status", async () => {

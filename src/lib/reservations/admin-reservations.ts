@@ -294,17 +294,27 @@ async function readAdminReservationIdRows(
   if (cursor !== null) {
     const key = cursor.key[0];
     const createdAt = key instanceof Date ? key : new Date(String(key));
+    // The cursor is sent as an ISO string cast to the column's type: a Date
+    // parameter reaches PostgreSQL as a UTC wall clock with no offset, which a
+    // session whose TimeZone is not UTC shifts (docs/lessons-learned.md, L65).
+    const createdAtIso = createdAt.toISOString();
     conditions.push(Prisma.sql`(
-      r."createdAt" < ${createdAt}
-      OR (r."createdAt" = ${createdAt} AND r."id" < ${cursor.id})
+      r."createdAt" < ${createdAtIso}::timestamptz
+      OR (
+        r."createdAt" = ${createdAtIso}::timestamptz
+        AND r."id" < ${cursor.id}
+      )
     )`);
   }
   const where =
     conditions.length === 0
       ? Prisma.empty
       : Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`;
+  // The date is read as a UTC timestamp: PostgreSQL renders timestamptz in
+  // the session's TimeZone, and the driver adapter reads that wall clock as
+  // UTC, which would shift the next cursor on a non-UTC session.
   return client.$queryRaw<ReservationIdRow[]>(Prisma.sql`
-    SELECT r."id", r."createdAt"
+    SELECT r."id", r."createdAt" AT TIME ZONE 'UTC' AS "createdAt"
     FROM "Reservation" r
     JOIN "User" u ON u."id" = r."coachId"
     ${where}

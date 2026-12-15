@@ -263,12 +263,16 @@ async function readLossIdRows(
   if (cursor !== null) {
     const at = cursor.key[0];
     const returnedAt = at instanceof Date ? at : new Date(String(at));
+    // The cursor is sent as an ISO string cast to the column's type: a Date
+    // parameter reaches PostgreSQL as a UTC wall clock with no offset, which a
+    // session whose TimeZone is not UTC shifts (docs/lessons-learned.md, L65).
+    const returnedAtIso = returnedAt.toISOString();
     const modelKey = String(cursor.key[1] ?? "");
     const sortOrder = Number(cursor.key[2] ?? 0);
     conditions.push(Prisma.sql`(
-      r."returnedAt" < ${returnedAt}
+      r."returnedAt" < ${returnedAtIso}::timestamptz
       OR (
-        r."returnedAt" = ${returnedAt}
+        r."returnedAt" = ${returnedAtIso}::timestamptz
         AND (
           public."catalogue_name_key"(m."name") > ${modelKey}
           OR (
@@ -285,8 +289,11 @@ async function readLossIdRows(
       )
     )`);
   }
+  // The date is read as a UTC timestamp: PostgreSQL renders timestamptz in
+  // the session's TimeZone, and the driver adapter reads that wall clock as
+  // UTC, which would shift the next cursor on a non-UTC session.
   return client.$queryRaw<LossIdRow[]>(Prisma.sql`
-    SELECT l."id", r."returnedAt",
+    SELECT l."id", r."returnedAt" AT TIME ZONE 'UTC' AS "returnedAt",
       public."catalogue_name_key"(m."name") AS "modelKey",
       v."sortOrder"
     FROM "ReservationLine" l
