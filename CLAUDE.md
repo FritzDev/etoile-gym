@@ -118,6 +118,11 @@ source of truth, and the tooling that read the backlog is retired (`docs/DECISIO
   `Closes #N`, and close the issue once it is checked.
 - `profile:` picks the factory's models. `agent:skip` marks a task done outside the factory, by a
   human or in an interactive session.
+- Dependabot updates run weekly against `dev` and keep exact versions and action SHAs; routine
+  minor and patch bumps are grouped, the Prisma packages move together, and Better Auth updates
+  carry a group that says to read `docs/DECISIONS.md` → 023 before merging
+  (`docs/DECISIONS.md` → 066). Review them like any pull request: exact pins and action SHAs stay
+  pinned, the Prisma packages stay together, Better Auth has read 023, and CI is green.
 - The factory gives its agents every comment of an issue, and this repository is public. A task's
   issue stays locked; an issue opened later is locked before it is launched, and carries its task
   key in its title and its dependencies as GitHub "blocked by" links (`docs/DECISIONS.md` → 029).
