@@ -13,6 +13,7 @@ import {
 } from "@/lib/catalogue/sizes";
 import {
   defaultPageSize,
+  firstListValue,
   type PageBatch,
   type PageCursor,
   parseListSearch,
@@ -90,16 +91,12 @@ export type AdminReservationFiltersInput = {
 // link shared with an old status must still open the list.
 export const defaultAdminReservationStatus: ReservationStatus = "RESERVED";
 
-function firstValue(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
-}
-
 export function parseAdminReservationFilters(
   input: AdminReservationFiltersInput,
 ): AdminReservationFilters {
-  const rawStatus = firstValue(input.status);
+  const rawStatus = firstListValue(input.status);
   const parsed = reservationStatusSchema.safeParse(rawStatus);
-  const teamId = firstValue(input.team);
+  const teamId = firstListValue(input.team);
   return {
     status:
       rawStatus === "all"
