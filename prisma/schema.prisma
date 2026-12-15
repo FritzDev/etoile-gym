@@ -268,7 +268,7 @@ model Variant {
   // The coach catalogue's join to in-stock variants only, the size filter and
   // the size options read the hand-written partial index
   // "Variant_available_idx" of the catalogue available-variant migration
-  // (docs/DECISIONS.md, 068), which Prisma cannot declare.
+  // (docs/DECISIONS.md, 069), which Prisma cannot declare.
   @@index([costumeModelId, archivedAt])
   @@unique([costumeModelId, sizeValue])
 }
