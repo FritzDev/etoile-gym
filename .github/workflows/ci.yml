@@ -197,7 +197,8 @@ jobs:
           restore-keys: |
             next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       - *start-storage
-      - run: pnpm db:deploy
+      # The build only validates DATABASE_URL (next.config.ts parses it) and
+      # connects to no database; e2e/prepare-database.ts migrates the e2e one.
       - run: pnpm build
       - name: Save Next.js build cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
