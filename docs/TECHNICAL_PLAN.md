@@ -36,7 +36,7 @@ was handed out or what came back.
 
 | Feature | Behaviour |
 | --- | --- |
-| Catalogue | Models with photos; filter by category, size, colour and availability; search by name |
+| Catalogue | Models with photos; only in-stock models and sizes; filter by category, size and colour; search by name |
 | Basket | A coach collects sizes and quantities from several models for one of their teams. Nothing is held until confirmation |
 | Confirmation | Lines with enough stock are booked. A short line is not booked at all (no partial quantity) and stays in the basket with what is left |
 | Booking window | An admin sets when booking opens and closes, and can close it at any time. The app stays online all year; only new bookings are time-boxed |
@@ -62,10 +62,11 @@ has zero, one or several, through `CostumeModelColour`. Colours are rows of a li
 (`docs/DECISIONS.md` → 036): a French name, a `#rrggbb` swatch, a sort order and a deactivation
 date; a colour is never deleted while a model has it. The model forms and the filter read the
 active colours from the database, in their sort order; a deactivated colour stays on the models
-that have it and can only be removed from them, never newly added. The catalogue colour filter
-offers the active colours of the active models. A selected colour lists the models that have it and
-counts their active variants; with a size too, the model must have the colour and the size, and the
-count follows the variants of that size. The migration starts the list with the 17 colours the
+that have it and can only be removed from them, never newly added. The catalogue shows only models
+with an active size in stock and offers only in-stock sizes; its colour filter offers the active
+colours of those models. A selected colour lists the models that have it and counts their in-stock
+variants; with a size too, the model must have the colour and that size in stock, and the count
+follows the variants of that size. The migration starts the list with the 17 colours the
 fixed list held; the seed only links its models to them.
 
 ### Lists and pagination

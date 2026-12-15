@@ -15,7 +15,6 @@ describe("catalogueHref", () => {
         category: "",
         size: "",
         color: "",
-        availability: "all",
       }),
     ).toBe("/portal/catalogue");
   });
@@ -26,11 +25,10 @@ describe("catalogueHref", () => {
       category: "TOP",
       size: "7",
       color: "c0100000-0000-7000-8000-000000000008",
-      availability: "available",
     });
 
     expect(href).toBe(
-      "/portal/catalogue?q=Tutus+d%E2%80%99%C3%A9t%C3%A9&category=TOP&size=7&color=c0100000-0000-7000-8000-000000000008&availability=available",
+      "/portal/catalogue?q=Tutus+d%E2%80%99%C3%A9t%C3%A9&category=TOP&size=7&color=c0100000-0000-7000-8000-000000000008",
     );
   });
 
@@ -44,7 +42,7 @@ describe("catalogueHref", () => {
       q: "Tutus d’été",
       category: "TOP",
       size: "7",
-      availability: "sold-out",
+      color: "c0100000-0000-7000-8000-000000000008",
     });
 
     const search = new URL(

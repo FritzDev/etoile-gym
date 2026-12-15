@@ -16,10 +16,20 @@ async function createModels(
   count: number,
 ) {
   for (let index = 1; index <= count; index += 1) {
-    await accounts.client.costumeModel.create({
+    const model = await accounts.client.costumeModel.create({
       data: {
         name: `${prefix} ${String(index).padStart(2, "0")} ${token}`,
         categoryId: startingCategoryIds.TOP,
+      },
+    });
+    await accounts.client.variant.create({
+      data: {
+        costumeModelId: model.id,
+        sizeType: "AGE",
+        sizeValue: "7",
+        sortOrder: 0,
+        totalQty: 2,
+        availableQty: 2,
       },
     });
   }
@@ -50,12 +60,21 @@ test("the catalogue reads pages and scrolls without a duplicate or a gap", async
 
   // A row arrives on each side of the cursor: the one before it must not
   // repeat a row nor hide one, the one after it belongs to the next page.
-  await accounts.client.costumeModel.create({
-    data: { name: `Aaa avant ${token}`, categoryId: startingCategoryIds.TOP },
-  });
-  await accounts.client.costumeModel.create({
-    data: { name: `Zzz après ${token}`, categoryId: startingCategoryIds.TOP },
-  });
+  for (const name of [`Aaa avant ${token}`, `Zzz après ${token}`]) {
+    const model = await accounts.client.costumeModel.create({
+      data: { name, categoryId: startingCategoryIds.TOP },
+    });
+    await accounts.client.variant.create({
+      data: {
+        costumeModelId: model.id,
+        sizeType: "AGE",
+        sizeValue: "7",
+        sortOrder: 0,
+        totalQty: 2,
+        availableQty: 2,
+      },
+    });
+  }
 
   // Nearing the bottom loads the next page.
   await more.scrollIntoViewIfNeeded();

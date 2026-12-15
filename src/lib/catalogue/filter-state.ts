@@ -8,8 +8,7 @@ export function hasActiveFilters(filters: CatalogueFilters) {
     filters.search !== "" ||
     filters.category !== null ||
     filters.size !== null ||
-    filters.color !== null ||
-    filters.availability !== "all"
+    filters.color !== null
   );
 }
 
@@ -19,7 +18,6 @@ export function activeFilterCount(filters: CatalogueFilters) {
   return (
     Number(filters.category !== null) +
     Number(filters.size !== null) +
-    Number(filters.color !== null) +
-    Number(filters.availability !== "all")
+    Number(filters.color !== null)
   );
 }

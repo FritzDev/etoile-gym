@@ -28,10 +28,19 @@ beforeEach(() => emptyDatabase(db));
 
 const noFilters = parseCatalogueFilters({});
 
-function model(name: string, category: StartingCategoryKey = "BOTTOM") {
-  return db.costumeModel.create({
+// A listed model: an active model with an active size in stock. Tests that
+// need a sold-out or size-less model create one without this helper.
+async function model(name: string, category: StartingCategoryKey = "BOTTOM") {
+  const created = await db.costumeModel.create({
     data: { name, categoryId: startingCategoryIds[category] },
   });
+  await createVariant(db, {
+    costumeModelId: created.id,
+    sizeValue: "M",
+    totalQty: 3,
+    availableQty: 3,
+  });
+  return created;
 }
 
 async function archiveModel(id: string) {
@@ -117,28 +126,35 @@ describe("reading the catalogue as a coach", () => {
   });
 
   test("a listed model comes with its active colour names", async () => {
-    await createCostumeModel(db, {
+    const found = await createCostumeModel(db, {
       name: "Tutus colorés",
       colours: ["RED", "BLUE"],
     });
+    await createVariant(db, { costumeModelId: found.id, sizeValue: "M" });
 
     const page = await readCataloguePage(db, noFilters);
 
     expect(page.items[0]?.colours).toEqual(["Rouge", "Bleu"]);
   });
 
-  test("an active model without an active size is still listed", async () => {
+  test("a model with no active size in stock is not listed", async () => {
     const found = await createCostumeModel(db);
-    const variant = await createVariant(db, {
+    const archived = await createVariant(db, {
       costumeModelId: found.id,
       sizeValue: "S",
     });
-    await archiveVariant(variant.id);
+    await archiveVariant(archived.id);
+    await createVariant(db, {
+      costumeModelId: found.id,
+      sizeValue: "M",
+      totalQty: 3,
+      availableQty: 0,
+    });
+    await createCostumeModel(db);
 
     const page = await readCataloguePage(db, noFilters);
 
-    expect(page.items).toHaveLength(1);
-    expect(page.items[0]).toMatchObject({ availableQty: 0, soldOut: false });
+    expect(page.items).toEqual([]);
   });
 });
 
@@ -357,7 +373,10 @@ describe("the list's filters", () => {
       totalQty: 4,
       availableQty: 0,
     });
-    const vide = await model("Modèle sans taille", "TOP");
+    const vide = await createCostumeModel(db, {
+      name: "Modèle sans taille",
+      category: "TOP",
+    });
     const hidden = await createCostumeModel(db, {
       name: "Costume archivé",
       category: "TOP",
@@ -438,7 +457,6 @@ describe("the list's filters", () => {
     expect(page.items[0]).toMatchObject({
       id: tutus.id,
       availableQty: 3,
-      soldOut: false,
     });
   });
 
@@ -451,8 +469,8 @@ describe("the list's filters", () => {
     ).toEqual([]);
   });
 
-  test("a colour lists its models and counts only their variants", async () => {
-    const { pareo, tutus } = await catalogue();
+  test("a colour lists only its in-stock models and counts their in-stock variants", async () => {
+    const { tutus } = await catalogue();
 
     const red = await readCataloguePage(
       db,
@@ -464,9 +482,9 @@ describe("the list's filters", () => {
     );
 
     expect(red.items.map(({ id }) => id)).toEqual([tutus.id]);
-    expect(red.items[0]).toMatchObject({ availableQty: 3, soldOut: false });
-    expect(orange.items.map(({ id }) => id)).toEqual([pareo.id]);
-    expect(orange.items[0]).toMatchObject({ availableQty: 0, soldOut: true });
+    expect(red.items[0]).toMatchObject({ availableQty: 3 });
+    // The only orange model is sold out, so it is not listed.
+    expect(orange.items).toEqual([]);
   });
 
   test("a size and a colour must belong to the same model", async () => {
@@ -496,33 +514,30 @@ describe("the list's filters", () => {
     ).toHaveLength(1);
   });
 
-  test("availability combines with the other filters", async () => {
+  test("lists only models with an in-stock size, and combines with the other filters", async () => {
     const { tutus, robes } = await catalogue();
 
-    const available = await readCataloguePage(
+    const all = await readCataloguePage(db, noFilters);
+    const bottom = await readCataloguePage(
       db,
-      parseCatalogueFilters({ availability: "available" }),
+      parseCatalogueFilters({ category: startingCategoryIds.BOTTOM }),
     );
-    const soldOut = await readCataloguePage(
+    const soldOutSize = await readCataloguePage(
       db,
-      parseCatalogueFilters({ availability: "sold-out" }),
+      parseCatalogueFilters({ size: "2" }),
     );
 
-    expect(available.items.map(({ id }) => id)).toEqual([robes.id, tutus.id]);
-    expect(soldOut.items.map(({ name }) => name)).toEqual(["Paréo orangé"]);
+    expect(all.items.map(({ id }) => id)).toEqual([robes.id, tutus.id]);
+    expect(bottom.items.map(({ id }) => id)).toEqual([tutus.id]);
+    expect(soldOutSize.items).toEqual([]);
   });
 
-  test("a model without an active size is not sold out", async () => {
-    const { vide } = await catalogue();
+  test("a sold-out model is not listed even though it has an active size", async () => {
+    const { pareo } = await catalogue();
 
     expect(
-      (
-        await readCataloguePage(
-          db,
-          parseCatalogueFilters({ availability: "sold-out" }),
-        )
-      ).items.map(({ id }) => id),
-    ).not.toContain(vide.id);
+      (await readCataloguePage(db, noFilters)).items.map(({ id }) => id),
+    ).not.toContain(pareo.id);
   });
 });
 
@@ -547,7 +562,7 @@ describe("the result count", () => {
     ).toBe(10);
   });
 
-  test("uses the same size, colour and availability rules as the list", async () => {
+  test("uses the same size, colour and in-stock rules as the list", async () => {
     const found = await createCostumeModel(db, {
       name: "Tutus d’été",
       colours: ["RED"],
@@ -569,6 +584,7 @@ describe("the result count", () => {
       availableQty: 0,
     });
 
+    expect(await countCatalogueModels(db, noFilters)).toBe(1);
     expect(
       await countCatalogueModels(
         db,
@@ -578,14 +594,14 @@ describe("the result count", () => {
     expect(
       await countCatalogueModels(
         db,
-        parseCatalogueFilters({ availability: "sold-out" }),
+        parseCatalogueFilters({ size: "7", color: startingColourIds.BLUE }),
       ),
-    ).toBe(1);
+    ).toBe(0);
   });
 });
 
 describe("the filter options", () => {
-  test("offer the catalogue's sizes and active colours, not only a page's", async () => {
+  test("offer only in-stock sizes and the colours of models the list can show", async () => {
     const first = await createCostumeModel(db, {
       name: "Tutus",
       colours: ["RED"],
@@ -593,7 +609,23 @@ describe("the filter options", () => {
     await createVariant(db, {
       costumeModelId: first.id,
       sizeValue: "7",
+      totalQty: 2,
+      availableQty: 2,
     });
+    // A sold-out size and an archived size are not offered.
+    await createVariant(db, {
+      costumeModelId: first.id,
+      sizeValue: "S",
+      totalQty: 2,
+      availableQty: 0,
+    });
+    const archived = await createVariant(db, {
+      costumeModelId: first.id,
+      sizeValue: "10",
+      totalQty: 2,
+      availableQty: 2,
+    });
+    await archiveVariant(archived.id);
     const second = await createCostumeModel(db, {
       name: "Robes",
       colours: ["NAVY"],
@@ -601,16 +633,30 @@ describe("the filter options", () => {
     await createVariant(db, {
       costumeModelId: second.id,
       sizeValue: "M",
+      totalQty: 2,
+      availableQty: 2,
     });
-    // A colour on an active model with no active variant is still offered.
-    await createCostumeModel(db, { name: "Paréo", colours: ["ORANGE"] });
+    // A colour whose only model is sold out or has no active variant is not
+    // offered: the filter must not open an empty list.
+    const soldOut = await createCostumeModel(db, {
+      name: "Paréo",
+      colours: ["ORANGE"],
+    });
+    await createVariant(db, {
+      costumeModelId: soldOut.id,
+      sizeValue: "2",
+      totalQty: 2,
+      availableQty: 0,
+    });
+    await createCostumeModel(db, { name: "Sans taille", colours: ["GREEN"] });
     const hidden = await createCostumeModel(db, {
       name: "Archivé",
-      colours: ["GREEN"],
+      colours: ["BLACK"],
     });
     await createVariant(db, {
       costumeModelId: hidden.id,
       sizeValue: "XL",
+      availableQty: 2,
     });
     await archiveModel(hidden.id);
     await db.colour.update({
@@ -630,10 +676,7 @@ describe("the filter options", () => {
         sizes: [{ value: "M", label: "M" }],
       },
     ]);
-    expect(options.colours.map(({ name }) => name)).toEqual([
-      "Rouge",
-      "Orange",
-    ]);
+    expect(options.colours.map(({ name }) => name)).toEqual(["Rouge"]);
   });
 });
 

@@ -21,7 +21,6 @@ import {
 } from "@/components/ui/dialog";
 import { useHydrated } from "@/components/use-hydrated";
 import type {
-  AvailabilityFilter,
   CatalogueFilters,
   CatalogueSizeGroup,
 } from "@/lib/catalogue/catalogue-browse";
@@ -31,12 +30,6 @@ import { sizeTypeLabels } from "@/lib/catalogue/costume-labels";
 import { activeFilterCount } from "@/lib/catalogue/filter-state";
 import { countCatalogueResults } from "./actions";
 import { catalogueHref } from "./catalogue-url";
-
-const availabilityOptions: { value: AvailabilityFilter; label: string }[] = [
-  { value: "all", label: "Toutes" },
-  { value: "available", label: "Disponibles" },
-  { value: "sold-out", label: "Épuisés" },
-];
 
 const chipBase =
   "flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -131,7 +124,6 @@ export function CatalogueFilterSheet({
       category: draft.category ?? undefined,
       size: draft.size ?? undefined,
       color: draft.color ?? undefined,
-      availability: draft.availability,
     });
     // The same filters are no navigation for the router: the list may have
     // added a page count itself, and the stock must be read again
@@ -140,8 +132,7 @@ export function CatalogueFilterSheet({
       draft.search === filters.search &&
       draft.category === filters.category &&
       draft.size === filters.size &&
-      draft.color === filters.color &&
-      draft.availability === filters.availability;
+      draft.color === filters.color;
     router.replace(href);
     if (same) {
       router.refresh();
@@ -154,7 +145,6 @@ export function CatalogueFilterSheet({
       category: null,
       size: null,
       color: null,
-      availability: "all",
     }));
   }
 
@@ -193,8 +183,7 @@ export function CatalogueFilterSheet({
               Filtres
             </DialogTitle>
             <DialogDescription className="sr-only">
-              Choisissez la catégorie, la disponibilité, la taille et la
-              couleur.
+              Choisissez la catégorie, la taille et la couleur.
             </DialogDescription>
             <Button
               type="button"
@@ -247,36 +236,6 @@ export function CatalogueFilterSheet({
                     >
                       <span aria-hidden="true">{category.symbol}</span>
                       {category.name}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="grid gap-2.5">
-              <h2 className="text-sm font-semibold">Disponibilité</h2>
-              <div className="grid grid-cols-3 gap-1 rounded-xl bg-secondary p-1">
-                {availabilityOptions.map((option) => {
-                  const selected = draft.availability === option.value;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() =>
-                        setDraft((current) => ({
-                          ...current,
-                          availability: option.value,
-                        }))
-                      }
-                      className={cn(
-                        "min-h-11 rounded-lg px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                        selected
-                          ? "bg-background font-semibold text-primary shadow-sm"
-                          : "font-medium text-muted-foreground",
-                      )}
-                    >
-                      {option.label}
                     </button>
                   );
                 })}
@@ -447,15 +406,13 @@ export function CatalogueFilterSidebar({
       category: String(data.get("category") ?? ""),
       size: String(data.get("size") ?? ""),
       color: String(data.get("color") ?? ""),
-      availability: String(data.get("availability") ?? "all"),
     };
     // The same choices must read the stock again: the list's page count is
     // invisible to the router (docs/lessons-learned.md, L36).
     const same =
       (query.category ?? "") === (filters.category ?? "") &&
       (query.size ?? "") === (filters.size ?? "") &&
-      (query.color ?? "") === (filters.color ?? "") &&
-      query.availability === filters.availability;
+      (query.color ?? "") === (filters.color ?? "");
     startTransition(() => {
       router.replace(catalogueHref(query));
       if (same) {
@@ -512,20 +469,6 @@ export function CatalogueFilterSidebar({
               onChange={() => choose("category", option.value)}
             />
           ))}
-      </fieldset>
-
-      <fieldset className="grid gap-2">
-        <legend className="text-[13px] font-semibold">Disponibilité</legend>
-        {availabilityOptions.map((option) => (
-          <RadioChip
-            key={option.value}
-            name="availability"
-            value={option.value}
-            label={option.label}
-            checked={choices.availability === option.value}
-            onChange={() => choose("availability", option.value)}
-          />
-        ))}
       </fieldset>
 
       <fieldset className="grid gap-2">
@@ -596,7 +539,6 @@ export function CatalogueFilterSidebar({
           onClick={() =>
             setChoices({
               category: "",
-              availability: "all",
               size: "",
               color: "",
             })
@@ -612,7 +554,6 @@ export function CatalogueFilterSidebar({
 
 type SidebarChoices = {
   category: string;
-  availability: AvailabilityFilter;
   size: string;
   color: string;
 };
@@ -620,7 +561,6 @@ type SidebarChoices = {
 function sidebarChoices(filters: CatalogueFilters): SidebarChoices {
   return {
     category: filters.category ?? "",
-    availability: filters.availability,
     size: filters.size ?? "",
     color: filters.color ?? "",
   };

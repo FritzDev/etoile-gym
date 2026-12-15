@@ -38,8 +38,7 @@ export function CatalogueSearch({ filters }: { filters: CatalogueFilters }) {
       query.q === filters.search &&
       (query.category ?? "") === (filters.category ?? "") &&
       (query.size ?? "") === (filters.size ?? "") &&
-      (query.color ?? "") === (filters.color ?? "") &&
-      (query.availability ?? "all") === filters.availability;
+      (query.color ?? "") === (filters.color ?? "");
     startTransition(() => {
       router.replace(href);
       if (same) {
@@ -64,9 +63,6 @@ export function CatalogueSearch({ filters }: { filters: CatalogueFilters }) {
       )}
       {filters.color === null ? null : (
         <input type="hidden" name="color" value={filters.color} />
-      )}
-      {filters.availability === "all" ? null : (
-        <input type="hidden" name="availability" value={filters.availability} />
       )}
 
       <label htmlFor="catalogue-search" className="sr-only">
@@ -96,7 +92,6 @@ export function CatalogueSearch({ filters }: { filters: CatalogueFilters }) {
             category: filters.category ?? undefined,
             size: filters.size ?? undefined,
             color: filters.color ?? undefined,
-            availability: filters.availability,
           })}
           aria-label="Effacer la recherche"
           className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -151,7 +146,6 @@ export function CatalogueCategoryChips({
               category: option.value ?? undefined,
               size: filters.size ?? undefined,
               color: filters.color ?? undefined,
-              availability: filters.availability,
             })}
             aria-current={current ? "true" : undefined}
             className={cn(
