@@ -147,7 +147,8 @@ Dependabot (`.github/dependabot.yml`) updates npm, GitHub Actions and the images
 scan, the PostgreSQL service images and the SeaweedFS container — are not visible to Dependabot and
 are bumped by hand: change the gitleaks digest together with the version noted above and in the
 comment in `ci.yml`; keep the PostgreSQL and SeaweedFS pins in
-`ci.yml` equal to `compose.yaml`.
+`ci.yml` equal to `compose.yaml`. A unit test (`src/lib/core/container-images.test.ts`) fails when
+either pin drifts.
 
 ## Working in a Git worktree
 

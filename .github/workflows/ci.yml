@@ -96,7 +96,7 @@ jobs:
     services: &postgres-service # Same throwaway PostgreSQL in both database jobs.
       postgres:
         # Dependabot does not read workflow service containers: keep this version in step by hand
-        # with compose.yaml (Dependabot covers compose.yaml only).
+        # with compose.yaml (Dependabot covers compose.yaml only). A unit test fails when they differ.
         image: postgres:18
         env:
           POSTGRES_USER: ci
@@ -127,7 +127,7 @@ jobs:
       # reuses this step through the anchor, along with the Postgres service and
       # the setup steps above, so a change here reaches all four e2e shards too.
       # Dependabot cannot read this docker run: keep the tag and digest in step
-      # by hand with compose.yaml.
+      # by hand with compose.yaml. A unit test fails when they differ.
       - &start-storage
         name: Start object storage
         run: |
