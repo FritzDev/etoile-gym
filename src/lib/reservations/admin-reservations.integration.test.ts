@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import { db } from "@/lib/core/db";
-import { decodePageCursor } from "@/lib/core/pagination";
+import { decodePageCursor, type PageCursor } from "@/lib/core/pagination";
 import {
   type CancelReservationResult,
   type CheckOutReservationResult,
@@ -606,6 +606,52 @@ describe("the admin reservations list pages", () => {
           ({ id }) => id,
         ),
       ),
+    );
+  });
+
+  test("pages every reservation once on a connection whose TimeZone is not UTC", async () => {
+    const coach = await createUser("Aline Martin");
+    const reservations = [];
+    for (const [index, teamName] of [
+      "Équipe A",
+      "Équipe B",
+      "Équipe C",
+    ].entries()) {
+      const reservation = await createReservation(db, coach.id, { teamName });
+      await db.reservation.update({
+        where: { id: reservation.id },
+        data: {
+          createdAt: new Date(Date.UTC(2026, 0, 1, 10, -index * 10)),
+        },
+      });
+      reservations.push(reservation);
+    }
+    const filters = parseAdminReservationFilters({ status: "all" });
+
+    // The cursor must name the same instant whatever the connection's
+    // TimeZone: a session set to Paris must not shift the comparison and
+    // skip a reservation between two pages.
+    const downloaded = await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL TimeZone = 'Europe/Paris'`;
+      const ids: string[] = [];
+      let cursor: PageCursor | null = null;
+      do {
+        const page = await readAdminReservationsPages(
+          tx,
+          filters,
+          1,
+          cursor,
+          2,
+        );
+        ids.push(...page.items.map(({ id }) => id));
+        cursor = decodePageCursor(page.nextCursor, 1);
+      } while (cursor !== null);
+      return ids;
+    });
+
+    expect(downloaded).toHaveLength(reservations.length);
+    expect(new Set(downloaded)).toEqual(
+      new Set(reservations.map(({ id }) => id)),
     );
   });
 

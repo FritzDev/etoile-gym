@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import { db } from "@/lib/core/db";
-import { decodePageCursor } from "@/lib/core/pagination";
+import { decodePageCursor, type PageCursor } from "@/lib/core/pagination";
 import {
   checkOutReservation,
   readAdminReservation,
@@ -436,6 +436,74 @@ describe("the list of all losses", () => {
 });
 
 describe("the losses list pages", () => {
+  test("pages every loss once on a connection whose TimeZone is not UTC", async () => {
+    const admin = await createUser("Admin Exemple", "ADMIN");
+    const coach = await createUser("Aline Martin");
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 30 });
+    const lineIds: string[] = [];
+    for (const [index, teamName] of [
+      "Poussines A",
+      "Poussines B",
+      "Poussines C",
+    ].entries()) {
+      const reservation = await createReservation(db, coach.id, {
+        teamName,
+        lines: [{ variantId: variant.id, quantity: 1 }],
+      });
+      await checkOut({
+        reservationId: reservation.id,
+        adminId: admin.id,
+        version: await versionOf(reservation.id),
+      });
+      const [line] = await db.reservationLine.findMany({
+        where: { reservationId: reservation.id },
+      });
+      if (!line) {
+        throw new Error("the reservation needs a line");
+      }
+      await record({
+        reservationId: reservation.id,
+        adminId: admin.id,
+        lines: [{ lineId: line.id, returnedQty: 0 }],
+      });
+      await db.reservation.update({
+        where: { id: reservation.id },
+        data: {
+          returnedAt: new Date(Date.UTC(2026, 0, 1, 10, -index * 10)),
+        },
+      });
+      lineIds.push(line.id);
+    }
+
+    // The cursor must name the same instant whatever the connection's
+    // TimeZone: a session set to Paris must not shift the comparison and
+    // skip a loss between two pages.
+    const downloaded = await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL TimeZone = 'Europe/Paris'`;
+      const ids: string[] = [];
+      let cursor: PageCursor | null = null;
+      do {
+        const page = await readLossesPages(
+          tx,
+          parseLossFilters({}),
+          1,
+          cursor,
+          2,
+        );
+        ids.push(...page.items.map(({ id }) => id));
+        cursor = decodePageCursor(page.nextCursor, 3, [
+          "date",
+          "string",
+          "number",
+        ]);
+      } while (cursor !== null);
+      return ids;
+    });
+
+    expect(downloaded).toHaveLength(lineIds.length);
+    expect(new Set(downloaded)).toEqual(new Set(lineIds));
+  }, 60_000);
+
   test("reads two lines at a time without a duplicate, and searches the coach", async () => {
     const admin = await createUser("Admin Exemple", "ADMIN");
     for (const name of ["Aline Martin", "Bruno Petit"]) {
