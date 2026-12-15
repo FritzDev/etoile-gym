@@ -41,6 +41,34 @@ export async function issueActivationLink(
   return { url: `${appUrl}${ACTIVATION_PATH}#${token}`, expiresAt };
 }
 
+function findUsableLink(client: PrismaClient, token: string, now: Date) {
+  return client.activationToken.findFirst({
+    where: {
+      tokenHash: hashToken(token),
+      usedAt: null,
+      expiresAt: { gt: now },
+      user: { deactivatedAt: null },
+    },
+    select: {
+      id: true,
+      userId: true,
+      user: { select: { name: true, email: true } },
+    },
+  });
+}
+
+// The account a usable link belongs to, or null when the link cannot be used.
+// The activation action reads the name and email to refuse a password that
+// contains them before the link is consumed.
+export async function findActivationAccount(
+  client: PrismaClient,
+  token: string,
+  now = new Date(),
+) {
+  const link = await findUsableLink(client, token, now);
+  return link ? { name: link.user.name, email: link.user.email } : null;
+}
+
 // Sets the password and ends the user's sessions. Returns false when the link
 // is unknown, used, expired or belongs to a deactivated account.
 export async function setPasswordFromLink(
@@ -49,15 +77,7 @@ export async function setPasswordFromLink(
   hashPassword: (password: string) => Promise<string>,
   now = new Date(),
 ) {
-  const link = await client.activationToken.findFirst({
-    where: {
-      tokenHash: hashToken(token),
-      usedAt: null,
-      expiresAt: { gt: now },
-      user: { deactivatedAt: null },
-    },
-    select: { id: true, userId: true },
-  });
+  const link = await findUsableLink(client, token, now);
   if (!link) {
     return false;
   }

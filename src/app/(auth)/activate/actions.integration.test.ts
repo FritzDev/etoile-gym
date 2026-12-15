@@ -56,6 +56,11 @@ describe("activateAccount", () => {
   test.each([
     ["too short", "short"],
     ["too long", "a".repeat(129)],
+    ["common", "Password2026"],
+    ["repeated", "aaaaaaaaaaaa"],
+    ["sequential", "123456789012"],
+    ["the account's name", "camille-2026-secret"],
+    ["the part of its email before @", "coach-2026-secret"],
     ["not text", 1234567890123],
     ["missing", undefined],
   ])("refuses a password that is %s and keeps the link", async (_case, bad) => {
@@ -69,6 +74,25 @@ describe("activateAccount", () => {
     expect(result.status).toBe("invalid-password");
     expect(await activateAccount({ token: coach.token, password })).toEqual({
       status: "done",
+    });
+  });
+
+  test.each([
+    ["too short", "short", "au moins 12 caractères"],
+    ["too long", "a".repeat(129), "au plus 128 caractères"],
+    ["common", "Password2026", "trop courant"],
+    ["repeated", "aaaaaaaaaaaa", "répéter"],
+    ["sequential", "123456789012", "suite"],
+    ["the account's name", "camille-2026-secret", "votre nom"],
+    ["the email local part", "coach-2026-secret", "votre nom"],
+  ])("names the refusal of %s in French", async (_case, bad, message) => {
+    const coach = await invitedCoach();
+
+    const result = await activateAccount({ token: coach.token, password: bad });
+
+    expect(result).toMatchObject({
+      status: "invalid-password",
+      message: expect.stringContaining(message),
     });
   });
 

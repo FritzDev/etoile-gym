@@ -74,7 +74,8 @@ export function cookieOf(response: Response) {
 
 export async function createAccount({ role = "COACH" }: { role?: Role } = {}) {
   const email = `${role.toLowerCase()}-${randomUUID()}@example.com`;
-  const password = `test-${randomUUID()}`;
+  // Separated characters cannot form a sequential or repeated run.
+  const password = `test-${[...randomUUID()].join("-")}`;
   const { id } = await db.user.create({
     data: { name: "Camille Exemple", email, role },
   });

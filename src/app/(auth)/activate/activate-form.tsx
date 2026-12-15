@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import Link from "next/link";
 import { type FormEvent, useEffect, useState } from "react";
 import { flashOnNextPage } from "@/components/flash-toast";
@@ -14,7 +15,14 @@ import {
   newPasswordSchema,
   PASSWORD_MIN_LENGTH,
 } from "@/lib/auth/auth-schemas";
-import { invalidLinkMessage } from "@/lib/auth/messages";
+import {
+  invalidLinkMessage,
+  passwordStrengthLabels,
+} from "@/lib/auth/messages";
+import {
+  type PasswordScore,
+  scorePassword,
+} from "@/lib/auth/password-strength";
 import { statusToneClasses } from "@/lib/core/status-tones";
 import { authFieldClassName } from "../auth-field";
 import { activateAccount } from "./actions";
@@ -29,6 +37,55 @@ function expiryMessage(days: number) {
 const errorClassName = `${statusToneClasses.danger} rounded-xl`;
 const actionClassName = "h-[54px] w-full rounded-xl text-base font-semibold";
 
+const strengthBarClasses: Record<PasswordScore, string> = {
+  0: "bg-border",
+  1: "bg-status-danger-foreground",
+  2: "bg-status-warning-foreground",
+  3: "bg-status-success-foreground",
+  4: "bg-status-success-foreground",
+};
+
+const strengthLabelClasses: Record<PasswordScore, string> = {
+  0: "text-muted-foreground",
+  1: "text-status-danger-foreground",
+  2: "text-status-warning-foreground",
+  3: "text-status-success-foreground",
+  4: "text-status-success-foreground",
+};
+
+function PasswordStrengthMeter({ password }: { password: string }) {
+  const score = scorePassword(password, PASSWORD_MIN_LENGTH);
+  return (
+    <div className="grid gap-1.5">
+      <div
+        aria-hidden="true"
+        data-slot="password-strength"
+        className="grid grid-cols-4 gap-1"
+      >
+        {[0, 1, 2, 3].map((index) => (
+          <span
+            key={index}
+            className={cn(
+              "h-1 rounded-full",
+              index < score ? strengthBarClasses[score] : "bg-border",
+            )}
+          />
+        ))}
+      </div>
+      <p
+        role="status"
+        aria-live="polite"
+        className="text-sm text-muted-foreground"
+      >
+        Force du mot de passe :{" "}
+        <span className={cn("font-medium", strengthLabelClasses[score])}>
+          {passwordStrengthLabels[score]}
+        </span>
+      </p>
+    </div>
+  );
+}
+
 type State = {
   passwordError?: string;
   formError?: string;
@@ -40,6 +97,7 @@ export function ActivateForm({ expiryDays }: { expiryDays: number }) {
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
   const [state, setState] = useState<State>({});
+  const [password, setPassword] = useState("");
   const [linksOpened, setLinksOpened] = useState(0);
 
   // Opening another link in the same tab only changes what is after "#": the
@@ -49,6 +107,7 @@ export function ActivateForm({ expiryDays }: { expiryDays: number }) {
     const reset = () => {
       setPending(false);
       setState({});
+      setPassword("");
       setLinksOpened((count) => count + 1);
     };
     window.addEventListener("hashchange", reset);
@@ -165,8 +224,19 @@ export function ActivateForm({ expiryDays }: { expiryDays: number }) {
           label="Nouveau mot de passe"
           autoComplete="new-password"
           className={authFieldClassName}
-          hint={`Au moins ${PASSWORD_MIN_LENGTH} caractères.`}
+          feedback={<PasswordStrengthMeter password={password} />}
+          hint={`Au moins ${PASSWORD_MIN_LENGTH} caractères`}
+          hintMet={password.length >= PASSWORD_MIN_LENGTH}
           error={state.passwordError}
+          onChange={(event) => {
+            setPassword(event.currentTarget.value);
+            if (state.passwordError) {
+              setState((current) => ({
+                ...current,
+                passwordError: undefined,
+              }));
+            }
+          }}
         />
         <Button
           type="submit"

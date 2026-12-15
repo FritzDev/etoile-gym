@@ -1,8 +1,11 @@
 "use server";
 
-import { setPasswordFromLink } from "@/lib/auth/activation-link";
+import {
+  findActivationAccount,
+  setPasswordFromLink,
+} from "@/lib/auth/activation-link";
 import { hashPassword } from "@/lib/auth/auth";
-import { activationSchema } from "@/lib/auth/auth-schemas";
+import { activationSchema, activationSchemaFor } from "@/lib/auth/auth-schemas";
 import { db } from "@/lib/core/db";
 import { logError } from "@/lib/core/log";
 
@@ -27,7 +30,19 @@ export async function activateAccount(
   }
 
   try {
-    const done = await setPasswordFromLink(db, parsed.data, hashPassword);
+    const account = await findActivationAccount(db, parsed.data.token);
+    if (!account) {
+      return { status: "invalid-link" };
+    }
+    // The same schema as the form, with the account's name and email added.
+    const checked = activationSchemaFor(account).safeParse(parsed.data);
+    if (!checked.success) {
+      const [issue] = checked.error.issues;
+      return issue
+        ? { status: "invalid-password", message: issue.message }
+        : { status: "failed" };
+    }
+    const done = await setPasswordFromLink(db, checked.data, hashPassword);
     return { status: done ? "done" : "invalid-link" };
   } catch (error) {
     logError("Activation failed", error);

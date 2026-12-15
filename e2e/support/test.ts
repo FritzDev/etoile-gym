@@ -42,7 +42,8 @@ function createAccounts(client: PrismaClient) {
       id: "",
       name: role === "ADMIN" ? "Admin Exemple" : "Camille Exemple",
       email: `${role.toLowerCase()}-${unique}@example.com`,
-      password: `test-${randomUUID()}`,
+      // Separated characters cannot form a sequential or repeated run.
+      password: `test-${[...randomUUID()].join("-")}`,
     };
     const created = await client.user.create({
       data: { name: user.name, email: user.email, role },
