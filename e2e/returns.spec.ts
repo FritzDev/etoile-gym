@@ -85,7 +85,14 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   await expect(
     main(page).getByRole("heading", { level: 1, name: "Panier" }),
   ).toBeVisible();
-  await main(page).getByRole("radio", { name: teamName, exact: true }).check();
+  const teamRadio = main(page).getByRole("radio", {
+    name: teamName,
+    exact: true,
+  });
+  // The radio is sr-only: the coach taps the chip around it, so click the
+  // label rather than the clipped input.
+  await teamRadio.locator("..").click();
+  await expect(teamRadio).toBeChecked();
   await page.getByRole("button", { name: "Confirmer la réservation" }).click();
   await expect(main(page).locator('[data-result="booked"]')).toBeVisible();
   const reservation = await accounts.client.reservation.findFirstOrThrow({
