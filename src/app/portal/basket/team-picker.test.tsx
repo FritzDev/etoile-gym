@@ -14,6 +14,7 @@ function render(teamId: string | null, error?: string) {
       teamId={teamId}
       pending={false}
       error={error}
+      focusSignal={error ? 1 : 0}
       onChange={() => {}}
     />,
   );

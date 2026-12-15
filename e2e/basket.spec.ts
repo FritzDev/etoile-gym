@@ -374,6 +374,12 @@ test("no team is chosen by default, and confirming without one asks for it", asy
     await accounts.client.reservation.count({ where: { coachId: coach.id } }),
   ).toBe(0);
 
+  // A repeat tap with the same message moves focus back to the group again.
+  await confirm.focus();
+  await expect(confirm).toBeFocused();
+  await confirm.click();
+  await expect(group).toBeFocused();
+
   // Choosing a team clears the error at once and marks the chip with a thicker
   // border, on a phone and on a computer.
   await chooseTeam(page, teamName);

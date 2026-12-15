@@ -16,6 +16,7 @@ export function TeamPicker({
   pending,
   error,
   notice,
+  focusSignal,
   onChange,
 }: {
   teams: { id: string; name: string }[];
@@ -23,6 +24,7 @@ export function TeamPicker({
   pending: boolean;
   error?: string;
   notice?: string;
+  focusSignal: number;
   onChange: (teamId: string) => void;
 }) {
   const id = useId();
@@ -31,12 +33,14 @@ export function TeamPicker({
   const group = useRef<HTMLFieldSetElement>(null);
 
   // An error under the chips sends focus back to the group so a keyboard or
-  // screen-reader user hears it, whether the team is missing or refused.
+  // screen-reader user hears it, whether the team is missing or refused. The
+  // signal moves on every submit that fails, so an identical repeat message
+  // still moves focus again.
   useEffect(() => {
-    if (error) {
+    if (error && focusSignal > 0) {
       group.current?.focus();
     }
-  }, [error]);
+  }, [error, focusSignal]);
 
   return (
     <fieldset
