@@ -7,7 +7,7 @@ import {
   readDatabaseUrl,
   schemaDiffArgs,
   shadowDatabaseUrl,
-} from "@/lib/migration-check";
+} from "@/lib/core/migration-check";
 
 const url = "postgresql://user:password@localhost:5433/etoile_gym";
 
