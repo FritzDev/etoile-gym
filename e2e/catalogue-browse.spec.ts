@@ -75,7 +75,7 @@ async function createCatalogue(accounts: Accounts, token: string) {
   await variant(summer.id, "ADULT", "ONE_SIZE", 1, 1, {
     sortOrder: 1,
   });
-  await variant(summer.id, "8", "AGE", 4, 4, {
+  await variant(summer.id, "11", "AGE", 4, 4, {
     sortOrder: 2,
     archived: true,
   });
@@ -189,7 +189,8 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(summer).toBeVisible();
 
   // The filter offers only sizes in stock: the pareo's sold-out « TU enfant »
-  // and the summer costume's archived « 8 ans » are not there.
+  // and the summer costume's archived « 11 ans » are not there. The options
+  // cover the whole catalogue, so the archived size is one no other test uses.
   const filterTrigger = page.getByRole("button", {
     name: "Filtres",
     exact: true,
@@ -204,7 +205,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
       sheet.getByRole("button", { name: "TU enfant", exact: true }),
     ).toHaveCount(0);
     await expect(
-      sheet.getByRole("button", { name: "8 ans", exact: true }),
+      sheet.getByRole("button", { name: "11 ans", exact: true }),
     ).toHaveCount(0);
     await sheet.getByRole("button", { name: "Fermer" }).click();
     await expect(sheet).toBeHidden();
@@ -219,7 +220,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
       sidebar.getByRole("radio", { name: "TU enfant", exact: true }),
     ).toHaveCount(0);
     await expect(
-      sidebar.getByRole("radio", { name: "8 ans", exact: true }),
+      sidebar.getByRole("radio", { name: "11 ans", exact: true }),
     ).toHaveCount(0);
   }
 
@@ -311,7 +312,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   ).toContainText("1/1");
   // An archived size is not offered.
   await expect(
-    main(page).getByRole("button", { name: "Taille 8 ans" }),
+    main(page).getByRole("button", { name: "Taille 11 ans" }),
   ).toHaveCount(0);
   await expectNoSidewaysScroll(page);
 
