@@ -124,7 +124,15 @@ describe("what an admin does with colours", () => {
 
     expect(result).toMatchObject({ status: "created" });
     expect(
-      (await readColoursPages(db, parseColourFilters({ state: "all" }))).items,
+      (
+        await readColoursPages(
+          db,
+          parseColourFilters({ state: "all" }),
+          1,
+          null,
+          1000,
+        )
+      ).items,
     ).toContainEqual({
       id: result.status === "created" ? result.colourId : "",
       name,
@@ -314,7 +322,15 @@ describe("what an admin does with colours", () => {
     ).toBe(false);
     expect(await listActiveColours(db)).toHaveLength(activeBefore.length - 1);
     expect(
-      (await readColoursPages(db, parseColourFilters({ state: "all" }))).items,
+      (
+        await readColoursPages(
+          db,
+          parseColourFilters({ state: "all" }),
+          1,
+          null,
+          1000,
+        )
+      ).items,
     ).toContainEqual(
       expect.objectContaining({ id: created.colourId, deactivated: true }),
     );
@@ -406,10 +422,18 @@ describe("the colours list pages", () => {
     expect(byDefault.items.map(({ id }) => id)).toEqual([
       active.status === "created" ? active.colourId : "",
     ]);
-    expect(
-      (await readColoursPages(db, parseColourFilters({ state: "all" }))).items
-        .length,
-    ).toBeGreaterThanOrEqual(19);
+    // The whole list, not just the first page: the deactivated colour is in it.
+    const all = await readColoursPages(
+      db,
+      parseColourFilters({ state: "all" }),
+      1,
+      null,
+      1000,
+    );
+    expect(all.items.length).toBeGreaterThanOrEqual(19);
+    expect(all.items).toContainEqual(
+      expect.objectContaining({ id: inactive.colourId, deactivated: true }),
+    );
   });
 });
 

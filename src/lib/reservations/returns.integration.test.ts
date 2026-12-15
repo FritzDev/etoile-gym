@@ -393,7 +393,9 @@ describe("the list of all losses", () => {
       })),
     });
 
-    const losses = (await readLossesPages(db, parseLossFilters({}))).items;
+    const losses = (
+      await readLossesPages(db, parseLossFilters({}), 1, null, 1000)
+    ).items;
 
     // The fully returned line lost nothing and stays out.
     expect(losses).toHaveLength(2);
@@ -417,7 +419,9 @@ describe("the list of all losses", () => {
       admin.id,
     );
 
-    expect((await readLossesPages(db, parseLossFilters({}))).items).toEqual([]);
+    expect(
+      (await readLossesPages(db, parseLossFilters({}), 1, null, 1000)).items,
+    ).toEqual([]);
     await record({
       reservationId: reservation.id,
       adminId: admin.id,
@@ -427,7 +431,9 @@ describe("the list of all losses", () => {
       })),
     });
 
-    expect((await readLossesPages(db, parseLossFilters({}))).items).toEqual([]);
+    expect(
+      (await readLossesPages(db, parseLossFilters({}), 1, null, 1000)).items,
+    ).toEqual([]);
   }, 30_000);
 });
 

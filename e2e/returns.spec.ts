@@ -91,7 +91,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   });
   // The radio is sr-only: the coach taps the chip around it, so click the
   // label rather than the clipped input.
-  await teamRadio.locator("..").click();
+  await teamRadio.locator("xpath=ancestor::label[1]").click();
   await expect(teamRadio).toBeChecked();
   await page.getByRole("button", { name: "Confirmer la réservation" }).click();
   await expect(main(page).locator('[data-result="booked"]')).toBeVisible();

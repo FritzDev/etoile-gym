@@ -72,8 +72,17 @@ async function versionOf(userId: string) {
   return account?.version ?? "";
 }
 
+// Every account, not only the first page: these assertions cover the whole list.
 const allAccounts = async () =>
-  (await readAccountsPages(db, parseAccountFilters({ state: "all" }))).items;
+  (
+    await readAccountsPages(
+      db,
+      parseAccountFilters({ state: "all" }),
+      1,
+      null,
+      1000,
+    )
+  ).items;
 
 async function edit(
   actorId: string,
