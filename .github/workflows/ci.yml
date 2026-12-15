@@ -19,6 +19,26 @@ concurrency:
 permissions:
   contents: read
 
+# Dummy values shared by every job: logs are public, no real secret here. They live
+# once at workflow level so a variable cannot drift between jobs (L14). Every job
+# receives them, including secrets and e2e-gate, which ignore them on purpose.
+env:
+  # Throwaway database that lives only for this run.
+  DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym
+  # Not a secret: it only signs the sessions of this throwaway run.
+  BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
+  BETTER_AUTH_URL: http://localhost:3100
+  # Dummy local storage settings: the static job never reaches the server, but the
+  # tests and e2e jobs do. The credentials must match docker/seaweedfs/s3.json,
+  # which the storage container mounts: a mismatch makes the server answer 403
+  # and the test setup aborts.
+  STORAGE_ENDPOINT: http://127.0.0.1:8333
+  STORAGE_REGION: us-east-1
+  STORAGE_BUCKET: etoile-gym-dev
+  STORAGE_ACCESS_KEY_ID: etoile-gym-local-access
+  STORAGE_SECRET_ACCESS_KEY: etoile-gym-local-secret
+  NEXT_TELEMETRY_DISABLED: "1"
+
 jobs:
   secrets:
     name: Secret scan
@@ -45,33 +65,25 @@ jobs:
     name: Static checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    env:
-      # next typegen loads next.config.ts, which validates these. No database is
-      # reached: the checks only parse the URL.
-      DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym
-      # Not a secret: it only signs the sessions of this throwaway run.
-      BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
-      BETTER_AUTH_URL: http://localhost:3100
-      # Dummy local storage settings: these checks never reach the server.
-      # The credentials must be the ones in docker/seaweedfs/s3.json: a
-      # mismatch makes the server answer 403 and the test setup aborts.
-      STORAGE_ENDPOINT: http://127.0.0.1:8333
-      STORAGE_REGION: us-east-1
-      STORAGE_BUCKET: etoile-gym-dev
-      STORAGE_ACCESS_KEY_ID: etoile-gym-local-access
-      STORAGE_SECRET_ACCESS_KEY: etoile-gym-local-secret
-      NEXT_TELEMETRY_DISABLED: "1"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The setup steps are anchored here and reused by tests and e2e, so a pin or a
+      # change to the install reaches every job that checks out and builds the app.
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # Reads the pnpm version from package.json.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - &pnpm-setup
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - &node-setup
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - &install-deps
+        run: pnpm install --frozen-lockfile
+      # next typegen loads next.config.ts, which validates the environment. No
+      # database is reached: the checks only parse the URL.
       - run: pnpm check
       - run: pnpm typecheck
 
@@ -79,7 +91,7 @@ jobs:
     name: Tests with coverage
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    services:
+    services: &postgres-service # Same throwaway PostgreSQL in both database jobs.
       postgres:
         image: postgres:18
         env:
@@ -95,37 +107,23 @@ jobs:
           --health-retries 30
     env:
       # Throwaway database that lives only for this job.
-      DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym
       TEST_DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym_test
-      # Not a secret: it only signs the sessions of this throwaway job.
-      BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
-      BETTER_AUTH_URL: http://localhost:3100
-      # Must match docker/seaweedfs/s3.json, which the storage container mounts.
-      STORAGE_ENDPOINT: http://127.0.0.1:8333
-      STORAGE_REGION: us-east-1
-      STORAGE_BUCKET: etoile-gym-dev
-      STORAGE_ACCESS_KEY_ID: etoile-gym-local-access
-      STORAGE_SECRET_ACCESS_KEY: etoile-gym-local-secret
       TEST_STORAGE_BUCKET: etoile-gym-test
-      NEXT_TELEMETRY_DISABLED: "1"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # Reads the pnpm version from package.json.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - *checkout
+      - *pnpm-setup
+      - *node-setup
+      - *install-deps
       # Replays the migrations in a shadow database and fails when schema.prisma
       # differs from what they produce.
       - name: Migrations match the schema
         run: pnpm db:check
       # The same S3 API as production, only reachable from this machine. The
-      # tests create the test bucket themselves (docs/DECISIONS.md, 032).
-      - name: Start object storage
+      # tests create the test bucket themselves (docs/DECISIONS.md, 032). E2e
+      # reuses this step through the anchor, along with the Postgres service and
+      # the setup steps above, so a change here reaches all four e2e shards too.
+      - &start-storage
+        name: Start object storage
         run: |
           docker run -d --name storage \
             -p 127.0.0.1:8333:8333 \
@@ -164,46 +162,16 @@ jobs:
     # one, and caches what it downloads, so the cap leaves a slow but working
     # mirror the room to finish.
     timeout-minutes: 60
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci_dummy_password
-          POSTGRES_DB: etoile_gym
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U ci -d etoile_gym"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
+    services: *postgres-service
     env:
       # Throwaway database that lives only for this job.
-      DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym
       E2E_DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym_e2e
-      # Not a secret: it only signs the sessions of this throwaway job.
-      BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
-      BETTER_AUTH_URL: http://localhost:3100
-      # Must match docker/seaweedfs/s3.json, which the storage container mounts.
-      STORAGE_ENDPOINT: http://127.0.0.1:8333
-      STORAGE_REGION: us-east-1
-      STORAGE_BUCKET: etoile-gym-dev
-      STORAGE_ACCESS_KEY_ID: etoile-gym-local-access
-      STORAGE_SECRET_ACCESS_KEY: etoile-gym-local-secret
       TEST_STORAGE_BUCKET: etoile-gym-test
-      NEXT_TELEMETRY_DISABLED: "1"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # Reads the pnpm version from package.json.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - *checkout
+      - *pnpm-setup
+      - *node-setup
+      - *install-deps
       - name: Playwright version
         id: playwright
         run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
@@ -228,19 +196,7 @@ jobs:
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
             next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
-      - name: Start object storage
-        run: |
-          docker run -d --name storage \
-            -p 127.0.0.1:8333:8333 \
-            -v "$GITHUB_WORKSPACE/docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro" \
-            chrislusf/seaweedfs:4.54@sha256:4b42c212543a0acd4c0e675215ecdcaf62a186ef98def76c7e12701871222d15 \
-            server -s3 -s3.config=/etc/seaweedfs/s3.json -dir=/data
-          for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8333/status >/dev/null; then exit 0; fi
-            sleep 1
-          done
-          docker logs storage
-          exit 1
+      - *start-storage
       - run: pnpm db:deploy
       - run: pnpm build
       - name: Save Next.js build cache
