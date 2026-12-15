@@ -28,6 +28,13 @@ const colourMenu = (page: Page, name: string) =>
     name: `Actions pour la couleur ${name}`,
   });
 const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
+// Returning to the list after a creation adds the server refresh and the push
+// to a full round-trip: on a loaded CI runner it can pass 5 s
+// (docs/lessons-learned.md, L38).
+async function expectColoursList(page: Page) {
+  await expect(heading(page, "Couleurs")).toBeVisible({ timeout: 15_000 });
+}
+
 // The opening animation scales and moves the panel for 100 ms, so one sample
 // can catch a frame: poll the value each assertion makes, never one dimension
 // and then the others (docs/lessons-learned.md, L54). A missing box must fail
@@ -77,7 +84,7 @@ async function openColours(page: Page) {
   await main(page)
     .getByRole("link", { name: /^Couleurs/ })
     .click();
-  await expect(heading(page, "Couleurs")).toBeVisible();
+  await expectColoursList(page);
 }
 
 // The add button sits in the header, as on the accounts list (docs/DECISIONS.md,
@@ -94,7 +101,7 @@ async function createColour(page: Page, name: string, hex: string) {
   await form.getByLabel("Nuance").fill(hex);
   await form.getByRole("button", { name: "Créer la couleur" }).click();
   // The page returns to the list it created the row for.
-  await expect(heading(page, "Couleurs")).toBeVisible();
+  await expectColoursList(page);
   await expect(toast(page, "Couleur créée.").last()).toBeVisible();
   await findColour(page, name);
 }
@@ -272,7 +279,7 @@ test("the add page starts again from the default swatch and the next order", asy
   // Creating without touching the swatch uses the default one.
   await form.getByLabel("Nom de la couleur").fill(name);
   await form.getByRole("button", { name: "Créer la couleur" }).click();
-  await expect(heading(page, "Couleurs")).toBeVisible();
+  await expectColoursList(page);
   await expect(toast(page, "Couleur créée.").last()).toBeVisible();
   expect(
     await accounts.client.colour.findFirstOrThrow({ where: { name } }),
@@ -293,7 +300,7 @@ test("the add page starts again from the default swatch and the next order", asy
   await again.getByLabel("Nom de la couleur").fill(second);
   await again.getByLabel("Nuance").fill("#123456");
   await again.getByRole("button", { name: "Créer la couleur" }).click();
-  await expect(heading(page, "Couleurs")).toBeVisible();
+  await expectColoursList(page);
   await expect(
     await accounts.client.colour.findFirstOrThrow({ where: { name: second } }),
   ).toMatchObject({ hex: "#123456", sortOrder: nextSortOrder + 1 });
@@ -409,7 +416,7 @@ test("the list offers an add button, and the add page goes back to it", async ({
   await expectNoSidewaysScroll(page);
 
   await main(page).getByRole("link", { name: "Retour aux couleurs" }).click();
-  await expect(heading(page, "Couleurs")).toBeVisible();
+  await expectColoursList(page);
 });
 
 test("a row re-reads a colour another admin changed before it is saved", async ({
