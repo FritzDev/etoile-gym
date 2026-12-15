@@ -73,3 +73,46 @@ export function shadowDatabaseUrl(databaseUrl: string) {
   url.pathname = `/${encodeURIComponent(`${databaseName(databaseUrl)}_shadow`)}`;
   return url.href;
 }
+
+// Compares the deployed test database with prisma/schema.prisma. Prisma exits 0
+// when they match, 2 when they differ, and 1 when the comparison itself failed.
+export const schemaDiffArgs = [
+  "exec",
+  "prisma",
+  "migrate",
+  "diff",
+  "--from-config-datasource",
+  "--to-schema",
+  "prisma/schema.prisma",
+  "--exit-code",
+] as const;
+
+export type SchemaDiffResult = {
+  status: number | null;
+  error?: Error;
+};
+
+// Stops the integration run before any test when the test database does not
+// hold the tables of the Prisma schema, or when the comparison could not run.
+// The message names the database, never the connection string.
+export function assertSchemaMatches(
+  database: string,
+  result: SchemaDiffResult,
+) {
+  if (result.error) {
+    throw new MigrationCheckError(
+      `The schema of the test database "${database}" could not be compared with prisma/schema.prisma (${result.error.message}). Fix that before running the tests.`,
+    );
+  }
+  if (result.status === 0) {
+    return;
+  }
+  if (result.status !== 2) {
+    throw new MigrationCheckError(
+      `The schema comparison of the test database "${database}" failed with exit code ${result.status ?? "unknown"}. Fix that before running the tests.`,
+    );
+  }
+  throw new MigrationCheckError(
+    `The test database "${database}" still does not match prisma/schema.prisma after applying the migrations: prisma/schema.prisma has a change without a matching migration, or a migration does not match the schema. Run \`pnpm db:check\` and add the missing migration.`,
+  );
+}

@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { Client } from "pg";
 import { ensureBucket } from "../../scripts/create-storage-buckets.ts";
 import { resetSchema } from "../../src/lib/core/database-reset.ts";
@@ -7,8 +7,10 @@ import {
   parseTestStorageEnv,
 } from "../../src/lib/core/env.ts";
 import {
+  assertSchemaMatches,
   createDatabaseIfMissing,
   databaseName,
+  schemaDiffArgs,
 } from "../../src/lib/migration-check.ts";
 import { testDatabaseUrl } from "./test-database-url.ts";
 
@@ -48,6 +50,15 @@ export default async function setup() {
     env: { ...process.env, DATABASE_URL: databaseUrl },
     stdio: "inherit",
   });
+
+  // A migration table that says every migration ran does not prove the tables
+  // exist: compare the result with the schema before any test starts, so a
+  // drifted database fails once with its name instead of a P2021 per test.
+  const diff = spawnSync("pnpm", [...schemaDiffArgs], {
+    env: { ...process.env, DATABASE_URL: databaseUrl },
+    stdio: "inherit",
+  });
+  assertSchemaMatches(databaseName(databaseUrl), diff);
 
   // The test bucket is created automatically, so a fresh computer needs no
   // manual storage step before the tests.
