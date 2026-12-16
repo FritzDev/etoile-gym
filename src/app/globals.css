@@ -164,3 +164,18 @@
     max-width: 72rem;
   }
 }
+
+/* Printed, a portal page is its content only: the user guide becomes a PDF
+   (pnpm guide:pdf). The shell's bars, menus and back links are left out. */
+@media print {
+  .portal-frame {
+    background: var(--background);
+  }
+  .portal-frame > :not(.portal-main) {
+    display: none;
+  }
+  .portal-frame > .portal-main {
+    max-width: none;
+    padding: 0;
+  }
+}

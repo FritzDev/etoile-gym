@@ -149,9 +149,73 @@ test("a short password is refused and the link stays usable", async ({
 
   await expect(
     page
-      .getByText("Le mot de passe doit contenir au moins 10 caractères.")
+      .getByText("Le mot de passe doit contenir au moins 12 caractères.")
       .first(),
   ).toBeVisible();
+  await closeToasts(page);
+  await choosePassword(page, user.password);
+  await expectAddress(page, "/sign-in");
+});
+
+test("the form shows the strength meter live and refuses a weak password in French", async ({
+  page,
+  accounts,
+}) => {
+  const user = await accounts.newUser({ activated: false });
+  await openLink(page, await accounts.newLink(user.id));
+  const field = page.getByLabel("Nouveau mot de passe");
+  const meter = page.getByRole("status").filter({
+    hasText: "Force du mot de passe",
+  });
+  const bars = page.locator("[data-slot='password-strength'] > span");
+  const hint = page.locator("#password-hint");
+
+  await expect(bars).toHaveCount(4);
+  await expect(meter).toContainText("Non renseignée");
+  await expect(field).toHaveAttribute(
+    "aria-describedby",
+    "password-hint password-strength",
+  );
+  await expect(field).toHaveAttribute("maxlength", "128");
+  await expect(hint).toHaveText(
+    "Au moins 12 caractères, sans votre nom ni votre adresse e-mail",
+  );
+  await expect(hint).toHaveClass(/text-muted-foreground/);
+
+  await field.fill("Password2026");
+  await expect(meter).toContainText("Faible");
+  await expect(hint).toHaveClass(/text-status-success-foreground/);
+
+  await field.fill("Mnpzrtvxwqab3");
+  await expect(meter).toContainText("Très forte");
+
+  await field.fill("Password2026");
+  await choosePassword(page, "Password2026");
+  await expect(
+    page
+      .getByText("Ce mot de passe est trop courant. Choisissez-en un autre.")
+      .first(),
+  ).toBeVisible();
+  await closeToasts(page);
+
+  // Only the server knows the account's name.
+  const personal = "camille-2026-secret";
+  await choosePassword(page, personal);
+  await expect(
+    page
+      .getByText(
+        "Le mot de passe ne doit pas contenir votre nom ni votre adresse e-mail.",
+      )
+      .first(),
+  ).toBeVisible();
+  await expect(
+    toast(
+      page,
+      "Le mot de passe ne doit pas contenir votre nom ni votre adresse e-mail.",
+    ),
+  ).toBeVisible();
+  await closeToasts(page);
+
   await choosePassword(page, user.password);
   await expectAddress(page, "/sign-in");
 });

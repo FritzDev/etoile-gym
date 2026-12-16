@@ -46,6 +46,7 @@ describe("the fixed size lists", () => {
       "NUMBER",
       "ONE_SIZE",
       "CUSTOM",
+      "NONE",
     ]);
   });
 
@@ -64,7 +65,14 @@ describe("the fixed size lists", () => {
 
   test("ranks follow the list, and an unknown value sorts last", () => {
     expect(sizeValueRank("AGE", "2")).toBe(0);
-    expect(sizeValueRank("AGE", "16")).toBe(14);
+    expect(sizeValueRank("AGE", "16")).toBe(ageValues.length - 1);
+    // A range sorts just after its lower age.
+    expect(sizeValueRank("AGE", "10-12")).toBeGreaterThan(
+      sizeValueRank("AGE", "10"),
+    );
+    expect(sizeValueRank("AGE", "10-12")).toBeLessThan(
+      sizeValueRank("AGE", "11"),
+    );
     expect(sizeValueRank("LETTER", "2XL")).toBe(5);
     expect(sizeValueRank("AGE", "99")).toBe(ageValues.length);
   });
@@ -77,6 +85,8 @@ describe("the French labels", () => {
     expect(sizeValueLabel("NUMBER", "34")).toBe("34");
     expect(sizeValueLabel("ONE_SIZE", "ADULT")).toBe("TU adulte");
     expect(sizeValueLabel("ONE_SIZE", "CHILD")).toBe("TU enfant");
+    expect(sizeValueLabel("AGE", "10-12")).toBe("10-12 ans");
+    expect(sizeValueLabel("NONE", "NONE")).toBe("Sans taille");
     expect(sizeValueLabel("CUSTOM", "CUSTOM")).toBe("Sur mesure");
   });
 

@@ -7,6 +7,8 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { SizeType } from "@/generated/prisma/enums";
 import { type ColourRef, sortColours } from "@/lib/catalogue/colors";
 
+// Single years, and the ranges the club's costumes are labelled with, each
+// placed after its lower age (docs/DECISIONS.md, 072).
 export const ageValues = [
   "2",
   "3",
@@ -15,11 +17,17 @@ export const ageValues = [
   "6",
   "7",
   "8",
+  "8-10",
   "9",
   "10",
+  "10-11",
+  "10-12",
   "11",
+  "11-12",
   "12",
+  "12-13",
   "13",
+  "13-14",
   "14",
   "15",
   "16",
@@ -45,12 +53,16 @@ export const oneSizeValues = ["ADULT", "CHILD"] as const;
 
 export const customValues = ["CUSTOM"] as const;
 
+// For what has no size, mostly accessories.
+export const noSizeValues = ["NONE"] as const;
+
 export const sizeValues: Record<SizeType, readonly string[]> = {
   AGE: ageValues,
   LETTER: letterValues,
   NUMBER: numberValues,
   ONE_SIZE: oneSizeValues,
   CUSTOM: customValues,
+  NONE: noSizeValues,
 };
 
 // The values a form offers for a type, in the list's order.
@@ -78,6 +90,9 @@ export function sizeValueLabel(sizeType: SizeType, value: string): string {
   }
   if (sizeType === "CUSTOM") {
     return "Sur mesure";
+  }
+  if (sizeType === "NONE") {
+    return "Sans taille";
   }
   return value;
 }

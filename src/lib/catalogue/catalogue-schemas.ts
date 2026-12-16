@@ -21,7 +21,7 @@ export const colorSchema = z.uuid({
 });
 
 const sizeTypeSchema = z.enum(
-  ["AGE", "LETTER", "NUMBER", "ONE_SIZE", "CUSTOM"],
+  ["AGE", "LETTER", "NUMBER", "ONE_SIZE", "CUSTOM", "NONE"],
   { error: "Choisissez un type de taille." },
 );
 

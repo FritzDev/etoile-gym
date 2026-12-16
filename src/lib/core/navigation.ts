@@ -40,6 +40,13 @@ const accountEntries = [
 
 export type NavItem = { href: string; label: string };
 
+// The user guide closes the account menu for every role: it is help, not a
+// place to work (docs/DECISIONS.md, 055).
+export const guideMenuItem: NavItem = {
+  href: "/portal/guide",
+  label: "Guide d’utilisation",
+};
+
 export function navItemsFor(role: Role): NavItem[] {
   return coachTabs
     .filter((tab) => (tab.roles as readonly Role[]).includes(role))

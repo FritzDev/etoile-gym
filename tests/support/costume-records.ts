@@ -72,6 +72,7 @@ const defaultSizeValues = {
   NUMBER: "34",
   ONE_SIZE: "ADULT",
   CUSTOM: "CUSTOM",
+  NONE: "NONE",
 } as const;
 
 // The callers that only name a size get the type its value belongs to.

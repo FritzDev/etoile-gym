@@ -9,6 +9,7 @@ export const sizeTypeLabels: Record<SizeType, string> = {
   NUMBER: "Numéro",
   ONE_SIZE: "Taille unique (TU)",
   CUSTOM: "Sur mesure",
+  NONE: "Sans taille",
 };
 
 export const sizeTypes = Object.keys(sizeTypeLabels) as SizeType[];

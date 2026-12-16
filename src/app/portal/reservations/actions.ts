@@ -31,8 +31,7 @@ export type Refusal =
   | { status: "failed" };
 
 export type CancelMyReservationActionResult =
-  | Refusal
-  | CancelMyReservationResult;
+  Refusal | CancelMyReservationResult;
 export type RemoveMyReservationLineActionResult = Refusal | RemoveMyLineResult;
 export type ChangeMyReservationLineActionResult = Refusal | ChangeMyLineResult;
 

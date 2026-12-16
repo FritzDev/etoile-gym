@@ -1,8 +1,8 @@
 "use client";
 
 import { cn } from "cn";
-import { EyeIcon, EyeOffIcon } from "lucide-react";
-import { type ComponentProps, useState } from "react";
+import { CheckIcon, EyeIcon, EyeOffIcon } from "lucide-react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { FieldError } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,9 @@ export function PasswordField({
   label,
   error,
   hint,
+  hintMet = false,
+  feedback,
+  feedbackId,
   className,
   ...props
 }: ComponentProps<"input"> & {
@@ -22,11 +25,18 @@ export function PasswordField({
   label: string;
   error?: string;
   hint?: string;
+  hintMet?: boolean;
+  feedback?: ReactNode;
+  feedbackId?: string;
 }) {
   const [visible, setVisible] = useState(false);
   const hintId = `${props.id}-hint`;
   const errorId = `${props.id}-error`;
-  const describedBy = [hint ? hintId : null, error ? errorId : null]
+  const describedBy = [
+    hint ? hintId : null,
+    feedback && feedbackId ? feedbackId : null,
+    error ? errorId : null,
+  ]
     .filter(Boolean)
     .join(" ");
 
@@ -61,9 +71,25 @@ export function PasswordField({
           )}
         </Button>
       </div>
+      {feedback}
       {hint ? (
-        <p id={hintId} className="text-sm text-muted-foreground">
-          {hint}
+        <p
+          id={hintId}
+          className={cn(
+            "flex items-center gap-1.5 text-sm",
+            hintMet
+              ? "text-status-success-foreground"
+              : "text-muted-foreground",
+          )}
+        >
+          {hintMet ? (
+            <CheckIcon
+              aria-hidden="true"
+              strokeWidth={2.4}
+              className="size-4 shrink-0"
+            />
+          ) : null}
+          <span>{hint}</span>
         </p>
       ) : null}
       <FieldError id={errorId} message={error} />

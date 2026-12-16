@@ -25,7 +25,7 @@ services:
   # The S3 API the app uses in production too (docs/DECISIONS.md, 032). Only
   # this computer can reach it, and the image is pinned to its digest.
   storage:
-    image: chrislusf/seaweedfs:4.54@sha256:4b42c212543a0acd4c0e675215ecdcaf62a186ef98def76c7e12701871222d15
+    image: chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
     command:
       - server
       - -s3

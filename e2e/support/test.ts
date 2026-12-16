@@ -6,6 +6,7 @@ import {
   issueActivationLink,
   setPasswordFromLink,
 } from "../../src/lib/auth/activation-link.ts";
+import { newPasswordSchemaFor } from "../../src/lib/auth/auth-schemas.ts";
 import { parseE2eEnv } from "../../src/lib/core/env.ts";
 import { e2eAppUrl } from "./app-url.ts";
 import { createClient } from "./database.ts";
@@ -38,11 +39,20 @@ function createAccounts(client: PrismaClient) {
 
   async function newUser({ role = "COACH", activated = true }: Account = {}) {
     const unique = randomUUID();
+    const name = role === "ADMIN" ? "Admin Exemple" : "Camille Exemple";
+    const email = `${role.toLowerCase()}-${unique}@example.com`;
+    // A random UUID can still hold a repeated or sequential run, so keep
+    // drawing one until the activation rules accept it.
+    const schema = newPasswordSchemaFor({ name, email });
+    let password = "";
+    do {
+      password = `test-${randomUUID()}`;
+    } while (!schema.safeParse(password).success);
     const user: TestUser = {
       id: "",
-      name: role === "ADMIN" ? "Admin Exemple" : "Camille Exemple",
-      email: `${role.toLowerCase()}-${unique}@example.com`,
-      password: `test-${randomUUID()}`,
+      name,
+      email,
+      password,
     };
     const created = await client.user.create({
       data: { name: user.name, email: user.email, role },
