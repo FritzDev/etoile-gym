@@ -427,8 +427,7 @@ export type CheckOutRefusal =
   | { status: "stale" };
 
 export type CheckOutReservationResult =
-  | CheckOutRefusal
-  | { status: "checked-out" };
+  CheckOutRefusal | { status: "checked-out" };
 
 // Stock rule 6: the status change names the status it expects and the version
 // the handout screen showed, which locks the reservation row: a coach's line

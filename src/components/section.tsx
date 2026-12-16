@@ -5,8 +5,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 // with its own heading node passes it as `heading` (an element, so it cannot be
 // empty), which keeps the card from being left without a heading.
 type SectionHeading =
-  | { title: string; heading?: never }
-  | { title?: never; heading: ReactElement };
+  { title: string; heading?: never } | { title?: never; heading: ReactElement };
 
 export function Section({
   title,
