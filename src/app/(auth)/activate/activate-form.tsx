@@ -13,6 +13,7 @@ import { useHydrated } from "@/components/use-hydrated";
 import { authClient } from "@/lib/auth/auth-client";
 import {
   newPasswordSchema,
+  PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from "@/lib/auth/auth-schemas";
 import {
@@ -73,6 +74,7 @@ function PasswordStrengthMeter({ password }: { password: string }) {
         ))}
       </div>
       <p
+        id="password-strength"
         role="status"
         aria-live="polite"
         className="text-sm text-muted-foreground"
@@ -225,7 +227,9 @@ export function ActivateForm({ expiryDays }: { expiryDays: number }) {
           autoComplete="new-password"
           className={authFieldClassName}
           feedback={<PasswordStrengthMeter password={password} />}
-          hint={`Au moins ${PASSWORD_MIN_LENGTH} caractères`}
+          feedbackId="password-strength"
+          maxLength={PASSWORD_MAX_LENGTH}
+          hint={`Au moins ${PASSWORD_MIN_LENGTH} caractères, sans votre nom ni votre adresse e-mail`}
           hintMet={password.length >= PASSWORD_MIN_LENGTH}
           error={state.passwordError}
           onChange={(event) => {

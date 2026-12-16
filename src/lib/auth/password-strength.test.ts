@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  COMMON_PASSWORDS,
   containsAccountInfo,
   hasRepeatedPattern,
   hasSequentialPattern,
@@ -22,12 +23,28 @@ describe("isCommonPassword", () => {
     expect(isCommonPassword(password)).toBe(true);
   });
 
-  test.each(["Hibou-Lanterne-42", "mnpzrtvxwqab2026", "----", "mnpzrtvxwqab"])(
-    "accepts the invented password %j",
-    (password) => {
-      expect(isCommonPassword(password)).toBe(false);
-    },
-  );
+  test.each([
+    "Hibou-Lanterne-42",
+    "mnpzrtvxwqab2026",
+    "----",
+    "mnpzrtvxwqab",
+    "camille2026",
+  ])("accepts the invented password %j", (password) => {
+    expect(isCommonPassword(password)).toBe(false);
+  });
+
+  test("has no duplicate, blank or whitespace entries", () => {
+    expect(new Set(COMMON_PASSWORDS).size).toBe(COMMON_PASSWORDS.length);
+    expect(
+      COMMON_PASSWORDS.every(
+        (word) =>
+          word.length > 0 &&
+          word === word.trim() &&
+          word === word.toLowerCase() &&
+          !/\s/.test(word),
+      ),
+    ).toBe(true);
+  });
 });
 
 describe("hasRepeatedPattern", () => {
@@ -61,12 +78,15 @@ describe("hasSequentialPattern", () => {
     expect(hasSequentialPattern(password)).toBe(true);
   });
 
-  test.each(["mnpzrtvxwqab", "abdc", "abac", "Hibou-Lanterne-42"])(
-    "accepts %j",
-    (password) => {
-      expect(hasSequentialPattern(password)).toBe(false);
-    },
-  );
+  test.each([
+    "mnpzrtvxwqab",
+    "abdc",
+    "abac",
+    "Hibou-Lanterne-42",
+    "my-property-is-mine-2026",
+  ])("accepts %j", (password) => {
+    expect(hasSequentialPattern(password)).toBe(false);
+  });
 });
 
 describe("containsAccountInfo", () => {
@@ -94,6 +114,22 @@ describe("containsAccountInfo", () => {
 
   test("ignores an account with no usable name or email", () => {
     expect(containsAccountInfo("Hibou-Lanterne-42", {})).toBe(false);
+  });
+
+  test.each([
+    [{ name: "Eva Martin" }, "chevalier-royal-blanc-2026"],
+    [{ name: "Roy Martin" }, "chevalier-royal-blanc-2026"],
+    [{ name: "Max Dupont" }, "maximum-clipper-2026"],
+    [{ name: "Roy" }, "chevalier-royal-blanc-2026"],
+  ])(
+    "accepts %j when the short name only appears inside a word: %j",
+    (shortAccount, password) => {
+      expect(containsAccountInfo(password, shortAccount)).toBe(false);
+    },
+  );
+
+  test("refuses a short whole name used as a token", () => {
+    expect(containsAccountInfo("roy-2026-secret", { name: "Roy" })).toBe(true);
   });
 });
 
@@ -138,5 +174,18 @@ describe("scorePassword", () => {
 
   test("uses the given minimum length", () => {
     expect(scorePassword("mnpzrtvxwqab", 13)).toBe(1);
+  });
+
+  test("scores a 10,000-character password 1 without scanning it", () => {
+    let seed = 1;
+    let long = "";
+    for (let index = 0; index < 10_000; index += 1) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      long += String.fromCharCode(97 + (seed % 26));
+    }
+
+    const started = performance.now();
+    expect(scorePassword(long)).toBe(1);
+    expect(performance.now() - started).toBeLessThan(200);
   });
 });

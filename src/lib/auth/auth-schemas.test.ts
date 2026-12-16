@@ -86,6 +86,18 @@ describe("newPasswordSchema", () => {
     ).toBe(true);
   });
 
+  test("accepts ordinary words with short keyboard runs and short names inside them", () => {
+    expect(
+      newPasswordSchema.safeParse("my-property-is-mine-2026").success,
+    ).toBe(true);
+    expect(
+      newPasswordSchemaFor({
+        name: "Eva Martin",
+        email: "eva.martin@example.com",
+      }).safeParse("chevalier-royal-blanc-2026").success,
+    ).toBe(true);
+  });
+
   test("accepts a name and an email without a usable part", () => {
     const result = newPasswordSchemaFor({ name: "Li", email: "" }).safeParse(
       "Hibou-Lanterne-42",

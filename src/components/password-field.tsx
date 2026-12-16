@@ -17,6 +17,7 @@ export function PasswordField({
   hint,
   hintMet = false,
   feedback,
+  feedbackId,
   className,
   ...props
 }: ComponentProps<"input"> & {
@@ -26,11 +27,16 @@ export function PasswordField({
   hint?: string;
   hintMet?: boolean;
   feedback?: ReactNode;
+  feedbackId?: string;
 }) {
   const [visible, setVisible] = useState(false);
   const hintId = `${props.id}-hint`;
   const errorId = `${props.id}-error`;
-  const describedBy = [hint ? hintId : null, error ? errorId : null]
+  const describedBy = [
+    hint ? hintId : null,
+    feedback && feedbackId ? feedbackId : null,
+    error ? errorId : null,
+  ]
     .filter(Boolean)
     .join(" ");
 

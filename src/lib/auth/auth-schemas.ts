@@ -14,11 +14,12 @@ import {
   hasRepeatedPattern,
   hasSequentialPattern,
   isCommonPassword,
+  PASSWORD_MAX_LENGTH,
   type PasswordAccount,
 } from "./password-strength.ts";
 
+export { PASSWORD_MAX_LENGTH };
 export const PASSWORD_MIN_LENGTH = 12;
-export const PASSWORD_MAX_LENGTH = 128;
 
 // ASCII only, so lowercasing here and in the database give the same result.
 export const emailSchema = z

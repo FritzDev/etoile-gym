@@ -168,15 +168,23 @@ test("the form shows the strength meter live and refuses a weak password in Fren
     hasText: "Force du mot de passe",
   });
   const bars = page.locator("[data-slot='password-strength'] > span");
-  const hint = page.getByText("Au moins 12 caractères", { exact: true });
+  const hint = page.locator("#password-hint");
 
   await expect(bars).toHaveCount(4);
   await expect(meter).toContainText("Non renseignée");
-  await expect(hint).toHaveCSS("color", "rgb(71, 96, 122)");
+  await expect(field).toHaveAttribute(
+    "aria-describedby",
+    "password-hint password-strength",
+  );
+  await expect(field).toHaveAttribute("maxlength", "128");
+  await expect(hint).toHaveText(
+    "Au moins 12 caractères, sans votre nom ni votre adresse e-mail",
+  );
+  await expect(hint).toHaveClass(/text-muted-foreground/);
 
   await field.fill("Password2026");
   await expect(meter).toContainText("Faible");
-  await expect(hint).toHaveCSS("color", "rgb(28, 90, 43)");
+  await expect(hint).toHaveClass(/text-status-success-foreground/);
 
   await field.fill("Mnpzrtvxwqab3");
   await expect(meter).toContainText("Très forte");

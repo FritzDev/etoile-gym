@@ -3,6 +3,8 @@
 
 export type PasswordScore = 0 | 1 | 2 | 3 | 4;
 
+export const PASSWORD_MAX_LENGTH = 128;
+
 export type PasswordAccount = {
   name?: string;
   email?: string;
@@ -10,21 +12,21 @@ export type PasswordAccount = {
 
 // A bundled list of the most common passwords, in lowercase ASCII. Substitutions
 // such as @ for a or 0 for o are folded before lookup, so p@ssw0rd is refused.
-const COMMON_PASSWORDS = `
+export const COMMON_PASSWORDS = `
 123456 1234567 12345678 123456789 1234567890 12345 1234 123123 121212
 112233 111111 000000 00000000 654321 666666 888888 999999 159753 147258369
 0123456789 0987654321 102030 1029384756 123321 123456a 123qwe 1q2w3e4r
 1qaz2wsx 1qaz2wsx3edc 1qwerty 654123 778899 987654 987654321 9876543210
 
-password password1 password12 password123 password1234 passw0rd pass word
-passw0rd1 passw0rd123 pass pass123 pass1234 pastpass
+password password1 password12 password123 password1234 passw0rd
+passw0rd1 passw0rd123 pass pass123 pass1234
 motdepasse motdepasse1 motdepasse123 motdepasse2024 motdepasse2025
 motdepasse2026 mdp mdp123 mot2passe
 
 qwerty qwerty1 qwerty12 qwerty123 qwertyuiop qwertyuiopasdfghjkl
 qwertyuiopasdfghjklzxcvbnm qwer1234 qweasd qweasdzxc qwe123 qazwsx qazwsxedc
 azerty azerty1 azerty12 azerty123 azertyuiop azertyuiopqsdfghjklm
-azertyuiopqsdfghjklmwxcvbn azer1234 azer qsdfgh wxcxcvbn
+azertyuiopqsdfghjklmwxcvbn azer1234 azer qsdfgh
 asdfgh asdfghjkl asdfghjk asdf1234 asdfghjklm zxcvbnm zxcvbn zxcvbnm123
 poiuytrewq lkjhgfdsa mnbvcxz
 
@@ -40,10 +42,9 @@ letmein letmein123 iloveyou iloveyou1 iloveyou2 trustno1 sunshine sunshine1
 princess princess1 princess123 monkey monkey1 dragon dragon1 football football1
 baseball baseball1 soccer hockey basketball tennis rugby
 shadow shadow1 superhero batman batman123 superman superman123 spiderman
-starwars pokemon pokemon1 naruto whatever freedom qwerty165
+starwars pokemon pokemon1 naruto whatever freedom
 abc123 abc1234 abcdef abcd1234 abcdefg abcdefgh abcdefghij
-iloveu myspace blink182 jordan jordan23 michael jessica daniel
-charlie oliver thomas robert hunter ranger killer
+iloveu myspace blink182 hunter ranger killer
 secret secret1 secret123 secrets qwertyui
 opensesame open123 access access123
 changeme change123 default default123 temporary temp123
@@ -63,15 +64,13 @@ maison maison123 jardin jardin123 chien chien123 chat chat123
 voiture voiture123 velo velo123 train avion
 musique musique123 danse danse123 cinema lecture
 footballer supporter equipe equipe123 coach coach123
-camille alex noa sacha dominique emma lea leo louis hugo jules
-marie julie claire paul lucie anna anne jean
 
 zaq12wsx xsw23edc cde34rfv vfr45tgb bgt56yhn nhy67ujm mju78ik
 poiuytrewq123 lkjhgfdsa123 mnbvcxzasdf
 qwedsa qwdqwd dddddd ffffff gggggg hhhhhh jjjjjj kkkkkk llllll
 mmmmmm nnnnnn pppppp qqqqqq rrrrrr tttttt uuuuuu vvvvvv wwwwww xxxxxx
 yyyyyy zzzzzz 11111111 222222 333333 444444 555555 777777
-696969 6969 676767 686868 696969 101010 202020 303030 404040
+696969 6969 676767 686868 101010 202020 303030 404040
 505050 707070 808080 909090 12344321 1234554321 123456789a 123456789q
 `
   .trim()
@@ -184,8 +183,8 @@ export function hasRepeatedPattern(password: string) {
   return false;
 }
 
-// Four characters in a row following each other in the alphabet, the digits or
-// a keyboard row, ascending or descending.
+// Four characters in a row following each other in the alphabet or the digits,
+// or six on a keyboard row, ascending or descending.
 export function hasSequentialPattern(password: string) {
   const folded = fold(password);
   let run = 1;
@@ -206,8 +205,8 @@ export function hasSequentialPattern(password: string) {
       step = 0;
     }
   }
-  for (let index = 0; index <= folded.length - 4; index += 1) {
-    const window = folded.slice(index, index + 4);
+  for (let index = 0; index <= folded.length - 6; index += 1) {
+    const window = folded.slice(index, index + 6);
     for (const row of KEYBOARD_ROWS) {
       if (
         row.includes(window) ||
@@ -220,22 +219,35 @@ export function hasSequentialPattern(password: string) {
   return false;
 }
 
+type IdentityNeedle = {
+  value: string;
+  allowSubstring: boolean;
+};
+
 function identityNeedles({ name = "", email = "" }: PasswordAccount) {
-  const needles = new Set<string>();
-  const addWhole = (value: string) => {
+  const needles = new Map<string, IdentityNeedle>();
+  const add = (value: string, minimumLength: number) => {
     const joined = compact(fold(value));
-    if (joined.length >= 3) needles.add(joined);
+    if (joined.length >= minimumLength && !needles.has(joined)) {
+      // Short needles match only a whole token, so a name like Eva does not
+      // refuse « chevalier » by matching the three letters inside a word.
+      needles.set(joined, {
+        value: joined,
+        allowSubstring: joined.length >= 4,
+      });
+    }
   };
+  const addWhole = (value: string) => add(value, 3);
   addWhole(name);
   for (const part of fold(name).split(/[^a-z0-9]+/)) {
-    if (part.length >= 3) needles.add(part);
+    add(part, 4);
   }
   const localPart = email.split("@")[0] ?? "";
   addWhole(localPart);
   for (const part of fold(localPart).split(/[._]+/)) {
-    if (part.length >= 3) needles.add(part);
+    add(part, 4);
   }
-  return [...needles];
+  return [...needles.values()];
 }
 
 export function containsAccountInfo(
@@ -245,7 +257,16 @@ export function containsAccountInfo(
   const needles = identityNeedles(account);
   if (needles.length === 0) return false;
   const forms = [...candidateForms(password)];
-  return needles.some((needle) => forms.some((form) => form.includes(needle)));
+  const tokens = new Set(
+    fold(password)
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean),
+  );
+  return needles.some(({ value, allowSubstring }) =>
+    allowSubstring
+      ? forms.some((form) => form.includes(value))
+      : tokens.has(value),
+  );
 }
 
 function characterClasses(password: string) {
@@ -263,6 +284,8 @@ export function scorePassword(
   minimumLength = 12,
 ): PasswordScore {
   if (password.length === 0) return 0;
+  if (password.length > PASSWORD_MAX_LENGTH) return 1;
+  if (password.length < minimumLength) return 1;
   if (
     isCommonPassword(password) ||
     hasRepeatedPattern(password) ||
@@ -270,7 +293,6 @@ export function scorePassword(
   ) {
     return 1;
   }
-  if (password.length < minimumLength) return 1;
   const classes = characterClasses(password);
   if (password.length >= 20) return 4;
   if (password.length >= 16 && classes >= 2) return 4;
