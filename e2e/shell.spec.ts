@@ -241,6 +241,7 @@ test("the admin's account menu is a drop-down that leads to Gestion", async ({
   await expect(dialog.getByRole("link")).toHaveText([
     "Gestion du club",
     "Mes réservations",
+    "Guide d’utilisation",
   ]);
 
   await dialog.getByRole("link", { name: "Gestion du club" }).click();

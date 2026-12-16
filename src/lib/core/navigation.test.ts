@@ -3,6 +3,7 @@ import {
   accountMenuItemsFor,
   currentManageItem,
   currentNavItem,
+  guideMenuItem,
   isManagePath,
   manageBreadcrumb,
   manageGroups,
@@ -28,6 +29,13 @@ test("gives Gestion to an admin only, as the account menu's first entry", () => 
     { href: "/portal/manage", label: "Gestion du club" },
   ]);
   expect(accountMenuItemsFor("COACH")).toEqual([]);
+});
+
+test("points the account menu's guide entry at the guide page", () => {
+  expect(guideMenuItem).toEqual({
+    href: "/portal/guide",
+    label: "Guide d’utilisation",
+  });
 });
 
 test("names the roles in French", () => {

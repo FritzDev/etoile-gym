@@ -18,6 +18,8 @@
     "test:integration": "vitest run --project integration",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "guide:screenshots": "playwright test --config playwright.guide.config.ts screenshots",
+    "guide:pdf": "playwright test --config playwright.guide.config.ts pdf",
     "postinstall": "prisma generate",
     "prepare": "husky",
     "db:up": "docker compose up -d --wait && sh scripts/mark-local-database.sh",

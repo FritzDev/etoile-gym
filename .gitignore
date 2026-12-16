@@ -43,6 +43,9 @@ playwright-report/
 test-results/
 blob-report/
 
+# The user guide's PDF (pnpm guide:pdf)
+guide-output/
+
 # System and logs
 .DS_Store
 *.log
