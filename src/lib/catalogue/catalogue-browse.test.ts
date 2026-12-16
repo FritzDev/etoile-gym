@@ -52,7 +52,6 @@ describe("parseCatalogueFilters", () => {
       category: null,
       size: null,
       color: null,
-      availability: "all",
     });
     expect(hasActiveFilters(filters)).toBe(false);
   });
@@ -64,18 +63,16 @@ describe("parseCatalogueFilters", () => {
         category: [categoryId("TOP"), categoryId("BOTTOM")],
         size: " 7 ",
         color: [colourId("RED"), colourId("BLUE")],
-        availability: "available",
       }),
     ).toEqual({
       search: "Tutus",
       category: categoryId("TOP"),
       size: "7",
       color: colourId("RED"),
-      availability: "available",
     });
   });
 
-  test("ignores an unknown category, size, colour or availability", () => {
+  test("ignores an unknown category, size or colour, and an old availability value", () => {
     expect(
       parseCatalogueFilters({
         category: "SHOES",
@@ -88,8 +85,15 @@ describe("parseCatalogueFilters", () => {
       category: null,
       size: null,
       color: null,
-      availability: "all",
     });
+    // An old address still carries `availability`: it is ignored without an
+    // error, and never activates a filter (docs/DECISIONS.md, 069).
+    expect(parseCatalogueFilters({ availability: "sold-out" })).toEqual(
+      parseCatalogueFilters({}),
+    );
+    expect(
+      hasActiveFilters(parseCatalogueFilters({ availability: "sold-out" })),
+    ).toBe(false);
   });
 
   test("counts the filters the sheet holds, without the search", () => {
@@ -101,10 +105,9 @@ describe("parseCatalogueFilters", () => {
           category: categoryId("TOP"),
           size: "M",
           color: colourId("RED"),
-          availability: "available",
         }),
       ),
-    ).toBe(4);
+    ).toBe(3);
   });
 
   test("sees an active filter", () => {
@@ -113,7 +116,6 @@ describe("parseCatalogueFilters", () => {
       { category: categoryId("TOP") },
       { size: "M" },
       { color: colourId("RED") },
-      { availability: "sold-out" },
     ]) {
       expect(hasActiveFilters(parseCatalogueFilters(input))).toBe(true);
     }

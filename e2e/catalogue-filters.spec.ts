@@ -22,7 +22,10 @@ async function createModels(accounts: Accounts, token: string) {
     const model = await accounts.client.costumeModel.create({
       data: {
         name: `Filtre ${String(index).padStart(2, "0")} ${token}`,
-        categoryId: startingCategoryIds.TOP,
+        // Two in-stock models are Hauts, one is Bas; the two sold-out models
+        // are Hauts too, so they never count.
+        categoryId:
+          index === 3 ? startingCategoryIds.BOTTOM : startingCategoryIds.TOP,
       },
     });
     await accounts.client.variant.create({
@@ -38,7 +41,7 @@ async function createModels(accounts: Accounts, token: string) {
   }
 }
 
-test("the filter sheet counts its result and discards a closed draft", async ({
+test("the filter sheet counts its result, drops availability and discards a closed draft", async ({
   page,
   accounts,
 }) => {
@@ -50,18 +53,46 @@ test("the filter sheet counts its result and discards a closed draft", async ({
 
   await page.goto(`/portal/catalogue?q=${token}`);
   await expect(
-    main(page).getByText("5 costumes", { exact: true }),
+    main(page).getByText("3 costumes", { exact: true }),
   ).toBeVisible();
+  // An old address that carries `availability` is ignored without an error:
+  // the list and its count are unchanged, with no active filter.
+  await page.goto(`/portal/catalogue?q=${token}&availability=sold-out`);
+  await expect(
+    main(page).getByText("3 costumes", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Filtres", exact: true }),
+  ).toBeVisible();
+  await expect(main(page).getByText("Épuisé", { exact: true })).toHaveCount(0);
+
   const filters = page.getByRole("button", { name: "Filtres", exact: true });
   await expect(filters).toBeVisible();
 
-  // The button names how many costumes the draft would show.
+  // The sheet has no availability control; its button names how many costumes
+  // the draft would show.
   await filters.click();
   await expect(sheet(page)).toBeVisible();
+  await expect(
+    sheet(page).getByText("Disponibilité", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    sheet(page).getByRole("button", { name: "Épuisés", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    sheet(page).getByRole("button", { name: "Disponibles", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    sheet(page).getByRole("button", {
+      name: "Voir les 3 costumes",
+      exact: true,
+    }),
+  ).toBeVisible();
   await sheet(page).getByRole("button", { name: "7 ans", exact: true }).click();
   await sheet(page)
-    .getByRole("button", { name: "Épuisés", exact: true })
+    .getByRole("button", { name: "Toutes les tailles", exact: true })
     .click();
+  await sheet(page).getByRole("button", { name: "Hauts", exact: true }).click();
   await expect(
     sheet(page).getByRole("button", {
       name: "Voir les 2 costumes",
@@ -69,13 +100,37 @@ test("the filter sheet counts its result and discards a closed draft", async ({
     }),
   ).toBeVisible();
 
+  // « Effacer » clears every draft filter, and the count follows.
+  await sheet(page)
+    .getByRole("button", { name: "Effacer", exact: true })
+    .click();
+  await expect(
+    sheet(page).getByRole("button", {
+      name: "Toutes les catégories",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    sheet(page).getByRole("button", {
+      name: "Toutes les tailles",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    sheet(page).getByRole("button", {
+      name: "Voir les 3 costumes",
+      exact: true,
+    }),
+  ).toBeVisible();
+
   // Closing without applying keeps the list and its address, and the next
   // opening starts again from them.
+  await sheet(page).getByRole("button", { name: "7 ans", exact: true }).click();
   await sheet(page).getByRole("button", { name: "Fermer" }).click();
   await expect(sheet(page)).toBeHidden();
   expect(new URL(page.url()).searchParams.get("size")).toBeNull();
   await expect(
-    main(page).getByText("5 costumes", { exact: true }),
+    main(page).getByText("3 costumes", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Filtres", exact: true }),
@@ -85,21 +140,18 @@ test("the filter sheet counts its result and discards a closed draft", async ({
   await expect(
     sheet(page).getByRole("button", { name: "Toutes les tailles" }),
   ).toHaveAttribute("aria-pressed", "true");
-  await expect(
-    sheet(page).getByRole("button", { name: "Toutes", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
 
   // Applying writes the filters in the address, starts again at the first
   // page, and the button now counts them.
   await sheet(page).getByRole("button", { name: "7 ans", exact: true }).click();
   await expect(
     sheet(page).getByRole("button", {
-      name: "Voir les 5 costumes",
+      name: "Voir les 3 costumes",
       exact: true,
     }),
   ).toBeVisible();
   await sheet(page)
-    .getByRole("button", { name: "Voir les 5 costumes", exact: true })
+    .getByRole("button", { name: "Voir les 3 costumes", exact: true })
     .click();
   await expect(sheet(page)).toBeHidden();
   await expect
@@ -109,28 +161,28 @@ test("the filter sheet counts its result and discards a closed draft", async ({
     page.getByRole("button", { name: "Filtres, 1 actif", exact: true }),
   ).toBeVisible();
 
-  // A second filter adds to the first, and both stay in the address.
+  // A second filter adds to the first, and both stay in the address without
+  // any availability parameter. The count is only the matching in-stock ones.
   await page
     .getByRole("button", { name: "Filtres, 1 actif", exact: true })
     .click();
-  await sheet(page)
-    .getByRole("button", { name: "Épuisés", exact: true })
-    .click();
+  await sheet(page).getByRole("button", { name: "Bas", exact: true }).click();
   await expect(
     sheet(page).getByRole("button", {
-      name: "Voir les 2 costumes",
+      name: "Voir le costume",
       exact: true,
     }),
   ).toBeVisible();
   await sheet(page)
-    .getByRole("button", { name: "Voir les 2 costumes", exact: true })
+    .getByRole("button", { name: "Voir le costume", exact: true })
     .click();
   await expect(sheet(page)).toBeHidden();
   await expect
-    .poll(() => new URL(page.url()).searchParams.get("availability"))
-    .toBe("sold-out");
+    .poll(() => new URL(page.url()).searchParams.get("category"))
+    .toBe(startingCategoryIds.BOTTOM);
+  expect(new URL(page.url()).searchParams.get("availability")).toBeNull();
   await expect(
-    main(page).getByText("2 costumes", { exact: true }),
+    main(page).getByText("1 costume", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Filtres, 2 actifs", exact: true }),

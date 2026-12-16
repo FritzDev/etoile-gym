@@ -1,6 +1,6 @@
 // A coach looks for costumes on a phone: photos or placeholders, filters that
-// combine, sizes grouped by type, sold-out and archived models, and stock that
-// is read again on every load.
+// combine, only in-stock models and sizes, sold-out sizes on a direct costume
+// link, archived models, and stock that is read again on every load.
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
@@ -75,7 +75,7 @@ async function createCatalogue(accounts: Accounts, token: string) {
   await variant(summer.id, "ADULT", "ONE_SIZE", 1, 1, {
     sortOrder: 1,
   });
-  await variant(summer.id, "8", "AGE", 4, 4, {
+  await variant(summer.id, "11", "AGE", 4, 4, {
     sortOrder: 2,
     archived: true,
   });
@@ -119,9 +119,9 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await page.getByLabel("Nom du costume").fill(token);
   await page.getByRole("button", { name: "Rechercher", exact: true }).click();
   // Wait for the screen the search brings, not the one the test left: only
-  // this test's four active models carry its token.
+  // this test's two in-stock models carry its token.
   await expect(
-    main(page).getByText("4 costumes", { exact: true }),
+    main(page).getByText("2 costumes", { exact: true }),
   ).toBeVisible();
 
   const summer = cardFor(page, catalogue.summer.name);
@@ -136,33 +136,41 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(summer).toContainText("4 disponibles");
   await expect(summer).toContainText("Rouge");
 
-  // Sold out is visible; archived models are hidden.
-  await expect(winter).toHaveAttribute("data-sold-out", "true");
-  await expect(winter).toContainText("Épuisé");
-  await expect(winter.locator('[data-tone="danger"]')).toHaveText("Épuisé");
+  // Sold-out and archived models are not listed.
+  await expect(dress).toBeVisible();
+  await expect(winter).toHaveCount(0);
+  await expect(pareo).toHaveCount(0);
   await expect(main(page).getByText(catalogue.archived.name)).toHaveCount(0);
+  await expect(main(page).getByText("Épuisé")).toHaveCount(0);
 
   // A coach cannot reach an archived model by changing the address either.
   await page.goto(`/portal/catalogue?q=${token}&state=all`);
   await expect(
-    main(page).getByText("4 costumes", { exact: true }),
+    main(page).getByText("2 costumes", { exact: true }),
   ).toBeVisible();
   await expect(main(page).getByText(catalogue.archived.name)).toHaveCount(0);
   await page.goto(`/portal/catalogue/${catalogue.archived.id}`);
   await expect(
     page.getByRole("heading", { level: 1, name: "Page introuvable" }),
   ).toBeVisible();
-  await page.goto(`/portal/catalogue?q=${token}`);
+  // An old address that still carries `availability` is ignored without an
+  // error: the list opens whole, with no availability control.
+  await page.goto(`/portal/catalogue?q=${token}&availability=sold-out`);
   await expect(
-    main(page).getByText("4 costumes", { exact: true }),
+    main(page).getByText("2 costumes", { exact: true }),
   ).toBeVisible();
+  await expect(winter).toHaveCount(0);
+  await expect(main(page).locator('input[name="availability"]')).toHaveCount(0);
+  await expect(
+    main(page).getByText("Disponibilité", { exact: true }),
+  ).toHaveCount(0);
 
   // A category chip narrows the list without touching the other filters.
-  await chooseCatalogueCategory(page, "Hauts");
-  await expect(winter).toBeVisible();
-  await expect(summer).toHaveCount(0);
-  await chooseCatalogueCategory(page, "all");
+  await chooseCatalogueCategory(page, "Bas");
   await expect(summer).toBeVisible();
+  await expect(dress).toHaveCount(0);
+  await chooseCatalogueCategory(page, "all");
+  await expect(dress).toBeVisible();
 
   // Search ignores case and accents: « ete » finds « été ».
   await page.getByLabel("Nom du costume").fill(`tutus d'ete ${token}`);
@@ -180,51 +188,84 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await page.goto(`/portal/catalogue?q=${token}`);
   await expect(summer).toBeVisible();
 
-  // A size lists only the models that offer it, with that size's availability.
+  // The filter offers only sizes in stock: the pareo's sold-out « TU enfant »
+  // and the summer costume's archived « 11 ans » are not there. The options
+  // cover the whole catalogue, so the archived size is one no other test uses.
+  const filterTrigger = page.getByRole("button", {
+    name: "Filtres",
+    exact: true,
+  });
+  if (await filterTrigger.isVisible()) {
+    await filterTrigger.click();
+    const sheet = page.locator("[data-slot='dialog-content']");
+    await expect(
+      sheet.getByRole("button", { name: "7 ans", exact: true }),
+    ).toBeVisible();
+    await expect(
+      sheet.getByRole("button", { name: "TU enfant", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      sheet.getByRole("button", { name: "11 ans", exact: true }),
+    ).toHaveCount(0);
+    await sheet.getByRole("button", { name: "Fermer" }).click();
+    await expect(sheet).toBeHidden();
+  } else {
+    const sidebar = page
+      .locator("[data-slot='catalogue-filters']")
+      .filter({ visible: true });
+    await expect(
+      sidebar.getByRole("radio", { name: "7 ans", exact: true }),
+    ).toHaveCount(1);
+    await expect(
+      sidebar.getByRole("radio", { name: "TU enfant", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      sidebar.getByRole("radio", { name: "11 ans", exact: true }),
+    ).toHaveCount(0);
+  }
+
+  // A size lists only the models with that size in stock, with that size's
+  // availability.
   await setCatalogueFilters(page, { size: "7 ans" });
   await expect(
-    main(page).getByText("2 costumes", { exact: true }),
+    main(page).getByText("1 costume", { exact: true }),
   ).toBeVisible();
   // The card says the count is that size's, so it cannot look like the total.
   await expect(summer).toContainText("3 disponibles en 7 ans");
-  await expect(winter).toContainText("Épuisé");
+  await expect(winter).toHaveCount(0);
   await expect(dress).toHaveCount(0);
 
-  // Availability is that of the chosen size, and the filters combine.
-  await setCatalogueFilters(page, { availability: "Épuisés" });
-  await expect(winter).toBeVisible();
-  await expect(summer).toHaveCount(0);
-  await setCatalogueFilters(page, { availability: "Disponibles" });
-  await expect(summer).toBeVisible();
-  await expect(winter).toHaveCount(0);
-
-  // The colour filter offers the active models' colours, with their swatch and
-  // their name. A deactivated colour is never offered.
+  // The colour filter offers the in-stock models' colours, with their swatch
+  // and their name. The sold-out pareo's orange is not offered.
   await setCatalogueFilters(page, { color: "Rouge" });
   await expect(summer).toBeVisible();
   await expect(dress).toHaveCount(0);
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("availability"))
+    .toBeNull();
 
   // A colour combines with the size: the model must offer both.
-  await setCatalogueFilters(page, { availability: "Toutes" });
-  await expect(winter).toBeVisible();
   await setCatalogueFilters(page, { size: "Toutes les tailles" });
   await expect(summer).toContainText("4 disponibles en rouge");
   await expect(dress).toHaveCount(0);
 
-  await setCatalogueFilters(page, { color: "Orange" });
-  await expect(pareo).toHaveAttribute("data-sold-out", "true");
-  await expect(pareo).toContainText("Épuisé");
+  // A colour only a sold-out model has is not offered, and an address that
+  // names it is ignored rather than filtered on.
+  await page.goto(
+    `/portal/catalogue?q=${token}&color=${startingColourIds.ORANGE}`,
+  );
+  await expect(summer).toBeVisible();
+  await expect(dress).toBeVisible();
 
   // A colour that no active model has is ignored, not filtered on.
   await page.goto(
     `/portal/catalogue?q=${token}&color=${startingColourIds.MULTICOLOUR}`,
   );
   await expect(summer).toBeVisible();
-  await expect(pareo).toBeVisible();
+  await expect(dress).toBeVisible();
 
   // Back to a combination with no result: the empty state offers a way out.
   await setCatalogueFilters(page, { size: "7 ans" });
-  await setCatalogueFilters(page, { availability: "Disponibles" });
   await chooseCatalogueCategory(page, "Hauts");
   await expect(
     main(page).getByText("Aucun costume ne correspond à ces filtres."),
@@ -244,9 +285,6 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
       "value",
       "",
     );
-    await expect(
-      sidebar.locator('input[name="availability"]:checked'),
-    ).toHaveAttribute("value", "all");
     await expect(
       sidebar.locator('input[name="category"]:checked'),
     ).toHaveAttribute("value", "");
@@ -274,7 +312,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   ).toContainText("1/1");
   // An archived size is not offered.
   await expect(
-    main(page).getByRole("button", { name: "Taille 8 ans" }),
+    main(page).getByRole("button", { name: "Taille 11 ans" }),
   ).toHaveCount(0);
   await expectNoSidewaysScroll(page);
 

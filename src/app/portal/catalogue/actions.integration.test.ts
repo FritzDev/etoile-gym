@@ -55,10 +55,20 @@ function input(cursor = firstCursor, filters = parseCatalogueFilters({})) {
 
 async function createModels(count: number) {
   for (let index = 1; index <= count; index += 1) {
-    await db.costumeModel.create({
+    const model = await db.costumeModel.create({
       data: {
         name: `Costume ${String(index).padStart(2, "0")}`,
         categoryId: startingCategoryIds.TOP,
+      },
+    });
+    await db.variant.create({
+      data: {
+        costumeModelId: model.id,
+        sizeType: "AGE",
+        sizeValue: "7",
+        sortOrder: 0,
+        totalQty: 2,
+        availableQty: 2,
       },
     });
   }
@@ -118,10 +128,6 @@ describe("loadCataloguePage", () => {
     { cursor: "not a cursor", filters: parseCatalogueFilters({}) },
     {
       cursor: firstCursor,
-      filters: { ...parseCatalogueFilters({}), availability: "maybe" },
-    },
-    {
-      cursor: firstCursor,
       filters: { ...parseCatalogueFilters({}), category: "SHOES" },
     },
     {
@@ -175,7 +181,6 @@ describe("countCatalogueResults", () => {
     undefined,
     null,
     {},
-    { filters: { ...parseCatalogueFilters({}), availability: "maybe" } },
     { filters: { ...parseCatalogueFilters({}), search: "x".repeat(101) } },
   ])("refuses an input the browser could invent: %j", async (value) => {
     await signedIn();

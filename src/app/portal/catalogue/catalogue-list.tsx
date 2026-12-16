@@ -1,6 +1,5 @@
 "use client";
 
-import { cn } from "cn";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ModelPhoto } from "@/components/model-photo";
@@ -266,28 +265,22 @@ function ModelCard({
   sizeLabel: string | null;
   colourName: string | null;
 }) {
-  const stock = model.soldOut
-    ? "Épuisé"
-    : availableCountLabel(model.availableQty, sizeLabel, colourName);
+  const stock = availableCountLabel(model.availableQty, sizeLabel, colourName);
 
   return (
     <li>
       <Link
         href={`/portal/catalogue/${model.id}?from=${from}`}
-        data-sold-out={model.soldOut ? "true" : undefined}
         className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card outline-none focus-visible:ring-3 focus-visible:ring-ring/50 hover:border-ring"
       >
         <div className="relative block aspect-[4/3] w-full overflow-hidden bg-secondary">
           <ModelPhoto
             photoKey={model.photoKey}
-            className={cn(
-              "size-full rounded-none",
-              model.soldOut && "opacity-60",
-            )}
+            className="size-full rounded-none"
           />
           <span className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)]">
             <StatusBadge
-              tone={stockTone(model.availableQty, model.soldOut)}
+              tone={stockTone(model.availableQty)}
               className="px-2 py-0.5 text-[11px] leading-5"
             >
               {stock}

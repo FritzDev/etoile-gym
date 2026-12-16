@@ -78,14 +78,11 @@ export type CatalogueListItem = {
   photoKey: string | null;
   // The model's active colour names, in the list's order.
   colours: string[];
-  // The matching variants' availability: those of the chosen size, or every
-  // active variant when no size is selected; a selected colour only requires
-  // the model to have it.
+  // The available quantity of the matching in-stock variants: those of the
+  // chosen size, or every in-stock variant when no size is selected; a
+  // selected colour only requires the model to have it.
   availableQty: number;
-  soldOut: boolean;
 };
-
-export type AvailabilityFilter = "all" | "available" | "sold-out";
 
 export type CatalogueFilters = {
   search: string;
@@ -94,7 +91,6 @@ export type CatalogueFilters = {
   size: string | null;
   // The stable id of a colour row.
   color: string | null;
-  availability: AvailabilityFilter;
 };
 
 export type CatalogueFiltersInput = {
@@ -214,7 +210,6 @@ type ListingRow = {
   // The same expression the order and the cursor use.
   sortKey: string;
   availableQty: number;
-  matchedVariants: number;
 };
 
 // The active colours of a row, read with the row. The list shows them beside
@@ -225,16 +220,6 @@ const listingColours = PrismaModule.sql`COALESCE((
   JOIN "Colour" c ON c."id" = cmc."colourId"
   WHERE cmc."costumeModelId" = m."id" AND c."deactivatedAt" IS NULL
 ), '[]'::json) AS "colours"`;
-
-function availabilityCondition(availability: AvailabilityFilter) {
-  if (availability === "available") {
-    return PrismaModule.sql`COALESCE(SUM(v."availableQty"), 0) > 0`;
-  }
-  if (availability === "sold-out") {
-    return PrismaModule.sql`COUNT(v."id") > 0 AND COALESCE(SUM(v."availableQty"), 0) = 0`;
-  }
-  return null;
-}
 
 function toListItem({
   id,
@@ -247,7 +232,6 @@ function toListItem({
   photoKey,
   colours,
   availableQty,
-  matchedVariants,
 }: ListingRow): CatalogueListItem {
   return {
     id,
@@ -262,7 +246,6 @@ function toListItem({
     photoKey,
     colours,
     availableQty,
-    soldOut: matchedVariants > 0 && availableQty === 0,
   };
 }
 
@@ -272,9 +255,12 @@ function listingConditions(
   filters: CatalogueFilters,
   cursor: PageCursor | null,
 ) {
+  // Sold-out sizes are never read for the list: only active variants with
+  // stock left join a model, so a model with no such variant is not listed.
   const variantConditions: PrismaModule.Sql[] = [
     PrismaModule.sql`v."costumeModelId" = m."id"`,
     PrismaModule.sql`v."archivedAt" IS NULL`,
+    PrismaModule.sql`v."availableQty" > 0`,
   ];
   if (filters.size !== null) {
     variantConditions.push(PrismaModule.sql`v."sizeValue" = ${filters.size}`);
@@ -285,7 +271,7 @@ function listingConditions(
   ];
   if (filters.color !== null) {
     // A colour belongs to the model, whatever its sizes: the model must have
-    // it, and the availability below counts the variants that match the size
+    // it, and the stock counts the in-stock variants that match the size
     // filter, if any (docs/DECISIONS.md, 045).
     conditions.push(
       PrismaModule.sql`EXISTS (
@@ -321,25 +307,7 @@ function listingConditions(
     );
   }
 
-  // A chosen size lists only the models that offer it; a chosen colour only
-  // requires the model to have it, whether or not it still has a size. Without
-  // either, a model without an active variant stays listed, as it always did.
-  const having: PrismaModule.Sql[] = [];
-  if (filters.size !== null) {
-    having.push(PrismaModule.sql`COUNT(v."id") > 0`);
-  }
-  const availability = availabilityCondition(filters.availability);
-  if (availability !== null) {
-    having.push(availability);
-  }
-  return {
-    variantConditions,
-    conditions,
-    havingClause:
-      having.length === 0
-        ? PrismaModule.empty
-        : PrismaModule.sql`HAVING ${PrismaModule.join(having, " AND ")}`,
-  };
+  return { variantConditions, conditions };
 }
 
 // The rows of a page, read by the database in a single query. `take + 1` rows
@@ -350,10 +318,7 @@ async function readListingRows(
   cursor: PageCursor | null,
   take: number,
 ): Promise<ListingRow[]> {
-  const { variantConditions, conditions, havingClause } = listingConditions(
-    filters,
-    cursor,
-  );
+  const { variantConditions, conditions } = listingConditions(filters, cursor);
 
   return client.$queryRaw<ListingRow[]>(PrismaModule.sql`
     SELECT
@@ -367,14 +332,12 @@ async function readListingRows(
       m."photoKey",
       ${listingColours},
       public.catalogue_name_key(m."name") AS "sortKey",
-      COALESCE(SUM(v."availableQty"), 0)::int AS "availableQty",
-      COUNT(v."id")::int AS "matchedVariants"
+      SUM(v."availableQty")::int AS "availableQty"
     FROM "CostumeModel" m
     JOIN "CostumeCategory" c ON c."id" = m."categoryId"
-    LEFT JOIN "Variant" v ON ${PrismaModule.join(variantConditions, " AND ")}
+    JOIN "Variant" v ON ${PrismaModule.join(variantConditions, " AND ")}
     WHERE ${PrismaModule.join(conditions, " AND ")}
     GROUP BY m."id", c."id"
-    ${havingClause}
     ORDER BY public.catalogue_name_key(m."name"), m."id"
     LIMIT ${readLimit(take)}
   `);
@@ -387,19 +350,15 @@ export async function countCatalogueModels(
   client: PrismaClient,
   filters: CatalogueFilters,
 ): Promise<number> {
-  const { variantConditions, conditions, havingClause } = listingConditions(
-    filters,
-    null,
-  );
+  const { variantConditions, conditions } = listingConditions(filters, null);
   const rows = await client.$queryRaw<{ count: number }[]>(PrismaModule.sql`
     SELECT COUNT(*)::int AS "count"
     FROM (
       SELECT m."id"
       FROM "CostumeModel" m
-      LEFT JOIN "Variant" v ON ${PrismaModule.join(variantConditions, " AND ")}
+      JOIN "Variant" v ON ${PrismaModule.join(variantConditions, " AND ")}
       WHERE ${PrismaModule.join(conditions, " AND ")}
       GROUP BY m."id"
-      ${havingClause}
     ) matched
   `);
   return rows[0]?.count ?? 0;
@@ -465,14 +424,24 @@ export async function readCatalogueFilterOptions(
         JOIN "CostumeModel" m ON m."id" = v."costumeModelId"
         WHERE v."archivedAt" IS NULL
           AND m."archivedAt" IS NULL
+          AND v."availableQty" > 0
       `,
     ),
-    // Colours belong to the model: the active ones of the active models are
-    // offered, whether or not the model still has an active size.
+    // Colours belong to the model: the active ones of the models the list can
+    // show, which have at least one active size in stock.
     client.colour.findMany({
       where: {
         deactivatedAt: null,
-        models: { some: { costumeModel: { archivedAt: null } } },
+        models: {
+          some: {
+            costumeModel: {
+              archivedAt: null,
+              variants: {
+                some: { archivedAt: null, availableQty: { gt: 0 } },
+              },
+            },
+          },
+        },
       },
       select: { id: true, name: true, hex: true, sortOrder: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }, { id: "asc" }],
@@ -498,7 +467,6 @@ export function parseCatalogueFilters(
 ): CatalogueFilters {
   const category = categorySchema.safeParse(firstListValue(input.category));
   const color = colorSchema.safeParse(firstListValue(input.color));
-  const availability = firstListValue(input.availability);
   const size = normalizeNameText(firstListValue(input.size) ?? "").slice(0, 10);
 
   return {
@@ -506,10 +474,6 @@ export function parseCatalogueFilters(
     category: category.success ? category.data : null,
     size: size === "" ? null : size,
     color: color.success ? color.data : null,
-    availability:
-      availability === "available" || availability === "sold-out"
-        ? availability
-        : "all",
   };
 }
 

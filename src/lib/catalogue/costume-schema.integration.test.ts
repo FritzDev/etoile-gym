@@ -983,6 +983,10 @@ describe("what the database holds", () => {
         // The join from a model to its active variants, for the list and its
         // size options (pagination migration).
         'Variant ("costumeModelId", "archivedAt")',
+        // Written by hand in the catalogue available-variant migration: the
+        // coach catalogue reads only active variants in stock, for the list,
+        // its size filter and its size options (docs/DECISIONS.md, 069).
+        'Variant ("costumeModelId", "sizeValue") INCLUDE ("sizeType", "availableQty") WHERE (("archivedAt" IS NULL) AND ("availableQty" > 0))',
         'Variant unique ("costumeModelId", "sizeValue")',
         "Variant unique (id)",
         'CostumeModelColour ("colourId")',

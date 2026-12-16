@@ -251,18 +251,12 @@ async function openCatalogueSheet(page: Page) {
 export async function setCatalogueFilters(
   page: Page,
   choices: {
-    availability?: "Toutes" | "Disponibles" | "Épuisés";
     size?: string;
     color?: string;
   },
 ) {
   if (await openCatalogueSheet(page)) {
     const sheet = catalogueFilterSheet(page);
-    if (choices.availability) {
-      await sheet
-        .getByRole("button", { name: choices.availability, exact: true })
-        .click();
-    }
     if (choices.size) {
       await sheet
         .getByRole("button", { name: choices.size, exact: true })
@@ -283,9 +277,6 @@ export async function setCatalogueFilters(
   // A radio is visually hidden under its chip: click the chip's words, which
   // toggles it without a pointer check on a 1 px input.
   const form = page.locator("[data-slot='catalogue-filters']");
-  if (choices.availability) {
-    await form.getByText(choices.availability, { exact: true }).click();
-  }
   if (choices.size) {
     await form.getByText(choices.size, { exact: true }).click();
   }

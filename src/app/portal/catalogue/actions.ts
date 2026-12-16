@@ -20,7 +20,6 @@ const filtersSchema = z.object({
   category: categorySchema.nullable(),
   size: z.string().max(10).nullable(),
   color: colorSchema.nullable(),
-  availability: z.enum(["all", "available", "sold-out"]),
 });
 
 const inputSchema = z.object({
