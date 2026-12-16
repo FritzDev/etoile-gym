@@ -1,11 +1,25 @@
 // Shared by the forms in the browser, Server Actions and scripts run with Node:
 // no server-only code here. Messages are shown to users, so they are in French.
 import { z } from "zod";
+import {
+  passwordCommonMessage,
+  passwordPersonalMessage,
+  passwordRepeatedMessage,
+  passwordSequentialMessage,
+  passwordTooLongMessage,
+  passwordTooShortMessage,
+} from "./messages.ts";
+import {
+  containsAccountInfo,
+  hasRepeatedPattern,
+  hasSequentialPattern,
+  isCommonPassword,
+  PASSWORD_MAX_LENGTH,
+  type PasswordAccount,
+} from "./password-strength.ts";
 
-export const PASSWORD_MIN_LENGTH = 10;
-export const PASSWORD_MAX_LENGTH = 128;
-
-const tooLong = `Le mot de passe doit contenir au plus ${PASSWORD_MAX_LENGTH} caractères.`;
+export { PASSWORD_MAX_LENGTH };
+export const PASSWORD_MIN_LENGTH = 12;
 
 // ASCII only, so lowercasing here and in the database give the same result.
 export const emailSchema = z
@@ -24,20 +38,48 @@ export const nameSchema = z
   .min(1, { error: "Saisissez un nom." })
   .max(100, { error: "Le nom doit contenir au plus 100 caractères." });
 
-// A new password. It is not trimmed: spaces are part of it.
-export const newPasswordSchema = z
-  .string()
-  .min(PASSWORD_MIN_LENGTH, {
-    error: `Le mot de passe doit contenir au moins ${PASSWORD_MIN_LENGTH} caractères.`,
-  })
-  .max(PASSWORD_MAX_LENGTH, { error: tooLong });
+function newPasswordProblem(password: string, account?: PasswordAccount) {
+  if (password.length < PASSWORD_MIN_LENGTH) {
+    return passwordTooShortMessage;
+  }
+  if (password.length > PASSWORD_MAX_LENGTH) {
+    return passwordTooLongMessage;
+  }
+  if (isCommonPassword(password)) {
+    return passwordCommonMessage;
+  }
+  if (hasRepeatedPattern(password)) {
+    return passwordRepeatedMessage;
+  }
+  if (hasSequentialPattern(password)) {
+    return passwordSequentialMessage;
+  }
+  if (account && containsAccountInfo(password, account)) {
+    return passwordPersonalMessage;
+  }
+  return null;
+}
+
+// A new password. It is not trimmed: spaces are part of it. The same rules
+// serve the form and the Server Action; the account's name and email are only
+// known on the server, once the token has been read.
+export function newPasswordSchemaFor(account?: PasswordAccount) {
+  return z.string().superRefine((password, ctx) => {
+    const message = newPasswordProblem(password, account);
+    if (message) {
+      ctx.addIssue({ code: "custom", message });
+    }
+  });
+}
+
+export const newPasswordSchema = newPasswordSchemaFor();
 
 export const signInSchema = z.object({
   email: emailSchema,
   password: z
     .string()
     .min(1, { error: "Saisissez votre mot de passe." })
-    .max(PASSWORD_MAX_LENGTH, { error: tooLong }),
+    .max(PASSWORD_MAX_LENGTH, { error: passwordTooLongMessage }),
 });
 
 // 32 random bytes in base64url.
@@ -47,3 +89,10 @@ export const activationSchema = z.object({
   token: activationTokenSchema,
   password: newPasswordSchema,
 });
+
+export function activationSchemaFor(account: PasswordAccount) {
+  return z.object({
+    token: activationTokenSchema,
+    password: newPasswordSchemaFor(account),
+  });
+}

@@ -222,7 +222,8 @@ one action without a session: the single-use token is the permission.
 
 - Public sign-up is disabled. An admin creates the account with the coach's name and email.
 - Only the authentication library's sign-in and sign-out endpoints are reachable
-  (`docs/DECISIONS.md` → 023). Passwords have 10 to 128 characters.
+  (`docs/DECISIONS.md` → 023). New passwords have 12 to 128 characters and follow the strength
+  rules of decision 070; existing shorter passwords can still sign in.
 - The app then shows a **single-use activation link**, valid for 7 days, which the admin sends by
   any channel (for example WhatsApp). The coach chooses a password on it. No email service is used.
 - A forgotten password uses the same link mechanism. Creating a new link cancels earlier ones. The

@@ -1,6 +1,10 @@
 import { APIError } from "better-auth/api";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { auth, SESSION_DAYS } from "@/lib/auth/auth";
+import {
+  issueActivationLink,
+  setPasswordFromLink,
+} from "@/lib/auth/activation-link";
+import { auth, hashPassword, SESSION_DAYS } from "@/lib/auth/auth";
 import { handleAuthRequest } from "@/lib/auth/auth-route";
 import { db } from "@/lib/core/db";
 import {
@@ -129,6 +133,26 @@ describe("sign-in", () => {
     expect(await db.session.findMany()).toMatchObject([
       { userId: user.id, ipAddress: null, userAgent: null },
     ]);
+  });
+
+  test("keeps signing in a password shorter than today's new password rules", async () => {
+    const email = "old-coach@example.com";
+    const oldPassword = "ancien-mdp";
+    const user = await db.user.create({
+      data: { name: "Camille Exemple", email },
+    });
+    const { url } = await db.$transaction((tx) =>
+      issueActivationLink(tx, { userId: user.id, appUrl }),
+    );
+    await setPasswordFromLink(
+      db,
+      { token: new URL(url).hash.slice(1), password: oldPassword },
+      hashPassword,
+    );
+
+    const response = await sendSignIn(email, oldPassword);
+
+    expect(response.status).toBe(200);
   });
 
   test("ignores the case of the email", async () => {

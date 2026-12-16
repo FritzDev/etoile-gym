@@ -7,6 +7,7 @@ import {
 } from "@/lib/auth/activation-link";
 import { hashPassword } from "@/lib/auth/auth";
 import { handleAuthRequest } from "@/lib/auth/auth-route";
+import { newPasswordSchemaFor } from "@/lib/auth/auth-schemas";
 import { db } from "@/lib/core/db";
 
 // The same as BETTER_AUTH_URL in these tests: see tests/integration/setup.ts.
@@ -73,10 +74,17 @@ export function cookieOf(response: Response) {
 }
 
 export async function createAccount({ role = "COACH" }: { role?: Role } = {}) {
+  const name = "Camille Exemple";
   const email = `${role.toLowerCase()}-${randomUUID()}@example.com`;
-  const password = `test-${randomUUID()}`;
+  // A random UUID can still hold a repeated or sequential run, so keep
+  // drawing one until the activation rules accept it.
+  const schema = newPasswordSchemaFor({ name, email });
+  let password = "";
+  do {
+    password = `test-${randomUUID()}`;
+  } while (!schema.safeParse(password).success);
   const { id } = await db.user.create({
-    data: { name: "Camille Exemple", email, role },
+    data: { name, email, role },
   });
   const { url } = await db.$transaction((tx) =>
     issueActivationLink(tx, { userId: id, appUrl }),
