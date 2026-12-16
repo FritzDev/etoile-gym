@@ -168,6 +168,8 @@ async function createTeam(page: Page, name: string) {
     .click();
   await expect(heading(page, name)).toBeVisible();
   await expect(toast(page, "Équipe créée.").last()).toBeVisible();
+  // The toast covers the phone's floating add button on the list it leaves for.
+  await closeToasts(page);
   // Back to the list, where the caller continues.
   await main(page)
     .getByRole("link", { name: "Retour aux équipes" })
@@ -837,6 +839,8 @@ test("an admin adds a team from its own page and lands on it", async ({
   await submit.click();
   await expect(heading(page, name)).toBeVisible();
   await expect(toast(page, "Équipe créée.").last()).toBeVisible();
+  // The toast covers the phone's floating add button on the list it leaves for.
+  await closeToasts(page);
   // Creating opens the new team, not the list.
   const team = await accounts.client.team.findFirstOrThrow({
     where: { name },
