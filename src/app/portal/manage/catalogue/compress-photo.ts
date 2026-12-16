@@ -13,8 +13,7 @@ function toJpeg(canvas: HTMLCanvasElement, quality: number) {
 }
 
 export type CompressedPhoto =
-  | { status: "ok"; file: File }
-  | { status: "failed" };
+  { status: "ok"; file: File } | { status: "failed" };
 
 export async function compressPhoto(file: File): Promise<CompressedPhoto> {
   let bitmap: ImageBitmap;

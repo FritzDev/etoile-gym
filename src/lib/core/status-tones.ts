@@ -6,11 +6,7 @@ import type { ReservationStatus } from "@/generated/prisma/enums";
 import type { AccountState } from "@/lib/accounts/accounts";
 
 export type StatusTone =
-  | "success"
-  | "danger"
-  | "warning"
-  | "information"
-  | "neutral";
+  "success" | "danger" | "warning" | "information" | "neutral";
 
 // A tone has a pastel background, a dark text colour and a border. The text
 // keeps at least 4.5:1 against its background (docs/DECISIONS.md, 022), which

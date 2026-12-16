@@ -65,8 +65,7 @@ export type DataModel = DataFile["models"][number];
 export type ValidData = z.output<typeof dataFileSchema>;
 
 export type ValidationResult =
-  | { status: "ok"; data: ValidData }
-  | { status: "invalid"; errors: string[] };
+  { status: "ok"; data: ValidData } | { status: "invalid"; errors: string[] };
 
 // Every problem at once, each naming the costume it is about, so one pass over
 // the file can fix them all.

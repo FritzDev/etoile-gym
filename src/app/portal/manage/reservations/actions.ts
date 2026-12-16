@@ -31,11 +31,9 @@ export type Refusal =
   | { status: "failed" };
 
 export type CheckOutReservationActionResult =
-  | Refusal
-  | CheckOutReservationResult;
+  Refusal | CheckOutReservationResult;
 export type CancelAdminReservationActionResult =
-  | Refusal
-  | CancelReservationResult;
+  Refusal | CancelReservationResult;
 export type RecordReturnActionResult = Refusal | RecordReturnResult;
 
 export async function checkOutReservation(

@@ -65,8 +65,7 @@ export type DeactivateResult =
     };
 
 export type ReactivateResult =
-  | Refusal
-  | { status: "not-found" | "not-deactivated" | "reactivated" };
+  Refusal | { status: "not-found" | "not-deactivated" | "reactivated" };
 
 export async function createAccount(
   input: unknown,

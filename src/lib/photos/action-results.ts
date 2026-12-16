@@ -13,5 +13,4 @@ export type UploadPhotoResult =
   | { status: "not-found" };
 
 export type RemovePhotoResult =
-  | PhotoRefusal
-  | { status: "removed" | "not-found" | "no-photo" };
+  PhotoRefusal | { status: "removed" | "not-found" | "no-photo" };

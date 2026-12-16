@@ -37,8 +37,7 @@ export type ConfirmBasketResult =
 // The basket lives on the phone, so the screen must ask for the stock of the
 // lines it holds. Reading never writes: it is safe to call on every load.
 export type BasketAvailabilityResult =
-  | Refusal
-  | { status: "available"; lines: BasketAvailabilityLine[] };
+  Refusal | { status: "available"; lines: BasketAvailabilityLine[] };
 
 export async function confirmBasket(
   input: unknown,
