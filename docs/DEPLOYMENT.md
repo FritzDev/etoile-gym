@@ -88,6 +88,26 @@ activation link once: open it on the production site and set the password. Do no
 terminal that records its output (`docs/DECISIONS.md` → 025). Later admins and coaches are created
 in the app.
 
+### Loading the inventory
+
+Once, after the release that has the « Sans taille » and age range sizes (`docs/DECISIONS.md` → 071 and 072). Extract and
+review the data file first; `pnpm inventory:load` is a dry run against your local database, and
+refuses a data file with a problem. Then, for production, set the database and all five storage
+settings in one terminal, so none reaches a file or the shell history:
+
+```bash
+read -rs "DATABASE_URL?Direct database string: " && export DATABASE_URL
+read -rs "STORAGE_ENDPOINT?Storage endpoint: " && export STORAGE_ENDPOINT
+read -rs "STORAGE_REGION?Storage region: " && export STORAGE_REGION
+read -rs "STORAGE_BUCKET?Bucket: " && export STORAGE_BUCKET
+read -rs "STORAGE_ACCESS_KEY_ID?Key ID: " && export STORAGE_ACCESS_KEY_ID
+read -rs "STORAGE_SECRET_ACCESS_KEY?Secret: " && export STORAGE_SECRET_ACCESS_KEY
+pnpm inventory:load           # dry run: check the database and bucket it names
+pnpm inventory:load --apply   # asks for "yes"
+```
+
+The prompts are zsh's. Close the terminal afterwards. Keep `import/inventory.json`.
+
 ## Releasing
 
 `dev` collects the merged tasks; `main` is what runs in production (`docs/DECISIONS.md` → 054).
@@ -166,6 +186,9 @@ rules.
   empty. No trigger can fill it back, because a costume may carry a category the old enum never had
   (docs/DECISIONS.md → 067). Restore the database branch (above) instead, taken before the release
   wrote anything.
+- « Sans taille » sizes break it too (`docs/DECISIONS.md` → 072): once one is written, for example by
+  loading the inventory, the release before cannot read it. Restore the database branch (above)
+  instead, taken before the first one was written.
 - Beyond the restore window, use the nightly backup on the NAS (`docs/TECHNICAL_PLAN.md` → Hosting
   and operations).
 

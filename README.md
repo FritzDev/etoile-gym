@@ -114,25 +114,27 @@ reset.
 
 ## Commands
 
-| Command                       | What it does                                                                                       |
-| ----------------------------- | -------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                    | Development server on port 3000                                                                    |
-| `pnpm build` / `pnpm start`   | Production build, and serving it                                                                   |
-| `pnpm check` / `pnpm format`  | Biome: check (warnings fail) / apply safe fixes and formatting                                     |
-| `pnpm typecheck`              | Route types, then `tsc`                                                                            |
-| `pnpm test`                   | Unit tests; no database needed                                                                     |
-| `pnpm test:integration`       | Integration tests on a real PostgreSQL and the local storage (`TEST_DATABASE_URL`)                 |
-| `pnpm test:coverage`          | Both, with the coverage thresholds; needs PostgreSQL and the local storage (CI runs this)          |
-| `pnpm test:e2e`               | Playwright: production build, `E2E_PORT`, `E2E_DATABASE_URL`; drops its schema, 3 browsers, serial |
-| `pnpm db:up` / `pnpm db:down` | Start PostgreSQL and the local S3 server / stop them; data is kept                                 |
-| `pnpm storage:up`             | Start the local S3 server on 127.0.0.1:8333 and create the development and test buckets            |
-| `pnpm storage:buckets`        | Create the local buckets again without starting the server                                         |
-| `pnpm db:migrate`             | Create and apply a migration in development (`--name <name>`)                                      |
-| `pnpm db:check`               | Fail when `schema.prisma` and the committed migrations differ (CI runs it)                         |
-| `pnpm db:generate`            | Regenerate the Prisma client; **run it after `db:migrate`** (Prisma 7 does not)                    |
-| `pnpm db:deploy`              | Apply committed migrations                                                                         |
-| `pnpm db:seed`                | Add invented costumes and coaches to the marked local database                                     |
-| `pnpm admin:create`           | Create the first admin and print its activation link; interactive terminal only                    |
+| Command                           | What it does                                                                                       |
+| --------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                        | Development server on port 3000                                                                    |
+| `pnpm build` / `pnpm start`       | Production build, and serving it                                                                   |
+| `pnpm check` / `pnpm format`      | Biome: check (warnings fail) / apply safe fixes and formatting                                     |
+| `pnpm typecheck`                  | Route types, then `tsc`                                                                            |
+| `pnpm test`                       | Unit tests; no database needed                                                                     |
+| `pnpm test:integration`           | Integration tests on a real PostgreSQL and the local storage (`TEST_DATABASE_URL`)                 |
+| `pnpm test:coverage`              | Both, with the coverage thresholds; needs PostgreSQL and the local storage (CI runs this)          |
+| `pnpm test:e2e`                   | Playwright: production build, `E2E_PORT`, `E2E_DATABASE_URL`; drops its schema, 3 browsers, serial |
+| `pnpm db:up` / `pnpm db:down`     | Start PostgreSQL and the local S3 server / stop them; data is kept                                 |
+| `pnpm storage:up`                 | Start the local S3 server on 127.0.0.1:8333 and create the development and test buckets            |
+| `pnpm storage:buckets`            | Create the local buckets again without starting the server                                         |
+| `pnpm db:migrate`                 | Create and apply a migration in development (`--name <name>`)                                      |
+| `pnpm db:check`                   | Fail when `schema.prisma` and the committed migrations differ (CI runs it)                         |
+| `pnpm db:generate`                | Regenerate the Prisma client; **run it after `db:migrate`** (Prisma 7 does not)                    |
+| `pnpm db:deploy`                  | Apply committed migrations                                                                         |
+| `pnpm db:seed`                    | Add invented costumes and coaches to the marked local database                                     |
+| `pnpm inventory:extract <pdf>...` | Turn the inventory PDFs into a data file and photos in `import/` (Mac only)                        |
+| `pnpm inventory:load`             | Dry run of loading that file; `--apply` writes (`docs/DEPLOYMENT.md`)                              |
+| `pnpm admin:create`               | Create the first admin and print its activation link; interactive terminal only                    |
 
 `dev`, `build`, `start`, `typecheck` and `test:e2e` need a valid environment, so they need `.env` (or
 the variables themselves).

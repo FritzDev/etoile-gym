@@ -233,6 +233,8 @@ describe("a variant size comes from the fixed list of its type", () => {
     ["ONE_SIZE", "ADULT "],
     ["CUSTOM", "SUR_MESURE"],
     ["CUSTOM", "7"],
+    ["NONE", "CUSTOM"],
+    ["AGE", "9-11"],
   ] as const)("%s with %j is refused", async (sizeType, sizeValue) => {
     const model = await createCostumeModel(db);
 

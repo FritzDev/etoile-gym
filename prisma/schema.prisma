@@ -158,6 +158,7 @@ enum SizeType {
   NUMBER
   ONE_SIZE
   CUSTOM
+  NONE
 }
 
 // The colours (« Couleurs ») a costume model can have. Admins keep the list and
