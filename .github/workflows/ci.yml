@@ -134,7 +134,7 @@ jobs:
           docker run -d --name storage \
             -p 127.0.0.1:8333:8333 \
             -v "$GITHUB_WORKSPACE/docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro" \
-            chrislusf/seaweedfs:4.54@sha256:4b42c212543a0acd4c0e675215ecdcaf62a186ef98def76c7e12701871222d15 \
+            chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f \
             server -s3 -s3.config=/etc/seaweedfs/s3.json -dir=/data
           for _ in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8333/status >/dev/null; then exit 0; fi
