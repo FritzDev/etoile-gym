@@ -49,8 +49,8 @@ was handed out or what came back.
 ### Sizes and colours
 
 Sizes are a fixed list per size type (`docs/DECISIONS.md` → 035). `AGE` holds whole years from 2
-to 16 (« 7 ans »), `LETTER` XS to 3XL, `NUMBER` the even numbers from 32 to 50, `ONE_SIZE` two values,
-adult and child (« TU adulte », « TU enfant »), and `CUSTOM` one value (« Sur mesure »). Every
+to 16 (« 7 ans ») and a few ranges (« 10-12 ans », 072), `LETTER` XS to 3XL, `NUMBER` the even numbers from 32 to 50, `ONE_SIZE` two values,
+adult and child (« TU adulte », « TU enfant »), `CUSTOM` one value (« Sur mesure ») and `NONE` one value (« Sans taille »). Every
 variant has a size: there is no colour type. A variant stores its `sizeValue`, its `sizeType` and a
 `sortOrder`; the French label is derived by `src/lib/catalogue/sizes.ts`, never stored. A size value
 is unique per model. The forms pick the type, then a value of that type's list; changing the type

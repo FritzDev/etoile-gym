@@ -122,6 +122,7 @@ export const sizeTypeOrder: readonly SizeType[] = [
   "NUMBER",
   "ONE_SIZE",
   "CUSTOM",
+  "NONE",
 ];
 
 const modelSelect = {
