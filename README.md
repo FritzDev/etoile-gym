@@ -12,28 +12,28 @@ catalogue, accounts and loans. The public showroom comes later, in the same app.
 ## Status
 
 Under active development. Work is merged into `dev`; releases into `main` deploy to production on Vercel and Neon (`docs/DEPLOYMENT.md`). Sign-in, account management, the costume catalogue
-(admin and coach views), the booking window, the reservation engine, teams and their coaches, the
+(admin and coach views, with photos), the booking window, the reservation engine, teams and their coaches, the
 colour list admins keep, the basket and confirmation screens, the coach's own reservations with
 cancellation and line removal, the admin handout with checkout, cancellation and return recording,
-and the development seed are in place. Photos and the public showroom are still to come. GitHub issues track the work.
+and the development seed are in place. The public showroom is still to come. GitHub issues track the work.
 
 ## Stack
 
-| Layer           | Version                                                    |
-| --------------- | ---------------------------------------------------------- |
-| Runtime         | Node.js 26 (the version in `.nvmrc`)                       |
-| Package manager | pnpm (the `packageManager` field of `package.json`)        |
-| Framework       | Next.js 16 (App Router), React 19                          |
-| Language        | TypeScript 7, strict mode                                  |
-| Database        | PostgreSQL 18 (Docker Compose locally, Neon in production) |
-| ORM             | Prisma 7                                                   |
-| Authentication  | Better Auth, email and password                            |
-| UI              | Tailwind CSS 4, shadcn/ui                                  |
-| Validation      | Zod 4                                                      |
-| Tests           | Vitest, Playwright                                         |
-| Lint and format | Biome 2                                                    |
-| Photo storage   | Neon Object Storage, S3 API (planned)                      |
-| Hosting         | Vercel, for a trial year                                   |
+| Layer           | Version                                                      |
+| --------------- | ------------------------------------------------------------ |
+| Runtime         | Node.js 26 (the version in `.nvmrc`)                         |
+| Package manager | pnpm (the `packageManager` field of `package.json`)          |
+| Framework       | Next.js 16 (App Router), React 19                            |
+| Language        | TypeScript 7, strict mode                                    |
+| Database        | PostgreSQL 18 (Docker Compose locally, Neon in production)   |
+| ORM             | Prisma 7                                                     |
+| Authentication  | Better Auth, email and password                              |
+| UI              | Tailwind CSS 4, shadcn/ui                                    |
+| Validation      | Zod 4                                                        |
+| Tests           | Vitest, Playwright                                           |
+| Lint and format | Biome 2                                                      |
+| Photo storage   | S3 API: Neon Object Storage in production, SeaweedFS locally |
+| Hosting         | Vercel, for a trial year                                     |
 
 Exact versions are in `package.json` and its lockfile.
 
@@ -72,7 +72,7 @@ The full rules, including how to report a committed secret, are in
 
 - **Node.js 26**, the version in `.nvmrc` (`nvm use`, `fnm use`, or equivalent).
 - **pnpm**, the version pinned in `package.json`. `corepack enable` installs it.
-- **Docker** with Compose, for the local PostgreSQL.
+- **Docker** with Compose, for the local PostgreSQL and the local S3-compatible storage.
 - **gitleaks 8.30.1** for the commit hook (`brew install gitleaks` on macOS).
 - Playwright browsers, only for the end-to-end tests.
 
@@ -89,6 +89,7 @@ cp .env.example .env     # then choose your own local values
 openssl rand -base64 32  # put the result in BETTER_AUTH_SECRET in .env
 
 pnpm db:up               # PostgreSQL 18 on 127.0.0.1:5433
+pnpm storage:up          # local S3 on 127.0.0.1:8333, then creates both buckets
 pnpm db:deploy           # apply the migrations
 pnpm db:seed             # optional: invented costumes and coaches
 
@@ -113,30 +114,41 @@ reset.
 
 ## Commands
 
-| Command                       | What it does                                                                    |
-| ----------------------------- | ------------------------------------------------------------------------------- |
-| `pnpm dev`                    | Development server on port 3000                                                 |
-| `pnpm build` / `pnpm start`   | Production build, and serving it                                                |
-| `pnpm check` / `pnpm format`  | Biome: check (warnings fail) / apply safe fixes and formatting                  |
-| `pnpm typecheck`              | Route types, then `tsc`                                                         |
-| `pnpm test`                   | Unit tests; no database needed                                                  |
-| `pnpm test:integration`       | Integration tests on a real PostgreSQL (`TEST_DATABASE_URL`)                    |
-| `pnpm test:coverage`          | Both, with the coverage thresholds; needs PostgreSQL (CI runs this)             |
-| `pnpm test:e2e`               | Playwright: production build, port 3100, `E2E_DATABASE_URL`; 3 browsers, serial |
-| `pnpm db:up` / `pnpm db:down` | Start PostgreSQL and mark it as the local one / stop it; data is kept           |
-| `pnpm db:migrate`             | Create and apply a migration in development (`--name <name>`)                   |
-| `pnpm db:check`               | Fail when `schema.prisma` and the committed migrations differ (CI runs it)      |
-| `pnpm db:generate`            | Regenerate the Prisma client; **run it after `db:migrate`** (Prisma 7 does not) |
-| `pnpm db:deploy`              | Apply committed migrations                                                      |
-| `pnpm db:seed`                | Add invented costumes and coaches to the marked local database                  |
-| `pnpm admin:create`           | Create the first admin and print its activation link; interactive terminal only |
+| Command                       | What it does                                                                                       |
+| ----------------------------- | -------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                    | Development server on port 3000                                                                    |
+| `pnpm build` / `pnpm start`   | Production build, and serving it                                                                   |
+| `pnpm check` / `pnpm format`  | Biome: check (warnings fail) / apply safe fixes and formatting                                     |
+| `pnpm typecheck`              | Route types, then `tsc`                                                                            |
+| `pnpm test`                   | Unit tests; no database needed                                                                     |
+| `pnpm test:integration`       | Integration tests on a real PostgreSQL and the local storage (`TEST_DATABASE_URL`)                 |
+| `pnpm test:coverage`          | Both, with the coverage thresholds; needs PostgreSQL and the local storage (CI runs this)          |
+| `pnpm test:e2e`               | Playwright: production build, `E2E_PORT`, `E2E_DATABASE_URL`; drops its schema, 3 browsers, serial |
+| `pnpm db:up` / `pnpm db:down` | Start PostgreSQL and the local S3 server / stop them; data is kept                                 |
+| `pnpm storage:up`             | Start the local S3 server on 127.0.0.1:8333 and create the development and test buckets            |
+| `pnpm storage:buckets`        | Create the local buckets again without starting the server                                         |
+| `pnpm db:migrate`             | Create and apply a migration in development (`--name <name>`)                                      |
+| `pnpm db:check`               | Fail when `schema.prisma` and the committed migrations differ (CI runs it)                         |
+| `pnpm db:generate`            | Regenerate the Prisma client; **run it after `db:migrate`** (Prisma 7 does not)                    |
+| `pnpm db:deploy`              | Apply committed migrations                                                                         |
+| `pnpm db:seed`                | Add invented costumes and coaches to the marked local database                                     |
+| `pnpm admin:create`           | Create the first admin and print its activation link; interactive terminal only                    |
 
 `dev`, `build`, `start`, `typecheck` and `test:e2e` need a valid environment, so they need `.env` (or
 the variables themselves).
 
 The pre-commit hook scans staged changes with gitleaks, then runs Biome on exactly what will be
 committed. CI (`.github/workflows/ci.yml`) scans the whole history, then runs the same checks, the
-migration check, the tests with coverage, a production build and the end-to-end tests.
+migration check, the tests with coverage, a production build and the end-to-end tests in four
+Playwright shards, behind the required check `Build and end-to-end tests`.
+
+Dependabot (`.github/dependabot.yml`) updates npm, GitHub Actions and the images in `compose.yaml`
+(PostgreSQL and SeaweedFS). Images named directly in a workflow — the gitleaks digest in the secret
+scan, the PostgreSQL service images and the SeaweedFS container — are not visible to Dependabot and
+are bumped by hand: change the gitleaks digest together with the version noted above and in the
+comment in `ci.yml`; keep the PostgreSQL and SeaweedFS pins in
+`ci.yml` equal to `compose.yaml`. A unit test (`src/lib/core/container-images.test.ts`) fails when
+either pin drifts.
 
 ## Working in a Git worktree
 
@@ -151,7 +163,14 @@ Every worktree shares one local PostgreSQL database, so the first checkout sets 
   ```
 
 - The test databases and the migration check's shadow database are shared too, so run database tests
-  and `pnpm db:check` in one worktree at a time.
+  and `pnpm db:check` in one worktree at a time. `pnpm test:e2e` drops and recreates the `public`
+  schema of the e2e database at every run, so anything kept there is lost and two e2e runs must not
+  overlap. To run two suites at once, give each worktree its own port and database: set `E2E_PORT`
+  (3100 by default, never `pnpm dev`'s 3000) and point `E2E_DATABASE_URL` at a database whose name
+  ends in `_e2e`, such as `etoile_gym_144_e2e`. The first run creates that database.
+- The local S3 server and its development and test buckets are shared as well. Uploaded objects
+  use a new random key per photo, and tests remove what they store, but keep the one-run-at-a-time
+  rule.
 - A worktree can arrive with `node_modules` already copied in, and `pnpm install` then skips its
   install scripts. If `.husky/_` or `src/generated/prisma` is missing, run `pnpm run prepare` and
   `pnpm run postinstall`.

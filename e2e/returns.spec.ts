@@ -5,17 +5,24 @@
 // (docs/TECHNICAL_PLAN.md, "Stock rules"; docs/DECISIONS.md, 010 and 028).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import {
   type Accounts,
+  addCostumeToBasket,
   closeToasts,
   expect,
   expectNoSidewaysScroll,
+  manageSectionLink,
+  openManage,
+  reservationsLink,
   signIn,
+  signOut,
   test,
   toast,
 } from "./support/test.ts";
 
 const main = (page: Page) => page.getByRole("main");
+const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
 async function openBookingWindow(accounts: Accounts) {
   const now = Date.now();
@@ -34,11 +41,6 @@ async function openBookingWindow(accounts: Accounts) {
   });
 }
 
-async function signOut(page: Page) {
-  await page.getByRole("button", { name: "Se déconnecter" }).click();
-  await expect(page).toHaveURL("/sign-in");
-}
-
 test("a booked, checked-out reservation is returned with one piece missing", async ({
   page,
   accounts,
@@ -52,7 +54,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   // end-to-end test reads from the shared database
   // (docs/lessons-learned.md, L21).
   const model = await accounts.client.costumeModel.create({
-    data: { name: modelName, category: "BOTTOM" },
+    data: { name: modelName, categoryId: startingCategoryIds.BOTTOM },
   });
   const variant = await accounts.client.variant.create({
     data: {
@@ -70,29 +72,29 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
     where: { id: coach.id },
     data: { name: coachName },
   });
-  const team = await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
+  await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
   const admin = await accounts.newUser({ role: "ADMIN" });
 
   // Booking, through the basket as a coach does it.
   await signIn(page, { ...coach, name: coachName });
   await page.goto(`/portal/catalogue/${model.id}`);
-  const row = main(page).getByRole("listitem").filter({ hasText: sizeLabel });
-  await row.getByLabel("Quantité").fill("2");
-  await row
-    .getByRole("button", { name: `Ajouter ${sizeLabel} au panier` })
-    .click();
+  await addCostumeToBasket(page, sizeLabel, 2);
   await expect(
     toast(page, `Ajouté au panier : ${sizeLabel} × 2.`).last(),
   ).toBeVisible();
-  await page
-    .getByRole("navigation", { name: "Menu principal" })
-    .getByRole("link", { name: "Panier" })
-    .click();
+  await page.getByRole("link", { name: "Voir le panier" }).click();
   await expect(
     main(page).getByRole("heading", { level: 1, name: "Panier" }),
   ).toBeVisible();
-  await page.getByLabel("Équipe", { exact: true }).selectOption(team.id);
-  await page.getByRole("button", { name: "Confirmer le panier" }).click();
+  const teamRadio = main(page).getByRole("radio", {
+    name: teamName,
+    exact: true,
+  });
+  // The radio is sr-only: the coach taps the chip around it, so click the
+  // label rather than the clipped input.
+  await teamRadio.locator("xpath=ancestor::label[1]").click();
+  await expect(teamRadio).toBeChecked();
+  await page.getByRole("button", { name: "Confirmer la réservation" }).click();
   await expect(main(page).locator('[data-result="booked"]')).toBeVisible();
   const reservation = await accounts.client.reservation.findFirstOrThrow({
     where: { teamName, coachId: coach.id },
@@ -102,22 +104,28 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
 
   // The handout: the admin finds the team and checks the reservation out.
   await signIn(page, admin);
-  const menu = page.getByRole("navigation", { name: "Menu principal" });
-  await menu.getByRole("link", { name: "Gestion" }).click();
-  await main(page).getByRole("link", { name: "Réservations" }).click();
-  await page.getByLabel("Rechercher").fill(teamName);
+  await openManage(page);
+  await manageSectionLink(page, "Réservations").click();
+  await page.getByPlaceholder("Coach, équipe ou costume").fill(teamName);
   await page.getByRole("button", { name: "Rechercher" }).click();
-  await main(page).getByRole("link", { name: teamName }).click();
+  await main(page).getByRole("link", { name: teamName, exact: true }).click();
   await expect(
     main(page).getByRole("heading", { level: 1, name: teamName }),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
   await page.getByRole("button", { name: "Marquer sorti" }).click();
-  await page.getByRole("button", { name: "Confirmer" }).click();
+  await dialog(page).getByRole("button", { name: "Marquer sorti" }).click();
   await expect(toast(page, "Réservation marquée sortie.").last()).toBeVisible();
   await expect(page.getByText(`par ${admin.name}`)).toBeVisible();
   // The stack (this toast and the ones before it) covers the buttons below.
   await closeToasts(page);
+  // The next action is the only main button: the return replaces the checkout.
+  await expect(
+    main(page).getByRole("button", { name: "Marquer sorti" }),
+  ).toHaveCount(0);
+  await expect(
+    main(page).getByRole("button", { name: "Enregistrer le retour" }),
+  ).toBeVisible();
 
   // The return form shows every line, entered as all came back.
   const answer = main(page).locator("[data-return-line]");
@@ -128,6 +136,16 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   // A cleared field is no answer: an empty value cannot be recorded as
   // "nothing came back". The form stays up and nothing is asked yet.
   await answerInput.fill("");
+  // The line is unanswered, not fully missing: the summary asks for a
+  // quantity and the line shows no missing count.
+  await expect(
+    page
+      .getByText("Indiquez pour chaque ligne le nombre de pièces rendues.", {
+        exact: true,
+      })
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await expect(answer.getByText(/manquant/)).toHaveCount(0);
   await page.getByRole("button", { name: "Enregistrer le retour" }).click();
   await expect(
     toast(
@@ -142,14 +160,17 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   await answerInput.fill("1");
   await page.getByRole("button", { name: "Enregistrer le retour" }).click();
 
-  // One piece did not come back. The summary names it; dismissing the
-  // question changes nothing.
+  // One piece did not come back. The confirmation says how many lines go to
+  // « Manquant ou abîmé » and names them; dismissing it changes nothing.
   await expect(
     page.getByText(
-      `Manquant ou abîmé dans « ${teamName} » : ${modelName} — taille ${sizeLabel} : 1 sur 2.`,
+      new RegExp(
+        `1 ligne sur 1 passe en « Manquant ou abîmé » \\(1 pièce\\). ${modelName} — taille ${sizeLabel} : 1 sur 2\\.`,
+      ),
     ),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Annuler" }).click();
+  await dialog(page).getByRole("button", { name: "Annuler" }).click();
+  await expect(dialog(page)).toBeHidden();
   await expect(answerInput).toBeVisible();
   expect(
     (
@@ -173,11 +194,41 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
     ).totalQty,
   ).toBe(6);
 
+  // Every piece back resets the answer and says so before anything is sent.
+  await answerInput.fill("1");
+  await page.getByRole("button", { name: "Tout est revenu" }).click();
+  await expect(answerInput).toHaveValue("2");
+  await expect(
+    page
+      .getByText("Tout est revenu. La réservation sera fermée.")
+      .filter({ visible: true }),
+  ).toBeVisible();
+
+  // A failure closes the question too, so the toast is not left inert under
+  // the open modal and can be closed.
+  const returnRoute = "**/portal/manage/reservations/*";
+  await page.route(returnRoute, (route) =>
+    route.request().method() === "POST" ? route.abort() : route.continue(),
+  );
+  await answerInput.fill("1");
+  await page.getByRole("button", { name: "Enregistrer le retour" }).click();
+  await dialog(page)
+    .getByRole("button", { name: "Enregistrer le retour" })
+    .click();
+  await expect(dialog(page)).toBeHidden();
+  await expect(
+    toast(page, "L’opération a échoué. Réessayez.").last(),
+  ).toBeVisible();
+  await closeToasts(page);
+  await page.unroute(returnRoute);
+
   // Confirmed, the return closes the reservation and the missing piece
   // leaves the stock.
   await answerInput.fill("1");
   await page.getByRole("button", { name: "Enregistrer le retour" }).click();
-  await page.getByRole("button", { name: "Confirmer" }).click();
+  await dialog(page)
+    .getByRole("button", { name: "Enregistrer le retour" })
+    .click();
   await expect(
     toast(page, "Retour enregistré. 1 pièce retirée du stock.").last(),
   ).toBeVisible();
@@ -206,6 +257,8 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
     "data-status",
     "RETURNED",
   );
+  // The trail is finished: no step is the next one any more.
+  await expect(main(page).locator('[aria-current="step"]')).toHaveCount(0);
   await expect(
     main(page).locator("[data-tone]").filter({ visible: true }).first(),
   ).toHaveAttribute("data-tone", "success");
@@ -215,16 +268,15 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
     page.getByText(new RegExp(`Rendue le .* par ${admin.name}\\.`)),
   ).toBeVisible();
   await expect(
-    main(page).getByText("Rendues : 1 · manquant ou abîmé : 1"),
+    main(page).getByText("Rendues : 1 · Manquant ou abîmé : 1"),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
 
   // The losses list names what did not come back. It may hold other tests'
   // losses too: every project of the run shares one database
   // (docs/lessons-learned.md, L21), so the token tells them apart.
-  await main(page).getByRole("link", { name: "Réservations" }).click();
-  await menu.getByRole("link", { name: "Gestion" }).click();
-  await main(page).getByRole("link", { name: "Manquants ou abîmés" }).click();
+  await openManage(page);
+  await manageSectionLink(page, "Manquants ou abîmés").click();
   await expect(
     main(page).getByRole("heading", { level: 1, name: "Manquants ou abîmés" }),
   ).toBeVisible();
@@ -238,27 +290,74 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
     .filter({ visible: true })
     .click();
   const loss = main(page)
-    .locator("[data-loss]")
-    .filter({ hasText: `${modelName} — taille ${sizeLabel}` });
+    .locator("[data-loss-group]")
+    .filter({ hasText: modelName });
   await expect(loss).toHaveCount(1);
-  await expect(loss).toContainText(`${modelName} — taille ${sizeLabel}`);
-  await expect(loss).toContainText(`« ${teamName} »`);
-  await expect(loss).toContainText(`coach ${coachName}`);
-  await expect(loss).toContainText(`par ${admin.name}`);
-  await expect(loss.locator('[data-tone="danger"]')).toHaveText(
+  await expect(loss).toContainText(modelName);
+  await expect(loss).toContainText(`Taille ${sizeLabel}`);
+  const lossLine = loss.locator("[data-loss]");
+  await expect(lossLine).toHaveCount(1);
+  await expect(lossLine).toContainText(teamName);
+  await expect(lossLine).toContainText(`taille ${sizeLabel}`);
+  await expect(lossLine).toContainText("1 pièce manquante");
+  await expect(lossLine).toContainText(`par ${admin.name}`);
+  await expect(loss.locator('[data-tone="danger"]')).toContainText(
     "Manquant ou abîmé",
   );
   await expectNoSidewaysScroll(page);
 
+  // A computer can read the same lines by team; a phone keeps the cards.
+  const byTeam = page.getByRole("button", { name: "Par équipe" });
+  if (await byTeam.isVisible()) {
+    await byTeam.click();
+    const teamRow = main(page)
+      .locator("[data-loss-team]")
+      .filter({ hasText: teamName });
+    await expect(teamRow).toHaveCount(1);
+    await expect(teamRow).toContainText(`${modelName} · ${sizeLabel} (1)`);
+    await expect(teamRow.locator('[data-tone="danger"]')).toContainText(
+      "Manquant ou abîmé",
+    );
+    await expectNoSidewaysScroll(page);
+
+    // A search re-renders the lines, not the reading chosen above.
+    await main(page)
+      .getByRole("button", { name: "Rechercher" })
+      .filter({ visible: true })
+      .click();
+    await expect(byTeam).toHaveAttribute("aria-pressed", "true");
+    await expect(teamRow).toHaveCount(1);
+
+    // Below 1024 px the switch is gone, so the cards by costume come back:
+    // the phone never shows by-team rows without a way out of them.
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 740 });
+    await expect(teamRow).toBeHidden();
+    await expect(loss).toBeVisible();
+    if (viewport) {
+      await page.setViewportSize(viewport);
+    }
+  }
+
   // The coach sees the same history on their own reservations.
   await signOut(page);
   await signIn(page, { ...coach, name: coachName });
-  await menu.getByRole("link", { name: "Réservations" }).click();
+  await reservationsLink(page).click();
+  // A returned reservation is history: the list keeps it on its « Terminées »
+  // tab, not on the one it opens (docs/design/redesign/README.md, My
+  // reservations).
+  await page.getByRole("link", { name: /^Terminées,/ }).click();
   const card = main(page).locator(`[data-reservation="${reservation.id}"]`);
   await expect(card).toHaveAttribute("data-status", "RETURNED");
-  await expect(card).toContainText(/, rendue le/);
+  await expect(card).toContainText("Rendue le");
+  await expect(card).toContainText("2 pièces");
+  // A phone's card holds the lines; a computer shows them in the detail panel
+  // beside the list, so read whichever one this screen shows
+  // (docs/lessons-learned.md, L6).
   await expect(
-    card.getByText("2 pièces, rendues : 1, manquantes ou abîmées : 1"),
+    main(page)
+      .getByText("Rendues : 1 · Manquantes ou abîmées : 1")
+      .filter({ visible: true }),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
 });

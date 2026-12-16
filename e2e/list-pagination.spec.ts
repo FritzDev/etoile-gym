@@ -62,7 +62,7 @@ test("the accounts list loads pages, keeps its filters and comes back", async ({
   ).toBeVisible();
 
   // The detail's own back link keeps the filters and the loaded pages.
-  await main(page).getByRole("link", { name: "Comptes" }).click();
+  await main(page).getByRole("link", { name: "Retour aux comptes" }).click();
   await expect(
     main(page)
       .getByPlaceholder("Nom ou adresse e-mail")
@@ -118,7 +118,12 @@ test("the admin reservations list loads pages and comes back", async ({
   const last = reservations().filter({
     hasText: `Pagination réservation 25 ${token}`,
   });
-  await last.click();
+  await last
+    .getByRole("link", {
+      name: `Pagination réservation 25 ${token}`,
+      exact: true,
+    })
+    .click();
   await expect(
     page.getByRole("heading", {
       level: 1,
@@ -126,7 +131,9 @@ test("the admin reservations list loads pages and comes back", async ({
     }),
   ).toBeVisible();
 
-  await main(page).getByRole("link", { name: "Réservations" }).click();
+  await main(page)
+    .getByRole("link", { name: "Retour aux réservations" })
+    .click();
   await expect(
     main(page)
       .getByPlaceholder("Coach, équipe ou costume")

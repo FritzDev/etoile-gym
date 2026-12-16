@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Page introuvable desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0b4c66;text-decoration:none}a:hover{color:#032038}
+</style>
+</helmet>
+<div style="min-height: 860px; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-direction: column">
+  <dc-import name="CoachTopBar" active="home" hint-size="100%,72px"></dc-import>
+  <main style="flex: 1; display: flex; align-items: center; justify-content: center; padding: 48px 24px">
+    <div style="max-width: 520px; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center">
+      <span style="font-size: 96px; font-weight: 700; color: #0b4c66; letter-spacing: -0.03em; line-height: 1">404</span>
+      <h1 style="margin: 0; font-size: 28px; font-weight: 700">Cette page n’existe pas</h1>
+      <p style="margin: 0; font-size: 16px; color: #47607a; line-height: 1.5">Le lien est peut-être ancien, ou le costume a été archivé. Si vous pensez que c’est une erreur, prévenez un gestionnaire.</p>
+      <div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 8px">
+        <a href="HomeDesktop.dc.html" style="height: 50px; padding: 0 22px; border-radius: 12px; background: #032038; color: #ffffff; font-size: 15px; font-weight: 600; display: flex; align-items: center">Retour à l’accueil</a>
+        <a href="CatalogueDesktop.dc.html" style="height: 50px; padding: 0 22px; border-radius: 12px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font-size: 15px; font-weight: 600; display: flex; align-items: center">Voir le catalogue</a>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

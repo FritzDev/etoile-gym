@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Panier sans équipe</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-direction: column; overflow: hidden">
+  <header style="padding: 20px 20px 8px">
+    <h1 style="margin: 0; font-size: 22px; font-weight: 700">Panier</h1>
+  </header>
+  <main style="flex: 1; overflow: hidden; padding: 12px 20px 0; display: flex; flex-direction: column; gap: 16px">
+    <section style="display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 36px 20px; background: #ffffff; border: 1px solid #cde7f5; border-radius: 20px">
+      <span style="width: 72px; height: 72px; border-radius: 36px; background: #eef8fd; display: flex; align-items: center; justify-content: center">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#0b4c66" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6h15l-1.5 9h-12zM6 6 5 3H2"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg>
+      </span>
+      <h2 style="margin: 0; font-size: 18px; font-weight: 600">Votre panier est vide</h2>
+      <span style="font-size: 14px; color: #47607a; line-height: 1.45">Ajoutez des tailles depuis le catalogue. Rien n’est retiré du stock avant la confirmation.</span>
+      <a href="Catalogue.dc.html" style="height: 48px; padding: 0 20px; border-radius: 12px; background: #032038; color: #ffffff; font-size: 15px; font-weight: 600; display: flex; align-items: center">Parcourir le catalogue</a>
+    </section>
+    <section style="display: flex; gap: 12px; align-items: flex-start; padding: 16px; border-radius: 16px; background: #fff3d1; border: 1px solid #e0bf68; color: #6a4a00">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex: none; margin-top: 1px" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></svg>
+      <span style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.45"><span style="font-weight: 600">Aucune équipe ne vous est attribuée</span><span>Demandez à un gestionnaire de vous rattacher à une équipe pour pouvoir réserver.</span></span>
+    </section>
+  </main>
+  <dc-import name="CoachTabBar" active="basket" hint-size="390px,86px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

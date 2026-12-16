@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
   availableCountLabel,
+  categoryNameTakenMessage,
+  categoryRefusalMessage,
   colourNameTakenMessage,
   colourRefusalMessage,
   editLabelTakenMessage,
@@ -8,7 +10,6 @@ import {
   notEnoughAvailableMessage,
   type RefusalStatus,
   refusalMessage,
-  variantQuantityLabel,
 } from "@/lib/catalogue/messages";
 
 describe("availableCountLabel", () => {
@@ -37,16 +38,6 @@ describe("availableCountLabel", () => {
   });
 });
 
-describe("variantQuantityLabel", () => {
-  test("counts one piece", () => {
-    expect(variantQuantityLabel(1, 3)).toBe("1 disponible sur 3");
-  });
-
-  test("counts several pieces", () => {
-    expect(variantQuantityLabel(2, 3)).toBe("2 disponibles sur 3");
-  });
-});
-
 describe("refusalMessage", () => {
   test("names the refusal", () => {
     expect(refusalMessage("already-archived")).toBe(
@@ -69,6 +60,7 @@ describe("refusalMessage", () => {
       "model-not-found": true,
       "model-archived": true,
       "color-unavailable": true,
+      "category-unavailable": true,
     };
     for (const status of Object.keys(statuses) as RefusalStatus[]) {
       expect(refusalMessage(status).trim()).not.toBe("");
@@ -122,6 +114,20 @@ describe("editLabelTakenMessage", () => {
   test("rejects an active twin", () => {
     expect(editLabelTakenMessage({ archived: false, label: "10 ans" })).toBe(
       "Cette taille existe déjà pour ce costume.",
+    );
+  });
+});
+
+describe("categoryRefusals", () => {
+  test("names a category refusal and its name-taken cases", () => {
+    expect(categoryRefusalMessage("first-category")).toBe(
+      "C’est déjà la première catégorie.",
+    );
+    expect(categoryNameTakenMessage(false)).toBe(
+      "Une catégorie porte déjà ce nom.",
+    );
+    expect(categoryNameTakenMessage(true)).toBe(
+      "Une catégorie désactivée porte déjà ce nom. Réactivez-la pour la réutiliser.",
     );
   });
 });

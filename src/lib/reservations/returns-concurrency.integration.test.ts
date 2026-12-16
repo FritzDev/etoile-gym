@@ -22,6 +22,14 @@ const checkOut = (input: Parameters<typeof checkOutReservation>[1]) =>
 const record = (input: Parameters<typeof recordReturn>[1]) =>
   db.$transaction((tx) => recordReturn(tx, input));
 
+// What the handout screen sends with a checkout.
+const versionOf = async (reservationId: string) =>
+  (
+    await db.reservation.findUniqueOrThrow({
+      where: { id: reservationId },
+    })
+  ).updatedAt.toISOString();
+
 function createUser(name: string, role: "COACH" | "ADMIN" = "COACH") {
   return db.user.create({
     data: {
@@ -40,7 +48,11 @@ async function checkedOut(
   lines: { variantId: string; quantity: number }[],
 ) {
   const reservation = await createReservation(db, coachId, { teamName, lines });
-  await checkOut({ reservationId: reservation.id, adminId });
+  await checkOut({
+    reservationId: reservation.id,
+    adminId,
+    version: await versionOf(reservation.id),
+  });
   return reservation;
 }
 

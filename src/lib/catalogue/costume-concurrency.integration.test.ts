@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import type { Prisma } from "@/generated/prisma/client";
 import { editModel } from "@/lib/catalogue/catalogue";
+import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { startingColourIds } from "@/lib/catalogue/colors";
 import { setColourDeactivated } from "@/lib/catalogue/colour-list";
 import { db } from "@/lib/core/db";
@@ -286,7 +287,7 @@ describe("a deactivated colour is never newly added", () => {
         editModel(db, {
           costumeModelId: model.id,
           name: "Short d'exemple",
-          category: "BOTTOM",
+          category: startingCategoryIds.BOTTOM,
           colors: [startingColourIds.RED],
         }),
     );

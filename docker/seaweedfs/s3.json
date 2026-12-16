@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "etoile-gym-local",
+      "credentials": [
+        {
+          "accessKey": "etoile-gym-local-access",
+          "secretKey": "etoile-gym-local-secret"
+        }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

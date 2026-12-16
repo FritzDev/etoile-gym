@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Filtres du catalogue</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #4f6375; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden">
+  <section aria-label="Filtres" style="background: #ffffff; border-radius: 24px 24px 0 0; display: flex; flex-direction: column; max-height: 780px">
+    <div style="display: flex; justify-content: center; padding-top: 10px"><span style="width: 40px; height: 5px; border-radius: 3px; background: #cde7f5"></span></div>
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 20px 6px">
+      <h1 style="margin: 0; font-size: 20px; font-weight: 700">Filtres</h1>
+      <a href="Catalogue.dc.html" aria-label="Fermer" style="width: 44px; height: 44px; border-radius: 22px; background: #eef8fd; display: flex; align-items: center; justify-content: center">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </a>
+    </div>
+
+    <div style="padding: 8px 20px 16px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-size: 14px; font-weight: 600">Disponibilité</h2>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; background: #e3f3fb; border-radius: 12px">
+          <button style="height: 38px; border: 0; border-radius: 9px; background: transparent; color: #3f4c58; font: 500 13px Inter, sans-serif">Toutes</button>
+          <button style="height: 38px; border: 0; border-radius: 9px; background: #ffffff; color: #032038; font: 600 13px Inter, sans-serif; box-shadow: 0 1px 3px rgba(3, 32, 56, 0.12)">Disponibles</button>
+          <button style="height: 38px; border: 0; border-radius: 9px; background: transparent; color: #3f4c58; font: 500 13px Inter, sans-serif">Épuisés</button>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline">
+          <h2 style="margin: 0; font-size: 14px; font-weight: 600">Taille</h2>
+          <span style="font-size: 12px; color: #47607a">Plusieurs choix possibles</span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px">
+          <sc-for list="{{ sizes }}" as="s" hint-placeholder-count="15">
+            <button onClick="{{ s.toggle }}" aria-pressed="{{ s.on }}" style="{{ s.style }}">{{ s.label }}</button>
+          </sc-for>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-size: 14px; font-weight: 600">Couleur</h2>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px">
+          <sc-for list="{{ colours }}" as="c" hint-placeholder-count="8">
+            <button style="height: 38px; padding: 0 12px 0 8px; border-radius: 999px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 13px Inter, sans-serif; display: flex; align-items: center; gap: 6px">
+              <span style="width: 18px; height: 18px; border-radius: 9px; background: {{ c.hex }}; border: 1px solid #b7c3cd"></span>{{ c.name }}</button>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 10px; padding: 14px 20px 28px; border-top: 1px solid #cde7f5">
+      <button onClick="{{ clear }}" style="height: 52px; padding: 0 20px; border-radius: 14px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 600 15px Inter, sans-serif">Effacer</button>
+      <a href="Catalogue.dc.html" style="flex: 1; height: 52px; border-radius: 14px; background: #032038; color: #ffffff; font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center">Voir les costumes</a>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { on: ['8 ans', '9 ans'] }; }
+  renderVals() {
+    const all = ['5 ans', '6 ans', '7 ans', '8 ans', '9 ans', '10 ans', '12 ans', 'XS', 'S', 'M', 'L', '2XL', '34', '36', 'TU enfant'];
+    const base = 'height: 40px; min-width: 52px; padding: 0 12px; border-radius: 10px; font-family: Inter, sans-serif; font-size: 13px; ';
+    const sizes = all.map((label) => {
+      const on = this.state.on.includes(label);
+      return {
+        label, on,
+        style: base + (on ? 'background: #032038; color: #ffffff; border: 1px solid #032038; font-weight: 600;' : 'background: #ffffff; color: #032038; border: 1px solid #cde7f5; font-weight: 500;'),
+        toggle: () => this.setState({ on: on ? this.state.on.filter((x) => x !== label) : [...this.state.on, label] }),
+      };
+    });
+    const colours = [
+      { name: 'Noir', hex: '#1f1f1f' }, { name: 'Blanc', hex: '#ffffff' }, { name: 'Doré', hex: '#d4a93c' },
+      { name: 'Argenté', hex: '#c0c6cc' }, { name: 'Rouge', hex: '#c62f2f' }, { name: 'Rose', hex: '#e88fb4' },
+      { name: 'Jaune', hex: '#f1cf3b' }, { name: 'Kaki', hex: '#7a7a45' },
+    ];
+    return { sizes, colours, clear: () => this.setState({ on: [] }) };
+  }
+}
+</script>
+</body>
+</html>

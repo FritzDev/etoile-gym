@@ -7,6 +7,7 @@ import {
   newVariantSchema,
   variantUpdateSchema,
 } from "@/lib/catalogue/catalogue-schemas";
+import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { largestColourCount, startingColourIds } from "@/lib/catalogue/colors";
 
 const modelId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5e";
@@ -24,16 +25,20 @@ describe("costumeModelSchema", () => {
     expect(
       costumeModelSchema.parse({
         name: "  Tutus\u200B\u00A0 rouges ",
-        category: "BOTTOM",
+        category: startingCategoryIds.BOTTOM,
       }),
-    ).toEqual({ name: "Tutus rouges", category: "BOTTOM", colors: [] });
+    ).toEqual({
+      name: "Tutus rouges",
+      category: startingCategoryIds.BOTTOM,
+      colors: [],
+    });
   });
 
   test("keeps each colour id once", () => {
     expect(
       costumeModelSchema.parse({
         name: "Tutus",
-        category: "BOTTOM",
+        category: startingCategoryIds.BOTTOM,
         colors: [
           startingColourIds.BLUE,
           startingColourIds.RED,
@@ -46,7 +51,7 @@ describe("costumeModelSchema", () => {
   test("refuses more colours than a costume can hold", () => {
     const result = costumeModelSchema.safeParse({
       name: "Tutus",
-      category: "BOTTOM",
+      category: startingCategoryIds.BOTTOM,
       colors: Array.from({ length: largestColourCount + 1 }, () =>
         randomUUID(),
       ),
@@ -60,7 +65,7 @@ describe("costumeModelSchema", () => {
   test("refuses an id that is not a colour", () => {
     const result = costumeModelSchema.safeParse({
       name: "Tutus",
-      category: "BOTTOM",
+      category: startingCategoryIds.BOTTOM,
       colors: ["TURQUOISE"],
     });
 
@@ -72,7 +77,10 @@ describe("costumeModelSchema", () => {
   test.each(["", " ", "\u200B", "\u00A0", "\t\n", "\u0000", "\u0085"])(
     "refuses the blank name %j",
     (name) => {
-      const result = costumeModelSchema.safeParse({ name, category: "TOP" });
+      const result = costumeModelSchema.safeParse({
+        name,
+        category: startingCategoryIds.TOP,
+      });
 
       expect(result.error?.issues.map((issue) => issue.message)).toContain(
         "Saisissez un nom.",
@@ -80,7 +88,7 @@ describe("costumeModelSchema", () => {
     },
   );
 
-  test("refuses a name that is too long and an unknown category", () => {
+  test("refuses a name that is too long and an unknown or old category", () => {
     const result = costumeModelSchema.safeParse({
       name: "a".repeat(101),
       category: "HAT",
@@ -90,20 +98,39 @@ describe("costumeModelSchema", () => {
       "Le nom doit contenir au plus 100 caractères.",
       "Choisissez une catégorie.",
     ]);
+    // A link may still carry the old enum value: no category is chosen from it.
+    for (const category of ["TOP", "BOTTOM", "DRESS_JUMPSUIT", ""]) {
+      expect(
+        costumeModelSchema.safeParse({ name: "Tutus", category }).success,
+      ).toBe(false);
+    }
+  });
+
+  // A costume cannot be saved without a category
+  // (docs/DECISIONS.md, 067).
+  test("refuses a costume without a category", () => {
+    const result = costumeModelSchema.safeParse({ name: "Tutus" });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(catalogueFieldErrors(result.error)).toEqual({
+        category: "Choisissez une catégorie.",
+      });
+    }
   });
 
   test("an update names the model and states its colours", () => {
     const update = costumeModelUpdateSchema.parse({
       costumeModelId: modelId,
       name: "Tutus",
-      category: "TOP",
+      category: startingCategoryIds.TOP,
       colors: [startingColourIds.RED],
     });
 
     expect(update).toEqual({
       costumeModelId: modelId,
       name: "Tutus",
-      category: "TOP",
+      category: startingCategoryIds.TOP,
       colors: [startingColourIds.RED],
     });
     expect(
@@ -117,7 +144,7 @@ describe("costumeModelSchema", () => {
     const result = costumeModelUpdateSchema.safeParse({
       costumeModelId: modelId,
       name: "Tutus",
-      category: "TOP",
+      category: startingCategoryIds.TOP,
     });
 
     expect(result.success).toBe(false);
@@ -133,7 +160,7 @@ describe("costumeModelSchema", () => {
       costumeModelUpdateSchema.parse({
         costumeModelId: modelId,
         name: "Tutus",
-        category: "TOP",
+        category: startingCategoryIds.TOP,
         colors: [],
       }).colors,
     ).toEqual([]);
@@ -313,7 +340,7 @@ describe("catalogueFieldErrors", () => {
     const model = costumeModelUpdateSchema.safeParse({
       costumeModelId: modelId,
       name: "Tutus",
-      category: "TOP",
+      category: startingCategoryIds.TOP,
     });
     if (model.success) {
       throw new Error("the schema accepted the form");

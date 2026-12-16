@@ -52,6 +52,14 @@ export async function createModel(input: unknown): Promise<CreateModelResult> {
 
   return attempt("Costume creation failed", async () => {
     const result = await catalogue.addModel(db, parsed.data);
+    if (result.status === "category-unavailable") {
+      // The form offers a category the database no longer does: reload it.
+      refresh();
+      return {
+        status: "invalid-fields" as const,
+        errors: { category: refusalMessage("category-unavailable") },
+      };
+    }
     if (result.status === "color-unavailable") {
       // The form offers a colour the database no longer does: reload it.
       refresh();
@@ -80,6 +88,14 @@ export async function updateModel(input: unknown): Promise<UpdateModelResult> {
 
   return attempt("Costume update failed", async () => {
     const result = await catalogue.editModel(db, parsed.data);
+    if (result.status === "category-unavailable") {
+      // The form offers a category the database no longer does: reload it.
+      refresh();
+      return {
+        status: "invalid-fields" as const,
+        errors: { category: refusalMessage("category-unavailable") },
+      };
+    }
     if (result.status === "color-unavailable") {
       // The form offers a colour the database no longer does: reload it.
       refresh();

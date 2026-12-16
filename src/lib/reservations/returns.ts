@@ -155,6 +155,9 @@ async function refusalOf(
 export type LossLine = {
   lineId: string;
   reservationId: string;
+  // The team the reservation was made for, by id and by the name it was copied
+  // with, so two teams that took the same name stay apart.
+  teamId: string;
   teamName: string;
   coachName: string;
   // When the return was recorded, and by which admin. The database check for
@@ -162,6 +165,9 @@ export type LossLine = {
   // the screen instead of hidden behind a cast or a made-up value.
   returnedAt: Date | null;
   returnedByName: string | null;
+  // The model's id, and the name the screen shows: a name is not unique, so
+  // only the id tells two models apart.
+  costumeModelId: string;
   costumeModelName: string;
   label: string;
   // What was booked, what came back, what did not.
@@ -181,11 +187,12 @@ const lossSelect = {
     select: {
       ...variantLabelSelect,
       sortOrder: true,
-      costumeModel: { select: { name: true } },
+      costumeModel: { select: { id: true, name: true } },
     },
   },
   reservation: {
     select: {
+      teamId: true,
       teamName: true,
       returnedAt: true,
       coach: { select: { name: true } },
@@ -256,12 +263,16 @@ async function readLossIdRows(
   if (cursor !== null) {
     const at = cursor.key[0];
     const returnedAt = at instanceof Date ? at : new Date(String(at));
+    // The cursor is sent as an ISO string cast to the column's type: a Date
+    // parameter reaches PostgreSQL as a UTC wall clock with no offset, which a
+    // session whose TimeZone is not UTC shifts (docs/lessons-learned.md, L65).
+    const returnedAtIso = returnedAt.toISOString();
     const modelKey = String(cursor.key[1] ?? "");
     const sortOrder = Number(cursor.key[2] ?? 0);
     conditions.push(Prisma.sql`(
-      r."returnedAt" < ${returnedAt}
+      r."returnedAt" < ${returnedAtIso}::timestamptz
       OR (
-        r."returnedAt" = ${returnedAt}
+        r."returnedAt" = ${returnedAtIso}::timestamptz
         AND (
           public."catalogue_name_key"(m."name") > ${modelKey}
           OR (
@@ -278,8 +289,11 @@ async function readLossIdRows(
       )
     )`);
   }
+  // The date is read as a UTC timestamp: PostgreSQL renders timestamptz in
+  // the session's TimeZone, and the driver adapter reads that wall clock as
+  // UTC, which would shift the next cursor on a non-UTC session.
   return client.$queryRaw<LossIdRow[]>(Prisma.sql`
-    SELECT l."id", r."returnedAt",
+    SELECT l."id", r."returnedAt" AT TIME ZONE 'UTC' AS "returnedAt",
       public."catalogue_name_key"(m."name") AS "modelKey",
       v."sortOrder"
     FROM "ReservationLine" l
@@ -334,39 +348,6 @@ export async function readLossesPages(
   };
 }
 
-// The list of all losses: every line of a recorded return whose quantity did
-// not all come back. A removed line was never handed out, so it is not a
-// loss; a fully returned line lost nothing, and the database keeps it out
-// of what is read. The database check for RETURNED guarantees the date and
-// the admin exist (docs/DECISIONS.md, 028).
-export async function listLosses(client: Client): Promise<LossLine[]> {
-  const rows = await client.reservationLine.findMany({
-    where: {
-      removedAt: null,
-      // Only a return sets a returned quantity, and only a line that lost
-      // something is a loss: the filter runs in the database, against the
-      // quantity of the same row.
-      returnedQty: {
-        not: null,
-        lt: client.reservationLine.fields.quantity,
-      },
-      reservation: { status: "RETURNED" },
-    },
-    select: lossSelect,
-    // Most recent return first, then ordered the way the screens next to it
-    // order lines (docs/lessons-learned.md, L25): by model, then by the
-    // variant's sort order. The database cannot rank a derived label, so
-    // `lossesOf` finishes the order with the value's rank and then the label;
-    // the stored value's text order is never used.
-    orderBy: [
-      { reservation: { returnedAt: "desc" } },
-      { variant: { costumeModel: { name: "asc" } } },
-      { variant: { sortOrder: "asc" } },
-    ],
-  });
-  return lossesOf(rows);
-}
-
 // What the rows above become on the screen: only the lines that lost
 // something, most recent return first, then ordered the way the screens next
 // to it order lines. A row the query should not have returned — one without a
@@ -380,12 +361,14 @@ export function lossesOf(rows: StoredLossLine[]): LossLine[] {
       line: {
         lineId: row.id,
         reservationId: row.reservationId,
+        teamId: row.reservation.teamId,
         teamName: row.reservation.teamName,
         coachName: row.reservation.coach.name,
         // Kept as read, missing value included: the screen guards them, the
         // way the handout page guards its dates and names.
         returnedAt: row.reservation.returnedAt,
         returnedByName: row.reservation.returnedBy?.name ?? null,
+        costumeModelId: row.variant.costumeModel.id,
         costumeModelName: row.variant.costumeModel.name,
         label: toVariantLabelFromRow(row.variant),
         sortOrder: row.variant.sortOrder,

@@ -130,6 +130,31 @@ export function addBasketLine(basket: Basket, line: BasketLine): Basket {
   };
 }
 
+// What the basket already holds for one size. A basket has one line per size,
+// so the answer is the line's quantity or nothing.
+export function basketLineQuantity(basket: Basket, variantId: string): number {
+  return (
+    basket.lines.find((line) => line.variantId === variantId)?.quantity ?? 0
+  );
+}
+
+// How many more of one size may be added, from the stock the screen knows:
+// what is available minus what the basket already holds. A size whose stock
+// dropped below the basket's line offers nothing more.
+export function addableQuantity(
+  basket: Basket,
+  variantId: string,
+  availableQty: number,
+): number {
+  return Math.max(0, availableQty - basketLineQuantity(basket, variantId));
+}
+
+// The most a line may be set to when its stock is known. One is the floor: a
+// line is removed with the bin, never set to zero.
+export function maximumBasketLineQuantity(availableQty: number): number {
+  return Math.max(1, availableQty);
+}
+
 export function setBasketQuantity(
   basket: Basket,
   variantId: string,
@@ -161,19 +186,14 @@ export function setBasketTeamId(basket: Basket, teamId: string | null): Basket {
 
 // What the coach may still book for: a team removed from the coach, or
 // deactivated, leaves the basket without a team and the screen asks for
-// another one (docs/DECISIONS.md, 034). With a single team it is preselected.
+// another one (docs/DECISIONS.md, 034). No team is chosen by default, not even
+// with a single team (docs/DECISIONS.md, 068).
 export function reconcileBasketTeam(
   basket: Basket,
   availableTeamIds: string[],
 ): { basket: Basket; cleared: boolean } {
   if (basket.teamId !== null && !availableTeamIds.includes(basket.teamId)) {
     return { basket: { ...basket, teamId: null }, cleared: true };
-  }
-  if (basket.teamId === null && availableTeamIds.length === 1) {
-    return {
-      basket: { ...basket, teamId: availableTeamIds[0] ?? null },
-      cleared: false,
-    };
   }
   return { basket, cleared: false };
 }
@@ -249,6 +269,10 @@ export function basketStorageKey(userId: string) {
   return `basket:v1:${userId}`;
 }
 
+// The shell listens to this event to keep the tab bar's count current without a
+// reload. A write in the same tab does not fire the browser's "storage" event.
+export const BASKET_CHANGED_EVENT = "basket:changed";
+
 export function readBasket(storage: BasketStorage, userId: string): Basket {
   try {
     const stored = storage.getItem(basketStorageKey(userId));
@@ -266,6 +290,9 @@ export function writeBasket(
 ) {
   try {
     storage.setItem(basketStorageKey(userId), JSON.stringify(basket));
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(BASKET_CHANGED_EVENT));
+    }
   } catch {
     // Storage can be blocked or full: only persistence is lost.
   }

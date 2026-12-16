@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Costumes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="min-height: 900px; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-wrap: wrap">
+  <dc-import name="AdminNav" active="costumes" hint-size="240px,860px"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; max-width: 1200px; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: flex-end">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em">Costumes</h1>
+        <span style="font-size: 14px; color: #47607a">15 costumes actifs · 31 tailles</span>
+      </div>
+      <a href="NewCostumeDesktop.dc.html" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 0; background: #032038; color: #ffffff; font: 600 14px Inter, sans-serif; display: flex; align-items: center; gap: 8px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter un costume</a>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+      <label style="flex: 1 1 240px; display: flex; align-items: center; gap: 8px; background: #ffffff; border: 1px solid #cde7f5; border-radius: 12px; padding: 0 12px; height: 44px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#47607a" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input aria-label="Rechercher" placeholder="Nom du costume" style="flex: 1; min-width: 0; border: 0; outline: 0; font: 14px Inter, sans-serif; color: #032038">
+      </label>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap">
+        <button style="height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #032038; background: #032038; color: #ffffff; font: 600 13px Inter, sans-serif">Toutes</button>
+        <button style="height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 13px Inter, sans-serif">Hauts</button>
+        <button style="height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 13px Inter, sans-serif">Bas</button>
+        <button style="height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 13px Inter, sans-serif">Robes &amp; combis</button>
+      </div>
+      <label style="display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid #cde7f5; border-radius: 12px; background: #ffffff; font-size: 13px">
+        <span style="color: #47607a">Statut</span>
+        <select style="border: 0; outline: 0; font: 600 13px Inter, sans-serif; color: #032038; background: transparent"><option>Actifs</option><option>Archivés</option><option>Tous</option></select>
+      </label>
+    </div>
+
+    <section style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px">
+      <sc-for list="{{ items }}" as="c" hint-placeholder-count="8">
+        <a href="ManageCostume.dc.html" style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column">
+          <div style="height: 120px; background: {{ c.tint }}; display: flex; align-items: center; justify-content: center; position: relative">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#47607a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3 4 6l2 5 2-1v11h8V10l2 1 2-5-5-3a3 3 0 0 1-6 0z"/></svg>
+            <span style="position: absolute; top: 8px; right: 8px; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: #ffffff; color: #47607a; border: 1px solid #cde7f5">{{ c.photo }}</span>
+          </div>
+          <div style="padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; flex-direction: column; gap: 2px">
+              <span style="font-size: 14px; font-weight: 600">{{ c.name }}</span>
+              <span style="font-size: 12px; color: #47607a">{{ c.category }} · {{ c.sizes }}</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px">
+              <span style="flex: 1; height: 6px; border-radius: 3px; background: #eef8fd; overflow: hidden; display: block"><span style="display: block; height: 6px; border-radius: 3px; background: #0497dd; width: {{ c.pct }}"></span></span>
+              <span style="font-size: 12px; color: #3f4c58; white-space: nowrap">{{ c.free }}</span>
+            </div>
+          </div>
+        </a>
+      </sc-for>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const rows = [
+      ['Cache-cœur noir paillettes', 'Hauts', 2, 11, 14, '#eef1f4'],
+      ['Chemises léopard', 'Hauts', 3, 10, 18, '#fbf5e8'],
+      ['Combinaisons léopard', 'Robes & combis', 4, 13, 32, '#fbf5e8'],
+      ['Costume velours rouge', 'Robes & combis', 1, 1, 1, '#fdf1ef'],
+      ['Crop top rose froufrou', 'Hauts', 3, 26, 30, '#fcf0f5'],
+      ['Débardeurs rouges', 'Hauts', 2, 21, 24, '#fdf1ef'],
+      ['Jupes dorées', 'Bas', 3, 25, 28, '#fbf6e6'],
+      ['T-shirt or', 'Hauts', 2, 8, 14, '#fbf6e6'],
+    ];
+    return {
+      items: rows.map(([name, category, n, free, total, tint]) => ({
+        name, category, tint,
+        sizes: n + ' taille' + (n > 1 ? 's' : ''),
+        free: free + ' / ' + total + ' libres',
+        pct: Math.round((free / total) * 100) + '%',
+        photo: 'Sans photo',
+      })),
+    };
+  }
+}
+</script>
+</body>
+</html>

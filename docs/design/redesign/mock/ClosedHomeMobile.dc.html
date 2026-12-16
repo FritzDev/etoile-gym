@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Accueil, réservations fermées</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-direction: column; overflow: hidden">
+  <header style="display: flex; align-items: center; gap: 10px; padding: 20px 20px 8px">
+    <img src="/_blob/93f07e59a83688c5c01fd08d6d533632" alt="Etoile Gym" style="width: 40px; height: 40px; border-radius: 12px; background: #ffffff; border: 1px solid #cde7f5">
+    <span style="display: flex; flex-direction: column"><span style="font-size: 13px; color: #47607a">Bonjour,</span><span style="font-size: 17px; font-weight: 600">Camille</span></span>
+  </header>
+  <main style="flex: 1; overflow: hidden; padding: 12px 20px 0; display: flex; flex-direction: column; gap: 18px">
+    <section style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+      <span style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #3f4c58"><span style="width: 8px; height: 8px; border-radius: 4px; background: #b7c3cd"></span>Réservations fermées</span>
+      <span style="font-size: 22px; font-weight: 700">Prochaine ouverture le [DATE]</span>
+      <span style="font-size: 14px; color: #47607a; line-height: 1.45">Vous pouvez parcourir le catalogue et préparer votre panier. La confirmation sera possible à l’ouverture.</span>
+      <a href="Catalogue.dc.html" style="align-self: flex-start; height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #cde7f5; background: #f5fbfe; font-size: 14px; font-weight: 600; display: flex; align-items: center">Parcourir le catalogue</a>
+    </section>
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0; font-size: 17px; font-weight: 600">À rendre</h2>
+      <article style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 15px; font-weight: 600">Minimes</span><span style="font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #fff3d1; color: #6a4a00; border: 1px solid #e0bf68">Sorti</span></div>
+        <span style="font-size: 13px; color: #47607a">Combinaisons léopard ×10 · Rapportez-les au comité.</span>
+      </article>
+    </section>
+  </main>
+  <dc-import name="CoachTabBar" active="home" hint-size="390px,86px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

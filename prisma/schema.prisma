@@ -142,6 +142,10 @@ model ActivationToken {
 // Costumes. Their rules are in docs/DECISIONS.md, 028. No relation below
 // cascades on delete: a record with history stays.
 
+// The category enum of the release before the categories table
+// (docs/DECISIONS.md, 067). Legacy: only "CostumeModel.legacyCategory" still
+// uses it, and a later release drops both with the database trigger. Nothing
+// else reads or writes it.
 enum Category {
   BOTTOM
   TOP
@@ -186,12 +190,45 @@ enum ReservationStatus {
   CANCELLED
 }
 
+// The categories (« Catégories ») a costume model belongs to. Admins keep the
+// list and deactivate a category instead of deleting it, because the models
+// that have it keep it (docs/DECISIONS.md, 067). The French name and the
+// symbol are data; the database enforces their rules in the migration. The
+// table is not called "Category": PostgreSQL keeps the old enum of that name
+// until a later release drops it, and a table cannot share a type's name.
+model CostumeCategory {
+  id            String    @id @default(uuid(7))
+  // Never blank, at most 50 characters, one spelling, unique ignoring case and
+  // accents: a database check and a unique index in the migration.
+  name          String
+  // One emoji, refused by anything else in the shared Zod schema; the database
+  // check only refuses a blank or oversized symbol.
+  symbol        String
+  // The order the filters and the screens offer the categories in.
+  sortOrder     Int
+  // Set when the category is deactivated. Categories are never deleted.
+  deactivatedAt DateTime? @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+
+  models CostumeModel[]
+
+  @@index([deactivatedAt])
+}
+
 // One kind of costume. Archived, never deleted, once it has history.
 model CostumeModel {
   id         String    @id @default(uuid(7))
   // Never blank: a database check in the migration enforces it.
   name       String
-  category   Category
+  // The category of the release before the categories table. Kept until a
+  // later release drops the column, the enum and the migration's trigger: the
+  // live deployment keeps serving the previous release while this one
+  // migrates, and a database trigger keeps its writes flowing into
+  // "categoryId". Nothing here reads or writes it.
+  legacyCategory Category? @map("category")
+  // The model's category, kept by admins (docs/DECISIONS.md, 067).
+  categoryId String
   // Where the photo is stored (T007), never the photo itself.
   photoKey   String?
   archivedAt DateTime? @db.Timestamptz(3)
@@ -200,6 +237,9 @@ model CostumeModel {
 
   colours  CostumeModelColour[]
   variants Variant[]
+  category CostumeCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([categoryId])
 }
 
 // What stock is counted on. A variant is unavailable when it or its model is
@@ -225,6 +265,10 @@ model Variant {
   lines        ReservationLine[]
 
   // Serves the catalogue's join to a model's active variants (docs/DECISIONS.md, 044).
+  // The coach catalogue's join to in-stock variants only, the size filter and
+  // the size options read the hand-written partial index
+  // "Variant_available_idx" of the catalogue available-variant migration
+  // (docs/DECISIONS.md, 069), which Prisma cannot declare.
   @@index([costumeModelId, archivedAt])
   @@unique([costumeModelId, sizeValue])
 }
@@ -295,6 +339,9 @@ model Reservation {
   @@index([status, createdAt(sort: Desc), id(sort: Desc)], map: "Reservation_list_status_created_idx")
   @@index([teamId, createdAt(sort: Desc), id(sort: Desc)], map: "Reservation_list_team_created_idx")
   @@index([coachId, createdAt(sort: Desc), id(sort: Desc)], map: "Reservation_list_coach_created_idx")
+  // The Gestion hub reads the oldest reservations still to handle, over RESERVED
+  // and CHECKED_OUT only. Prisma cannot declare that partial index
+  // (docs/DECISIONS.md, 055), so the migration adds it.
 }
 
 model ReservationLine {

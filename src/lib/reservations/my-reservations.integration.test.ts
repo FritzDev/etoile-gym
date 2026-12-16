@@ -3,14 +3,19 @@
 // ("Stock rules" in docs/TECHNICAL_PLAN.md; docs/DECISIONS.md, 010 and 028).
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
+import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { db } from "@/lib/core/db";
-import { decodePageCursor } from "@/lib/core/pagination";
+import { decodePageCursor, type PageCursor } from "@/lib/core/pagination";
 import {
   type CancelMyReservationResult,
+  type ChangeMyLineResult,
   cancelMyReservation,
+  changeMyReservationLine,
+  countMyReservations,
   listMyReservations,
   parseMyReservationFilters,
   type RemoveMyLineResult,
+  readMyReservationsHome,
   readMyReservationsPages,
   removeMyReservationLine,
 } from "@/lib/reservations/my-reservations";
@@ -29,6 +34,17 @@ const cancel = (input: Parameters<typeof cancelMyReservation>[1]) =>
   db.$transaction((tx) => cancelMyReservation(tx, input));
 const removeLine = (input: Parameters<typeof removeMyReservationLine>[1]) =>
   db.$transaction((tx) => removeMyReservationLine(tx, input));
+const changeLine = (input: Parameters<typeof changeMyReservationLine>[1]) =>
+  db.$transaction((tx) => changeMyReservationLine(tx, input));
+
+// The booking window the raise reads, with the database's clock.
+const openBooking = () =>
+  db.bookingWindow.create({
+    data: {
+      opensAt: new Date(Date.now() - 60_000),
+      closesAt: new Date(Date.now() + 3_600_000),
+    },
+  });
 
 const availableOf = async (id: string) =>
   (await db.variant.findUniqueOrThrow({ where: { id } })).availableQty;
@@ -118,10 +134,13 @@ describe("the list of one's own reservations", () => {
     // with labels whose text order would put « 10 ans » before « 8 ans »
     // and interleave the models.
     const zorro = await db.costumeModel.create({
-      data: { name: "Zorro d'exemple", category: "BOTTOM" },
+      data: { name: "Zorro d'exemple", categoryId: startingCategoryIds.BOTTOM },
     });
     const abracadabra = await db.costumeModel.create({
-      data: { name: "Abracadabra d'exemple", category: "TOP" },
+      data: {
+        name: "Abracadabra d'exemple",
+        categoryId: startingCategoryIds.TOP,
+      },
     });
     const ten = await createVariant(db, {
       costumeModelId: zorro.id,
@@ -590,7 +609,428 @@ describe("removing a line", () => {
   });
 });
 
+describe("changing a line's quantity", () => {
+  test("lowering returns the difference to the stock, whatever the window says", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      teamName: "Poussines — pirates",
+      lines: [{ variantId: variant.id, quantity: 3 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    // Booking has been over for an hour: a lowering is still allowed
+    // (docs/DECISIONS.md, 010 and 062).
+    await db.bookingWindow.create({
+      data: {
+        opensAt: new Date(Date.now() - 7_200_000),
+        closesAt: new Date(Date.now() - 3_600_000),
+      },
+    });
+
+    const result = await changeLine({
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 1,
+    });
+
+    expect(result).toEqual({ status: "changed" });
+    // 5 - 3 booked, +2 back: 4.
+    expect(await availableOf(variant.id)).toBe(4);
+    expect((await linesOf(reservation.id))[0]?.quantity).toBe(1);
+    expect(await statusOf(reservation.id)).toBe("RESERVED");
+  });
+
+  test("raising books the difference while booking is open", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    await openBooking();
+
+    const result = await changeLine({
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 4,
+    });
+
+    expect(result).toEqual({ status: "changed" });
+    expect(await availableOf(variant.id)).toBe(1);
+    expect((await linesOf(reservation.id))[0]?.quantity).toBe(4);
+    expect(await statusOf(reservation.id)).toBe("RESERVED");
+  });
+
+  test("raising to exactly what is left books it all", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "M", totalQty: 4 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    await openBooking();
+
+    const result = await changeLine({
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 4,
+    });
+
+    expect(result).toEqual({ status: "changed" });
+    expect(await availableOf(variant.id)).toBe(0);
+  });
+
+  test("raising is refused once booking is closed, and nothing changes", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    // No window at all, and one closed by hand: a raise meets the same
+    // answer a confirmation would.
+    await db.bookingWindow.create({
+      data: {
+        opensAt: new Date(Date.now() - 60_000),
+        closesAt: new Date(Date.now() + 3_600_000),
+        closedAt: new Date(),
+      },
+    });
+
+    const result = await changeLine({
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 3,
+    });
+
+    expect(result).toEqual({ status: "window-closed" });
+    expect(await availableOf(variant.id)).toBe(3);
+    expect((await linesOf(reservation.id))[0]?.quantity).toBe(2);
+    expect(await statusOf(reservation.id)).toBe("RESERVED");
+  });
+
+  test("raising is refused when the coach's link to the team is gone, or the team is deactivated", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      teamName: "Équipe détachée",
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    await openBooking();
+    const input = {
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 2,
+    };
+
+    // The link is gone: the raise is refused as a confirmation would be
+    // (docs/DECISIONS.md, 034).
+    await db.team.update({
+      where: { id: reservation.teamId },
+      data: { coaches: { disconnect: [{ id: coach.id }] } },
+    });
+    const detached = await changeLine(input);
+    await db.team.update({
+      where: { id: reservation.teamId },
+      data: { coaches: { connect: [{ id: coach.id }] } },
+    });
+
+    // The team is deactivated.
+    await db.team.update({
+      where: { id: reservation.teamId },
+      data: { deactivatedAt: new Date() },
+    });
+    const deactivated = await changeLine(input);
+
+    expect(detached).toEqual({ status: "team-unavailable" });
+    expect(deactivated).toEqual({ status: "team-unavailable" });
+    expect(await availableOf(variant.id)).toBe(4);
+    expect((await linesOf(reservation.id))[0]?.quantity).toBe(1);
+    expect(await statusOf(reservation.id)).toBe("RESERVED");
+  });
+
+  test("raising is refused when the costume is archived, model or variant", async () => {
+    const coach = await createCoach(db);
+    const model = await createCostumeModel(db, { name: "Jupe d'exemple" });
+    const variant = await createVariant(db, {
+      costumeModelId: model.id,
+      sizeValue: "S",
+      totalQty: 5,
+    });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    await openBooking();
+    const input = {
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 2,
+    };
+
+    // The model is archived: no variant of it can be booked again.
+    await db.costumeModel.update({
+      where: { id: model.id },
+      data: { archivedAt: new Date() },
+    });
+    const modelArchived = await changeLine(input);
+    await db.costumeModel.update({
+      where: { id: model.id },
+      data: { archivedAt: null },
+    });
+
+    // The variant alone is archived.
+    await db.variant.update({
+      where: { id: variant.id },
+      data: { archivedAt: new Date() },
+    });
+    const variantArchived = await changeLine(input);
+
+    expect(modelArchived).toEqual({ status: "archived" });
+    expect(variantArchived).toEqual({ status: "archived" });
+    expect(await availableOf(variant.id)).toBe(4);
+    expect((await linesOf(reservation.id))[0]?.quantity).toBe(1);
+  });
+
+  test("raising is refused when the stock is short", async () => {
+    const coach = await createCoach(db);
+    const other = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    // Someone else holds the rest: only 1 piece is left.
+    await createReservation(db, other.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    await openBooking();
+
+    const result = await changeLine({
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 4,
+    });
+
+    expect(result).toEqual({ status: "short" });
+    expect(await availableOf(variant.id)).toBe(1);
+    expect((await linesOf(reservation.id))[0]?.quantity).toBe(2);
+    expect(await statusOf(reservation.id)).toBe("RESERVED");
+  });
+
+  test("a quantity the line already holds changes nothing, not even its date", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    await openBooking();
+
+    const result = await changeLine({
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 2,
+    });
+
+    expect(result).toEqual({ status: "unchanged" });
+    expect(await availableOf(variant.id)).toBe(3);
+    expect((await linesOf(reservation.id))[0]?.quantity).toBe(2);
+    const after = await db.reservation.findUniqueOrThrow({
+      where: { id: reservation.id },
+    });
+    // No change landed: the row's clock never moved either.
+    expect(after.updatedAt).toEqual(reservation.updatedAt);
+  });
+
+  test("a refused raise changes nothing on the reservation, not even its date", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs a line");
+    }
+    // A raise that lands moves the date; the refusals that follow must not,
+    // although each took the reservation's lock.
+    await openBooking();
+    const raised = await changeLine({
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 3,
+    });
+    const before = await db.reservation.findUniqueOrThrow({
+      where: { id: reservation.id },
+    });
+    // Past the millisecond the successful change wrote, so a refusal that
+    // wrongly stamped the row would show.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await db.bookingWindow.update({
+      where: { id: 1 },
+      data: { closedAt: new Date() },
+    });
+    const refused = await changeLine({
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: line.id,
+      quantity: 4,
+    });
+
+    expect(raised).toEqual({ status: "changed" });
+    expect(refused).toEqual({ status: "window-closed" });
+    const after = await db.reservation.findUniqueOrThrow({
+      where: { id: reservation.id },
+    });
+    expect(after.updatedAt).toEqual(before.updatedAt);
+    expect((await linesOf(reservation.id))[0]?.quantity).toBe(3);
+  });
+
+  test("another coach's reservation, or none, says not found; a line of another reservation is not one of this one's", async () => {
+    const coach = await createCoach(db);
+    const other = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 9 });
+    const own = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 1 }],
+    });
+    const someoneElses = await createReservation(db, other.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    const [otherLine] = await linesOf(someoneElses.id);
+    if (!otherLine) {
+      throw new Error("the other reservation needs a line");
+    }
+    const [ownLine] = await linesOf(own.id);
+    if (!ownLine) {
+      throw new Error("the own reservation needs a line");
+    }
+    await openBooking();
+
+    const results: ChangeMyLineResult[] = [
+      // The line exists, but not on this coach's reservation.
+      await changeLine({
+        coachId: coach.id,
+        reservationId: own.id,
+        lineId: otherLine.id,
+        quantity: 2,
+      }),
+      // A line that exists nowhere, on the coach's own reservation.
+      await changeLine({
+        coachId: coach.id,
+        reservationId: own.id,
+        lineId: randomUUID(),
+        quantity: 2,
+      }),
+      // The reservation exists, but it is not this coach's.
+      await changeLine({
+        coachId: coach.id,
+        reservationId: someoneElses.id,
+        lineId: otherLine.id,
+        quantity: 3,
+      }),
+      await changeLine({
+        coachId: coach.id,
+        reservationId: randomUUID(),
+        lineId: randomUUID(),
+        quantity: 2,
+      }),
+    ];
+
+    expect(results).toEqual([
+      { status: "line-not-found" },
+      { status: "line-not-found" },
+      { status: "not-found" },
+      { status: "not-found" },
+    ]);
+    expect(await availableOf(variant.id)).toBe(6);
+    expect((await linesOf(own.id))[0]?.quantity).toBe(1);
+    expect((await linesOf(someoneElses.id))[0]?.quantity).toBe(2);
+  });
+
+  test("a line already removed cannot change, and a change is refused once the reservation is no longer RESERVED", async () => {
+    const coach = await createCoach(db);
+    const first = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const second = await createVariant(db, { sizeValue: "M", totalQty: 5 });
+    // Two lines, so removing the first leaves the reservation RESERVED.
+    const reservation = await createReservation(db, coach.id, {
+      lines: [
+        { variantId: first.id, quantity: 2 },
+        { variantId: second.id, quantity: 1 },
+      ],
+    });
+    const lines = await linesOf(reservation.id);
+    const removedLine = lines.find(({ variantId }) => variantId === first.id);
+    if (!removedLine) {
+      throw new Error("the reservation needs its first line");
+    }
+    const input = {
+      coachId: coach.id,
+      reservationId: reservation.id,
+      lineId: removedLine.id,
+      quantity: 1,
+    };
+    await removeLine(input);
+
+    const removed = await changeLine(input);
+    await cancel({ coachId: coach.id, reservationId: reservation.id });
+    const cancelled = await changeLine(input);
+
+    expect(removed).toEqual({ status: "already-removed" });
+    expect(cancelled).toEqual({ status: "not-reserved" });
+    // The removal put its stock back; the changes added nothing. The second
+    // line's piece came back with the cancel.
+    expect(await availableOf(first.id)).toBe(5);
+    expect(await availableOf(second.id)).toBe(5);
+    expect(await statusOf(reservation.id)).toBe("CANCELLED");
+  });
+});
+
 describe("the coach's reservation pages", () => {
+  test("defaults to the open tab, keeps the closed one, and ignores an old search", () => {
+    expect(parseMyReservationFilters({})).toEqual({ tab: "current" });
+    expect(parseMyReservationFilters({ tab: "past" })).toEqual({ tab: "past" });
+    // The search left the screen (docs/DECISIONS.md, 060): an address that
+    // still carries `q` opens the full list of its tab.
+    expect(parseMyReservationFilters({ tab: "bogus", q: "  tutu  " })).toEqual({
+      tab: "current",
+    });
+  });
+
   test("reads two at a time, newest first, without a duplicate", async () => {
     const coach = await createCoach(db);
     const other = await createCoach(db);
@@ -626,15 +1066,64 @@ describe("the coach's reservation pages", () => {
     expect(downloaded.every((id) => id !== other.id)).toBe(true);
   });
 
-  test("filters by status and searches the team or a costume", async () => {
+  test("pages every reservation once on a connection whose TimeZone is not UTC", async () => {
     const coach = await createCoach(db);
-    const variant = await createVariant(db, {
-      sizeValue: "7",
-      totalQty: 4,
-    });
+    const reservations = [];
+    for (const [index, teamName] of [
+      "Équipe A",
+      "Équipe B",
+      "Équipe C",
+    ].entries()) {
+      const reservation = await createReservation(db, coach.id, { teamName });
+      await db.reservation.update({
+        where: { id: reservation.id },
+        data: {
+          createdAt: new Date(Date.UTC(2026, 0, 1, 10, -index * 10)),
+        },
+      });
+      reservations.push(reservation);
+    }
+    const filters = parseMyReservationFilters({});
+
+    // The cursor must name the same instant whatever the connection's
+    // TimeZone: a session set to Paris must not shift the comparison and
+    // skip a reservation between two pages.
+    const { downloaded, firstPageCursor } = await db.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SET LOCAL TimeZone = 'Europe/Paris'`;
+        const ids: string[] = [];
+        let cursor: PageCursor | null = null;
+        let firstPageCursor: PageCursor | null = null;
+        do {
+          const page = await readMyReservationsPages(
+            tx,
+            { coachId: coach.id },
+            filters,
+            1,
+            cursor,
+            2,
+          );
+          ids.push(...page.items.map(({ id }) => id));
+          cursor = decodePageCursor(page.nextCursor, 1);
+          firstPageCursor ??= cursor;
+        } while (cursor !== null);
+        return { downloaded: ids, firstPageCursor };
+      },
+    );
+
+    expect(downloaded).toHaveLength(reservations.length);
+    expect(new Set(downloaded)).toEqual(
+      new Set(reservations.map(({ id }) => id)),
+    );
+    expect(firstPageCursor?.key[0]).toEqual(
+      new Date(Date.UTC(2026, 0, 1, 9, 50)),
+    );
+  });
+
+  test("splits the tabs by status", async () => {
+    const coach = await createCoach(db);
     const first = await createReservation(db, coach.id, {
       teamName: "Poussines pirates",
-      lines: [{ variantId: variant.id, quantity: 1 }],
     });
     const second = await createReservation(db, coach.id, {
       teamName: "Benjamins acros",
@@ -643,52 +1132,214 @@ describe("the coach's reservation pages", () => {
       where: { id: second.id },
       data: { status: "CANCELLED", cancelledAt: new Date() },
     });
+    const checkedOut = await createReservation(db, coach.id, {
+      teamName: "Minimes sorties",
+    });
+    const admin = await createCoach(db);
+    await db.reservation.update({
+      where: { id: checkedOut.id },
+      data: {
+        status: "CHECKED_OUT",
+        checkedOutAt: new Date(),
+        checkedOutById: admin.id,
+      },
+    });
+    const returned = await createReservation(db, coach.id, {
+      teamName: "Benjamins rendus",
+    });
+    await db.reservation.update({
+      where: { id: returned.id },
+      data: {
+        status: "RETURNED",
+        checkedOutAt: new Date(),
+        checkedOutById: admin.id,
+        returnedAt: new Date(),
+        returnedById: admin.id,
+      },
+    });
 
-    const cancelled = await readMyReservationsPages(
+    const current = await readMyReservationsPages(
       db,
       { coachId: coach.id },
-      parseMyReservationFilters({ status: "CANCELLED" }),
+      parseMyReservationFilters({ tab: "current" }),
     );
-    expect(cancelled.items.map(({ id }) => id)).toEqual([second.id]);
+    expect(new Set(current.items.map(({ id }) => id))).toEqual(
+      new Set([first.id, checkedOut.id]),
+    );
 
-    const byTeam = await readMyReservationsPages(
+    const past = await readMyReservationsPages(
       db,
       { coachId: coach.id },
-      parseMyReservationFilters({ q: "poussines" }),
+      parseMyReservationFilters({ tab: "past" }),
     );
-    expect(byTeam.items.map(({ id }) => id)).toEqual([first.id]);
-
-    const byCostume = await readMyReservationsPages(
-      db,
-      { coachId: coach.id },
-      parseMyReservationFilters({ q: "short" }),
+    expect(new Set(past.items.map(({ id }) => id))).toEqual(
+      new Set([second.id, returned.id]),
     );
-    expect(byCostume.items.map(({ id }) => id)).toEqual([first.id]);
   });
 
-  test("searches names without their accents, as the other lists do", async () => {
+  test("counts each tab", async () => {
     const coach = await createCoach(db);
-    const model = await createCostumeModel(db, { name: "Tutu étoilé" });
+    const other = await createCoach(db);
+    for (const name of ["Poussines une", "Poussines deux"]) {
+      await createReservation(db, coach.id, { teamName: name });
+    }
+    const cancelled = await createReservation(db, coach.id, {
+      teamName: "Poussines annulée",
+    });
+    await db.reservation.update({
+      where: { id: cancelled.id },
+      data: { status: "CANCELLED", cancelledAt: new Date() },
+    });
+    await createReservation(db, coach.id, { teamName: "Minimes" });
+    await createReservation(db, other.id, { teamName: "Poussines autre" });
+
+    expect(await countMyReservations(db, { coachId: coach.id })).toEqual({
+      current: 3,
+      past: 1,
+    });
+  });
+
+  test("the past tab keeps its own pages", async () => {
+    const coach = await createCoach(db);
+    for (const name of ["Annulée A", "Annulée B", "Annulée C"]) {
+      const reservation = await createReservation(db, coach.id, {
+        teamName: name,
+      });
+      await db.reservation.update({
+        where: { id: reservation.id },
+        data: { status: "CANCELLED", cancelledAt: new Date() },
+      });
+    }
+    await createReservation(db, coach.id, { teamName: "En cours" });
+
+    const filters = parseMyReservationFilters({ tab: "past" });
+    const first = await readMyReservationsPages(
+      db,
+      { coachId: coach.id },
+      filters,
+      1,
+      null,
+      2,
+    );
+    expect(first.items).toHaveLength(2);
+    const cursor = decodePageCursor(first.nextCursor, 1);
+    expect(cursor).not.toBeNull();
+    const second = await readMyReservationsPages(
+      db,
+      { coachId: coach.id },
+      filters,
+      1,
+      cursor,
+      2,
+    );
+    expect(second.items).toHaveLength(1);
+    expect(
+      new Set([...first.items, ...second.items].map(({ id }) => id)).size,
+    ).toBe(3);
+  });
+});
+
+describe("the home screen's reservations", () => {
+  test("counts and shows only the coach's reservations in progress, newest first", async () => {
+    const coach = await createCoach(db);
+    const other = await createCoach(db);
+    const model = await createCostumeModel(db, { name: "Tutu du gala" });
     const variant = await createVariant(db, {
       costumeModelId: model.id,
-      sizeValue: "S",
-      totalQty: 2,
+      sizeValue: "7",
+      totalQty: 10,
     });
-    const reservation = await createReservation(db, coach.id, {
-      teamName: "Poussines étoilées",
-      lines: [{ variantId: variant.id, quantity: 1 }],
+    const lines = [{ variantId: variant.id, quantity: 2 }];
+
+    // A settled reservation is history: it is not in progress.
+    const returned = await createReservation(db, coach.id, {
+      teamName: "Poussines rendues",
+      lines,
+    });
+    await db.reservation.update({
+      where: { id: returned.id },
+      data: {
+        status: "RETURNED",
+        checkedOutAt: new Date(),
+        checkedOutById: coach.id,
+        returnedAt: new Date(),
+        returnedById: coach.id,
+      },
+    });
+    const reserved = await createReservation(db, coach.id, {
+      teamName: "Poussines réservées",
+      lines,
+    });
+    const checkedOut = await createReservation(db, coach.id, {
+      teamName: "Minimes sorties",
+      lines,
+    });
+    await db.reservation.update({
+      where: { id: checkedOut.id },
+      data: {
+        status: "CHECKED_OUT",
+        checkedOutAt: new Date(),
+        checkedOutById: coach.id,
+        // Older than the reserved one, so the order is proven.
+        createdAt: new Date(Date.now() - 60_000),
+      },
+    });
+    // Another coach's reservation is never read, even though it is in
+    // progress.
+    await createReservation(db, other.id, {
+      teamName: "Benjamins d'une autre",
+      lines,
     });
 
-    for (const q of ["etoilees", "tutu etoile"]) {
-      const found = await readMyReservationsPages(
-        db,
-        { coachId: coach.id },
-        parseMyReservationFilters({ q }),
-      );
-      expect(
-        found.items.map(({ id }) => id),
-        q,
-      ).toEqual([reservation.id]);
+    const home = await readMyReservationsHome(db, { coachId: coach.id });
+
+    expect(home.inProgress).toBe(2);
+    expect(home.items.map(({ id }) => id)).toEqual([
+      reserved.id,
+      checkedOut.id,
+    ]);
+    expect(home.items[0]?.lines).toEqual([
+      expect.objectContaining({
+        costumeModelName: "Tutu du gala",
+        label: "7 ans",
+        quantity: 2,
+      }),
+    ]);
+  });
+
+  test("counts every reservation in progress but shows the three most recent", async () => {
+    const coach = await createCoach(db);
+    const variant = await createVariant(db, { sizeValue: "8", totalQty: 10 });
+    const created: string[] = [];
+    for (let index = 0; index < 5; index += 1) {
+      const reservation = await createReservation(db, coach.id, {
+        teamName: `Équipe ${index}`,
+        lines: [{ variantId: variant.id, quantity: 1 }],
+      });
+      await db.reservation.update({
+        where: { id: reservation.id },
+        data: { createdAt: new Date(Date.now() - (4 - index) * 60_000) },
+      });
+      created.push(reservation.id);
     }
+
+    const home = await readMyReservationsHome(db, { coachId: coach.id });
+    expect(home.inProgress).toBe(5);
+    expect(home.items.map(({ id }) => id)).toEqual(
+      created.slice().reverse().slice(0, 3),
+    );
+  });
+
+  test("has the partial index the home query reads", async () => {
+    const indexes = await db.$queryRaw<{ indexdef: string }[]>`
+      SELECT indexdef::text AS indexdef
+      FROM pg_indexes
+      WHERE schemaname = current_schema()
+        AND indexname = 'Reservation_home_in_progress_idx'`;
+
+    expect(indexes).toHaveLength(1);
+    expect(indexes[0]?.indexdef).toContain('"coachId"');
+    expect(indexes[0]?.indexdef).toContain("WHERE");
+    expect(indexes[0]?.indexdef).toContain("CHECKED_OUT");
   });
 });

@@ -1,13 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { FormError } from "@/components/form-message";
-import { Hint } from "@/components/hint";
+import { closeInTransition } from "@/components/close-in-transition";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
-import { useLeaveScreen } from "@/components/use-leave-screen";
 import { refusalMessage } from "@/lib/booking/messages";
 import {
   type BookingWindowClosedResult,
@@ -18,22 +17,25 @@ import {
 export function BookingWindowToggle({ closed }: { closed: boolean }) {
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string>();
+  const [confirming, setConfirming] = useState(false);
 
-  useLeaveScreen(() => setError(undefined));
+  function finish() {
+    closeInTransition(() => {
+      setPending(false);
+      setConfirming(false);
+    });
+  }
 
   function fail(message: string) {
-    setPending(false);
-    setError(message);
+    finish();
     toast.add({ title: message, type: "error" });
   }
 
-  async function run() {
+  async function change(nextClosed: boolean) {
     setPending(true);
-    setError(undefined);
     let result: BookingWindowClosedResult;
     try {
-      result = await (closed ? reopenBooking : closeBooking)();
+      result = await (nextClosed ? closeBooking : reopenBooking)();
     } catch {
       fail(refusalMessage("failed"));
       return;
@@ -41,7 +43,7 @@ export function BookingWindowToggle({ closed }: { closed: boolean }) {
     if (leaveWithoutAccess(result.status)) {
       return;
     }
-    setPending(false);
+    finish();
     if (result.status === "closed") {
       toast.add({ title: "Réservations fermées.", type: "success" });
     } else if (result.status === "reopened") {
@@ -72,31 +74,36 @@ export function BookingWindowToggle({ closed }: { closed: boolean }) {
   }
 
   return (
-    <div className="grid gap-3">
-      <Hint tone={closed ? "warning" : "info"}>
-        {closed
-          ? "Les réservations sont fermées par un gestionnaire, quelles que soient les dates. Les rouvrir ne change pas les dates : si la fermeture est passée, réglez une nouvelle période."
-          : "Fermer les réservations tout de suite, quelles que soient les dates. Vous pourrez les rouvrir de la même façon."}
-      </Hint>
-      <FormError message={error} />
-      <Button
-        variant={closed ? "default" : "outline"}
-        className={
-          closed
-            ? "h-11 w-full"
-            : "h-11 w-full border-destructive/40 text-destructive hover:text-destructive"
-        }
-        disabled={!hydrated || pending}
-        onClick={run}
-      >
-        {pending
-          ? closed
-            ? "Réouverture…"
-            : "Fermeture…"
-          : closed
-            ? "Rouvrir les réservations"
-            : "Fermer les réservations"}
-      </Button>
-    </div>
+    <>
+      {closed ? (
+        <Button
+          className="h-12 w-full rounded-xl font-semibold lg:h-11 lg:w-auto lg:px-4"
+          disabled={!hydrated || pending}
+          onClick={() => void change(false)}
+        >
+          {pending ? "Réouverture…" : "Rouvrir les réservations"}
+        </Button>
+      ) : (
+        <Button
+          variant="outline"
+          className="h-12 w-full rounded-xl border-status-danger-border bg-card font-semibold text-status-danger-foreground hover:bg-status-danger hover:text-status-danger-foreground lg:h-11 lg:w-auto lg:px-4"
+          disabled={!hydrated || pending}
+          onClick={() => setConfirming(true)}
+        >
+          Fermer les réservations
+        </Button>
+      )}
+
+      <ConfirmDialog
+        open={confirming}
+        title="Fermer les réservations ?"
+        message="Les coaches ne peuvent plus créer de réservation. Les remises et les retours continuent. Vous pourrez les rouvrir quand vous voulez."
+        confirmLabel="Fermer les réservations"
+        tone="danger"
+        pending={pending}
+        onConfirm={() => void change(true)}
+        onCancel={() => setConfirming(false)}
+      />
+    </>
   );
 }

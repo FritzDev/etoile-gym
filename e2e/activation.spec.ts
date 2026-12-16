@@ -8,9 +8,12 @@ import {
 } from "./support/links.ts";
 import {
   type Accounts,
+  accountDialog,
+  closeToasts,
   expect,
   expectNoSidewaysScroll,
   fillSignIn,
+  openAccountMenu,
   signIn,
   test,
   toast,
@@ -59,7 +62,11 @@ test("a coach activates their account, signs in and signs out", async ({
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
 
-  await page.getByRole("button", { name: "Se déconnecter" }).click();
+  await closeToasts(page);
+  await openAccountMenu(page);
+  await accountDialog(page)
+    .getByRole("button", { name: "Se déconnecter" })
+    .click();
 
   await expectAddress(page, "/sign-in");
   await expect(toast(page, "Déconnexion réussie.")).toBeVisible();
@@ -171,6 +178,10 @@ test("opening another link in the same tab shows the form again", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "Lien non valable" }),
   ).toBeVisible();
+  // The refusal's toast never leaves on its own in the test browser and can sit
+  // over the next form's button: close the stack before using that form
+  // (docs/lessons-learned.md, L29).
+  await closeToasts(page);
 
   await switchLink(page, await accounts.newLink(user.id));
   await choosePassword(page, user.password);

@@ -50,16 +50,18 @@ export async function checkOutReservation(
     return { status: "invalid" };
   }
 
-  // One transaction: the status change is conditional and locks the row
-  // (stock rule 6). A checkout does not move stock: the reservation already
-  // holds it. A refusal re-reads the page too: another admin changed the
-  // reservation meanwhile, so the handout must show its real status (or the
-  // page's absence) rather than the stale one the admin is looking at.
+  // One transaction: the status change is conditional on the version the
+  // handout screen showed and locks the row (stock rule 6). A checkout does
+  // not move stock: the reservation already holds it. A refusal re-reads the
+  // page too: another admin or the coach changed the reservation meanwhile,
+  // so the handout must show its real state (or the page's absence) rather
+  // than the stale one the admin is looking at.
   return attempt("Reservation checkout failed", async () => {
     const result = await db.$transaction((tx) =>
       runCheckOut(tx, {
         reservationId: parsed.data.reservationId,
         adminId: access.user.id,
+        version: parsed.data.version,
       }),
     );
     refresh();

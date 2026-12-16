@@ -1,6 +1,11 @@
 import { describe, expect, test } from "vitest";
 import type { BookingWindowStatus } from "@/lib/booking/booking-window";
 import {
+  bookingWindowChip,
+  bookingWindowClosedByHandMessage,
+  bookingWindowPeriodMessage,
+  bookingWindowShortLabel,
+  bookingWindowStateLabel,
   bookingWindowStatusMessage,
   type RefusalStatus,
   refusalMessage,
@@ -39,6 +44,69 @@ describe("bookingWindowStatusMessage", () => {
     expect(bookingWindowStatusMessage(status)).toBe(
       "Les réservations sont fermées.",
     );
+  });
+});
+
+describe("the home card's words", () => {
+  test("names each state in words", () => {
+    expect(bookingWindowStateLabel("not-configured")).toBe(
+      "Réservations fermées",
+    );
+    expect(bookingWindowStateLabel("not-open")).toBe("Ouverture à venir");
+    expect(bookingWindowStateLabel("open")).toBe("Réservations ouvertes");
+    expect(bookingWindowStateLabel("closed")).toBe("Réservations fermées");
+  });
+
+  test("shows both dates of the period in Paris time", () => {
+    expect(bookingWindowPeriodMessage(window)).toBe(
+      "Période de réservation : du 10 janvier 2026 à 08:00 au 20 janvier 2026 à 18:00.",
+    );
+  });
+
+  test("dates a window an admin closed by hand", () => {
+    expect(
+      bookingWindowClosedByHandMessage(new Date("2026-01-15T10:00:00.000Z")),
+    ).toBe("Fermées par un gestionnaire le 15 janvier 2026 à 11:00.");
+  });
+});
+
+describe("bookingWindowChip", () => {
+  test("names every state, with its tone", () => {
+    expect(
+      bookingWindowChip({ state: "not-configured", window: null }),
+    ).toEqual({ label: "Période à régler", tone: "warning" });
+    expect(bookingWindowChip({ state: "not-open", window })).toEqual({
+      label: "Ouverture le 10 janvier 2026",
+      tone: "information",
+    });
+    expect(bookingWindowChip({ state: "open", window })).toEqual({
+      label: "Réservations ouvertes",
+      tone: "success",
+    });
+    expect(
+      bookingWindowChip({
+        state: "closed",
+        window: { ...window, closedAt: new Date("2026-01-15T10:00:00.000Z") },
+      }),
+    ).toEqual({ label: "Réservations fermées", tone: "neutral" });
+  });
+});
+
+describe("bookingWindowShortLabel", () => {
+  test("gives the state in one word", () => {
+    expect(
+      bookingWindowShortLabel({ state: "not-configured", window: null }),
+    ).toBe("À régler");
+    expect(bookingWindowShortLabel({ state: "not-open", window })).toBe(
+      "À venir",
+    );
+    expect(bookingWindowShortLabel({ state: "open", window })).toBe("Ouverte");
+    expect(
+      bookingWindowShortLabel({
+        state: "closed",
+        window: { ...window, closedAt: new Date("2026-01-15T10:00:00.000Z") },
+      }),
+    ).toBe("Fermée");
   });
 });
 

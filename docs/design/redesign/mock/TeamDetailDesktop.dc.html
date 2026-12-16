@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Équipe desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 860px; box-sizing: border-box; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-wrap: wrap">
+  <dc-import name="AdminNav" active="teams" hint-size="240px,860px"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; max-width: 1200px; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <nav aria-label="Fil d’Ariane" style="font-size: 13px; color: #47607a"><a href="Teams.dc.html" style="color: #47607a">Équipes</a> / Poussines</nav>
+    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+      <sc-if value="{{ viewing }}" hint-placeholder-val="{{ true }}">
+        <h1 style="margin: 0; font-size: 28px; font-weight: 700">Poussines</h1>
+        <span style="padding: 4px 10px; border-radius: 999px; background: #e6f4e8; color: #1c5a2b; border: 1px solid #8fc79b; font-size: 12px; font-weight: 600">Active</span>
+        <span style="flex: 1"></span>
+        <button onClick="{{ edit }}" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 600 14px Inter, sans-serif">Renommer</button>
+      </sc-if>
+      <sc-if value="{{ editing }}" hint-placeholder-val="{{ false }}">
+        <input aria-label="Nom de l’équipe" value="Poussines" style="flex: 1; max-width: 420px; height: 46px; border-radius: 12px; border: 2px solid #0497dd; padding: 0 14px; font: 600 20px Inter, sans-serif; color: #032038">
+        <button onClick="{{ save }}" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 0; background: #032038; color: #ffffff; font: 600 14px Inter, sans-serif">Enregistrer</button>
+        <button onClick="{{ save }}" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 600 14px Inter, sans-serif">Annuler</button>
+      </sc-if>
+      <a href="ConfirmDialogDesktop.dc.html" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #e79b93; background: #ffffff; color: #8a1f1f; display: flex; align-items: center; font-weight: 600; font-size: 14px">Désactiver</a>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section style="flex: 1 1 320px; min-width: 0; background: #ffffff; border: 1px solid #cde7f5; border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+        <h2 style="margin: 0; font-size: 17px; font-weight: 700">Comptes rattachés <span style="font-weight: 500; color: #47607a">· {{ count }}</span></h2>
+        <sc-for list="{{ coaches }}" as="c" hint-placeholder-count="2">
+          <div style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: #f5fbfe">
+            <span style="width: 36px; height: 36px; border-radius: 18px; background: #e3f3fb; color: #0b4c66; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{ c.i }}</span>
+            <a href="AccountDetailDesktop.dc.html" style="flex: 1; display: flex; flex-direction: column; gap: 1px"><span style="font-size: 14px; font-weight: 600">{{ c.n }}</span><span style="font-size: 12px; color: #47607a">{{ c.e }}</span></a>
+            <button onClick="{{ c.detach }}" style="height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid #cde7f5; background: #ffffff; color: #47607a; font: 500 13px Inter, sans-serif">Détacher</button>
+          </div>
+        </sc-for>
+        <div style="display: flex; gap: 8px">
+          <select aria-label="Compte à rattacher" style="flex: 1; height: 40px; border: 1px solid #cde7f5; border-radius: 10px; padding: 0 10px; font: 14px Inter, sans-serif; color: #032038; background: #ffffff"><option>Choisir un compte…</option><option>Alex Exemple</option></select>
+          <button style="height: 40px; padding: 0 14px; border-radius: 10px; border: 0; background: #032038; color: #ffffff; font: 600 13px Inter, sans-serif">Rattacher</button>
+        </div>
+        <p style="margin: 0; font-size: 13px; color: #47607a; line-height: 1.5">Un coach rattaché réserve pour cette équipe. Le détacher ne touche pas aux réservations déjà faites.</p>
+      </section>
+
+      <section style="flex: 2 1 480px; min-width: 0; background: #ffffff; border: 1px solid #cde7f5; border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 8px">
+        <h2 style="margin: 0 0 6px; font-size: 17px; font-weight: 700">Réservations de l’équipe</h2>
+        <table style="width: 100%; border-collapse: collapse; font-size: 14px">
+          <thead><tr style="text-align: left; color: #47607a; font-size: 12px"><th style="padding: 8px 0; font-weight: 600">Costume</th><th style="padding: 8px 0; font-weight: 600">Coach</th><th style="padding: 8px 0; font-weight: 600">Date</th><th style="padding: 8px 0; font-weight: 600">Statut</th></tr></thead>
+          <tbody>
+            <sc-for list="{{ resas }}" as="r" hint-placeholder-count="3">
+              <tr style="border-top: 1px solid #eef8fd">
+                <td style="padding: 12px 0"><a href="ReservationDetail.dc.html" style="font-weight: 600">{{ r.t }}</a></td>
+                <td style="padding: 12px 0; color: #47607a">{{ r.c }}</td>
+                <td style="padding: 12px 0; color: #47607a">{{ r.d }}</td>
+                <td style="padding: 12px 0"><span style="{{ r.badge }}">{{ r.s }}</span></td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { editing: false, coaches: [['CE', 'Camille Exemple', 'coach.camille@example.com'], ['NE', 'Noa Exemple', 'coach.noa@example.com']] }; }
+  renderVals() {
+    const tone = { info: 'background: #e3f3fb; color: #0b4c66; border: 1px solid #8fc9e3', warn: 'background: #fff3d1; color: #6a4a00; border: 1px solid #e0bf68', ok: 'background: #e6f4e8; color: #1c5a2b; border: 1px solid #8fc79b' };
+    const pill = (t) => tone[t] + '; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap';
+    const cs = this.state.coaches;
+    return {
+      viewing: !this.state.editing, editing: this.state.editing,
+      edit: () => this.setState({ editing: true }), save: () => this.setState({ editing: false }),
+      count: cs.length,
+      coaches: cs.map(([i, n, e], k) => ({ i, n, e, detach: () => this.setState({ coaches: cs.filter((_, j) => j !== k) }) })),
+      resas: [
+        { t: 'Tutus bleus · 8 pièces', c: 'Camille Exemple', d: 'Retrait le 12 juin', s: 'Réservé', badge: pill('info') },
+        { t: 'Justaucorps argentés · 6 pièces', c: 'Noa Exemple', d: 'Sorti le 2 juin', s: 'Sorti', badge: pill('warn') },
+        { t: 'Jupes dorées · 5 pièces', c: 'Camille Exemple', d: 'Rendu le 20 mai', s: 'Rendu', badge: pill('ok') },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

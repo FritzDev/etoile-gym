@@ -1,15 +1,20 @@
 // An admin finds what a team booked at the handout, checks it out after a
 // confirmation and cancels another reservation, restoring its stock. Search by
 // coach, team and costume, filter by status, and a coach cannot open the admin
-// screen (docs/TECHNICAL_PLAN.md, "Stock rules"; docs/DECISIONS.md, 010 and
-// 028).
+// screen (docs/TECHNICAL_PLAN.md, "Stock rules"; docs/DECISIONS.md, 010, 028
+// and 065).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import {
   type Accounts,
+  closeToasts,
   expect,
   expectNoSidewaysScroll,
+  manageSectionLink,
+  openManage,
   signIn,
+  signOut,
   test,
   toast,
 } from "./support/test.ts";
@@ -25,6 +30,7 @@ const rowOf = (page: Page, teamName: string) =>
 // The badge's words and its pastel tone must agree with the status.
 const statusTone = (page: Page) =>
   main(page).locator("[data-tone]").filter({ visible: true }).first();
+const dialog = (page: Page) => page.locator("[data-slot='dialog-content']");
 
 // A reservation holding stock, as a confirmation leaves it.
 async function bookFor(
@@ -54,16 +60,13 @@ async function bookFor(
 }
 
 async function openFromManage(page: Page) {
-  const menu = page.getByRole("navigation", { name: "Menu principal" });
-  await menu.getByRole("link", { name: "Gestion" }).click();
-  await main(page)
-    .getByRole("link", { name: /Réservations/ })
-    .click();
+  await openManage(page);
+  await manageSectionLink(page, "Réservations").click();
   await expect(heading(page)).toBeVisible();
 }
 
 async function search(page: Page, text: string) {
-  await page.getByLabel("Rechercher").fill(text);
+  await page.getByPlaceholder("Coach, équipe ou costume").fill(text);
   await page.getByRole("button", { name: "Rechercher" }).click();
 }
 
@@ -93,10 +96,10 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   const admin = await accounts.newUser({ role: "ADMIN" });
 
   const modelA = await accounts.client.costumeModel.create({
-    data: { name: modelOne, category: "BOTTOM" },
+    data: { name: modelOne, categoryId: startingCategoryIds.BOTTOM },
   });
   const modelB = await accounts.client.costumeModel.create({
-    data: { name: modelTwo, category: "BOTTOM" },
+    data: { name: modelTwo, categoryId: startingCategoryIds.BOTTOM },
   });
   const smallVariant = await accounts.client.variant.create({
     data: {
@@ -154,31 +157,64 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expect(rowOf(page, teamOne)).toHaveCount(1);
   await expect(rowOf(page, teamTwo)).toHaveCount(0);
 
-  // Searching by the coach finds all of their teams, under their name.
+  // Searching by the coach finds all of their teams. Each row says whose it is;
+  // a computer's table has a coach column, a phone's card its second line.
   await search(page, coachOneName);
   await expect(rowOf(page, teamOne)).toHaveCount(1);
   await expect(rowOf(page, teamTwo)).toHaveCount(1);
-  await expect(
-    main(page).getByRole("heading", { level: 2, name: coachOneName }),
-  ).toBeVisible();
-  const group = main(page)
-    .locator("[data-person]")
-    .filter({ hasText: coachOneName, visible: true });
-  await expect(group.getByText("Coach", { exact: true })).toBeVisible();
-  await expect(group.getByText(teamOne, { exact: true })).toBeVisible();
-  await expect(group.getByText(teamTwo, { exact: true })).toBeVisible();
+  await expect(rowOf(page, teamOne)).toContainText(coachOneName);
+  await expect(rowOf(page, teamTwo)).toContainText(coachOneName);
 
-  // Filtering by status: nothing has been handed out yet.
-  await page.getByLabel("Statut").selectOption("CHECKED_OUT");
+  // The chips count what the search would show, per status.
+  await expect(
+    main(page).getByRole("link", {
+      name: "À remettre, 2 réservations",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("link", {
+      name: "Sorties, 0 réservation",
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  // The list is cards on a phone and a table on a computer
+  // (docs/design/redesign/README.md, Gestion → Réservations). A phone has no
+  // « Toutes » chip; a computer keeps it.
+  const cards = main(page).locator('[data-layout="cards"]');
+  const table = main(page).locator('[data-layout="table"]');
+  const allChip = main(page).getByRole("link", { name: /^Toutes,/ });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(cards).toBeVisible();
+  await expect(table).toBeHidden();
+  await expect(allChip).toBeHidden();
+  await expectNoSidewaysScroll(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(cards).toBeHidden();
+  await expect(table).toBeVisible();
+  await expect(allChip).toBeVisible();
+  await expectNoSidewaysScroll(page);
+
+  // Filtering by status: nothing has been handed out yet. The status chips
+  // carry their counts and the chosen one is the list's current address.
+  await main(page)
+    .getByRole("link", { name: /^Sorties,/ })
+    .click();
   await expect(
     main(page).getByText("Aucune réservation ne correspond à ces filtres."),
   ).toBeVisible();
-  await page.getByLabel("Statut").selectOption("all");
+  await main(page)
+    .getByRole("link", { name: /^À remettre,/ })
+    .click();
   await expect(rowOf(page, teamOne)).toHaveCount(1);
+  await expect(rowOf(page, teamTwo)).toHaveCount(1);
   await expectNoSidewaysScroll(page);
 
   // The handout view lists what to give to this team, on a phone.
-  await rowOf(page, teamOne).click();
+  await rowOf(page, teamOne)
+    .getByRole("link", { name: teamOne, exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { level: 1, name: teamOne }),
   ).toBeVisible();
@@ -193,10 +229,11 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expectNoSidewaysScroll(page);
 
   // Checking out asks first; leaving the question changes nothing.
-  await page.getByRole("button", { name: "Marquer sorti" }).click();
-  await page.getByRole("button", { name: "Annuler" }).click();
+  await main(page).getByRole("button", { name: "Marquer sorti" }).click();
+  await dialog(page).getByRole("button", { name: "Annuler" }).click();
+  await expect(dialog(page)).toBeHidden();
   await expect(
-    page.getByRole("button", { name: "Marquer sorti" }),
+    main(page).getByRole("button", { name: "Marquer sorti" }),
   ).toBeVisible();
   expect(
     (
@@ -206,8 +243,8 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
     ).status,
   ).toBe("RESERVED");
 
-  await page.getByRole("button", { name: "Marquer sorti" }).click();
-  await page.getByRole("button", { name: "Confirmer" }).click();
+  await main(page).getByRole("button", { name: "Marquer sorti" }).click();
+  await dialog(page).getByRole("button", { name: "Marquer sorti" }).click();
   await expect(toast(page, "Réservation marquée sortie.").last()).toBeVisible();
   await expect(main(page).locator("[data-status]").first()).toHaveAttribute(
     "data-status",
@@ -221,7 +258,7 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expect(
     main(page).getByRole("heading", {
       level: 2,
-      name: "Costumes sortis",
+      name: "Pièces rendues",
       exact: true,
     }),
   ).toBeVisible();
@@ -248,16 +285,24 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   ).toBe(4);
 
   // Cancelling the other reservation asks too, and gives its stock back.
-  await main(page).getByRole("link", { name: "Réservations" }).click();
+  await main(page)
+    .getByRole("link", { name: "Retour aux réservations" })
+    .click();
   await expect(heading(page)).toBeVisible();
   await search(page, teamTwo);
   await expect(rowOf(page, teamTwo)).toHaveCount(1);
-  await rowOf(page, teamTwo).click();
+  await rowOf(page, teamTwo)
+    .getByRole("link", { name: teamTwo, exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { level: 1, name: teamTwo }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Annuler la réservation" }).click();
-  await page.getByRole("button", { name: "Confirmer" }).click();
+  await main(page)
+    .getByRole("button", { name: "Annuler la réservation" })
+    .click();
+  await dialog(page)
+    .getByRole("button", { name: "Annuler la réservation" })
+    .click();
   await expect(
     toast(page, "Réservation annulée. Le stock redevient disponible.").last(),
   ).toBeVisible();
@@ -302,11 +347,15 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   const raced = await bookFor(accounts, coachTwo.id, racedTeam, [
     { variantId: largeVariant.id, quantity: 1 },
   ]);
-  await main(page).getByRole("link", { name: "Réservations" }).click();
+  await main(page)
+    .getByRole("link", { name: "Retour aux réservations" })
+    .click();
   await expect(heading(page)).toBeVisible();
   await search(page, racedTeam);
   await expect(rowOf(page, racedTeam)).toHaveCount(1);
-  await rowOf(page, racedTeam).click();
+  await rowOf(page, racedTeam)
+    .getByRole("link", { name: racedTeam, exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { level: 1, name: racedTeam }),
   ).toBeVisible();
@@ -314,8 +363,12 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
     where: { id: raced.id },
     data: { status: "CANCELLED", cancelledAt: new Date() },
   });
-  await page.getByRole("button", { name: "Annuler la réservation" }).click();
-  await page.getByRole("button", { name: "Confirmer" }).click();
+  await main(page)
+    .getByRole("button", { name: "Annuler la réservation" })
+    .click();
+  await dialog(page)
+    .getByRole("button", { name: "Annuler la réservation" })
+    .click();
   await expect(
     toast(
       page,
@@ -327,12 +380,63 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
     "CANCELLED",
   );
   await expect(
-    page.getByRole("button", { name: "Annuler la réservation" }),
+    main(page).getByRole("button", { name: "Annuler la réservation" }),
   ).toHaveCount(0);
 
+  // A coach changed the lines after the admin's page was read: the checkout
+  // is refused as stale, so the admin hands out what the database holds, not
+  // what the old page said.
+  const staleTeam = `Poussines cirques ${token}`;
+  const stale = await bookFor(accounts, coachOne.id, staleTeam, [
+    { variantId: smallVariant.id, quantity: 2 },
+  ]);
+  await closeToasts(page);
+  await main(page)
+    .getByRole("link", { name: "Retour aux réservations" })
+    .click();
+  await expect(heading(page)).toBeVisible();
+  await search(page, staleTeam);
+  await expect(rowOf(page, staleTeam)).toHaveCount(1);
+  await rowOf(page, staleTeam)
+    .getByRole("link", { name: staleTeam, exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: staleTeam }),
+  ).toBeVisible();
+  // The coach lowers the line's quantity, as their own screen does: the
+  // reservation stays RESERVED and its clock moves.
+  await accounts.client.reservationLine.updateMany({
+    where: { reservationId: stale.id },
+    data: { quantity: 1 },
+  });
+  await accounts.client.variant.update({
+    where: { id: smallVariant.id },
+    data: { availableQty: { increment: 1 } },
+  });
+  await accounts.client.reservation.update({
+    where: { id: stale.id },
+    data: { updatedAt: new Date() },
+  });
+  await main(page).getByRole("button", { name: "Marquer sorti" }).click();
+  await dialog(page).getByRole("button", { name: "Marquer sorti" }).click();
+  await expect(
+    toast(
+      page,
+      "Cette réservation a été modifiée entre-temps. Rechargez la page.",
+    ).last(),
+  ).toBeVisible();
+  // Nothing was checked out: the refusal says to reload, and the page's
+  // status stays what the database holds.
+  expect(
+    (
+      await accounts.client.reservation.findUniqueOrThrow({
+        where: { id: stale.id },
+      })
+    ).status,
+  ).toBe("RESERVED");
+
   // A coach cannot open the admin screen, not even by typing its address.
-  await page.getByRole("button", { name: "Se déconnecter" }).click();
-  await expect(page).toHaveURL("/sign-in");
+  await signOut(page);
   await signIn(page, { ...coachOne, name: coachOneName });
   for (const path of [
     "/portal/manage/reservations",

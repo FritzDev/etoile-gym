@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Équipes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="min-height: 860px; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-wrap: wrap">
+  <dc-import name="AdminNav" active="teams" hint-size="240px,860px"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; max-width: 1200px; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em">Équipes</h1>
+      <span style="font-size: 14px; color: #47607a">Un compte ne peut réserver que pour les équipes qui lui sont rattachées.</span>
+    </div>
+
+    <form style="display: flex; gap: 8px; flex-wrap: wrap; background: #ffffff; border: 1px solid #cde7f5; border-radius: 14px; padding: 8px">
+      <label for="team" style="position: absolute; width: 1px; height: 1px; overflow: hidden">Nom de la nouvelle équipe</label>
+      <input id="team" placeholder="Nom de la nouvelle équipe, par ex. Jeunesses" style="flex: 1 1 260px; height: 44px; border: 0; outline: 0; padding: 0 12px; font: 15px Inter, sans-serif; color: #032038">
+      <button type="button" style="height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: #032038; color: #ffffff; font: 600 14px Inter, sans-serif">Ajouter l’équipe</button>
+    </form>
+
+    <section style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start">
+      <sc-for list="{{ teams }}" as="t" hint-placeholder-count="3">
+        <article style="{{ t.cardStyle }}">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px">
+            <div style="display: flex; flex-direction: column; gap: 2px">
+              <h2 style="margin: 0; font-size: 17px; font-weight: 600"><a href="TeamDetailDesktop.dc.html">{{ t.name }} →</a></h2>
+              <span style="font-size: 13px; color: #47607a">{{ t.meta }}</span>
+            </div>
+            <button aria-label="Actions pour l’équipe" style="width: 36px; height: 36px; border-radius: 10px; border: 0; background: transparent; color: #47607a; display: flex; align-items: center; justify-content: center">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+            </button>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <sc-for list="{{ t.coaches }}" as="c" hint-placeholder-count="2">
+              <div style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: #f5fbfe">
+                <span style="width: 30px; height: 30px; border-radius: 15px; background: #e3f3fb; color: #0b4c66; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{ c.initials }}</span>
+                <span style="flex: 1; font-size: 14px">{{ c.name }}</span>
+                <button aria-label="Détacher" style="width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: #47607a; font-size: 18px">×</button>
+              </div>
+            </sc-for>
+          </div>
+          <sc-if value="{{ t.open }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; gap: 8px">
+              <select aria-label="Compte à rattacher" style="flex: 1; height: 40px; border: 1px solid #cde7f5; border-radius: 10px; padding: 0 10px; font: 14px Inter, sans-serif; color: #032038; background: #ffffff"><option>Choisir un compte…</option><option>Alex Exemple</option><option>Noa Exemple</option></select>
+              <button style="height: 40px; padding: 0 14px; border-radius: 10px; border: 0; background: #032038; color: #ffffff; font: 600 13px Inter, sans-serif">Rattacher</button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ t.closed }}" hint-placeholder-val="{{ true }}">
+            <button onClick="{{ t.toggle }}" style="height: 40px; border-radius: 10px; border: 1px dashed #8fc9e3; background: #ffffff; color: #0b4c66; font: 600 13px Inter, sans-serif">+ Rattacher un compte</button>
+          </sc-if>
+        </article>
+      </sc-for>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { open: 'Poussines' }; }
+  renderVals() {
+    const data = [
+      ['Benjamins', [['CE', 'Camille Exemple']], '1 compte rattaché'],
+      ['Minimes', [['AE', 'Alex Exemple']], '1 compte rattaché'],
+      ['Poussines', [['CE', 'Camille Exemple'], ['NE', 'Noa Exemple']], '2 comptes rattachés'],
+    ];
+    const base = 'background: #ffffff; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px; ';
+    return {
+      teams: data.map(([name, coaches, meta]) => {
+        const open = this.state.open === name;
+        return {
+          name, meta, open, closed: !open,
+          coaches: coaches.map(([initials, n]) => ({ initials, name: n })),
+          cardStyle: base + (open ? 'border: 2px solid #0497dd;' : 'border: 1px solid #cde7f5;'),
+          toggle: () => this.setState({ open: name }),
+        };
+      }),
+    };
+  }
+}
+</script>
+</body>
+</html>

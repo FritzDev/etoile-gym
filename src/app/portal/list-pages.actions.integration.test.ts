@@ -6,6 +6,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as actions from "@/app/portal/list-pages.actions";
+import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { db } from "@/lib/core/db";
 import { encodePageCursor } from "@/lib/core/pagination";
 import {
@@ -68,12 +69,17 @@ const adminLoads = [
   [
     "loadTeamAccountsPage",
     actions.loadTeamAccountsPage,
-    { cursor: start, filters: { teamId: randomUUID(), search: "" } },
+    { cursor: start, filters: { teamId: randomUUID() } },
   ],
   [
     "loadColoursPage",
     actions.loadColoursPage,
     { cursor: colourStart, filters: { search: "", state: "all" } },
+  ],
+  [
+    "loadCategoriesPage",
+    actions.loadCategoriesPage,
+    { cursor: colourStart, filters: { state: "all" } },
   ],
   [
     "loadModelsPage",
@@ -100,7 +106,7 @@ const myReservationLoad = [
   actions.loadMyReservationsPage,
   {
     cursor: future,
-    filters: { search: "", status: null },
+    filters: { tab: "current" },
   },
 ] as const;
 
@@ -165,7 +171,7 @@ describe("the list page actions", () => {
 
     const filters = {
       search: "a",
-      category: "TOP" as const,
+      category: startingCategoryIds.TOP,
       state: "archived" as const,
     };
     expect(
@@ -187,7 +193,7 @@ describe("the list page actions", () => {
       (
         await actions.loadMyReservationsPage({
           cursor: future,
-          filters: { search: "a", status: "RESERVED" },
+          filters: { tab: "past" },
         })
       ).status,
     ).toBe("ok");
@@ -196,7 +202,7 @@ describe("the list page actions", () => {
   test("the coached list refuses a visitor and serves a coach", async () => {
     const input = {
       cursor: future,
-      filters: { search: "", status: null },
+      filters: { tab: "current" },
     };
     expect(await actions.loadMyReservationsPage(input)).toEqual({
       status: "refused",

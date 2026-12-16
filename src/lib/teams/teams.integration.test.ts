@@ -8,12 +8,10 @@ import { db } from "@/lib/core/db";
 import { decodePageCursor } from "@/lib/core/pagination";
 import {
   createTeam as addTeam,
-  findTeam,
   findTeamSummary,
   linkAccount,
   listActiveTeamsForAccount,
   listLinkableAccounts,
-  listTeams,
   parseTeamFilters,
   readTeamAccountsPages,
   readTeamsPages,
@@ -51,7 +49,7 @@ async function member(
 }
 
 const versionOf = async (teamId: string) =>
-  (await findTeam(db, teamId))?.version ?? "";
+  (await findTeamSummary(db, teamId))?.version ?? "";
 
 const insertTeam = (name: string) =>
   refusalOf(
@@ -137,7 +135,7 @@ describe("the database's team rules", () => {
 });
 
 describe("what an admin does with teams", () => {
-  test("creates a team and lists it with its coaches", async () => {
+  test("creates a team and counts its active accounts", async () => {
     const first = await createCoach(db);
     const second = await createCoach(db);
     const team = await createTeam(db, {
@@ -146,8 +144,14 @@ describe("what an admin does with teams", () => {
     });
 
     expect(team.name).toBe("Poussines");
-    expect(await listTeams(db)).toEqual([
-      { id: team.id, name: "Poussines", deactivated: false, accountCount: 2 },
+    const page = await readTeamsPages(db, { search: "", state: "all" });
+    expect(page.items).toEqual([
+      {
+        id: team.id,
+        name: "Poussines",
+        deactivated: false,
+        accountCount: 2,
+      },
     ]);
   });
 
@@ -222,8 +226,14 @@ describe("what an admin does with teams", () => {
     });
 
     // An admin can book for a team like a coach (docs/DECISIONS.md, 049).
-    expect(await listTeams(db)).toEqual([
-      { id: team.id, name: "Poussines", deactivated: false, accountCount: 2 },
+    const page = await readTeamsPages(db, { search: "", state: "all" });
+    expect(page.items).toEqual([
+      {
+        id: team.id,
+        name: "Poussines",
+        deactivated: false,
+        accountCount: 2,
+      },
     ]);
   });
 
@@ -264,7 +274,11 @@ describe("what an admin does with teams", () => {
       await setTeamDeactivated(db, { teamId: team.id, deactivated: true }),
     ).toEqual({ status: "already-deactivated" });
     expect(await listActiveTeamsForAccount(db, coach.id)).toEqual([]);
-    expect(await listTeams(db)).toContainEqual({
+    const deactivatedPage = await readTeamsPages(db, {
+      search: "",
+      state: "deactivated",
+    });
+    expect(deactivatedPage.items).toContainEqual({
       id: team.id,
       name: "Poussines",
       deactivated: true,
@@ -309,14 +323,15 @@ describe("linking coaches from a team", () => {
       data: { deactivatedAt: new Date() },
     });
 
-    const detail = await findTeam(db, team.id);
+    const detail = await findTeamSummary(db, team.id);
     expect(detail).toMatchObject({
       id: team.id,
       name: "Poussines",
       deactivated: false,
     });
-    expect(detail?.accounts.map(({ id }) => id)).toEqual([linked.id]);
-    expect(detail?.accounts[0]?.teams.map(({ name }) => name)).toEqual([
+    const accounts = await readTeamAccountsPages(db, { teamId: team.id });
+    expect(accounts.items.map(({ id }) => id)).toEqual([linked.id]);
+    expect(accounts.items[0]?.teams.map(({ name }) => name)).toEqual([
       "Benjamins",
       "Poussines",
     ]);
@@ -345,12 +360,13 @@ describe("linking coaches from a team", () => {
       data: { deactivatedAt: new Date() },
     });
 
-    const detail = await findTeam(db, team.id);
+    const accounts = await readTeamAccountsPages(db, { teamId: team.id });
     expect(
-      detail?.accounts.map(({ id, deactivated }) => ({ id, deactivated })),
+      accounts.items.map(({ id, deactivated }) => ({ id, deactivated })),
     ).toEqual([{ id: coach.id, deactivated: true }]);
     // The team still lists the link, but the teams list counts active accounts.
-    expect(await listTeams(db)).toContainEqual({
+    const page = await readTeamsPages(db, { search: "", state: "active" });
+    expect(page.items).toContainEqual({
       id: team.id,
       name: "Poussines",
       deactivated: false,
@@ -707,6 +723,36 @@ describe("the teams list pages", () => {
     expect(new Set(downloaded).size).toBe(downloaded.length);
   });
 
+  test("counts the team's active accounts and reservations", async () => {
+    const active = await createCoach(db);
+    const inactive = await createCoach(db);
+    await db.user.update({
+      where: { id: inactive.id },
+      data: { deactivatedAt: new Date() },
+    });
+    const team = await createTeam(db, {
+      name: "Poussines comptes",
+      coachIds: [active.id, inactive.id],
+    });
+    await createReservation(db, active.id, { teamName: team.name });
+
+    const page = await readTeamsPages(db, parseTeamFilters({}));
+    expect(page.items).toMatchObject([
+      {
+        id: team.id,
+        accountCount: 1,
+      },
+    ]);
+    // The header counts every linked account, as the section lists them, names
+    // how many are deactivated, and counts every reservation the team made
+    // (docs/DECISIONS.md, 047).
+    expect(await findTeamSummary(db, team.id)).toMatchObject({
+      accountCount: 2,
+      deactivatedAccountCount: 1,
+      reservationCount: 1,
+    });
+  });
+
   test("searches by name and filters by state", async () => {
     const active = await createTeam(db, { name: "Poussines étoiles" });
     const inactive = await createTeam(db, { name: "Benjamins arrêtés" });
@@ -734,7 +780,7 @@ describe("the teams list pages", () => {
 });
 
 describe("a team's coaches pages", () => {
-  test("reads two members at a time, searches, and keeps a deactivated one", async () => {
+  test("reads two members at a time, in name order, and keeps a deactivated one", async () => {
     const team = await createTeam(db, { name: "Poussines tests" });
     const coach = (name: string, deactivated = false) =>
       db.user.create({
@@ -752,7 +798,7 @@ describe("a team's coaches pages", () => {
 
     const first = await readTeamAccountsPages(
       db,
-      { teamId: team.id, search: "" },
+      { teamId: team.id },
       1,
       null,
       2,
@@ -761,7 +807,7 @@ describe("a team's coaches pages", () => {
     const cursor = decodePageCursor(first.nextCursor, 1);
     const second = await readTeamAccountsPages(
       db,
-      { teamId: team.id, search: "" },
+      { teamId: team.id },
       1,
       cursor,
       2,
@@ -769,13 +815,23 @@ describe("a team's coaches pages", () => {
     expect(second.items.map(({ name }) => name)).toEqual(["Élodie", "Zoé"]);
     expect(second.items.some(({ deactivated }) => deactivated)).toBe(false);
 
-    const search = await readTeamAccountsPages(db, {
-      teamId: team.id,
-      search: "bruno",
-    });
+    // The list has no search: the two pages hold every linked account,
+    // deactivated ones included (docs/DECISIONS.md, 064).
+    const every = await readTeamAccountsPages(
+      db,
+      { teamId: team.id },
+      2,
+      null,
+      2,
+    );
     expect(
-      search.items.map(({ name, deactivated }) => ({ name, deactivated })),
-    ).toEqual([{ name: "Bruno", deactivated: true }]);
+      every.items.map(({ name, deactivated }) => ({ name, deactivated })),
+    ).toEqual([
+      { name: "Alpha", deactivated: false },
+      { name: "Bruno", deactivated: true },
+      { name: "Élodie", deactivated: false },
+      { name: "Zoé", deactivated: false },
+    ]);
     expect(await findTeamSummary(db, team.id)).toMatchObject({
       id: team.id,
       name: "Poussines tests",

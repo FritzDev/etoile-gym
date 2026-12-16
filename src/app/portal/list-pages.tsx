@@ -1,14 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { retryToast } from "@/components/retry-toast";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { largestPageNumber } from "@/lib/core/pagination";
-
-export type ListPageResult<T> =
-  | { status: "ok"; items: T[]; nextCursor: string | null }
-  | { status: "refused" | "invalid" };
+import type { ListPageResult } from "./list-pages.actions";
 
 const loadMoreLabel = "Voir plus";
 
@@ -45,6 +43,9 @@ export function useListPages<T extends { id: string }>({
   // instance and unmounts this one (docs/DECISIONS.md, 021, 044). An answer
   // that arrives after that must not move the address.
   const alive = useRef(true);
+  // The toaster outlives this list. Close its retry toast when the list goes,
+  // or its stale `loadMore` would run on an unmounted component.
+  const retryToastId = useRef<string | null>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
   const scrollKey = `list-scroll:${storageKey}`;
@@ -62,6 +63,10 @@ export function useListPages<T extends { id: string }>({
     alive.current = true;
     return () => {
       alive.current = false;
+      if (retryToastId.current) {
+        toast.close(retryToastId.current);
+        retryToastId.current = null;
+      }
     };
   }, []);
 
@@ -80,7 +85,7 @@ export function useListPages<T extends { id: string }>({
       }
       if (result.status !== "ok") {
         setFailed(true);
-        toast.add({ title: failedMessage, type: "error" });
+        retryToastId.current = retryToast(failedMessage, () => void loadMore());
         return;
       }
       setItems((current) => {
@@ -99,7 +104,7 @@ export function useListPages<T extends { id: string }>({
       }
       // The error itself is never shown: it could hold private details.
       setFailed(true);
-      toast.add({ title: failedMessage, type: "error" });
+      retryToastId.current = retryToast(failedMessage, () => void loadMore());
     } finally {
       if (alive.current) {
         loadingRef.current = false;
@@ -171,8 +176,6 @@ export function useListPages<T extends { id: string }>({
     sentinel,
   };
 }
-
-export type ListPages = ReturnType<typeof useListPages<{ id: string }>>;
 
 // What every list adds under its rows: the skeleton of the next page, an
 // inline error with « Réessayer », and a real « Voir plus » link that works

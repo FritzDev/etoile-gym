@@ -1,13 +1,12 @@
 // The parts of the admin reservations engine that need no database: reading
-// the filters out of the address, and grouping the rows by coach.
+// the filters out of the address.
 import { describe, expect, test } from "vitest";
-import type { AdminReservation } from "@/lib/reservations/admin-reservations";
 import {
   type AdminReservationFilters,
-  groupReservationsByCoach,
-  groupReservationsByPage,
+  type AdminReservationStatusCounts,
   hasActiveAdminFilters,
   parseAdminReservationFilters,
+  readAdminReservationsEmpty,
 } from "@/lib/reservations/admin-reservations";
 
 describe("parseAdminReservationFilters", () => {
@@ -76,91 +75,58 @@ describe("hasActiveAdminFilters", () => {
   });
 });
 
-function reservation(
-  id: string,
-  coachId: string,
-  coachName: string,
-  teamName: string,
-): AdminReservation {
-  return {
-    id,
+describe("readAdminReservationsEmpty", () => {
+  const filters = (
+    overrides: Partial<AdminReservationFilters> = {},
+  ): AdminReservationFilters => ({
     status: "RESERVED",
-    teamName,
-    createdAt: new Date("2026-11-01T10:00:00.000Z"),
-    cancelledAt: null,
-    checkedOutAt: null,
-    checkedOutByName: null,
-    returnedAt: null,
-    returnedByName: null,
-    coachId,
-    coachName,
-    coachRole: "COACH",
-    coachTeams: [],
-    lines: [],
-  };
-}
-
-describe("groupReservationsByCoach", () => {
-  test("puts every reservation of one coach under that coach, in order", () => {
-    const groups = groupReservationsByCoach([
-      reservation("r1", "a", "Aline Martin", "Poussines"),
-      reservation("r2", "a", "Aline Martin", "Benjamins"),
-      reservation("r3", "b", "Bruno Petit", "Minimes"),
-    ]);
-
-    expect(
-      groups.map(({ coachId, coachName, reservations }) => ({
-        coachId,
-        coachName,
-        teams: reservations.map(({ teamName }) => teamName),
-      })),
-    ).toEqual([
-      {
-        coachId: "a",
-        coachName: "Aline Martin",
-        teams: ["Poussines", "Benjamins"],
-      },
-      { coachId: "b", coachName: "Bruno Petit", teams: ["Minimes"] },
-    ]);
+    search: "",
+    teamId: null,
+    ...overrides,
+  });
+  const counts = (
+    overrides: Partial<AdminReservationStatusCounts> = {},
+  ): AdminReservationStatusCounts => ({
+    RESERVED: 0,
+    CHECKED_OUT: 0,
+    RETURNED: 0,
+    CANCELLED: 0,
+    ...overrides,
   });
 
-  test("has no group for no row", () => {
-    expect(groupReservationsByCoach([])).toEqual([]);
+  test("says nothing was booked when no status holds a reservation", () => {
+    expect(readAdminReservationsEmpty(filters(), counts())).toBe("none");
   });
-});
 
-describe("groupReservationsByPage", () => {
-  test("starts a new group for a coach split across a page boundary", () => {
-    const groups = groupReservationsByPage(
-      [
-        reservation("r1", "a", "Aline Martin", "Poussines"),
-        reservation("r2", "a", "Aline Martin", "Benjamins"),
-        reservation("r3", "a", "Aline Martin", "Minimes"),
-        reservation("r4", "b", "Bruno Petit", "Cadets"),
-      ],
-      2,
+  test("says there is nothing to hand out while other statuses hold some", () => {
+    // The screen opens on « À remettre » and the admin set no filter: telling
+    // them to change one would be wrong.
+    expect(readAdminReservationsEmpty(filters(), counts({ RETURNED: 2 }))).toBe(
+      "other-statuses",
     );
-
-    expect(
-      groups.map(({ coachId, reservations }) => [coachId, reservations.length]),
-    ).toEqual([
-      ["a", 2],
-      ["a", 1],
-      ["b", 1],
-    ]);
   });
 
-  test("groups every page of a loaded list", () => {
-    const groups = groupReservationsByPage(
-      [
-        reservation("r1", "a", "Aline Martin", "Poussines"),
-        reservation("r2", "b", "Bruno Petit", "Minimes"),
-        reservation("r3", "a", "Aline Martin", "Benjamins"),
-        reservation("r4", "a", "Aline Martin", "Cadets"),
-      ],
-      2,
-    );
+  test("names the filters when a search or a team leaves nothing", () => {
+    expect(
+      readAdminReservationsEmpty(
+        filters({ search: "tutu" }),
+        counts({ RETURNED: 2 }),
+      ),
+    ).toBe("filtered");
+    expect(
+      readAdminReservationsEmpty(
+        filters({ teamId: "team" }),
+        counts({ RESERVED: 1 }),
+      ),
+    ).toBe("filtered");
+  });
 
-    expect(groups.map(({ coachId }) => coachId)).toEqual(["a", "b", "a"]);
+  test("names the filters when a chosen status is empty", () => {
+    expect(
+      readAdminReservationsEmpty(
+        filters({ status: "CANCELLED" }),
+        counts({ RESERVED: 1 }),
+      ),
+    ).toBe("filtered");
   });
 });

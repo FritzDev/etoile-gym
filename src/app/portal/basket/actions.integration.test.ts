@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { refresh } from "next/cache";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as actions from "@/app/portal/basket/actions";
+import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { db } from "@/lib/core/db";
 import {
   cookieOf,
@@ -474,7 +475,7 @@ describe("reading the stock of the basket's lines", () => {
   test("a coach reads the stock, the labels and what cannot be booked", async () => {
     await signedIn("COACH");
     const model = await db.costumeModel.create({
-      data: { name: "Tutus d’été", category: "BOTTOM" },
+      data: { name: "Tutus d’été", categoryId: startingCategoryIds.BOTTOM },
     });
     const available = await createVariant(db, {
       costumeModelId: model.id,
@@ -501,7 +502,7 @@ describe("reading the stock of the basket's lines", () => {
     const archivedModel = await db.costumeModel.create({
       data: {
         name: "Costume archivé",
-        category: "TOP",
+        categoryId: startingCategoryIds.TOP,
         archivedAt: new Date(),
       },
     });

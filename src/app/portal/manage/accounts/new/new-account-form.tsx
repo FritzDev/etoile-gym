@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { FormError } from "@/components/form-message";
+import { Hint } from "@/components/hint";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -118,9 +119,13 @@ export function NewAccountForm() {
         defaults={{ name: "", email: "", role: "COACH" }}
         errors={errors}
       />
+      <Hint>
+        Un lien d’activation sera créé : envoyez-le à la personne pour qu’elle
+        choisisse son mot de passe.
+      </Hint>
       <Button
         type="submit"
-        className="h-11 w-full"
+        className="h-12 w-full"
         disabled={!hydrated || pending}
       >
         {pending ? "Création…" : "Créer le compte"}

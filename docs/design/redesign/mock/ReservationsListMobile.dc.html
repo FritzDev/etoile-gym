@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Réservations gestion mobile</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-direction: column; overflow: hidden">
+  <header style="padding: 16px 20px 10px; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <a href="ManageHubMobile.dc.html" aria-label="Retour à la gestion" style="width: 44px; height: 44px; border-radius: 22px; border: 1px solid #cde7f5; background: #ffffff; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
+      <h1 style="margin: 0; font-size: 22px; font-weight: 700">Réservations</h1>
+    </div>
+    <label style="display: flex; align-items: center; gap: 8px; background: #ffffff; border: 1px solid #cde7f5; border-radius: 14px; padding: 0 14px; height: 46px">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#47607a" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input aria-label="Rechercher" placeholder="Équipe ou coach" style="flex: 1; min-width: 0; border: 0; outline: 0; font: 15px Inter, sans-serif; color: #032038">
+    </label>
+    <div style="display: flex; gap: 8px; overflow: hidden">
+      <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="5">
+        <button onClick="{{ t.pick }}" style="{{ t.style }}">{{ t.label }} {{ t.n }}</button>
+      </sc-for>
+    </div>
+  </header>
+  <main style="flex: 1; overflow: hidden; padding: 4px 20px 0; display: flex; flex-direction: column; gap: 10px">
+    <sc-for list="{{ rows }}" as="r" hint-placeholder-count="4">
+      <article style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px">
+          <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">{{ r.team }}</span><span style="font-size: 12px; color: #47607a">{{ r.coach }} · {{ r.items }}</span></span>
+          <span style="font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: {{ r.bg }}; color: {{ r.fg }}; border: 1px solid {{ r.border }}; white-space: nowrap">{{ r.status }}</span>
+        </div>
+        <a href="ReservationDetailMobile.dc.html" style="height: 44px; border-radius: 12px; border: 1px solid #cde7f5; background: #f5fbfe; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{ r.action }}</a>
+      </article>
+    </sc-for>
+  </main>
+  <dc-import name="CoachTabBar" active="none" hint-size="390px,86px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'RESERVED' }; }
+  renderVals() {
+    const T = {
+      RESERVED: { status: 'Réservé', action: 'Marquer sorti', bg: '#e3f3fb', fg: '#0b4c66', border: '#8fc9e3' },
+      CHECKED_OUT: { status: 'Sorti', action: 'Enregistrer le retour', bg: '#fff3d1', fg: '#6a4a00', border: '#e0bf68' },
+      RETURNED: { status: 'Rendu', action: 'Voir', bg: '#e6f4e8', fg: '#1c5a2b', border: '#8fc79b' },
+      CANCELLED: { status: 'Annulé', action: 'Voir', bg: '#edf1f4', fg: '#3f4c58', border: '#b7c3cd' },
+    };
+    const all = [
+      ['Poussines', 'Camille Exemple', '16 costumes', 'RESERVED'], ['Benjamins', 'Camille Exemple', '12 costumes', 'RESERVED'],
+      ['Minimes', 'Alex Exemple', '16 costumes', 'CHECKED_OUT'], ['Poussines', 'Noa Exemple', '8 costumes', 'CHECKED_OUT'],
+      ['Benjamins', 'Camille Exemple', '12 costumes', 'RETURNED'], ['Poussines', 'Camille Exemple', '4 costumes', 'CANCELLED'],
+    ].map(([team, coach, items, k]) => ({ team, coach, items, k, ...T[k] }));
+    const base = 'flex: none; height: 36px; padding: 0 12px; border-radius: 999px; font-family: Inter, sans-serif; font-size: 13px; ';
+    return {
+      rows: all.filter((r) => r.k === this.state.tab),
+      tabs: [['RESERVED', 'À remettre'], ['CHECKED_OUT', 'Sorties'], ['RETURNED', 'Rendues'], ['CANCELLED', 'Annulées']].map(([k, label]) => ({
+        label, n: all.filter((r) => r.k === k).length,
+        style: base + (k === this.state.tab ? 'background: #032038; color: #ffffff; border: 1px solid #032038; font-weight: 600;' : 'background: #ffffff; color: #032038; border: 1px solid #cde7f5; font-weight: 500;'),
+        pick: () => this.setState({ tab: k }) })),
+    };
+  }
+}
+</script>
+</body>
+</html>

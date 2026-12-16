@@ -22,22 +22,23 @@ describe("the words of the team screens", () => {
     ["failed", "L’opération a échoué. Réessayez."],
     ["stale", "Cette équipe a été modifiée entre-temps."],
     ["team-inactive", "Cette équipe est désactivée."],
-    ["account-unavailable", "Ce compte est introuvable"],
-    ["already-linked", "Ce compte est déjà rattaché"],
-    ["not-linked", "Ce compte n’est pas rattaché"],
+    ["account-unavailable", "Ce coach est introuvable"],
+    ["already-linked", "Ce coach est déjà rattaché"],
+    ["not-linked", "Ce coach n’est pas rattaché"],
   ] as const)("explains the %s refusal", (status, message) => {
     expect(teamRefusalMessage(status)).toContain(message);
   });
 
-  test("deactivation and reactivation say what changes for the accounts", () => {
+  test("deactivation and reactivation say what changes for the coaches", () => {
     expect(teamDeactivatedMessage).toContain("n’est plus proposée");
     expect(teamDeactivatedMessage).toContain("réservations déjà faites");
+    expect(teamReactivatedMessage).toContain("coachs rattachés");
     expect(teamReactivatedMessage).toContain("de nouveau la choisir");
   });
 
   test("linking and unlinking say what happened, and what unlink keeps", () => {
-    expect(accountLinkedMessage).toContain("rattaché");
-    expect(accountUnlinkedMessage).toContain("retiré");
+    expect(accountLinkedMessage).toContain("Coach rattaché");
+    expect(accountUnlinkedMessage).toContain("Coach retiré");
     expect(accountUnlinkedMessage).toContain("réservations déjà faites");
   });
 });

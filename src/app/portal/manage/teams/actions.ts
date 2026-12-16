@@ -94,6 +94,7 @@ export async function renameTeam(input: unknown): Promise<RenameTeamResult> {
 
   return attempt("Team rename failed", async () => {
     const result = await teams.renameTeam(db, parsed.data);
+    // The screen may have been out of date: send it the team as it is now.
     refresh();
     return result;
   });

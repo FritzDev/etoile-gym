@@ -4,22 +4,18 @@ import {
   BanIcon,
   MoreHorizontalIcon,
   PencilIcon,
-  PlusIcon,
   RotateCcwIcon,
 } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import Link from "next/link";
+import { type FormEvent, useState } from "react";
+import { closeInTransition } from "@/components/close-in-transition";
 import { ColourSwatch } from "@/components/colour-swatch";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { FieldError, FormError } from "@/components/form-message";
+import { FormError } from "@/components/form-message";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
+import { ListFilterForm } from "@/components/list-filter-form";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -33,20 +29,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
 import { refusalMessage } from "@/lib/accounts/messages";
 import type { ColourFilters, ColourSummary } from "@/lib/catalogue/colour-list";
 import {
-  type ColourErrors,
   colourFieldErrors,
   colourSchema,
 } from "@/lib/catalogue/colour-schemas";
 import {
-  colourCreatedMessage,
   colourDeactivatedMessage,
   colourNameTakenMessage,
   colourReactivatedMessage,
@@ -56,31 +48,74 @@ import {
 import { listHref } from "@/lib/core/list-url";
 import { ListMore, useListPages } from "../../list-pages";
 import { loadColoursPage } from "../../list-pages.actions";
-import {
-  type CreateColourResult,
-  createColour,
-  deactivateColour,
-  reactivateColour,
-  updateColour,
-} from "./actions";
-
-type Errors = ColourErrors & { form?: string };
+import { deactivateColour, reactivateColour, updateColour } from "./actions";
+import { ColourFields, type ColourFormErrors } from "./colour-fields";
 
 const base = "/portal/manage/colours";
 
 export function ColoursScreen({
+  listKey,
   initialItems,
   initialNextCursor,
   loadedPages,
   filters,
-  nextSortOrder,
+  active,
+}: {
+  // A fresh read mounts a new list.
+  listKey: string;
+  initialItems: ColourSummary[];
+  initialNextCursor: string | null;
+  loadedPages: number;
+  filters: ColourFilters;
+  active: boolean;
+}) {
+  return (
+    <div className="grid gap-4">
+      <div className="grid gap-3 rounded-2xl border border-border bg-card p-3">
+        <ListFilterForm
+          key={JSON.stringify(filters)}
+          action={base}
+          search={filters.search}
+          searchPlaceholder="Nom de la couleur"
+          selects={[
+            {
+              name: "state",
+              label: "Statut",
+              value: filters.state === "active" ? "" : filters.state,
+              options: [
+                { value: "", label: "Actives" },
+                { value: "deactivated", label: "Désactivées" },
+                { value: "all", label: "Toutes" },
+              ],
+            },
+          ]}
+          active={active}
+        />
+      </div>
+
+      <ColoursList
+        key={listKey}
+        initialItems={initialItems}
+        initialNextCursor={initialNextCursor}
+        loadedPages={loadedPages}
+        filters={filters}
+        active={active}
+      />
+    </div>
+  );
+}
+
+function ColoursList({
+  initialItems,
+  initialNextCursor,
+  loadedPages,
+  filters,
   active,
 }: {
   initialItems: ColourSummary[];
   initialNextCursor: string | null;
   loadedPages: number;
   filters: ColourFilters;
-  nextSortOrder: number;
   active: boolean;
 }) {
   const query = {
@@ -99,40 +134,40 @@ export function ColoursScreen({
   });
 
   return (
-    <div className="grid gap-3">
-      <AddColour nextSortOrder={nextSortOrder} />
+    <section className="grid gap-3" aria-label="Couleurs">
+      <p className="text-[13px] text-muted-foreground" aria-live="polite">
+        {list.items.length} couleur{list.items.length > 1 ? "s" : ""}
+        {list.nextCursor === null ? "" : " affichées"}
+      </p>
+      {list.items.length === 0 ? (
+        <EmptyState active={active} />
+      ) : (
+        <ul className="grid grid-cols-2 items-start gap-2 lg:grid-cols-[repeat(auto-fill,minmax(190px,1fr))] lg:gap-3">
+          {list.items.map((colour) => (
+            <ColourCard key={colour.id} colour={colour} />
+          ))}
+        </ul>
+      )}
+      <ListMore list={list} nextHref={href(list.pages + 1)} />
+    </section>
+  );
+}
 
-      <Card>
-        <CardHeader>
-          <h2 className="font-heading text-base font-semibold text-primary">
-            Couleurs
-          </h2>
-          <CardDescription>
-            Elles sont proposées dans les costumes et le filtre du catalogue.
-            Une couleur désactivée reste sur les costumes qui l’ont.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3">
-          <p className="text-sm text-muted-foreground" aria-live="polite">
-            {list.items.length} couleur{list.items.length > 1 ? "s" : ""}
-            {list.nextCursor === null ? "" : " affichées"}
-          </p>
-          {list.items.length === 0 ? (
-            <p className="text-muted-foreground">
-              {active
-                ? "Aucune couleur ne correspond à cette recherche."
-                : "Aucune couleur pour l’instant."}
-            </p>
-          ) : (
-            <ul className="grid gap-2">
-              {list.items.map((colour) => (
-                <ColourRow key={colour.id} colour={colour} />
-              ))}
-            </ul>
-          )}
-          <ListMore list={list} nextHref={href(list.pages + 1)} />
-        </CardContent>
-      </Card>
+function EmptyState({ active }: { active: boolean }) {
+  return (
+    <div className="grid gap-1 rounded-2xl border border-border bg-card p-6 text-center">
+      <p className="font-medium">
+        {active
+          ? "Aucune couleur ne correspond à cette recherche."
+          : "Aucune couleur pour l’instant."}
+      </p>
+      {active ? (
+        <p>
+          <Link href={base} className="text-sm underline">
+            Tout effacer
+          </Link>
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -144,219 +179,19 @@ function modelCountLabel(count: number) {
   return `${count} costume${count > 1 ? "s" : ""} porte${count > 1 ? "nt" : ""} cette couleur.`;
 }
 
-// The three fields of a colour, shared by the creation form and each edit
-// dialog.
-function ColourFields({
-  id,
-  defaults,
-  errors,
-  disabled,
-}: {
-  id: string;
-  defaults: { name: string; hex: string; sortOrder: number };
-  errors: Errors;
-  disabled?: boolean;
-}) {
-  const nameId = `${id}name`;
-  const hexId = `${id}hex`;
-  const sortOrderId = `${id}sort-order`;
-  const [hex, setHex] = useState(defaults.hex);
-
-  return (
-    <>
-      <div className="grid gap-2">
-        <Label htmlFor={nameId}>Nom de la couleur</Label>
-        <Input
-          id={nameId}
-          name="name"
-          defaultValue={defaults.name}
-          autoComplete="off"
-          autoCapitalize="sentences"
-          maxLength={50}
-          className="h-11"
-          aria-invalid={errors.name ? true : undefined}
-          aria-describedby={errors.name ? `${nameId}-error` : undefined}
-        />
-        <FieldError id={`${nameId}-error`} message={errors.name} />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor={hexId}>Nuance</Label>
-        <div className="flex items-center gap-3">
-          <ColourSwatch hex={hex} className="size-8" />
-          <Input
-            id={hexId}
-            name="hex"
-            type="color"
-            value={hex}
-            disabled={disabled}
-            onChange={(event) => setHex(event.currentTarget.value)}
-            className="h-11 w-20 p-1"
-            aria-invalid={errors.hex ? true : undefined}
-            aria-describedby={errors.hex ? `${hexId}-error` : undefined}
-          />
-          <span className="text-sm text-muted-foreground">{hex}</span>
-        </div>
-        <FieldError id={`${hexId}-error`} message={errors.hex} />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor={sortOrderId}>Ordre</Label>
-        <Input
-          id={sortOrderId}
-          name="sortOrder"
-          type="number"
-          inputMode="numeric"
-          min={0}
-          step={1}
-          defaultValue={defaults.sortOrder}
-          disabled={disabled}
-          className="h-11"
-          aria-invalid={errors.sortOrder ? true : undefined}
-          aria-describedby={
-            errors.sortOrder ? `${sortOrderId}-error` : undefined
-          }
-        />
-        <FieldError id={`${sortOrderId}-error`} message={errors.sortOrder} />
-      </div>
-    </>
-  );
+// The card's own count, short enough for a two-column phone grid. The dialogs
+// keep the sentence.
+function modelCountShortLabel(count: number) {
+  if (count === 0) {
+    return "Aucun costume";
+  }
+  return `${count} costume${count > 1 ? "s" : ""}`;
 }
 
-function AddColour({ nextSortOrder }: { nextSortOrder: number }) {
+function ColourCard({ colour }: { colour: ColourSummary }) {
   const hydrated = useHydrated();
-  const id = useId();
-  const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
-  const [errors, setErrors] = useState<Errors>({});
-
-  useLeaveScreen(() => {
-    setOpen(false);
-    setErrors({});
-  });
-
-  function close() {
-    setOpen(false);
-    setErrors({});
-  }
-
-  function fail(found: Errors, message: string) {
-    setPending(false);
-    setErrors(found);
-    toast.add({ title: message, type: "error" });
-  }
-
-  function apply(result: CreateColourResult) {
-    if (leaveWithoutAccess(result.status)) {
-      return;
-    }
-    if (result.status === "created") {
-      setPending(false);
-      close();
-      toast.add({ title: colourCreatedMessage, type: "success" });
-    } else if (result.status === "invalid-fields") {
-      fail(result.errors, Object.values(result.errors)[0] ?? "");
-    } else if (result.status === "name-taken") {
-      const message = colourNameTakenMessage(result.deactivated);
-      fail({ name: message }, message);
-    } else if (result.status === "invalid" || result.status === "failed") {
-      const message = refusalMessage(result.status);
-      fail({ form: message }, message);
-    }
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const parsed = colourSchema.safeParse(
-      Object.fromEntries(new FormData(event.currentTarget)),
-    );
-    if (!parsed.success) {
-      const message = parsed.error.issues[0]?.message ?? "";
-      fail(colourFieldErrors(parsed.error), message);
-      return;
-    }
-
-    setPending(true);
-    setErrors({});
-    try {
-      apply(await createColour(parsed.data));
-    } catch {
-      const message = refusalMessage("failed");
-      fail({ form: message }, message);
-    }
-  }
-
-  return (
-    <>
-      <Button
-        type="button"
-        className="h-11 w-full"
-        disabled={!hydrated}
-        onClick={() => setOpen(true)}
-      >
-        <PlusIcon aria-hidden="true" />
-        Ajouter une couleur
-      </Button>
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          if (next) {
-            setOpen(true);
-            setErrors({});
-          } else if (!pending) {
-            close();
-          }
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Nouvelle couleur</DialogTitle>
-            <DialogDescription>
-              Le nom est unique, sans tenir compte des majuscules ni des
-              accents.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            method="post"
-            noValidate
-            onSubmit={submit}
-            className="grid gap-3"
-          >
-            <FormError message={errors.form} />
-            <ColourFields
-              id={`${id}new-`}
-              defaults={{ name: "", hex: "#000000", sortOrder: nextSortOrder }}
-              errors={errors}
-              disabled={!hydrated}
-            />
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Button
-                type="submit"
-                className="h-11"
-                disabled={!hydrated || pending}
-              >
-                {pending ? "Création…" : "Créer la couleur"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11"
-                disabled={pending}
-                onClick={close}
-              >
-                Annuler
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </>
-  );
-}
-
-function ColourRow({ colour }: { colour: ColourSummary }) {
-  const hydrated = useHydrated();
-  const id = useId();
-  const [pending, setPending] = useState(false);
-  const [errors, setErrors] = useState<Errors>({});
+  const [errors, setErrors] = useState<ColourFormErrors>({});
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
@@ -374,7 +209,7 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
     setErrors({});
   }
 
-  function fail(found: Errors, message: string) {
+  function fail(found: ColourFormErrors, message: string) {
     setPending(false);
     setErrors(found);
     toast.add({ title: message, type: "error" });
@@ -401,9 +236,11 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
       if (leaveWithoutAccess(result.status)) {
         return;
       }
-      setPending(false);
       if (result.status === "updated") {
-        setEditing(false);
+        closeInTransition(() => {
+          setPending(false);
+          setEditing(false);
+        });
         toast.add({ title: colourUpdatedMessage, type: "success" });
       } else if (result.status === "invalid-fields") {
         fail(result.errors, Object.values(result.errors)[0] ?? "");
@@ -426,7 +263,6 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
   async function changeState(reactivate: boolean) {
     setPending(true);
     setErrors({});
-    setConfirming(false);
     try {
       const result = reactivate
         ? await reactivateColour({ colourId: colour.id })
@@ -434,10 +270,17 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
       if (leaveWithoutAccess(result.status)) {
         return;
       }
-      setPending(false);
       if (result.status === "deactivated") {
+        closeInTransition(() => {
+          setPending(false);
+          setConfirming(false);
+        });
         toast.add({ title: colourDeactivatedMessage, type: "warning" });
       } else if (result.status === "reactivated") {
+        closeInTransition(() => {
+          setPending(false);
+          setConfirming(false);
+        });
         toast.add({ title: colourReactivatedMessage, type: "success" });
       } else if (
         result.status === "invalid" ||
@@ -451,28 +294,35 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
             ? refusalMessage(result.status)
             : colourRefusalMessage(result.status);
         fail({ form: message }, message);
+        closeInTransition(() => setConfirming(false));
       }
     } catch {
       const message = refusalMessage("failed");
       fail({ form: message }, message);
+      closeInTransition(() => setConfirming(false));
     }
   }
 
   return (
     <li
       data-colour={colour.id}
-      className="flex items-center gap-2 rounded-lg border p-3"
+      className="flex items-center gap-2 rounded-[14px] border border-border bg-card p-2.5 lg:gap-3 lg:p-3"
     >
-      <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2 font-medium break-words">
-          <ColourSwatch hex={colour.hex} />
+      <ColourSwatch
+        hex={colour.hex}
+        className="size-8 rounded-[9px] lg:size-10 lg:rounded-xl"
+      />
+      <div className="grid min-w-0 flex-1 gap-0.5">
+        <span className="text-[13px] font-semibold break-words lg:text-sm">
           {colour.name}
-        </p>
-        <p className="text-sm text-muted-foreground">
-          {modelCountLabel(colour.modelCount)}
-        </p>
+        </span>
+        <span className="text-[11px] text-muted-foreground lg:text-xs">
+          {modelCountShortLabel(colour.modelCount)}
+        </span>
         {colour.deactivated ? (
-          <StatusBadge tone="neutral">Désactivée</StatusBadge>
+          <StatusBadge tone="neutral" className="mt-1 self-start">
+            Désactivée
+          </StatusBadge>
         ) : null}
       </div>
       <DropdownMenu>
@@ -488,7 +338,9 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
           }
         >
           <MoreHorizontalIcon aria-hidden="true" />
-          <span className="sr-only">{`Actions pour la couleur ${colour.name}`}</span>
+          <span className="sr-only">
+            {`Actions pour la couleur ${colour.name}`}
+          </span>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
           <DropdownMenuItem className="h-11" onClick={() => setEditing(true)}>
@@ -530,7 +382,6 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
           <form method="post" noValidate onSubmit={save} className="grid gap-3">
             <FormError message={errors.form} />
             <ColourFields
-              id={`${id}${colour.id}-`}
               defaults={{
                 name: colour.name,
                 hex: colour.hex,
@@ -566,8 +417,12 @@ function ColourRow({ colour }: { colour: ColourSummary }) {
 
       <ConfirmDialog
         open={confirming}
-        title={`Désactiver la couleur « ${colour.name} » ?`}
-        message="Elle ne sera plus proposée ; les costumes qui l’ont la gardent."
+        title="Désactiver cette couleur ?"
+        message="Elle ne sera plus proposée. Les costumes qui l’ont la gardent."
+        subject={colour.name}
+        detail={modelCountLabel(colour.modelCount)}
+        confirmLabel="Désactiver la couleur"
+        tone="danger"
         pending={pending}
         onConfirm={() => void changeState(false)}
         onCancel={() => setConfirming(false)}

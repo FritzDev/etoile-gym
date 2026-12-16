@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Nouveau costume mobile</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-direction: column; overflow: hidden">
+  <header style="padding: 16px 20px 10px; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <a href="CostumesListMobile.dc.html" aria-label="Annuler" style="width: 44px; height: 44px; border-radius: 22px; border: 1px solid #cde7f5; background: #ffffff; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></a>
+      <h1 style="flex: 1; margin: 0; font-size: 20px; font-weight: 700">Nouveau costume</h1>
+      <span style="font-size: 13px; color: #47607a">Étape {{ n }} sur 3</span>
+    </div>
+    <ol aria-label="Étapes" style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+      <sc-for list="{{ steps }}" as="s" hint-placeholder-count="3">
+        <li style="display: flex; flex-direction: column; gap: 6px"><span style="height: 5px; border-radius: 3px; background: {{ s.bar }}"></span><span style="font-size: 12px; font-weight: {{ s.weight }}; color: #3f4c58">{{ s.label }}</span></li>
+      </sc-for>
+    </ol>
+  </header>
+
+  <main style="flex: 1; overflow: hidden; padding: 6px 20px 0; display: flex; flex-direction: column; gap: 14px">
+    <sc-if value="{{ s1 }}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <label for="nm" style="font-size: 13px; font-weight: 600">Nom</label>
+        <input id="nm" placeholder="Par ex. Tutus bleus" style="height: 48px; border-radius: 12px; border: 1px solid #cde7f5; padding: 0 14px; font: 16px Inter, sans-serif; color: #032038; background: #ffffff">
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 13px; font-weight: 600">Catégorie</span>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+          <button style="height: 44px; border-radius: 12px; border: 2px solid #032038; background: #ffffff; color: #032038; font: 600 13px Inter, sans-serif">Hauts</button>
+          <button style="height: 44px; border-radius: 12px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 13px Inter, sans-serif">Bas</button>
+          <button style="height: 44px; border-radius: 12px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 13px Inter, sans-serif">Robes &amp; combis</button>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 13px; font-weight: 600">Couleurs</span>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px">
+          <sc-for list="{{ colours }}" as="c" hint-placeholder-count="10">
+            <button aria-pressed="{{ c.on }}" style="{{ c.style }}"><span style="width: 14px; height: 14px; border-radius: 7px; border: 1px solid #b7c3cd; background: {{ c.hex }}"></span>{{ c.name }}</button>
+          </sc-for>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ s2 }}" hint-placeholder-val="{{ false }}">
+      <sc-for list="{{ sizes }}" as="v" hint-placeholder-count="2">
+        <div style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 12px 14px; display: flex; align-items: center; gap: 10px">
+          <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">{{ v.label }}</span><span style="font-size: 12px; color: #47607a">{{ v.kind }}</span></span>
+          <span style="font-size: 13px; color: #47607a">Stock</span>
+          <span style="width: 52px; height: 40px; border-radius: 10px; border: 1px solid #cde7f5; display: flex; align-items: center; justify-content: center; font-weight: 600">{{ v.total }}</span>
+        </div>
+      </sc-for>
+      <div style="background: #ffffff; border: 2px solid #0497dd; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+        <span style="font-size: 14px; font-weight: 600">Ajouter une taille</span>
+        <select aria-label="Type de taille" style="height: 44px; border-radius: 10px; border: 1px solid #cde7f5; padding: 0 10px; font: 15px Inter, sans-serif; color: #032038; background: #ffffff"><option>Âge</option><option>Lettre</option><option>Numéro</option><option>Taille unique (TU)</option><option>Sur mesure</option></select>
+        <div style="display: flex; gap: 8px">
+          <select aria-label="Taille" style="flex: 1; height: 44px; border-radius: 10px; border: 1px solid #cde7f5; padding: 0 10px; font: 15px Inter, sans-serif; color: #032038; background: #ffffff"><option>10 ans</option></select>
+          <input aria-label="Stock total" value="6" style="width: 64px; height: 44px; border-radius: 10px; border: 1px solid #cde7f5; text-align: center; font: 600 15px Inter, sans-serif; color: #032038">
+        </div>
+        <button style="height: 44px; border-radius: 10px; border: 1px dashed #8fc9e3; background: #f5fbfe; color: #0b4c66; font: 600 14px Inter, sans-serif">+ Ajouter cette taille</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ s3 }}" hint-placeholder-val="{{ false }}">
+      <div style="height: 220px; border-radius: 16px; border: 2px dashed #8fc9e3; background: #eef8fd; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #0b4c66">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>
+        <span style="font-size: 15px; font-weight: 600">Prendre une photo</span>
+        <span style="font-size: 13px; color: #47607a">ou choisir dans la galerie</span>
+      </div>
+      <span style="font-size: 13px; color: #47607a; line-height: 1.5">Facultatif. Vous pourrez ajouter des photos plus tard depuis la fiche du costume.</span>
+    </sc-if>
+  </main>
+
+  <div style="background: #ffffff; border-top: 1px solid #cde7f5; padding: 12px 20px 28px; display: flex; gap: 10px">
+    <sc-if value="{{ canBack }}" hint-placeholder-val="{{ false }}">
+      <button onClick="{{ back }}" style="height: 52px; padding: 0 18px; border-radius: 14px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 600 15px Inter, sans-serif">Retour</button>
+    </sc-if>
+    <button onClick="{{ next }}" style="flex: 1; height: 52px; border-radius: 14px; border: 0; background: #032038; color: #ffffff; font: 600 16px Inter, sans-serif">{{ nextLabel }}</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { step: 1 }; }
+  renderVals() {
+    const step = this.state.step;
+    const picked = ['Bleu', 'Blanc'];
+    const colours = [['Noir', '#1f1f1f'], ['Blanc', '#ffffff'], ['Doré', '#d4a93c'], ['Argenté', '#c0c6cc'], ['Rouge', '#c62f2f'], ['Rose', '#e88fb4'], ['Jaune', '#f1cf3b'], ['Bleu', '#2f6fd6'], ['Violet', '#7a4bb3'], ['Multicolore', '#b7c3cd']];
+    return {
+      n: step, s1: step === 1, s2: step === 2, s3: step === 3, canBack: step > 1,
+      nextLabel: step === 3 ? 'Créer le costume' : 'Continuer',
+      next: () => this.setState({ step: Math.min(3, step + 1) }),
+      back: () => this.setState({ step: Math.max(1, step - 1) }),
+      steps: ['Informations', 'Tailles', 'Photos'].map((label, i) => ({ label, bar: i + 1 <= step ? '#032038' : '#cde7f5', weight: i + 1 === step ? 700 : 500 })),
+      colours: colours.map(([name, hex]) => {
+        const on = picked.includes(name);
+        return { name, hex, on, style: 'height: 36px; padding: 0 10px; border-radius: 999px; font-family: Inter, sans-serif; font-size: 13px; display: flex; align-items: center; gap: 6px; color: #032038; ' + (on ? 'background: #e3f3fb; border: 2px solid #032038; font-weight: 600;' : 'background: #ffffff; border: 1px solid #cde7f5; font-weight: 500;') };
+      }),
+      sizes: [{ label: '8 ans', kind: 'Âge', total: 8 }, { label: '9 ans', kind: 'Âge', total: 6 }],
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -36,11 +36,11 @@ was handed out or what came back.
 
 | Feature | Behaviour |
 | --- | --- |
-| Catalogue | Models with photos; filter by category, size, colour and availability; search by name |
+| Catalogue | Models with photos; only in-stock models and sizes; filter by category, size and colour; search by name |
 | Basket | A coach collects sizes and quantities from several models for one of their teams. Nothing is held until confirmation |
 | Confirmation | Lines with enough stock are booked. A short line is not booked at all (no partial quantity) and stays in the basket with what is left |
 | Booking window | An admin sets when booking opens and closes, and can close it at any time. The app stays online all year; only new bookings are time-boxed |
-| My reservations | Until checkout, a coach can cancel a reservation or remove one line, even after the window has closed |
+| My reservations | Until checkout, a coach can cancel a reservation, remove one line or change a line's quantity. Cancelling, removing and lowering work even after the window has closed; a raise needs it open (062) |
 | Loan tracking | Each reservation goes through reserved → checked out → returned. At return, the admin records the quantity returned on each line |
 | Catalogue admin | Add, edit and archive models, sizes, quantities and photos |
 | Colours admin | Create colours, rename them, change their swatch and order, deactivate and reactivate them |
@@ -62,10 +62,11 @@ has zero, one or several, through `CostumeModelColour`. Colours are rows of a li
 (`docs/DECISIONS.md` → 036): a French name, a `#rrggbb` swatch, a sort order and a deactivation
 date; a colour is never deleted while a model has it. The model forms and the filter read the
 active colours from the database, in their sort order; a deactivated colour stays on the models
-that have it and can only be removed from them, never newly added. The catalogue colour filter
-offers the active colours of the active models. A selected colour lists the models that have it and
-counts their active variants; with a size too, the model must have the colour and the size, and the
-count follows the variants of that size. The migration starts the list with the 17 colours the
+that have it and can only be removed from them, never newly added. The catalogue shows only models
+with an active size in stock and offers only in-stock sizes; its colour filter offers the active
+colours of those models. A selected colour lists the models that have it and counts their in-stock
+variants; with a size too, the model must have the colour and that size in stock, and the count
+follows the variants of that size. The migration starts the list with the 17 colours the
 fixed list held; the seed only links its models to them.
 
 ### Lists and pagination
@@ -122,7 +123,7 @@ The effort goes where a bug costs the most: stock and access.
 
 - **Coverage**: at least 80% (statements, branches, functions, lines) on business logic and Server
   Actions, **in each file**. No global target on presentation components. The measured files are
-  `src/lib/` (except `core/utils.ts`) and Server Action files (`actions.ts`, `*.actions.ts`).
+  `src/lib/` and Server Action files (`actions.ts`, `*.actions.ts`).
 - **Server Actions**: tests for the success case, invalid input, a missing or wrong role, and at
   least one edge case.
 - **Concurrency**: tests run simultaneous operations against a **real PostgreSQL** and check that
@@ -141,8 +142,9 @@ Names are indicative; the authentication tables follow Better Auth.
 | `User` | name, email (unique), role (`ADMIN`, `COACH`), deactivation date, teams (coaches and admins) |
 | `Team` | name (unique ignoring case and accents), deactivation date; many-to-many with accounts |
 | `Colour` | French name (unique ignoring case and accents, at most 50 characters), `#rrggbb` swatch, sort order, deactivation date; never deleted while a costume model has it |
+| `CostumeCategory` | French name (unique ignoring case and accents, at most 50 characters), symbol (one emoji), sort order, deactivation date; never deleted while a costume model has it (`docs/DECISIONS.md` → 067) |
 | `ActivationToken` | user, token hash, expiry, date used |
-| `CostumeModel` | name, category (`BOTTOM`, `TOP`, `DRESS_JUMPSUIT`), photo key, archive date, colours (rows of `Colour`) |
+| `CostumeModel` | name, category (required foreign key to `CostumeCategory`), photo key, archive date, colours (rows of `Colour`); the legacy `category` enum column stays until a later release drops it |
 | `Variant` | model, `sizeValue` (fixed list of its type, required, unique per model), `sizeType`, `sortOrder`, `totalQty`, `availableQty`, archive date |
 | `CostumeModelColour` | model, colour (foreign key, deletes restricted); at most once per model |
 | `BookingWindow` | single row: `opensAt`, `closesAt`, `closedAt` (closed by an admin) |
@@ -193,6 +195,12 @@ reserved or checked out.
 9. **Admin quantity edit**: the difference is applied to both quantities, and rejected if
    `availableQty` would drop below 0. A form opened earlier must not overwrite newer stock.
 10. **No optimistic UI** for these operations: the screen shows the server's result.
+11. **Change a reserved line's quantity** (docs/DECISIONS.md → 062): one transaction that locks the
+    reservation first, then a relative update. Lowering puts the difference back, whatever the booking
+    window says. Raising books the difference under the same checks a confirmation makes: booking
+    open, the team still the coach's and active, the costume not archived, within the stock — each
+    check inside the transaction, each refusal naming the one that failed. The minimum is 1;
+    removing the line is the separate action for 0.
 
 ## Users and permissions
 
@@ -286,12 +294,14 @@ The repository is public so that GitHub Actions is free. The rules for contribut
 ## Design
 
 - Mobile first, clean and sporty, friendly to non-technical users.
-- The UX reference is `docs/design/costumes/costumes-mock.html`: catalogue, size filter,
-  reservation sheet and admin status flow. It books one model at a time and has no sign-in; this
-  plan wins where they differ.
+- The first UX mock, `docs/design/costumes/costumes-mock.html`, stays as the source of the
+  development seed. For the look and the navigation, `docs/design/redesign/` replaces it (below).
 - The theme uses the club's colours, white and blue, taken from its logo (`docs/DECISIONS.md` →
-  022). They replace the purple of the mock and live as tokens in `src/app/globals.css`. System
-  fonts are used until typography is defined.
+  022). They replace the purple of the mock and live as tokens in `src/app/globals.css`. The font
+  is Inter, served by the app (`docs/DECISIONS.md` → 055).
+- The look and navigation of the portal follow `docs/design/redesign/`: a four-tab bar on phones,
+  Gestion in the account menu, a top bar and a Gestion side menu on computers (055). This plan
+  and the glossary win where they differ.
 - Text meets WCAG AA contrast (4.5:1 for small text).
 - UI language: French.
 

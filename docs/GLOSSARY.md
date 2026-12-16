@@ -9,7 +9,8 @@ is the single mapping between the two. Read it before naming anything; never int
 | Code (English) | Table / type | UI (French) | Meaning |
 | --- | --- | --- | --- |
 | costume model | `CostumeModel` | Costume, modèle | One kind of costume, with a name, a category and a photo, for example red tutus |
-| category | `CostumeModel.category`, `Category` | Catégorie | `BOTTOM` (Bas), `TOP` (Hauts), `DRESS_JUMPSUIT` (Robes & combis) |
+| category | `CostumeCategory`, `CostumeModel.categoryId` | Catégorie | The list a costume model belongs to, kept by admins: a French name, a symbol (one emoji), an order, deactivated rather than deleted. Every model has exactly one (`docs/DECISIONS.md` → 067) |
+| legacy category | `CostumeModel.legacyCategory`, `Category` | — (never shown) | The enum column of the release before the categories table. A database trigger keeps the previous release's writes flowing into the key; a later release drops both |
 | variant | `Variant` | Taille | What stock is counted on: a size value. A model has 1..n variants |
 | a variant's costume model | `Variant.costumeModel`, `costumeModelId` | Costume | Not `model`, which Prisma uses for something else |
 | variant label | — (derived by `variantLabel()`) | Taille | The French label shown for a variant, for example « 7 ans » or « TU enfant ». Never stored |
@@ -24,10 +25,10 @@ is the single mapping between the two. Read it before naming anything; never int
 | available quantity | `Variant.availableQty` | Disponible | What can be booked now |
 | sold out | — (worked out) | Épuisé | No available quantity in the listed size or colour, or in any active variant. A model with no active variant is not sold out |
 | basket | — (kept on the phone) | Panier | Lines chosen but not confirmed. Holds no stock |
-| team | `Team` | Équipe | A group an account books for. Kept by admins, attached to coaches and admins alike, deactivated rather than deleted |
-| account of a team | `_CoachTeams` | Compte rattaché | The many-to-many between a team and the accounts that book for it, coaches and admins |
-| attach an account to a team | `Team.coaches` | Rattacher un compte | Link an active coach or admin account to a team from the team's screen |
-| detach an account | `Team.coaches` | Retirer un compte | Remove the link; reservations already made are unchanged |
+| team | `Team` | Équipe | A group its coaches book for. Kept by admins; the people attached to it are its coaches, admins included. Deactivated rather than deleted |
+| coach of a team | `_CoachTeams` | Coach rattaché | The many-to-many between a team and the accounts attached to it. The team screens call them coaches, admins included (`docs/DECISIONS.md` → 064) |
+| attach a coach to a team | `Team.coaches` | Rattacher un coach | Link an active coach or admin account to a team from the team's screen, with a picker that searches by name or e-mail |
+| detach a coach | `Team.coaches` | Retirer un coach | Remove the link; reservations already made are unchanged |
 | reservation | `Reservation` | Réservation (résa) | What a coach has confirmed, for one team |
 | reservation line | `ReservationLine` | Ligne | One variant and a quantity |
 | short line | — | Stock insuffisant | A line that could not be booked at confirmation |
@@ -47,6 +48,17 @@ data and can be renamed; the screens always show it next to the swatch. A deacti
 on the models that have it and is never offered for a new one. The migration starts the list with
 the 17 colours of the fixed list 033 held, in the same order: Noir, Blanc, Gris, Argenté, Doré,
 Beige, Marron, Rouge, Rose, Orange, Jaune, Vert, Kaki, Bleu, Bleu marine, Violet, Multicolore.
+
+### Categories
+
+A **category** is a row of `CostumeCategory`, kept by admins (`docs/DECISIONS.md` → 067): a French
+name, a symbol (one emoji), a sort order and a deactivation date. A costume model has exactly one,
+by foreign key. The name and the symbol are data and can be renamed; every screen that names a
+category shows its current symbol and name. A deactivated category stays on the models that have
+it and is never offered for a new one. The migration starts the list with the three values the
+`Category` enum held, in its order — 👖 Bas, 👕 Hauts, 👗 Robes & combis — plus the one the enum
+never had: 🎀 Accessoires. The table is not called `Category`: PostgreSQL keeps the old enum of
+that name until a later release drops it.
 
 ### Statuses
 
@@ -70,13 +82,14 @@ helps tell statuses apart (`docs/DECISIONS.md` → 041).
 | missing or damaged | Manquant ou abîmé | Booked minus returned; removed from stock |
 | returned quantity (`ReservationLine.returnedQty`) | Quantité rendue | How many of a line came back |
 | remove a line (`ReservationLine.removedAt`) | Retirer une ligne | Before checkout; the line stays in the history |
+| change a line's quantity (`ReservationLine.quantity`) | Modifier | Before checkout, on a reserved line: lowering gives pieces back to the stock, raising books more while booking is open (062) |
 | admin who checked out, who recorded the return (`checkedOutById`, `returnedById`) | — | Kept with the reservation |
 
 ## People and access
 
 | Code (English) | Table / type | UI (French) | Meaning |
 | --- | --- | --- | --- |
-| coach | `COACH` | Coach | Books costumes for their teams |
+| coach | `COACH` | Coach | Books costumes for their teams. An admin attached to a team is one of its coaches there |
 | admin | `ADMIN` | Gestionnaire | Manages costumes, loans, teams and accounts. May be linked to teams and book like a coach |
 | activation link | `ActivationToken` | Lien d'activation | Single-use link to set a password, for activation or reset |
 | reset link | `ActivationToken` | Lien de réinitialisation | What the screens call such a link for an account that already has a password |
@@ -113,13 +126,18 @@ helps tell statuses apart (`docs/DECISIONS.md` → 041).
 | new account (`/portal/manage/accounts/new`) | Ajouter un compte |
 | account (`/portal/manage/accounts/[id]`) | Compte |
 | teams (admin, `/portal/manage/teams`) | Équipes |
+| new team (`/portal/manage/teams/new`) | Ajouter une équipe |
 | team (admin, `/portal/manage/teams/[id]`) | Équipe |
 | colours (admin, `/portal/manage/colours`) | Couleurs |
+| categories (admin, `/portal/manage/categories`) | Catégories |
+| new category (`/portal/manage/categories/new`) | Ajouter une catégorie |
+| category (admin, `/portal/manage/categories/[id]`) | Catégorie |
 
-The management screen (`/portal/manage`) groups its pages into three titled sections, all reached
-from the menu entry « Gestion »: **Comptes et équipes** (accounts and teams), **Catalogue et
-couleurs** (catalogue and colours) and **Réservations** (booking window, reservations, missing or
-damaged). A section is a disclosure: it can be folded away, and it is open when the screen renders.
+The management hub (`/portal/manage`) groups its pages into the same three sections as the Gestion
+side menu: **Pilotage** (dashboard, reservations, booking window, missing or damaged), **Catalogue**
+(costumes, categories and colours) and **Club** (accounts and teams). Its counters « À remettre », « Chez les
+équipes », « Rendus » and « Manquants ou abîmés » count the reservations and the losses, and link to
+the matching list.
 
 ## UI
 
@@ -134,3 +152,4 @@ damaged). A section is a disclosure: it can be folded away, and it is open when 
 | catalogue name key (`catalogue_name_key()`) | — (never shown) | A name compared without case, accents or repeated spaces; the lists' search and order use it for accounts, teams, costumes and losses |
 | team name key (`team_name_key()`) | — (never shown) | The same comparison for a team's name; the teams list and the team search use it |
 | colour name key (`colour_name_key()`) | — (never shown) | The same comparison for a colour's name; the colours list uses it |
+| category name key (`category_name_key()`) | — (never shown) | The same comparison for a category's name; the categories list uses it |

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Remise et retour d’une réservation</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0b4c66;text-decoration:none}a:hover{color:#032038}
+</style>
+</helmet>
+<div style="min-height: 900px; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-direction: column">
+  <header style="background: #ffffff; border-bottom: 1px solid #cde7f5; padding: 14px 40px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap">
+    <img src="/_blob/93f07e59a83688c5c01fd08d6d533632" alt="Etoile Gym" style="width: 36px; height: 36px">
+    <nav aria-label="Fil d’Ariane" style="display: flex; gap: 8px; font-size: 14px; color: #47607a; align-items: center">
+      <a href="Admin.dc.html">Tableau de bord</a><span aria-hidden="true">/</span><a href="ReservationsList.dc.html">Réservations</a><span aria-hidden="true">/</span><span style="color: #032038; font-weight: 600">Minimes</span>
+    </nav>
+  </header>
+
+  <main style="width: 100%; max-width: 1120px; margin: 0 auto; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: flex-start">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em">Minimes</h1>
+        <span style="font-size: 14px; color: #47607a">Coach : Alex Exemple · réservée le [DATE] · 16 costumes</span>
+      </div>
+      <span style="font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 999px; background: {{ tone.bg }}; color: {{ tone.fg }}; border: 1px solid {{ tone.border }}">{{ statusLabel }}</span>
+    </div>
+
+    <ol aria-label="Étapes" style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+      <sc-for list="{{ steps }}" as="s" hint-placeholder-count="3">
+        <li style="display: flex; flex-direction: column; gap: 8px">
+          <span style="height: 6px; border-radius: 3px; background: {{ s.bar }}"></span>
+          <span style="font-size: 13px; font-weight: {{ s.weight }}; color: {{ s.color }}">{{ s.label }}</span>
+          <span style="font-size: 12px; color: #47607a">{{ s.meta }}</span>
+        </li>
+      </sc-for>
+    </ol>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <section style="flex: 999 1 520px; min-width: 0; background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; overflow: hidden">
+        <div style="padding: 18px 20px; border-bottom: 1px solid #cde7f5; display: flex; flex-direction: column; gap: 4px">
+          <h2 style="margin: 0; font-size: 16px; font-weight: 600">Enregistrer le retour</h2>
+          <span style="font-size: 13px; color: #47607a">Indiquez pour chaque ligne le nombre de pièces rendues. Le reste sera compté comme manquant ou abîmé.</span>
+        </div>
+        <sc-for list="{{ lines }}" as="l" hint-placeholder-count="3">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid #eef8fd">
+            <span style="width: 48px; height: 48px; border-radius: 12px; background: {{ l.tint }}; flex: none"></span>
+            <div style="flex: 1 1 180px; display: flex; flex-direction: column; gap: 2px">
+              <span style="font-size: 15px; font-weight: 600">{{ l.name }}</span>
+              <span style="font-size: 13px; color: #47607a">Taille {{ l.size }} · {{ l.out }} sortis</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 4px">
+              <button aria-label="Une pièce rendue de moins" onClick="{{ l.dec }}" style="width: 40px; height: 40px; border-radius: 10px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 600 18px Inter, sans-serif">−</button>
+              <span style="width: 64px; text-align: center; font-size: 15px; font-weight: 600">{{ l.back }} / {{ l.out }}</span>
+              <button aria-label="Une pièce rendue de plus" onClick="{{ l.inc }}" style="width: 40px; height: 40px; border-radius: 10px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 600 18px Inter, sans-serif">+</button>
+            </div>
+            <span style="width: 120px; text-align: right; font-size: 12px; font-weight: 600; color: {{ l.missColor }}">{{ l.missLabel }}</span>
+          </div>
+        </sc-for>
+        <div style="padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; background: #f5fbfe">
+          <span style="font-size: 14px">{{ summary }}</span>
+          <button onClick="{{ allBack }}" style="height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 13px Inter, sans-serif">Tout est revenu</button>
+        </div>
+      </section>
+
+      <aside style="flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <div style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+          <h2 style="margin: 0; font-size: 16px; font-weight: 600">Confirmer</h2>
+          <p style="margin: 0; font-size: 13px; color: #47607a; line-height: 1.5">Les pièces manquantes quitteront le stock et la réservation sera fermée. Cette action est définitive.</p>
+          <button style="height: 48px; border-radius: 12px; border: 0; background: #032038; color: #ffffff; font: 600 15px Inter, sans-serif">Enregistrer le retour</button>
+        </div>
+        <div style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-size: 14px; font-weight: 600">Historique</h2>
+          <span style="font-size: 13px; color: #3f4c58">Réservée par Alex Exemple · [DATE]</span>
+          <span style="font-size: 13px; color: #3f4c58">Sortie par Dominique Exemple · [DATE]</span>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { back: [10, 3, 2] }; }
+  renderVals() {
+    const base = [
+      { name: 'Combinaisons léopard', size: '10 ans', out: 10, tint: '#fbf5e8' },
+      { name: 'Chemises léopard', size: 'S', out: 4, tint: '#fbf5e8' },
+      { name: 'Pantalons kaki', size: 'M', out: 2, tint: '#eef3e6' },
+    ];
+    const set = (i, v) => { const b = this.state.back.slice(); b[i] = v; this.setState({ back: b }); };
+    let missing = 0;
+    const lines = base.map((l, i) => {
+      const back = this.state.back[i];
+      const miss = l.out - back;
+      missing += miss;
+      return { ...l, back,
+        missLabel: miss ? miss + ' manquant' + (miss > 1 ? 's' : '') : 'Complet',
+        missColor: miss ? '#8a1f1f' : '#1c5a2b',
+        inc: () => set(i, Math.min(l.out, back + 1)),
+        dec: () => set(i, Math.max(0, back - 1)) };
+    });
+    const steps = [
+      { label: 'Réservé', meta: '[DATE]', bar: '#032038', weight: 500, color: '#3f4c58' },
+      { label: 'Sorti', meta: '[DATE] · Dominique Exemple', bar: '#032038', weight: 500, color: '#3f4c58' },
+      { label: 'Rendu', meta: 'En attente', bar: '#0497dd', weight: 700, color: '#032038' },
+    ];
+    return {
+      lines, steps,
+      statusLabel: 'Sorti',
+      tone: { bg: '#fff3d1', fg: '#6a4a00', border: '#e0bf68' },
+      summary: missing ? missing + ' pièce(s) seront enregistrées comme manquantes ou abîmées.' : 'Tout est revenu.',
+      allBack: () => this.setState({ back: base.map((l) => l.out) }),
+    };
+  }
+}
+</script>
+</body>
+</html>

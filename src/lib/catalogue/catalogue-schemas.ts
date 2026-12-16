@@ -8,7 +8,10 @@ import { largestColourCount } from "@/lib/catalogue/colors";
 import { isSizeValue } from "@/lib/catalogue/sizes";
 import { normalizeNameText } from "@/lib/core/name-text";
 
-export const categorySchema = z.enum(["BOTTOM", "TOP", "DRESS_JUMPSUIT"], {
+// A form sends the stable id of a category row, never its name
+// (docs/DECISIONS.md, 067). An unknown or old value is ignored by the pages
+// that read the address; the Server Actions refuse it.
+export const categorySchema = z.uuid({
   error: "Choisissez une catégorie.",
 });
 
@@ -17,7 +20,7 @@ export const colorSchema = z.uuid({
   error: "Choisissez une couleur de la liste.",
 });
 
-export const sizeTypeSchema = z.enum(
+const sizeTypeSchema = z.enum(
   ["AGE", "LETTER", "NUMBER", "ONE_SIZE", "CUSTOM"],
   { error: "Choisissez un type de taille." },
 );
@@ -29,7 +32,7 @@ function costumeText(max: number, required: string, tooLong: string) {
     .pipe(z.string().min(1, { error: required }).max(max, { error: tooLong }));
 }
 
-export const costumeModelNameSchema = costumeText(
+const costumeModelNameSchema = costumeText(
   100,
   "Saisissez un nom.",
   "Le nom doit contenir au plus 100 caractères.",
@@ -37,7 +40,7 @@ export const costumeModelNameSchema = costumeText(
 
 // The chosen value of the fixed list of the variant's type. Everything is
 // normalised here; the shared check below refuses a value outside the list.
-export const variantSizeValueSchema = z
+const variantSizeValueSchema = z
   .string({ error: "Choisissez une taille." })
   .nullish()
   .transform((value) => (value ?? "").trim())
@@ -96,7 +99,7 @@ export const costumeModelSchema = modelDetailsSchema.extend({
 });
 
 export const costumeModelIdSchema = z.uuid();
-export const variantIdSchema = z.uuid();
+const variantIdSchema = z.uuid();
 
 export const costumeModelTargetSchema = z.object({
   costumeModelId: costumeModelIdSchema,
@@ -110,7 +113,7 @@ export const costumeModelUpdateSchema = modelDetailsSchema.extend({
   colors: colorListSchema,
 });
 
-export const variantDetailsSchema = z.object({
+const variantDetailsSchema = z.object({
   sizeValue: variantSizeValueSchema,
   sizeType: sizeTypeSchema,
   sortOrder: sortOrderSchema,

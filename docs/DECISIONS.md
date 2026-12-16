@@ -261,6 +261,7 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
   - A browser keeps cached photos after sign-out. This is acceptable because they show no one.
   - Neon may still hold a deleted file. Neon Object Storage has been generally available only since September 2026.
   - The local server can behave differently from Neon, for example with credentials, headers or deletion. Adding, replacing and removing a photo are also checked on the deployment.
+  - The larger Server Action body limit is app-wide: every action, including public sign-in and activation, now buffers up to 4 MiB before its own checks, up from 1 MiB. The photo upload itself is refused above 3.75 MiB, so its French message is reachable instead of the framework's generic failure.
 
 ## 033 — Colours are a fixed list on the variant
 
@@ -480,3 +481,192 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
   - A migration that removes something ships in a later release than the change that stops using it, not only a later task.
 - **Why**: since 053, every merged task deployed and migrated the live database at once, with fritz-factory merging one task after another. A release groups tasks, so their migrations are read together and the club gets changes when the admin chooses, not during a gala weekend. GitHub closes an issue from `Closes #N` only on a merge into the default branch, so `dev`, not `main`, is the default. A squashed release would give `main` commits that `dev` lacks, and every later release would conflict.
 - **Consequences**: what is merged is not live until the next release, so the deployment checks of a task wait for it. `main`'s history holds one merge commit per release, and `dev` holds the tasks. fritz-factory starts issues from its project setting `base`, or the default branch when unset: the project's `base` must be `dev`. The README's CI badge keeps showing `main`, what is live. Dependabot's pull requests, security updates included, now land in `dev`, so a security update is released the same day, or it is not live. A hotfix merged into `main` closes no issue, because `main` is not the default branch.
+
+## 055 — The portal redesign: four tabs, Gestion in the account menu, Inter
+
+- **Decision**: the portal is restyled after `docs/design/redesign/`, a reference like `docs/design/costumes/`. It changes how the portal is navigated and its type, not what it does:
+  - On a phone, a bottom tab bar holds the same four entries for every role: Accueil, Catalogue, Panier and Réservations. Gestion is not a tab: an admin reaches it from the account menu, which the avatar opens.
+  - The tab bar shows on the tab screens, the Gestion hub and the Gestion lists. Focused screens (a detail, a form, a filter sheet, a dialog, sign-in, activation) hide it and have a back or close button that goes up the hierarchy, not back in the browser history.
+  - On a computer, coaches get a top bar and Gestion gets a side menu with a breadcrumb. « Gestion du club » sits in the account menu there too.
+  - Inter becomes the font, loaded with `next/font` so the app serves it itself.
+  - `src/lib/core/navigation.ts` still decides which roles see which entry. It moves Gestion from the menu entries to the account menu.
+- **Why**: most coaches use a phone. A tab bar reachable by the thumb, with the same entries for everyone, is easier to learn than a menu that changes with the role, and admins open Gestion far less often than they book. Hiding the tab bar on focused screens keeps their one action in reach and makes the way back clear. The plan used system fonts until typography was defined; the redesign defines it.
+- **Consequences**: the bright `brand` blue still never carries small text (022), and status labels keep their five tones (041). The redesign's mock writes token values inline and uses invented data and some words that differ from the glossary: the glossary, the decisions and the plan win, as `docs/design/redesign/README.md` lists. Lists stay paginated (044) although the mock shows one page. The end-to-end tests that find the menu by its links change with the shell. Each screen is rebuilt in its own task of the « Portal redesign » milestone.
+
+## 056 — The end-to-end tests run in four CI shards, not four workers
+
+- **Decision**: `.github/workflows/ci.yml` runs the end-to-end suite in a matrix of four shards, each with `pnpm test:e2e --shard=<n>/4`, its own runner, PostgreSQL service and server on port 3100. The matrix uses `fail-fast: false`. A gate job named exactly `Build and end-to-end tests` needs every shard and runs `if: always()`; it fails unless every shard succeeded, so the required status checks and `.github/rulesets/dev.json` and `main.json` keep their names. `workers: 1` in `playwright.config.ts` stays, for the reason of 027.
+- **Why**: the one job took about 20 minutes, 18m23s of it in `pnpm test:e2e`. More workers on the one database would be flaky: the tests share it, and removing an admin cancels every account's pending links; the booking window and the lists pagination and catalogue counts assert are global too. Playwright's `--shard` moves whole test groups (one file in one browser project) to separate jobs instead, so each shard has a database and a server of its own and the tests stay isolated. Jobs on this public repository are free and run at the same time.
+- **Consequences**: every shard repeats the setup the single job did (checkout, pnpm install, object storage, migrations, build, Playwright's system dependencies), so the run does more total work and uses four runners. Each shard is one more chance of hitting a slow apt mirror. Setup and the once-only `pnpm db:deploy` are duplicated on purpose until #43 and #44; this entry keeps that work small. Only shard 1 saves `.next/cache` and the Playwright browser cache, and only on `dev`, so shards never race for a key; both caches still restore in every shard. No report, trace or blob report is uploaded, because CI artifacts of a public repository are public (017). A file that only passes after another file has left data is a bug in that file: shards run on an empty database, and each spec must pass in whichever shard Playwright puts it.
+
+## 057 — The filter sheet counts the costumes before applying
+
+- **Decision**: `countCatalogueModels` reads how many models the draft filters match, each time the phone's filter sheet opens or its draft changes, and the sheet names that number on its apply button. The count is read-only and uses the same conditions as the list. The list itself still counts nothing (044), and nothing here caches stock.
+- **Why**: the redesign asks the sheet to say what a filter would show before it is applied, so a coach does not open an empty list.
+- **Consequences**: a large catalogue pays one aggregate query per draft change; page loads and pagination never run it. A filter added to the list must be added to the shared `listingConditions`, or the count and the list disagree.
+
+## 058 — The admin reservations list is flat, with a coach column
+
+- **Decision**: `/portal/manage/reservations` shows one flat list, most recent first, as
+  `docs/design/redesign/mock/ReservationsList*.dc.html` draws it: status chips with their counts, a
+  search, a coach column in the computer's table and the coach on each phone card. This supersedes
+  the sentence of 048 that grouped the rows by coach; the list stays paginated the same way.
+- **Why**: the list's job is to find the reservation in front of the admin at the handout, not to
+  read one coach's reservations together. The coach column keeps that information without breaking
+  the table into sections, and the chips give counts the grouped list never showed.
+- **Consequences**: `groupReservationsByCoach` and `groupReservationsByPage` are gone, with the
+  non-paginated `listAdminReservations` that only their tests used. `countAdminReservations` reads
+  the same search and team filters as the page and ignores the status filter, so each chip says
+  what choosing it would show.
+
+## 059 — A colour is added on its own page
+
+- **Decision**: `/portal/manage/colours` follows the accounts screens: its header carries an
+  « Ajouter une couleur » button, floating above the tab bar on a phone, which opens
+  `/portal/manage/colours/new`. That focused page requires the admin role, has a back button to the
+  list and holds the form (name, swatch, order), defaulting the order to the next one in the whole
+  list. It returns to the list after creating and shows the « Couleur créée. » toast. This departs
+  from `docs/design/redesign/mock/ColoursMobile.dc.html`, which still draws the add form inline
+  above the list.
+- **Why**: one main action per screen (055) and the same place to add a colour as to add an account.
+  The list then keeps its search and filters without an add form between them and the rows.
+- **Consequences**: the new route hides the phone tab bar and shows the Gestion breadcrumb
+  « Gestion › Couleurs ». The list no longer reads the next sort order; the new page does, before
+  its form. The Server Actions are unchanged. Navigation, access and end-to-end tests keep the
+  route, its admin check, the back button and the return to the list.
+
+## 060 — The coach's reservations have no search
+
+- **Decision**: `/portal/reservations` drops the « Rechercher » block and the `q` parameter of its
+  address, with `ListFilterForm`, the server-side search and its empty state. This supersedes the
+  coach reservation line of 048, which gave that list a search on the team and costume names; the
+  list stays paginated as 048 says, with its two tabs and their counts.
+- **Why**: a coach has few reservations, so the search had nothing to narrow: on a phone it took a
+  row of the screen above the list for a field a coach would never fill.
+- **Consequences**: `myReservationSearchCondition` and the search argument of
+  `countMyReservations` are gone. The tabs, their counts and the pages keep working as before. An
+  address that still carries `q`, from a bookmark or a back link, opens the full list of its tab:
+  nothing reads the parameter. `MyReservationFilters` holds only the tab.
+
+## 061 — A Gestion detail page names itself in the breadcrumb
+
+- **Decision**: a Gestion detail page renders `<ManageCrumb label=… />`. The shell's trail appends
+  that name as the last, current crumb and keeps the section crumb a link, but only while the
+  registered address is the address shown. The name crosses from the page to the chrome through a
+  small client context (`ManageCrumbProvider`, `src/components/shell/manage-crumb.tsx`), registered
+  in a layout effect so the section is not painted as the current page on a client navigation.
+- **Why**: the trail is chrome, drawn outside the page, but the page is the only thing that knows
+  the name it shows. Without the address guard, a crumb the page just left would name the next
+  screen.
+- **Consequences**: a detail page has two links up, the section crumb and its own back link. Back
+  links name their return (« Retour aux équipes », « Retour aux réservations ») instead of repeating
+  the list's name, so the two never share an accessible name.
+
+## 062 — A reserved line is changed, not only removed
+
+- **Decision**: until checkout, each open line of a reserved reservation gets a « Modifier » action:
+  a dialog with a quantity stepper, « Enregistrer » and « Retirer la ligne ». Lowering the quantity
+  is allowed whatever the booking window says, like cancelling and removing. Raising it re-books the
+  difference under the same checks a confirmation makes, inside one transaction: booking open, the
+  team still the coach's own and active, the costume not archived, and within the stock. The
+  minimum is 1; removing the line, with its question and the cancellation of a last line, is
+  unchanged. This supersedes the removal-only part of 010, which offered a coach only removing a
+  line or cancelling the whole reservation.
+- **Why**: a team's needs change after the rush. Keeping fewer pieces meant removing the line and
+  booking a new one for the rest; keeping more meant a second reservation for the same team. Both
+  put stock back only to take it again, and a coach without the window left could not extend a set
+  at all.
+- **Consequences**: a new Server Action (`changeMyReservationLine`) validates the quantity with the
+  same schema as the form, locks the reservation row first (stock rule 6) and moves stock with
+  relative conditional updates, never a read written back (stock rule 2). A raise refused by any of
+  the confirmation's checks tells the coach which one failed and changes nothing, not even the
+  reservation's date. The history keeps the quantity's final value only: a change leaves no trace of
+  the earlier one.
+
+## 063 — Teams are listed like Accounts, and added on their own page
+
+- **Decision**: `/portal/manage/teams` follows the Accounts list instead of
+  `docs/design/redesign/mock/Teams*.dc.html`: the same header, add button, search and state filter
+  toolbar, one row per team with its name and active-account count, the same count line, empty
+  state and skeleton. A row opens the team; the only row menu is « Réactiver » on a deactivated team.
+  Renaming and deactivating stay on the team screen, where they already are. Adding a team moves to
+  `/portal/manage/teams/new`, which requires the admin role and opens the created team. This
+  supersedes the board's inline add form, expandable cards and per-card account attach; those stay
+  on the team screen. The list keeps its search, its `state` filter (active teams by default) and its
+  pagination (044, 048 and 050).
+- **Why**: the Teams list's job is to find a team. The card repeated the attached accounts and the
+  add form on every visit, while the team screen already owns renaming, deactivating and linking
+  accounts. Matching Accounts makes the two Club lists read the same way on a phone and a computer,
+  and the separate add page gives a name error room to be read.
+- **Consequences**: the list no longer reads or shows the names of attached accounts, only their
+  count; `TeamSummary.accounts` and the unused non-paginated `listTeams` are gone. The boards remain
+  the reference for the team screen itself. Tests that drove the inline form or the active row's
+  menu now create from the new page and act from the team screen.
+
+## 064 — A team's attached people are its coaches, and the list has no search
+
+- **Decision**: the team screens and their messages call the people attached to a team its
+  « coachs »: « Coachs rattachés », « Rattacher un coach », « Retirer un coach », the counts, the
+  empty states and the confirmations. An admin is still attached from the same picker and counts as
+  one of the team's coaches in this wording. The attached list no longer has a search field or a `q`
+  parameter: its server-side conditions, the filters of `loadTeamAccountsPage` and their tests are
+  gone, while its pagination stays. The combobox that attaches a coach keeps its search on name and
+  e-mail. This supersedes the sentence of 049 that called the linked accounts « comptes », and the
+  team's line of 048 that gave the list a search on name and e-mail.
+- **Why**: a team has few coaches, so the search had almost nothing to narrow, and the field took the
+  first row of the section above the list. The picker already searches when an admin needs to find
+  an account that is not attached yet. Calling the attached people « comptes » hid the question the
+  screen answers, who coaches this team.
+- **Consequences**: an address that still carries `q`, from a bookmark or a back link, opens the
+  team with its full first page; nothing reads the parameter. The code keeps `account` where it
+  names the account itself (`Team.coaches`, `TeamAccount`, `linkAccount`, `unlinkAccount`), because
+  what is attached is an account; only the wording of the screens says coach. Admins keep the same
+  link and unlink rules, the same refusals and the same toast for each action.
+
+## 065 — A checkout refuses a handout the database no longer holds
+
+- **Decision**: the handout screen sends the reservation's `updatedAt` — its version — with
+  « Marquer sorti », and the checkout's conditional update (stock rule 6) matches that version as
+  well as the RESERVED status. A coach's line change that landed meanwhile — a removed line, or
+  another quantity (010 and 062) — moves the version while the reservation stays RESERVED, so the
+  checkout answers `stale`, with a French message asking to reload, and nothing is handed out. A
+  cancellation still names itself `not-reserved`: it moved the status, and the status names the
+  refusal. The version is read with the reservation (`readAdminReservation`), not by a new query.
+- **Why**: the checkout matched only the status, so an admin acting from a page loaded before a
+  coach's change handed out one count while the database recorded another. The return then
+  compared against the wrong quantity: pieces were counted missing, or extra pieces left
+  unrecorded, and the losses list was wrong.
+- **Consequences**: every path that changes a RESERVED reservation's lines must move its
+  `updatedAt` (docs/lessons-learned.md, L40); removing and changing a line already do. A request
+  without a version is a broken request, answered `invalid` as any other crafted input. The
+  handout screen shows the stale refusal as a toast, and integration tests prove it, and the
+  status precedence, on a real PostgreSQL.
+
+## 066 — Dependabot updates keep the pins, in reviewed groups
+
+- **Decision**: every dependency in `package.json` stays pinned to an exact version (`pnpm-workspace.yaml` sets `savePrefix` to `""`), and every action in `.github/workflows` stays pinned to a commit SHA with its release in a `# vX.Y.Z` comment. Dependabot keeps those pins weekly (Monday 06:00 Europe/Paris, `versioning-strategy: increase`) against `dev`: routine minor and patch version updates share one pull request per ecosystem, the three Prisma packages (`prisma`, `@prisma/client`, `@prisma/adapter-pg`) move together in their own group, and security updates arrive one by one and without the three-day cooldown, apart from the Better Auth security group, which keeps the 023 warning in its title. Better Auth updates never join a routine group: a dedicated version group and a dedicated security group carry a title that says to read `docs/DECISIONS.md` → 023 before changing its configuration or upgrading it. A Dependabot pull request is reviewed like any other: check the group named in its title, that exact pins are still exact and action SHAs keep their release comment, that the Prisma packages move together, and that a Better Auth update has read 023. CI runs on it without any secret (a Dependabot pull request gets a read-only token). Merge into `dev`; a merged update is live only at the next release, except a security update, released the same day (`docs/DEPLOYMENT.md` → Releasing).
+- **Why**: the exact pins, SHA-pinned actions, grouped weekly schedule and the Better Auth warning are deliberate choices that protect builds and auth; they lived only in comments of `.github/dependabot.yml`, where a reviewer or a later maintainer could miss them and widen a pin or merge an auth upgrade without reading 023.
+- **Consequences**: `.github/dependabot.yml` remains the configuration and this entry is the policy of record; changing a group, schedule or pinning rule means updating both. A reviewer can refuse a Dependabot pull request that widens a pin, drops an action's release comment, splits the Prisma group or updates Better Auth without 023's checks. A security update merged into `dev` is not live until a release, so it gets one the same day.
+
+## 067 — Categories are a table admins keep, with an emoji symbol and a two-release migration
+
+- **Decision**: supersedes the fixed `Category` enum of the costume model; the enum and its column are kept as written and marked legacy.
+  - A category (« Catégorie ») is a row of `CostumeCategory`: a French name, a symbol (one emoji), a sort order, a deactivation date and a stable id. Admins keep the list from `/portal/manage/categories`: create and edit on `/portal/manage/categories/new` and `/portal/manage/categories/[id]`, reorder with move up and down on each row, deactivate and reactivate. A category is never deleted. The table is not called `Category`: PostgreSQL keeps the old enum type of that name until a later release, and a table cannot share a type's name.
+  - The database enforces the same name rules as `Colour` (one spelling, never blank, at most 50 characters, unique ignoring case and accents through `category_name_key` and `unaccent`) and a non-blank symbol of at most 32 characters. Only code can tell a single emoji from two, so the shared Zod schema refuses anything that is not one emoji, flag pairs and joined sequences included.
+  - Every `CostumeModel` has exactly one category: a required `categoryId` foreign key, delete restricted, indexed for the filters. The costume forms offer the active categories, plus the deactivated one a model already has, which can be kept but never newly chosen; the Server Action checks this, the way it checks colours. No category is hardcoded as the default.
+  - The category filters of the coach catalogue (phone chips and filter sheet) and of the admin costume list are built from the active categories, in their order, and carry the category's id. An unknown or old value (`?category=TOP`) is ignored and the list still opens. Every screen that names a category shows its current symbol and name; nothing stores the label. The categories list has no search, like a team's coaches (064): a club has a handful of categories. The seed and the pagination actions use the table.
+  - The migration is two releases (docs/DEPLOYMENT.md → Migrations): production keeps running the previous release while this one migrates, so it only adds. It creates the table, inserts the four starting rows with fixed ids in the enum's order — 👖 « Bas » (`BOTTOM`), 👕 « Hauts » (`TOP`), 👗 « Robes & combis » (`DRESS_JUMPSUIT`), 🎀 « Accessoires » (new) — points every existing model at its row, makes the old `category` column nullable, and installs a database trigger that fills the new key when the previous release inserts or updates a costume with the old column only. Removing the column, the enum and the trigger belongs to a later release.
+- **Why**: the enum needed a code change and a deployment to add, rename or reorder a category, which an admin cannot do. The club's categories are data, like its colours (036). The emoji symbol tells a category apart at a glance on a phone, where the filters live. The previous release keeps writing the old column during the migration window, so the trigger is what keeps every row holding one key whatever wrote it.
+- **Consequences**: a new category is a row, not a migration; it reaches the costume forms and both catalogue filters without a deployment. The four starting categories have fixed ids in `src/lib/catalogue/categories.ts` and in the migration, and a test keeps the two in step. A local database created before this change runs `pnpm db:migrate`; no row is rewritten beyond the backfill. Query links that carried the old enum values (`?category=TOP`) are ignored. The Prisma schema keeps `legacyCategory` (`@map("category")`) and the `Category` enum marked legacy: nothing reads or writes them, and a later release drops them with the trigger. Unit, integration (real PostgreSQL, including a replay of the migration's backfill and trigger) and end-to-end tests keep the database rules, the admin operations, the forms, the filters and the deactivated cases. An app rollback (Vercel Instant Rollback) across this release is unsafe once its code has written costumes: the previous release reads the legacy `category` column, which this release's writes leave empty, and a costume may carry a category the old enum never had, so no trigger could fill the column back — restore the database branch instead (docs/DEPLOYMENT.md → Rolling back).
+
+## 068 — The basket chooses no team by default, and team chips have no radio dot
+
+- **Decision**: supersedes the sentence of 034 saying that one team is preselected. The basket starts with no team chosen, even when the account has only one: a valid stored team is kept, and a stored team no longer offered is cleared as before (034). « Confirmer la réservation » stays enabled while the basket has lines and the booking window is open; tapping it with no team books nothing, shows the French message « Choisissez l’équipe pour laquelle vous réservez. » inline under the chips and as a toast, and moves focus to the team group, marked `aria-invalid` and linked to the error by `aria-describedby`. Choosing a team clears the error. The server action still refuses a missing team unchanged. Both on a phone and on a computer the team chips drop the radio dot and its ring: the chosen chip is shown only by a thicker border (`border-2 border-primary`) and a light tint (`bg-secondary`), while the inputs stay real radios with `aria-checked` so keyboard and screen readers are unchanged and the choice does not rely on colour alone.
+- **Why**: a preselected team let a coach confirm for the wrong team without noticing, especially with a single team, and the club found the desktop radio dot ugly. A visible error and a focused group make the missing choice clear instead of disabling the button silently.
+- **Consequences**: `reconcileBasketTeam` no longer fills a team by itself, and `src/lib/basket/messages.ts` holds `basketChooseTeamMessage`. The confirmation schema's `teamId` refusal stays for the server action and direct validation. Unit tests keep the default, the message and the chip attributes; end-to-end tests keep the enabled button, the inline error, toast, focus, error clearing, stored team and confirm-without-team refusal.
+
+## 069 — The coach catalogue lists only in-stock costumes, without an availability filter
+
+- **Decision**: supersedes the availability filter and the listing of sold-out models in 044. The « Disponibilité » filter leaves the phone sheet and the computer sidebar, and the catalogue's address no longer carries `availability`: an old address that still has it is ignored without an error. The list joins only active variants with `availableQty > 0`, so it shows only models with at least one size in stock, counts only in-stock sizes, and never reads a sold-out size; the size filter offers only sizes in stock, and the colour filter only the colours of models the list can show. A direct link to a costume screen still reads every active size, sold-out ones included, and shows each with its state. The partial index `Variant_available_idx` (`"costumeModelId"`, `"sizeValue"`, including `"sizeType"` and `"availableQty"`, where `"archivedAt" IS NULL AND "availableQty" > 0`) serves the join, the size filter and the size options from the index alone, without reading archived or sold-out sizes.
+- **Why**: coaches cannot reserve a sold-out costume or size, so reading and showing them costs database work and screen space for rows that cannot be booked.
+- **Consequences**: the old availability address parameter is ignored, and the catalogue's filter controls, actions, count and size options all agree on the in-stock rows; a model whose sizes are all sold out or archived disappears from the list until an available size comes back. The detail page keeps showing sold-out sizes with their state. The migration only adds an index, so no row is rewritten; a local database created before this change runs `pnpm db:migrate`. Unit, integration, end-to-end and index tests cover the removed filter, the ignored old address, the in-stock list and options, paging, counts and the direct detail link.

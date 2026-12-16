@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 import { FieldError } from "@/components/form-message";
@@ -7,10 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+// The field and its show/hide button share one row: the button sits inside the
+// input's right edge and is still 44 × 44 px. The caller's className styles the
+// input; it is merged with cn() so it can replace the default height (L47).
 export function PasswordField({
   label,
   error,
   hint,
+  className,
   ...props
 }: ComponentProps<"input"> & {
   id: string;
@@ -28,7 +33,7 @@ export function PasswordField({
   return (
     <div className="grid gap-2">
       <Label htmlFor={props.id}>{label}</Label>
-      <div className="flex gap-2">
+      <div className="relative">
         <Input
           {...props}
           type={visible ? "text" : "password"}
@@ -37,12 +42,12 @@ export function PasswordField({
           spellCheck={false}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy || undefined}
-          className="h-11"
+          className={cn("h-11", className, "pr-14")}
         />
         <Button
           type="button"
-          variant="outline"
-          className="size-11"
+          variant="ghost"
+          className="absolute top-1 right-1 size-11 text-muted-foreground"
           aria-label={
             visible ? "Masquer le mot de passe" : "Afficher le mot de passe"
           }

@@ -1,7 +1,8 @@
 "use client";
 
 import { type FormEvent, useRef, useState } from "react";
-import { ConfirmStep } from "@/components/confirm-step";
+import { closeInTransition } from "@/components/close-in-transition";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormError } from "@/components/form-message";
 import { Hint } from "@/components/hint";
 import {
@@ -97,7 +98,7 @@ export function EditAccountForm({
       });
     } catch {
       setPending(false);
-      setConfirming(undefined);
+      closeInTransition(() => setConfirming(undefined));
       const message = refusalMessage("failed");
       fail({ form: message }, message);
       return;
@@ -110,8 +111,10 @@ export function EditAccountForm({
       return;
     }
 
-    setPending(false);
-    setConfirming(undefined);
+    closeInTransition(() => {
+      setPending(false);
+      setConfirming(undefined);
+    });
     if (result.status === "updated") {
       const ended = result.accessEnded ? accessEndedMessage : savedMessage;
       toast.add({
@@ -164,25 +167,33 @@ export function EditAccountForm({
         {confirming ? null : (
           <Button
             type="submit"
-            className="h-11 w-full"
+            className="h-12 w-full lg:w-fit lg:min-w-40 lg:justify-self-end"
             disabled={!hydrated || pending}
           >
             {pending ? "Enregistrement…" : "Enregistrer"}
           </Button>
         )}
       </form>
-      {confirming ? (
-        <ConfirmStep
-          message={
-            isActiveAdmin && confirming.role !== "ADMIN"
-              ? `${ownChangeMessage} ${allLinksWarning}`
-              : ownChangeMessage
+      <ConfirmDialog
+        open={confirming !== undefined}
+        title="Enregistrer ce compte ?"
+        message={
+          isActiveAdmin && confirming?.role !== "ADMIN"
+            ? `${ownChangeMessage} ${allLinksWarning}`
+            : ownChangeMessage
+        }
+        subject={account.name}
+        detail={confirming?.email}
+        confirmLabel="Enregistrer"
+        cancelLabel="Annuler"
+        pending={pending}
+        onConfirm={() => {
+          if (confirming) {
+            save(confirming);
           }
-          pending={pending}
-          onConfirm={() => save(confirming)}
-          onCancel={() => setConfirming(undefined)}
-        />
-      ) : null}
+        }}
+        onCancel={() => setConfirming(undefined)}
+      />
     </div>
   );
 }

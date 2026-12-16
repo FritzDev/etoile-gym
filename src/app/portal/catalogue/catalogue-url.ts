@@ -8,7 +8,6 @@ export type CatalogueQuery = {
   category?: string;
   size?: string;
   color?: string;
-  availability?: string;
 };
 
 export function catalogueHref(query: CatalogueQuery, page = 1) {
@@ -25,9 +24,6 @@ export function catalogueHref(query: CatalogueQuery, page = 1) {
   if (query.color) {
     params.set("color", query.color);
   }
-  if (query.availability && query.availability !== "all") {
-    params.set("availability", query.availability);
-  }
   if (page > 1) {
     params.set("p", String(page));
   }
@@ -41,7 +37,6 @@ export function catalogueQuery(filters: CatalogueFilters): CatalogueQuery {
     category: filters.category ?? undefined,
     size: filters.size ?? undefined,
     color: filters.color ?? undefined,
-    availability: filters.availability,
   };
 }
 

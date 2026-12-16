@@ -101,17 +101,6 @@ function toSummary(
   };
 }
 
-export async function listAccounts(client: PrismaClient, now = new Date()) {
-  const users = await client.user.findMany({ select: summaryFields });
-  // Sorted here: the database may not put accented names in French order.
-  return users
-    .map((user) => toSummary(user, now))
-    .sort(
-      (a, b) =>
-        a.name.localeCompare(b.name, "fr") || a.email.localeCompare(b.email),
-    );
-}
-
 // --- Reading a page -----------------------------------------------------------
 
 export type AccountStateFilter = "all" | "active" | "deactivated";

@@ -1,12 +1,9 @@
 // Addresses of the paginated lists (docs/DECISIONS.md, 044 and 048). One
 // module builds them, so the filter form, the next-page link and the address
 // kept while scrolling cannot disagree.
+import { firstListValue } from "@/lib/core/pagination";
 
 export type ListQuery = Record<string, string | number | null | undefined>;
-
-function firstValue(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
-}
 
 // The filters in the address, then the number of loaded pages. The first page
 // leaves the page parameter out.
@@ -41,7 +38,7 @@ export function safeListHref(
   value: string | string[] | undefined,
   base: string,
 ) {
-  const from = firstValue(value);
+  const from = firstListValue(value);
   if (from === undefined) {
     return base;
   }

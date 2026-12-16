@@ -19,6 +19,26 @@ concurrency:
 permissions:
   contents: read
 
+# Dummy values shared by every job: logs are public, no real secret here. They live
+# once at workflow level so a variable cannot drift between jobs (L14). Every job
+# receives them, including secrets and e2e-gate, which ignore them on purpose.
+env:
+  # Throwaway database that lives only for this run.
+  DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym
+  # Not a secret: it only signs the sessions of this throwaway run.
+  BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
+  BETTER_AUTH_URL: http://localhost:3100
+  # Dummy local storage settings: the static job never reaches the server, but the
+  # tests and e2e jobs do. The credentials must match docker/seaweedfs/s3.json,
+  # which the storage container mounts: a mismatch makes the server answer 403
+  # and the test setup aborts.
+  STORAGE_ENDPOINT: http://127.0.0.1:8333
+  STORAGE_REGION: us-east-1
+  STORAGE_BUCKET: etoile-gym-dev
+  STORAGE_ACCESS_KEY_ID: etoile-gym-local-access
+  STORAGE_SECRET_ACCESS_KEY: etoile-gym-local-secret
+  NEXT_TELEMETRY_DISABLED: "1"
+
 jobs:
   secrets:
     name: Secret scan
@@ -32,6 +52,8 @@ jobs:
           persist-credentials: false
 
       # Same version as the local hook: gitleaks 8.30.1.
+      # Dependabot cannot read an image named in a docker run: bump this digest by hand
+      # together with the version here and README.md -> Requirements.
       # --diff-merges: by default Git shows no changes for merge commits, so a secret
       # added while resolving a conflict would be missed.
       - name: gitleaks
@@ -45,25 +67,25 @@ jobs:
     name: Static checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    env:
-      # next typegen loads next.config.ts, which validates these. No database is
-      # reached: the checks only parse the URL.
-      DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym
-      # Not a secret: it only signs the sessions of this throwaway run.
-      BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
-      BETTER_AUTH_URL: http://localhost:3100
-      NEXT_TELEMETRY_DISABLED: "1"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The setup steps are anchored here and reused by tests and e2e, so a pin or a
+      # change to the install reaches every job that checks out and builds the app.
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # Reads the pnpm version from package.json.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - &pnpm-setup
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - &node-setup
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - &install-deps
+        run: pnpm install --frozen-lockfile
+      # next typegen loads next.config.ts, which validates the environment. No
+      # database is reached: the checks only parse the URL.
       - run: pnpm check
       - run: pnpm typecheck
 
@@ -71,8 +93,10 @@ jobs:
     name: Tests with coverage
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    services:
+    services: &postgres-service # Same throwaway PostgreSQL in both database jobs.
       postgres:
+        # Dependabot does not read workflow service containers: keep this version in step by hand
+        # with compose.yaml (Dependabot covers compose.yaml only). A unit test fails when they differ.
         image: postgres:18
         env:
           POSTGRES_USER: ci
@@ -87,101 +111,198 @@ jobs:
           --health-retries 30
     env:
       # Throwaway database that lives only for this job.
-      DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym
       TEST_DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym_test
-      # Not a secret: it only signs the sessions of this throwaway job.
-      BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
-      BETTER_AUTH_URL: http://localhost:3100
-      NEXT_TELEMETRY_DISABLED: "1"
+      TEST_STORAGE_BUCKET: etoile-gym-test
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # Reads the pnpm version from package.json.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - *checkout
+      - *pnpm-setup
+      - *node-setup
+      - *install-deps
       # Replays the migrations in a shadow database and fails when schema.prisma
       # differs from what they produce.
       - name: Migrations match the schema
         run: pnpm db:check
+      # The same S3 API as production, only reachable from this machine. The
+      # tests create the test bucket themselves (docs/DECISIONS.md, 032). E2e
+      # reuses this step through the anchor, along with the Postgres service and
+      # the setup steps above, so a change here reaches all four e2e shards too.
+      # Dependabot cannot read this docker run: keep the tag and digest in step
+      # by hand with compose.yaml. A unit test fails when they differ.
+      - &start-storage
+        name: Start object storage
+        run: |
+          docker run -d --name storage \
+            -p 127.0.0.1:8333:8333 \
+            -v "$GITHUB_WORKSPACE/docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro" \
+            chrislusf/seaweedfs:4.54@sha256:4b42c212543a0acd4c0e675215ecdcaf62a186ef98def76c7e12701871222d15 \
+            server -s3 -s3.config=/etc/seaweedfs/s3.json -dir=/data
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8333/status >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs storage
+          exit 1
       # The integration setup creates the test database and applies its migrations.
       - run: pnpm test:coverage
 
   e2e:
-    name: Build and end-to-end tests
+    # Each shard has its own runner, database and server, so `workers: 1` in
+    # playwright.config.ts stays and the tests stay isolated. Playwright splits
+    # the suite by test group (one file in one browser project), and a group
+    # never appears in two shards (docs/DECISIONS.md, 056).
+    name: Build and end-to-end tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
-    # The cap covers the tests and Playwright's system dependencies, which apt
-    # installs on every run even when the browser cache hits. A normal install
-    # takes about 30 seconds, but on a slow mirror it has taken 25 minutes; the
-    # suite then takes about 13. Keep room for both.
-    timeout-minutes: 55
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci_dummy_password
-          POSTGRES_DB: etoile_gym
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U ci -d etoile_gym"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
+    strategy:
+      # Every shard reports its own failures.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    # In the run that split the suite here, a shard's `pnpm test:e2e` took 4m33s
+    # to 5m47s and the whole shard job 6m02s to 7m21s; the run's wall clock was
+    # 7m28s, against 18m23s of tests in the single job before. The cap covers
+    # those, the build, and Playwright's system dependencies, which apt installs
+    # on every run even when the browser cache hits. A normal install takes about
+    # 30 seconds; a mirror that stalls has spent 25 minutes, then 44 of 45
+    # minutes on #161, and then all 60 on two shards. The install now uses only
+    # the mirrors that are not region-bound, fails over instead of waiting on
+    # one, and caches what it downloads, so the cap leaves a slow but working
+    # mirror the room to finish.
+    timeout-minutes: 60
+    services: *postgres-service
     env:
       # Throwaway database that lives only for this job.
-      DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym
       E2E_DATABASE_URL: postgresql://ci:ci_dummy_password@localhost:5432/etoile_gym_e2e
-      # Not a secret: it only signs the sessions of this throwaway job.
-      BETTER_AUTH_SECRET: ci-dummy-secret-ci-dummy-secret-ci-dummy
-      BETTER_AUTH_URL: http://localhost:3100
-      NEXT_TELEMETRY_DISABLED: "1"
+      TEST_STORAGE_BUCKET: etoile-gym-test
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # Reads the pnpm version from package.json.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - *checkout
+      - *pnpm-setup
+      - *node-setup
+      - *install-deps
       - name: Playwright version
         id: playwright
         run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
       # Browsers are large and change only with Playwright: cache them by version.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Every shard restores them; only shard 1 saves, so the shards never race
+      # for the same key.
+      - name: Restore Playwright browsers
+        id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       # Next.js keeps its incremental build data in .next/cache. Only dev, the default
       # branch whose caches every pull request can read, saves it: a fresh entry from
       # every branch run would fill the repository's cache quota and evict the
-      # Playwright browsers. Restore stays scoped to the lockfile.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Playwright browsers. Only shard 1 saves, so the shards do not race for the
+      # same key. Restore stays scoped to the lockfile.
+      - name: Restore Next.js build cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .next/cache
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
             next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
-      - run: pnpm db:deploy
+      - *start-storage
+      # The build only validates DATABASE_URL (next.config.ts parses it) and
+      # connects to no database; e2e/prepare-database.ts migrates the e2e one.
       - run: pnpm build
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/dev'
+      - name: Save Next.js build cache
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/dev' && matrix.shard == 1
         with:
           path: .next/cache
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-      - run: pnpm exec playwright install --with-deps chromium webkit
+      # apt fetches 138 MB of WebKit's system libraries on every run, even when
+      # the browser cache hits. The runner image points apt at the mirror nearest
+      # its cloud (configure-apt-sources.sh), and on #161 the runners whose first
+      # mirror was an AWS EC2 one crawled at up to 30 seconds a package: two
+      # shards spent their whole cap there while the same download took 2
+      # seconds for the others. Use only the mirrors that are not region-bound,
+      # and keep what apt downloads, so a bad mirror cannot cost the run.
+      - name: Restore apt packages
+        id: apt-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.apt-archives
+          key: apt-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Playwright browsers and system dependencies
+        run: |
+          printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3\n' \
+            https://archive.ubuntu.com/ubuntu/ \
+            http://azure.archive.ubuntu.com/ubuntu/ \
+            https://security.ubuntu.com/ubuntu/ \
+            | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+          sudo tee /etc/apt/apt.conf.d/99-ci >/dev/null <<EOF
+          Dir::Cache::archives "$HOME/.apt-archives";
+          Acquire::Retries "2";
+          Acquire::Retries::Delay "false";
+          Acquire::http::Timeout "30";
+          Acquire::https::Timeout "30";
+          Acquire::Languages "none";
+          EOF
+          # apt cannot skip a broken repository: one failing feed fails the whole
+          # `apt-get update`, and `--with-deps` then exits 100 before a browser is
+          # installed. The image's third-party feeds (Azure CLI's and Microsoft's
+          # prod one) are not needed to run the browsers, and on #163
+          # packages.microsoft.com answered 403 "no longer signed" on every shard.
+          # Keep only Ubuntu's own sources (ubuntu.sources), so an unused feed
+          # cannot decide whether the end-to-end tests run.
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f ! -name 'ubuntu*' -delete
+          mkdir -p "$HOME/.apt-archives/partial"
+          # apt 2.8 keeps waiting on a mirror in that list instead of using the
+          # next one while the retry delay is on, and a mirror that resets
+          # mid-download fails the install even though the next attempt finds a
+          # healthy server: retry the install itself too.
+          installed=false
+          for attempt in 1 2 3; do
+            if pnpm exec playwright install --with-deps chromium webkit; then
+              installed=true
+              break
+            fi
+            echo "::warning::Installing Playwright's system dependencies failed (attempt $attempt)."
+          done
+          # apt leaves `lock` (root:root 0640) and `partial` (_apt:root 0700)
+          # beside the packages, and the cache step tars this directory as the
+          # runner user: drop them, or the save fails and nothing is ever cached.
+          sudo rm -rf "$HOME/.apt-archives/partial" "$HOME/.apt-archives/lock"
+          [ "$installed" = true ] || exit 1
+      - name: Save apt packages
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/dev' && matrix.shard == 1 && steps.apt-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.apt-archives
+          key: apt-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Save Playwright browsers
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/dev' && matrix.shard == 1 && steps.playwright-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       # A safety net behind e2e/support/links.ts: hides what follows "activate#" in
       # everything the tests print. A token printed on its own is not hidden.
       # pipefail: without it, the filter's success would hide a failing test run.
       - name: pnpm test:e2e
         run: |
           set -o pipefail
-          pnpm test:e2e 2>&1 | sed -uE 's/(activate#)[A-Za-z0-9_-]+/\1<hidden>/g'
+          pnpm test:e2e --shard=${{ matrix.shard }}/4 2>&1 | sed -uE 's/(activate#)[A-Za-z0-9_-]+/\1<hidden>/g'
+
+  # The rulesets require the check name "Build and end-to-end tests", so this
+  # gate keeps it: it runs even when a shard failed, and fails unless every
+  # shard succeeded. A cancelled or skipped matrix has a result other than
+  # "success", so it fails here too.
+  e2e-gate:
+    name: Build and end-to-end tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: e2e
+    if: always()
+    steps:
+      - name: Every shard passed
+        env:
+          SHARDS_RESULT: ${{ needs.e2e.result }}
+        run: |
+          echo "End-to-end shards: $SHARDS_RESULT"
+          if [ "$SHARDS_RESULT" != "success" ]; then
+            echo "::error::The end-to-end shards did not all pass ($SHARDS_RESULT)."
+            exit 1
+          fi

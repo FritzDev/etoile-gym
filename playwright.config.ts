@@ -1,16 +1,18 @@
 import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
-import { parseE2eEnv } from "./src/lib/core/env.ts";
+import { e2eAppUrl } from "./e2e/support/app-url.ts";
+import { parseE2eEnv, parseTestStorageEnv } from "./src/lib/core/env.ts";
 
 if (existsSync(".env")) {
   process.loadEnvFile(".env");
 }
 
 // Not the `pnpm dev` port, so a running dev server is never tested by mistake.
-const port = 3100;
-const baseURL = `http://localhost:${port}`;
+const baseURL = e2eAppUrl();
+const port = new URL(baseURL).port;
 const isCI = Boolean(process.env.CI);
 const { E2E_DATABASE_URL } = parseE2eEnv(process.env);
+const { TEST_STORAGE_BUCKET } = parseTestStorageEnv(process.env);
 
 export default defineConfig({
   testDir: "./e2e",
@@ -18,6 +20,10 @@ export default defineConfig({
   // the pending links of every account, including those another test would be
   // using (docs/DECISIONS.md, 027).
   workers: 1,
+  // A full flow here takes many server round-trips (sign-ins, saves, a large
+  // photo): on a loaded CI runner a 17 s flow has run past the 30 s default, on
+  // two different files (docs/lessons-learned.md, L38). A real hang still fails.
+  timeout: 60_000,
   forbidOnly: isCI,
   reporter: isCI ? [["list"], ["github"]] : "list",
   // Reports and traces stay local: CI artifacts of a public repository are public.
@@ -40,6 +46,10 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 180_000,
     // These win over .env, so the tested app never touches the development data.
-    env: { DATABASE_URL: E2E_DATABASE_URL, BETTER_AUTH_URL: baseURL },
+    env: {
+      DATABASE_URL: E2E_DATABASE_URL,
+      BETTER_AUTH_URL: baseURL,
+      STORAGE_BUCKET: TEST_STORAGE_BUCKET,
+    },
   },
 });

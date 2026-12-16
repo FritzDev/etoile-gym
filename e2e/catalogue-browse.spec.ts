@@ -1,19 +1,28 @@
 // A coach looks for costumes on a phone: photos or placeholders, filters that
-// combine, sizes grouped by type, sold-out and archived models, and stock that
-// is read again on every load.
+// combine, only in-stock models and sizes, sold-out sizes on a direct costume
+// link, archived models, and stock that is read again on every load.
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import type { Category } from "../src/generated/prisma/enums.ts";
+import {
+  type StartingCategoryKey,
+  startingCategoryIds,
+} from "../src/lib/catalogue/categories.ts";
 import {
   type StartingColourKey,
   startingColourIds,
 } from "../src/lib/catalogue/colors.ts";
 import {
   type Accounts,
+  addCostumeToBasket,
+  chooseCatalogueCategory,
+  closeToasts,
   expect,
   expectNoSidewaysScroll,
+  mainNavLink,
+  setCatalogueFilters,
   signIn,
   test,
+  toast,
 } from "./support/test.ts";
 
 const main = (page: Page) => page.getByRole("main");
@@ -24,13 +33,13 @@ async function createCatalogue(accounts: Accounts, token: string) {
   const client = accounts.client;
   const model = (
     name: string,
-    category: Category,
+    category: StartingCategoryKey,
     colours: StartingColourKey[] = [],
   ) =>
     client.costumeModel.create({
       data: {
         name: `${name} ${token}`,
-        category,
+        categoryId: startingCategoryIds[category],
         colours: {
           create: colours.map((key) => ({ colourId: startingColourIds[key] })),
         },
@@ -66,7 +75,7 @@ async function createCatalogue(accounts: Accounts, token: string) {
   await variant(summer.id, "ADULT", "ONE_SIZE", 1, 1, {
     sortOrder: 1,
   });
-  await variant(summer.id, "8", "AGE", 4, 4, {
+  await variant(summer.id, "11", "AGE", 4, 4, {
     sortOrder: 2,
     archived: true,
   });
@@ -97,11 +106,9 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   const token = randomUUID().slice(0, 8);
   const catalogue = await createCatalogue(accounts, token);
   await signIn(page, await accounts.newUser({ role: "COACH" }));
+  await closeToasts(page);
 
-  await page
-    .getByRole("navigation", { name: "Menu principal" })
-    .getByRole("link", { name: "Catalogue" })
-    .click();
+  await mainNavLink(page, "Catalogue").click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Catalogue" }),
   ).toBeVisible();
@@ -110,11 +117,11 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   // The tests share one database, so the journey keeps to this test's models:
   // a page holds only twenty rows now.
   await page.getByLabel("Nom du costume").fill(token);
-  await page.getByRole("button", { name: "Rechercher" }).click();
+  await page.getByRole("button", { name: "Rechercher", exact: true }).click();
   // Wait for the screen the search brings, not the one the test left: only
-  // this test's four active models carry its token.
+  // this test's two in-stock models carry its token.
   await expect(
-    main(page).getByText("4 costumes", { exact: true }),
+    main(page).getByText("2 costumes", { exact: true }),
   ).toBeVisible();
 
   const summer = cardFor(page, catalogue.summer.name);
@@ -127,149 +134,139 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(summer.locator('[data-photo="placeholder"]')).toBeVisible();
   await expect(summer).toContainText("Bas");
   await expect(summer).toContainText("4 disponibles");
+  await expect(summer).toContainText("Rouge");
 
-  // Sold out is visible; archived models are hidden.
-  await expect(winter).toHaveAttribute("data-sold-out", "true");
-  await expect(winter).toContainText("Épuisé");
-  await expect(winter.locator('[data-tone="danger"]')).toHaveText("Épuisé");
+  // Sold-out and archived models are not listed.
+  await expect(dress).toBeVisible();
+  await expect(winter).toHaveCount(0);
+  await expect(pareo).toHaveCount(0);
   await expect(main(page).getByText(catalogue.archived.name)).toHaveCount(0);
+  await expect(main(page).getByText("Épuisé")).toHaveCount(0);
 
   // A coach cannot reach an archived model by changing the address either.
   await page.goto(`/portal/catalogue?q=${token}&state=all`);
   await expect(
-    main(page).getByText("4 costumes", { exact: true }),
+    main(page).getByText("2 costumes", { exact: true }),
   ).toBeVisible();
   await expect(main(page).getByText(catalogue.archived.name)).toHaveCount(0);
   await page.goto(`/portal/catalogue/${catalogue.archived.id}`);
   await expect(
     page.getByRole("heading", { level: 1, name: "Page introuvable" }),
   ).toBeVisible();
-  await page.goto(`/portal/catalogue?q=${token}`);
+  // An old address that still carries `availability` is ignored without an
+  // error: the list opens whole, with no availability control.
+  await page.goto(`/portal/catalogue?q=${token}&availability=sold-out`);
   await expect(
-    main(page).getByText("4 costumes", { exact: true }),
+    main(page).getByText("2 costumes", { exact: true }),
   ).toBeVisible();
+  await expect(winter).toHaveCount(0);
+  await expect(main(page).locator('input[name="availability"]')).toHaveCount(0);
+  await expect(
+    main(page).getByText("Disponibilité", { exact: true }),
+  ).toHaveCount(0);
 
-  // A category narrows the list without touching the other filters.
-  await page.getByLabel("Catégorie").selectOption("TOP");
-  await expect(winter).toBeVisible();
-  await expect(summer).toHaveCount(0);
-  await page.getByLabel("Catégorie").selectOption("");
+  // A category chip narrows the list without touching the other filters.
+  await chooseCatalogueCategory(page, "Bas");
   await expect(summer).toBeVisible();
+  await expect(dress).toHaveCount(0);
+  await chooseCatalogueCategory(page, "all");
+  await expect(dress).toBeVisible();
 
   // Search ignores case and accents: « ete » finds « été ».
   await page.getByLabel("Nom du costume").fill(`tutus d'ete ${token}`);
-  await page.getByRole("button", { name: "Rechercher" }).click();
+  await page.getByRole("button", { name: "Rechercher", exact: true }).click();
   await expect(summer).toBeVisible();
   await expect(winter).toHaveCount(0);
   await expect(dress).toHaveCount(0);
 
-  await main(page).getByRole("link", { name: "Tout effacer" }).first().click();
-  // The previous screen stays until the cleared one is ready: wait for the
-  // cleared filters themselves, not for a card that was already visible.
-  await expect(
-    main(page).getByRole("link", { name: "Tout effacer" }),
-  ).toHaveCount(0);
+  // The search's own clear button empties the field.
+  await main(page).getByRole("link", { name: "Effacer la recherche" }).click();
+  // The address loses the term; the old page stays in the document meanwhile.
+  await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBeNull();
+  // The field follows the address too: it never keeps a term the list dropped.
   await expect(page.getByLabel("Nom du costume")).toHaveValue("");
-  // The cleared list holds every test's rows: come back to this test's models,
-  // which a page of twenty might not show.
   await page.goto(`/portal/catalogue?q=${token}`);
   await expect(summer).toBeVisible();
 
-  // A size lists only the models that offer it, with that size's availability.
-  const size = page.getByLabel("Taille");
+  // The filter offers only sizes in stock: the pareo's sold-out « TU enfant »
+  // and the summer costume's archived « 11 ans » are not there. The options
+  // cover the whole catalogue, so the archived size is one no other test uses.
+  const filterTrigger = page.getByRole("button", {
+    name: "Filtres",
+    exact: true,
+  });
+  if (await filterTrigger.isVisible()) {
+    await filterTrigger.click();
+    const sheet = page.locator("[data-slot='dialog-content']");
+    await expect(
+      sheet.getByRole("button", { name: "7 ans", exact: true }),
+    ).toBeVisible();
+    await expect(
+      sheet.getByRole("button", { name: "TU enfant", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      sheet.getByRole("button", { name: "11 ans", exact: true }),
+    ).toHaveCount(0);
+    await sheet.getByRole("button", { name: "Fermer" }).click();
+    await expect(sheet).toBeHidden();
+  } else {
+    const sidebar = page
+      .locator("[data-slot='catalogue-filters']")
+      .filter({ visible: true });
+    await expect(
+      sidebar.getByRole("radio", { name: "7 ans", exact: true }),
+    ).toHaveCount(1);
+    await expect(
+      sidebar.getByRole("radio", { name: "TU enfant", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      sidebar.getByRole("radio", { name: "11 ans", exact: true }),
+    ).toHaveCount(0);
+  }
+
+  // A size lists only the models with that size in stock, with that size's
+  // availability.
+  await setCatalogueFilters(page, { size: "7 ans" });
   await expect(
-    size.locator('optgroup[label="Âge"] option[value="7"]'),
-  ).toHaveCount(1);
-  await size.selectOption({ label: "7 ans" });
+    main(page).getByText("1 costume", { exact: true }),
+  ).toBeVisible();
+  // The card says the count is that size's, so it cannot look like the total.
   await expect(summer).toContainText("3 disponibles en 7 ans");
-  await expect(winter).toContainText("0 disponible en 7 ans");
+  await expect(winter).toHaveCount(0);
   await expect(dress).toHaveCount(0);
 
-  // Availability is that of the chosen size, and the filters combine.
-  await page.getByLabel("Disponibilité").selectOption("sold-out");
-  await expect(winter).toBeVisible();
-  await expect(summer).toHaveCount(0);
-  await page.getByLabel("Disponibilité").selectOption("available");
+  // The colour filter offers the in-stock models' colours, with their swatch
+  // and their name. The sold-out pareo's orange is not offered.
+  await setCatalogueFilters(page, { color: "Rouge" });
   await expect(summer).toBeVisible();
-  await expect(winter).toHaveCount(0);
-
-  // The colour filter is a select like the others: it offers the active
-  // models' colours, in the list's order, each with its swatch and its name.
-  const colour = page.getByRole("combobox", { name: "Couleur" });
-  await expect(colour).toContainText("Toutes les couleurs");
-  await colour.click();
-  const rouge = page.getByRole("option", { name: "Rouge", exact: true });
-  await expect(rouge).toHaveCount(1);
-  await expect(rouge.locator("[data-swatch]")).toHaveAttribute(
-    "data-swatch",
-    "#e30613",
-  );
-  await expect(page.getByRole("option", { name: "Multicolore" })).toHaveCount(
-    0,
-  );
-  await expect(size.locator('optgroup[label="Couleur"]')).toHaveCount(0);
-  await expect(size.locator('option[value="ORANGE"]')).toHaveCount(0);
-  await rouge.click();
-  await expect(colour).toContainText("Rouge");
-  await expect(colour.locator("[data-swatch]")).toHaveAttribute(
-    "data-swatch",
-    "#e30613",
-  );
-  // The change submits the form at once: the address holds the chosen colour.
-  await expect(page).toHaveURL(new RegExp(`color=${startingColourIds.RED}`));
+  await expect(dress).toHaveCount(0);
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("availability"))
+    .toBeNull();
 
   // A colour combines with the size: the model must offer both.
-  await page.getByLabel("Disponibilité").selectOption("all");
-  await expect(summer).toContainText("3 disponibles en 7 ans, rouge");
-  await expect(winter).toContainText("0 disponible en 7 ans, rouge");
-  await expect(dress).toHaveCount(0);
-
-  // Sold out is worked out on the size's variants, of a model with the colour.
-  await page.getByLabel("Disponibilité").selectOption("sold-out");
-  await expect(winter).toBeVisible();
-  await expect(summer).toHaveCount(0);
-  await page.getByLabel("Disponibilité").selectOption("all");
-
-  // The colour on its own counts every active variant of the model.
-  await size.selectOption("");
+  await setCatalogueFilters(page, { size: "Toutes les tailles" });
   await expect(summer).toContainText("4 disponibles en rouge");
   await expect(dress).toHaveCount(0);
 
-  await colour.click();
-  await page.getByRole("option", { name: "Orange", exact: true }).click();
-  await expect(pareo).toHaveAttribute("data-sold-out", "true");
-  await expect(pareo).toContainText("0 disponible en orange");
-
-  // The select works from the keyboard: ArrowDown opens it on the chosen
-  // option, Home goes back to the first, and Enter selects it.
-  await colour.focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(
-    page.getByRole("option", { name: "Orange", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("Home");
-  await expect(
-    page.getByRole("option", { name: "Toutes les couleurs" }),
-  ).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(colour).toContainText("Toutes les couleurs");
+  // A colour only a sold-out model has is not offered, and an address that
+  // names it is ignored rather than filtered on.
+  await page.goto(
+    `/portal/catalogue?q=${token}&color=${startingColourIds.ORANGE}`,
+  );
   await expect(summer).toBeVisible();
-  await expect(pareo).toHaveAttribute("data-sold-out", "true");
+  await expect(dress).toBeVisible();
 
-  // A colour that no active variant has is ignored, not filtered on.
+  // A colour that no active model has is ignored, not filtered on.
   await page.goto(
     `/portal/catalogue?q=${token}&color=${startingColourIds.MULTICOLOUR}`,
   );
-  await expect(colour).toContainText("Toutes les couleurs");
   await expect(summer).toBeVisible();
+  await expect(dress).toBeVisible();
 
-  // Back to the filters the rest of the journey uses.
-  await page.getByLabel("Taille").selectOption("7 ans");
-  await page.getByLabel("Disponibilité").selectOption("available");
-
-  await page.getByLabel("Nom du costume").fill(token);
-  await page.getByRole("button", { name: "Rechercher" }).click();
-  await page.getByLabel("Catégorie").selectOption("TOP");
+  // Back to a combination with no result: the empty state offers a way out.
+  await setCatalogueFilters(page, { size: "7 ans" });
+  await chooseCatalogueCategory(page, "Hauts");
   await expect(
     main(page).getByText("Aucun costume ne correspond à ces filtres."),
   ).toBeVisible();
@@ -277,6 +274,21 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
 
   await main(page).getByRole("link", { name: "Tout effacer" }).first().click();
   await expect(page.getByLabel("Nom du costume")).toHaveValue("");
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
+    // On a computer the filter column follows the address too: « Tout effacer »
+    // unchecks the radios it was holding, so « Filtrer » cannot re-apply the
+    // filters the list no longer has.
+    const sidebar = page
+      .locator("[data-slot='catalogue-filters']")
+      .filter({ visible: true });
+    await expect(sidebar.locator('input[name="size"]:checked')).toHaveAttribute(
+      "value",
+      "",
+    );
+    await expect(
+      sidebar.locator('input[name="category"]:checked'),
+    ).toHaveAttribute("value", "");
+  }
   await page.goto(`/portal/catalogue?q=${token}`);
   await expect(summer).toBeVisible();
 
@@ -285,13 +297,46 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: catalogue.summer.name }),
   ).toBeVisible();
-  await expect(main(page).getByText("3 disponibles sur 5")).toBeVisible();
-  await expect(main(page).getByText("1 disponible sur 1")).toBeVisible();
-  await expect(main(page).getByText("Couleurs : Rouge")).toBeVisible();
+  // Next.js keeps the catalogue's placeholders in the hidden previous page.
   await expect(
-    main(page).getByText("8 ans").filter({ visible: true }),
+    main(page).locator('[data-photo="placeholder"]').filter({ visible: true }),
+  ).toHaveCount(1);
+  await expect(
+    main(page).getByText("Rouge", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("button", { name: "Taille 7 ans" }),
+  ).toContainText("3/5");
+  await expect(
+    main(page).getByRole("button", { name: "Taille TU adulte" }),
+  ).toContainText("1/1");
+  // An archived size is not offered.
+  await expect(
+    main(page).getByRole("button", { name: "Taille 11 ans" }),
   ).toHaveCount(0);
   await expectNoSidewaysScroll(page);
+
+  // A sold out size cannot be added.
+  await expect(
+    main(page).getByRole("button", { name: "Ajouter au panier" }),
+  ).toBeDisabled();
+
+  // A cleared field takes the next digit as it is typed: the clamp waits for
+  // the field to be left, so « 5 » never becomes « 15 ».
+  await main(page).getByRole("button", { name: "Taille 7 ans" }).click();
+  const quantity = main(page).getByLabel("Quantité");
+  await quantity.fill("");
+  await quantity.press("5");
+  await expect(quantity).toHaveValue("5");
+  await quantity.fill("0");
+  await quantity.blur();
+  await expect(quantity).toHaveValue("1");
+
+  // Adding picks the size and the quantity.
+  await addCostumeToBasket(page, "7 ans", 2);
+  await expect(
+    toast(page, "Ajouté au panier : 7 ans × 2.").last(),
+  ).toBeVisible();
 
   // A reservation lands: the next load reads the new stock, not a cache.
   await accounts.client.variant.update({
@@ -299,6 +344,23 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
     data: { availableQty: 1 },
   });
   await page.reload();
-  await expect(main(page).getByText("1 disponible sur 5")).toBeVisible();
-  await expect(main(page).getByText("3 disponibles sur 5")).toHaveCount(0);
+  await expect(
+    main(page).getByRole("button", { name: "Taille 7 ans" }),
+  ).toContainText("1/5");
+  await expect(
+    main(page).getByText("Rouge", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+
+  // A sold out size is disabled and cannot be chosen, so it cannot be added.
+  await page.goto(`/portal/catalogue/${catalogue.winter.id}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: catalogue.winter.name }),
+  ).toBeVisible();
+  const soldOut = main(page).getByRole("button", { name: "Taille 7 ans" });
+  await expect(soldOut).toBeDisabled();
+  await expect(soldOut).toContainText("Épuisé");
+  await expect(
+    main(page).getByRole("button", { name: "Ajouter au panier" }),
+  ).toBeDisabled();
+  await expect(main(page).getByLabel("Quantité")).toBeDisabled();
 });

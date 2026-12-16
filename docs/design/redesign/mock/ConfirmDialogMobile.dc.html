@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Confirmation mobile</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #4f6375; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-direction: column; overflow: hidden">
+  <div style="padding: 20px; display: flex; flex-direction: column; gap: 8px">
+    <span style="font-size: 12px; font-weight: 600; color: #e3f3fb">Aperçu · choisir l’action</span>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
+      <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4">
+        <button onClick="{{ t.pick }}" style="{{ t.style }}">{{ t.label }}</button>
+      </sc-for>
+    </div>
+  </div>
+  <div style="flex: 1"></div>
+  <section role="dialog" aria-modal="true" aria-labelledby="ttl" style="background: #ffffff; border-radius: 24px 24px 0 0; padding: 12px 22px 34px; display: flex; flex-direction: column; gap: 16px">
+    <span style="align-self: center; width: 40px; height: 5px; border-radius: 3px; background: #cde7f5"></span>
+    <span style="{{ iconStyle }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ icon }}"/></svg></span>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <h1 id="ttl" style="margin: 0; font-size: 21px; font-weight: 700">{{ title }}</h1>
+      <p style="margin: 0; font-size: 15px; color: #47607a; line-height: 1.5">{{ body }}</p>
+    </div>
+    <div style="padding: 12px 14px; border-radius: 12px; background: #f5fbfe; border: 1px solid #cde7f5; display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 14px; font-weight: 600">{{ subject }}</span>
+      <span style="font-size: 13px; color: #47607a">{{ detail }}</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <button style="{{ ctaStyle }}">{{ cta }}</button>
+      <button style="height: 52px; border-radius: 14px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 600 16px Inter, sans-serif">Garder</button>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { k: 'cancel' }; }
+  renderVals() {
+    const D = {
+      cancel: { label: 'Annuler une réservation', title: 'Annuler la réservation ?', body: 'Les pièces reviennent aussitôt dans le stock disponible. La réservation reste dans l’historique, avec le statut Annulé.', subject: 'Tutus bleus · 8 pièces', detail: 'Poussines · retrait le 12 juin', cta: 'Annuler la réservation', danger: true, icon: 'M18 6 6 18M6 6l12 12' },
+      archive: { label: 'Archiver un costume', title: 'Archiver ce costume ?', body: 'Il disparaît du catalogue et ne peut plus être réservé. Les réservations en cours ne changent pas. Vous pourrez le réactiver.', subject: 'Jupes dorées', detail: 'Bas · 4 tailles · 18 pièces', cta: 'Archiver le costume', danger: true, icon: 'M3 7h18M5 7v13h14V7M9 11h6M4 3h16v4H4z' },
+      account: { label: 'Désactiver un compte', title: 'Désactiver ce compte ?', body: 'La personne est déconnectée partout et ne peut plus se connecter. Ses réservations restent visibles. Vous pourrez réactiver le compte.', subject: 'Noa Exemple', detail: 'coach.noa@example.com · Coach', cta: 'Désactiver le compte', danger: true, icon: 'M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-4 4-6 8-6s8 2 8 6' },
+      return: { label: 'Enregistrer un retour', title: 'Enregistrer le retour ?', body: '5 pièces rendues remontent dans le stock. 1 pièce non rendue est comptée dans les pertes.', subject: 'Justaucorps argentés · 6 pièces', detail: 'Poussines · sorti le 2 juin', cta: 'Enregistrer le retour', danger: false, icon: 'M20 6 9 17l-5-5' },
+    };
+    const d = D[this.state.k];
+    const tone = d.danger ? { bg: '#fdecea', fg: '#8a1f1f' } : { bg: '#e6f4e8', fg: '#1c5a2b' };
+    return {
+      ...d,
+      iconStyle: 'width: 48px; height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; background: ' + tone.bg + '; color: ' + tone.fg,
+      ctaStyle: 'height: 52px; border-radius: 14px; border: 0; color: #ffffff; font: 600 16px Inter, sans-serif; background: ' + (d.danger ? '#8a1f1f' : '#032038'),
+      tabs: Object.keys(D).map((k) => ({ label: D[k].label, pick: () => this.setState({ k }), style: 'min-height: 40px; padding: 6px 8px; border-radius: 10px; font: 600 12px Inter, sans-serif; ' + (k === this.state.k ? 'background: #ffffff; color: #032038; border: 0;' : 'background: transparent; color: #ffffff; border: 1px solid #8fa3b5;') })),
+    };
+  }
+}
+</script>
+</body>
+</html>

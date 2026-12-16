@@ -30,11 +30,6 @@ export function availableCountLabel(
   return matching.length === 0 ? count : `${count} en ${matching.join(", ")}`;
 }
 
-// The detail of one size: what can be booked, of what the club owns.
-export function variantQuantityLabel(available: number, total: number) {
-  return `${available} disponible${available > 1 ? "s" : ""} sur ${total}`;
-}
-
 // Every status the catalogue actions answer when they did not do their work:
 // the results minus their success statuses and the ones their form words
 // itself (invalid-fields, size-taken, not-enough-available), plus the colour
@@ -44,6 +39,7 @@ export function variantQuantityLabel(available: number, total: number) {
 export type RefusalStatus =
   | Refusal["status"]
   | "color-unavailable"
+  | "category-unavailable"
   | Exclude<ResultStatus<CreateModelResult>, "created" | "invalid-fields">
   | Exclude<ResultStatus<UpdateModelResult>, "updated" | "invalid-fields">
   | Exclude<ResultStatus<ModelArchiveResult>, "archived" | "restored">
@@ -56,7 +52,6 @@ export type RefusalStatus =
       "updated" | "invalid-fields" | "size-taken" | "not-enough-available"
     >
   | Exclude<ResultStatus<VariantArchiveResult>, "archived" | "restored">;
-
 // The refusals of the catalogue actions. The two access ones are normally
 // handled by leaveWithoutAccess, which leaves the page: they are worded here
 // so the Record stays complete anyway.
@@ -70,6 +65,8 @@ const refusals: Record<RefusalStatus, string> = {
   "model-archived":
     "Ce costume est archivé. Restaurez-le pour ajouter une taille.",
   "color-unavailable": "Cette couleur n’est plus proposée. Rechargez la page.",
+  "category-unavailable":
+    "Cette catégorie n’est plus proposée. Rechargez la page.",
   "signed-out": "Votre session a pris fin. Reconnectez-vous.",
   forbidden: "Vous n’avez plus accès à cette page.",
 };
@@ -106,6 +103,39 @@ export const colourDeactivatedMessage =
 
 export const colourReactivatedMessage =
   "Couleur réactivée. Elle est de nouveau proposée dans les costumes et le filtre.";
+
+// The category admin screen. A category is deactivated, never deleted.
+export const categoryRefusals = {
+  invalid: "La demande n’est pas valable. Rechargez la page.",
+  failed: "L’opération a échoué. Réessayez.",
+  "not-found": "Cette catégorie est introuvable.",
+  "already-deactivated": "Cette catégorie est déjà désactivée.",
+  "not-deactivated": "Cette catégorie n’est pas désactivée.",
+  "first-category": "C’est déjà la première catégorie.",
+  "last-category": "C’est déjà la dernière catégorie.",
+} as const;
+
+export function categoryRefusalMessage(status: keyof typeof categoryRefusals) {
+  return categoryRefusals[status];
+}
+
+export function categoryNameTakenMessage(deactivated: boolean) {
+  return deactivated
+    ? "Une catégorie désactivée porte déjà ce nom. Réactivez-la pour la réutiliser."
+    : "Une catégorie porte déjà ce nom.";
+}
+
+export const categoryCreatedMessage = "Catégorie créée.";
+
+export const categoryUpdatedMessage = "Catégorie enregistrée.";
+
+export const categoryDeactivatedMessage =
+  "Catégorie désactivée. Elle n’est plus proposée, mais les costumes qui l’ont la gardent.";
+
+export const categoryReactivatedMessage =
+  "Catégorie réactivée. Elle est de nouveau proposée dans les costumes et les filtres.";
+
+export const categoryMovedMessage = "Catégorie déplacée.";
 
 export function notEnoughAvailableMessage(outQty: number) {
   return `Impossible : ${pieceCount(outQty)} en réservation. Le stock total ne peut pas descendre sous ${outQty}.`;

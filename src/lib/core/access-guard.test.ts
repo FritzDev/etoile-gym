@@ -165,9 +165,17 @@ describe("actionProblems", () => {
 });
 
 describe("Route Handlers", () => {
-  test("only the authentication library's exists", () => {
-    expect(files.filter((file) => file.endsWith("/route.ts"))).toEqual([
-      "src/app/api/auth/[...all]/route.ts",
-    ]);
+  // The authentication library needs its own endpoint. The photo route serves a
+  // private bucket and must check access itself.
+  const publicRoutes = ["src/app/api/auth/[...all]/route.ts"];
+  const guardedRoutes = ["src/app/api/photos/[key]/[size]/route.ts"];
+  const routes = files.filter((file) => file.endsWith("/route.ts"));
+
+  test("are the ones listed here, and no other", () => {
+    expect(routes.sort()).toEqual([...publicRoutes, ...guardedRoutes].sort());
+  });
+
+  test.each(guardedRoutes)("%s checks access itself", (route) => {
+    expect(callsGuard(read(route))).toBe(true);
   });
 });

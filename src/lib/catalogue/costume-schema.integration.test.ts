@@ -915,6 +915,8 @@ describe("what the database holds", () => {
         "BookingWindow_single_row_check",
         "Colour_hex_check",
         "Colour_name_check",
+        "CostumeCategory_name_check",
+        "CostumeCategory_symbol_check",
         "CostumeModel_name_check",
         "Reservation_confirmationResult_check",
         "Reservation_status_dates_check",
@@ -952,6 +954,9 @@ describe("what the database holds", () => {
         // partial indexes above cannot serve its order (050 migration).
         "CostumeModel (catalogue_name_key(name), id)",
         "CostumeModel unique (id)",
+        // The category filter of the admin catalogue and of the coach
+        // catalogue (categories migration).
+        'CostumeModel ("categoryId")',
         'Reservation unique ("coachId", "submissionId")',
         "Reservation unique (id)",
         'Reservation (status, "createdAt")',
@@ -962,7 +967,13 @@ describe("what the database holds", () => {
         'Reservation (status, "createdAt" DESC, id DESC)',
         'Reservation ("teamId", "createdAt" DESC, id DESC)',
         'Reservation ("coachId", "createdAt" DESC, id DESC)',
+        // The coach's home screen: their reservations in progress, counted
+        // and shown most recent first (home screen migration).
+        'Reservation ("coachId", "createdAt" DESC, id DESC) WHERE (status = ANY (ARRAY[\'RESERVED\'::"ReservationStatus", \'CHECKED_OUT\'::"ReservationStatus"]))',
         'Reservation ("returnedAt" DESC) WHERE (status = \'RETURNED\'::"ReservationStatus")',
+        // Written by hand in the Gestion hub migration: the hub's order for the
+        // reservations that still need an action.
+        `Reservation ("createdAt", id) WHERE (status = ANY (ARRAY['RESERVED'::"ReservationStatus", 'CHECKED_OUT'::"ReservationStatus"]))`,
         'ReservationLine unique ("reservationId", "variantId")',
         'ReservationLine ("variantId")',
         // Written by hand in the losses migration: only the lines that lost
@@ -972,6 +983,10 @@ describe("what the database holds", () => {
         // The join from a model to its active variants, for the list and its
         // size options (pagination migration).
         'Variant ("costumeModelId", "archivedAt")',
+        // Written by hand in the catalogue available-variant migration: the
+        // coach catalogue reads only active variants in stock, for the list,
+        // its size filter and its size options (docs/DECISIONS.md, 069).
+        'Variant ("costumeModelId", "sizeValue") INCLUDE ("sizeType", "availableQty") WHERE (("archivedAt" IS NULL) AND ("availableQty" > 0))',
         'Variant unique ("costumeModelId", "sizeValue")',
         "Variant unique (id)",
         'CostumeModelColour ("colourId")',

@@ -1,14 +1,18 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
+  addableQuantity,
   addBasketLine,
   applyConfirmation,
   applyConfirmationToStoredBasket,
+  BASKET_CHANGED_EVENT,
   type Basket,
+  basketLineQuantity,
   basketLineSchema,
   basketStorageKey,
   basketWithSubmissionId,
   emptyBasket,
   largestBasketLineCount,
+  maximumBasketLineQuantity,
   parseBasket,
   readBasket,
   reconcileBasketTeam,
@@ -140,6 +144,25 @@ describe("the basket in memory", () => {
     ).toHaveLength(largestBasketLineCount);
   });
 
+  test("counts what the basket already holds for a size", () => {
+    expect(basketLineQuantity(basket(), first)).toBe(3);
+    expect(basketLineQuantity(basket(), second)).toBe(0);
+  });
+
+  test("caps adding at what is available minus what the basket holds", () => {
+    expect(addableQuantity(basket([line(first, 3)]), first, 5)).toBe(2);
+    // The stock dropped below the line: nothing more may be added.
+    expect(addableQuantity(basket([line(first, 3)]), first, 2)).toBe(0);
+    expect(addableQuantity(emptyBasket(), first, 0)).toBe(0);
+  });
+
+  test("never lets a line fall below one when the stock is known", () => {
+    expect(maximumBasketLineQuantity(4)).toBe(4);
+    expect(maximumBasketLineQuantity(1)).toBe(1);
+    // Zero is reached by removing the line, not by typing in its field.
+    expect(maximumBasketLineQuantity(0)).toBe(1);
+  });
+
   test("changes a quantity only to a positive integer", () => {
     expect(setBasketQuantity(basket(), first, 4).lines).toEqual([
       line(first, 4),
@@ -164,16 +187,21 @@ describe("the basket in memory", () => {
     expect(basketWithSubmissionId(basket(), null).submissionId).toBeNull();
   });
 
-  test("preselects a single team, and clears one that is no longer offered", () => {
+  test("keeps a valid team, clears one no longer offered, and chooses none by default", () => {
     expect(reconcileBasketTeam(emptyBasket(), [first, second])).toEqual({
       basket: emptyBasket(),
       cleared: false,
     });
+    // A single offered team is still not chosen for the coach.
     expect(reconcileBasketTeam(emptyBasket(), [first])).toEqual({
-      basket: { ...emptyBasket(), teamId: first },
+      basket: emptyBasket(),
       cleared: false,
     });
     expect(reconcileBasketTeam(basket(), [teamId, second])).toEqual({
+      basket: basket(),
+      cleared: false,
+    });
+    expect(reconcileBasketTeam(basket(), [teamId])).toEqual({
       basket: basket(),
       cleared: false,
     });
@@ -307,5 +335,18 @@ describe("the basket on the phone", () => {
     };
     expect(readBasket(blocked, "coach-1")).toEqual(emptyBasket());
     expect(() => writeBasket(blocked, "coach-1", basket())).not.toThrow();
+  });
+
+  test("tells the shell when a basket is written", () => {
+    const dispatchEvent = vi.fn();
+    vi.stubGlobal("window", { dispatchEvent });
+
+    writeBasket(fakeStorage(), "coach-1", basket());
+
+    expect(dispatchEvent).toHaveBeenCalledTimes(1);
+    const event = dispatchEvent.mock.calls[0]?.[0] as Event | undefined;
+    expect(event).toBeInstanceOf(Event);
+    expect(event?.type).toBe(BASKET_CHANGED_EVENT);
+    vi.unstubAllGlobals();
   });
 });

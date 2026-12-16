@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Mes réservations desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0b4c66;text-decoration:none}a:hover{color:#032038}
+</style>
+</helmet>
+<div style="min-height: 900px; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038">
+  <dc-import name="CoachTopBar" active="reservations" hint-size="100%,72px"></dc-import>
+  <main style="max-width: 1200px; margin: 0 auto; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em">Mes réservations</h1>
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <section style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+        <sc-for list="{{ list }}" as="r" hint-placeholder-count="4">
+          <button onClick="{{ r.pick }}" style="{{ r.style }}">
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px; text-align: left">
+              <span style="font-size: 15px; font-weight: 600">{{ r.team }}</span>
+              <span style="font-size: 12px; color: #47607a">{{ r.date }} · {{ r.total }}</span>
+            </span>
+            <span style="font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: {{ r.bg }}; color: {{ r.fg }}; border: 1px solid {{ r.border }}">{{ r.status }}</span>
+          </button>
+        </sc-for>
+      </section>
+
+      <section style="flex: 2 1 480px; min-width: 0; background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <h2 style="margin: 0; font-size: 22px; font-weight: 700">{{ sel.team }}</h2>
+            <span style="font-size: 14px; color: #47607a">{{ sel.date }}</span>
+          </div>
+          <span style="font-size: 13px; font-weight: 600; padding: 5px 12px; border-radius: 999px; background: {{ sel.bg }}; color: {{ sel.fg }}; border: 1px solid {{ sel.border }}">{{ sel.status }}</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <sc-for list="{{ sel.lines }}" as="l" hint-placeholder-count="2">
+            <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: #f5fbfe">
+              <span style="flex: 1; font-size: 14px"><span style="font-weight: 600">{{ l.name }}</span> <span style="color: #47607a">· Taille {{ l.size }}</span></span>
+              <span style="font-size: 15px; font-weight: 600">×{{ l.qty }}</span>
+              <sc-if value="{{ sel.editable }}" hint-placeholder-val="{{ true }}">
+                <button style="height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 13px Inter, sans-serif">Retirer la ligne</button>
+              </sc-if>
+            </div>
+          </sc-for>
+        </div>
+        <sc-if value="{{ sel.editable }}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 16px; border-top: 1px solid #cde7f5">
+            <span style="font-size: 13px; color: #47607a">Vous pouvez modifier ou annuler tant que les costumes ne sont pas sortis.</span>
+            <button style="height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #e79b93; background: #ffffff; color: #8a1f1f; font: 600 14px Inter, sans-serif">Annuler la réservation</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{ sel.note }}" hint-placeholder-val="{{ false }}">
+          <span style="font-size: 14px; color: #3f4c58; padding-top: 16px; border-top: 1px solid #cde7f5">{{ sel.note }}</span>
+        </sc-if>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { i: 0 }; }
+  renderVals() {
+    const t = {
+      info: { status: 'Réservé', bg: '#e3f3fb', fg: '#0b4c66', border: '#8fc9e3' },
+      warn: { status: 'Sorti', bg: '#fff3d1', fg: '#6a4a00', border: '#e0bf68' },
+      ok: { status: 'Rendu', bg: '#e6f4e8', fg: '#1c5a2b', border: '#8fc79b' },
+      off: { status: 'Annulé', bg: '#edf1f4', fg: '#3f4c58', border: '#b7c3cd' },
+    };
+    const data = [
+      { team: 'Poussines', date: 'Réservée le [DATE]', total: '16 costumes', editable: true, note: '', ...t.info, lines: [{ name: 'Tutus rouges', size: '8 ans', qty: 8 }, { name: 'Débardeurs rouges', size: '8 ans', qty: 8 }] },
+      { team: 'Minimes', date: 'Sortie le [DATE]', total: '10 costumes', editable: false, note: 'Les costumes sont chez l’équipe. Rapportez-les au comité après le gala.', ...t.warn, lines: [{ name: 'Combinaisons léopard', size: '10 ans', qty: 10 }] },
+      { team: 'Benjamins', date: 'Rendue le [DATE]', total: '12 costumes', editable: false, note: 'Tout est revenu. Merci !', ...t.ok, lines: [{ name: 'Pantalons argentés', size: 'S', qty: 6 }, { name: 'T-shirt or', size: 'S', qty: 6 }] },
+      { team: 'Poussines', date: 'Annulée le [DATE]', total: '4 costumes', editable: false, note: 'Annulée : le stock est redevenu disponible.', ...t.off, lines: [{ name: 'Jupes dorées', size: '7 ans', qty: 4 }] },
+    ];
+    const base = 'display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; font-family: Inter, sans-serif; color: #032038; background: #ffffff; ';
+    return {
+      sel: data[this.state.i],
+      list: data.map((r, i) => ({ ...r,
+        style: base + (i === this.state.i ? 'border: 2px solid #032038;' : 'border: 1px solid #cde7f5;'),
+        pick: () => this.setState({ i }) })),
+    };
+  }
+}
+</script>
+</body>
+</html>

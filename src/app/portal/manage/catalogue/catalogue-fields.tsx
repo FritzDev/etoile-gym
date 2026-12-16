@@ -6,15 +6,11 @@ import { FieldError } from "@/components/form-message";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useHydrated } from "@/components/use-hydrated";
-import type { Category, SizeType } from "@/generated/prisma/enums";
+import type { SizeType } from "@/generated/prisma/enums";
 import type { CatalogueErrors } from "@/lib/catalogue/catalogue-schemas";
+import type { CategoryRef } from "@/lib/catalogue/categories";
 import type { ColourRef } from "@/lib/catalogue/colors";
-import {
-  categories,
-  categoryLabels,
-  sizeTypeLabels,
-  sizeTypes,
-} from "@/lib/catalogue/costume-labels";
+import { sizeTypeLabels, sizeTypes } from "@/lib/catalogue/costume-labels";
 import {
   sizeValueLabel,
   sizeValueRank,
@@ -22,17 +18,25 @@ import {
 } from "@/lib/catalogue/sizes";
 
 // The fields of the forms that create and edit a costume model. A model
-// carries zero, one or several colours (docs/DECISIONS.md, 045).
+// carries zero, one or several colours (docs/DECISIONS.md, 045) and exactly one
+// category (docs/DECISIONS.md, 067). No category is checked by default: an
+// admin chooses one, so nothing is hardcoded.
 export function ModelFields({
   defaults,
+  categories,
   colours,
   errors,
 }: {
   defaults: {
     name: string;
-    category: Category;
+    // The id of the model's category, or null when nothing is chosen yet.
+    category: string | null;
     colors: readonly { id: string }[];
   };
+  // The categories a form may offer: the active ones, plus for an edit the
+  // deactivated category the model already has, which can be kept or left but
+  // never newly chosen (docs/DECISIONS.md, 067).
+  categories: readonly CategoryRef[];
   // The colours a form may offer. A new model gets the active ones only; an
   // edit also keeps the deactivated colours the model already has.
   colours: readonly ColourRef[];
@@ -64,34 +68,40 @@ export function ModelFields({
         className="grid gap-2"
         aria-describedby={errors.category ? categoryErrorId : undefined}
       >
-        <legend className="mb-2 text-sm font-medium">Catégorie</legend>
-        {categories.map((value) => (
-          <label
-            key={value}
-            className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border p-3 has-checked:border-primary has-checked:bg-secondary"
-          >
-            <input
-              type="radio"
-              name="category"
-              value={value}
-              defaultChecked={defaults.category === value}
-              className="size-4 shrink-0 accent-primary"
-            />
-            <span className="font-medium">{categoryLabels[value]}</span>
-          </label>
-        ))}
+        <legend className="mb-1 text-sm font-medium">Catégorie</legend>
+        <div className="flex flex-wrap gap-2">
+          {categories.map((category) => (
+            <label
+              key={category.id}
+              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-3.5 text-[13px] has-checked:border-primary has-checked:bg-primary has-checked:font-semibold has-checked:text-primary-foreground"
+            >
+              <input
+                type="radio"
+                name="category"
+                value={category.id}
+                defaultChecked={defaults.category === category.id}
+                className="size-4 shrink-0 accent-primary"
+              />
+              <span aria-hidden="true">{category.symbol}</span>
+              <span className="font-medium break-words">
+                {category.name}
+                {category.active ? null : " (désactivée)"}
+              </span>
+            </label>
+          ))}
+        </div>
         <FieldError id={categoryErrorId} message={errors.category} />
       </fieldset>
       <fieldset
         className="grid gap-2"
         aria-describedby={errors.colors ? `${colorsId}-error` : undefined}
       >
-        <legend className="mb-2 text-sm font-medium">Couleurs</legend>
-        <div className="grid grid-cols-2 gap-2">
+        <legend className="mb-1 text-sm font-medium">Couleurs</legend>
+        <div className="flex flex-wrap gap-2">
           {colours.map((colour) => (
             <label
               key={colour.id}
-              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-3 has-checked:border-primary has-checked:bg-secondary"
+              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-3 text-[13px] has-checked:border-primary has-checked:bg-secondary has-checked:font-semibold"
             >
               <input
                 type="checkbox"
@@ -124,6 +134,7 @@ export function VariantFields({
   errors,
   previousTotal,
   followListOrder = false,
+  showOrder = true,
 }: {
   defaults: {
     sizeValue: string | null;
@@ -137,6 +148,8 @@ export function VariantFields({
   // A new variant starts at the position of its value in the list. An admin
   // can still change it.
   followListOrder?: boolean;
+  // A quick-add form proposes no order: the value's place in its list is sent.
+  showOrder?: boolean;
 }) {
   // The selects and the order are React-controlled: a change made before React
   // handles events is reverted when it takes over, so they stay disabled until
@@ -216,30 +229,37 @@ export function VariantFields({
         </select>
         <FieldError id={`${sizeValueId}-error`} message={errors.sizeValue} />
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="grid gap-2">
-          <Label htmlFor={sortOrderId}>Ordre</Label>
-          <Input
-            id={sortOrderId}
-            name="sortOrder"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            step={1}
-            value={sortOrder}
-            disabled={!hydrated}
-            onChange={(event) => {
-              setSortOrderTouched(true);
-              setSortOrder(event.currentTarget.value);
-            }}
-            className="h-11"
-            aria-invalid={errors.sortOrder ? true : undefined}
-            aria-describedby={
-              errors.sortOrder ? `${sortOrderId}-error` : undefined
-            }
-          />
-          <FieldError id={`${sortOrderId}-error`} message={errors.sortOrder} />
-        </div>
+      <div className={showOrder ? "grid grid-cols-2 gap-3" : "grid gap-3"}>
+        {showOrder ? (
+          <div className="grid gap-2">
+            <Label htmlFor={sortOrderId}>Ordre</Label>
+            <Input
+              id={sortOrderId}
+              name="sortOrder"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={1}
+              value={sortOrder}
+              disabled={!hydrated}
+              onChange={(event) => {
+                setSortOrderTouched(true);
+                setSortOrder(event.currentTarget.value);
+              }}
+              className="h-11"
+              aria-invalid={errors.sortOrder ? true : undefined}
+              aria-describedby={
+                errors.sortOrder ? `${sortOrderId}-error` : undefined
+              }
+            />
+            <FieldError
+              id={`${sortOrderId}-error`}
+              message={errors.sortOrder}
+            />
+          </div>
+        ) : (
+          <input type="hidden" name="sortOrder" value={sortOrder} />
+        )}
         <div className="grid gap-2">
           <Label htmlFor={totalId}>Stock total</Label>
           <Input

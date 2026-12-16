@@ -1,9 +1,10 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
+import { closeInTransition } from "@/components/close-in-transition";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormError } from "@/components/form-message";
 import { Hint } from "@/components/hint";
-import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
@@ -26,6 +27,10 @@ import { runAction } from "../run-action";
 
 type Errors = CatalogueErrors & { form?: string };
 
+// What the control that started the action meant to do. The dialog asks to
+// archive; the card's one-tap branch restores.
+type Intent = "archive" | "restore";
+
 export function VariantCard({ variant }: { variant: VariantSummary }) {
   const hydrated = useHydrated();
   const [editing, setEditing] = useState(false);
@@ -33,7 +38,8 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
   // is open must not move it: the admin asked for a difference, not a total.
   const [previousTotal, setPreviousTotal] = useState<number>();
   const [saving, setSaving] = useState(false);
-  const [changingArchive, setChangingArchive] = useState(false);
+  const [changingArchive, setChangingArchive] = useState<Intent>();
+  const [confirmingArchive, setConfirmingArchive] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [archiveError, setArchiveError] = useState<string>();
 
@@ -42,6 +48,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
     setPreviousTotal(undefined);
     setErrors({});
     setArchiveError(undefined);
+    setConfirmingArchive(false);
   });
 
   function fail(found: Errors, message: string) {
@@ -68,10 +75,12 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
     await runAction(
       () => updateVariant(parsed.data),
       (result) => {
-        setSaving(false);
         if (result.status === "updated") {
-          setEditing(false);
-          setPreviousTotal(undefined);
+          closeInTransition(() => {
+            setSaving(false);
+            setEditing(false);
+            setPreviousTotal(undefined);
+          });
           toast.add({ title: "Taille enregistrée.", type: "success" });
         } else if (result.status === "invalid-fields") {
           fail(result.errors, Object.values(result.errors)[0] ?? "");
@@ -90,19 +99,30 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
     );
   }
 
-  async function changeArchive() {
-    setChangingArchive(true);
+  function finishArchive() {
+    closeInTransition(() => {
+      setChangingArchive(undefined);
+      setConfirmingArchive(false);
+    });
+  }
+
+  // The intent comes from the control that started the action, not from the
+  // current prop: a fresh render can turn `archived` true under an open
+  // confirmation, whose button still means « Archiver ».
+  async function changeArchive(intent: Intent) {
+    setChangingArchive(intent);
     setArchiveError(undefined);
     await runAction(
       () =>
-        (variant.archived ? restoreVariant : archiveVariant)({
+        (intent === "archive" ? archiveVariant : restoreVariant)({
           variantId: variant.id,
         }),
       (result) => {
-        setChangingArchive(false);
+        finishArchive();
         if (result.status === "restored" || result.status === "archived") {
           toast.add({
-            title: variant.archived ? "Taille restaurée." : "Taille archivée.",
+            title:
+              intent === "archive" ? "Taille archivée." : "Taille restaurée.",
             type: "success",
           });
         } else {
@@ -112,7 +132,7 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
         }
       },
       (message) => {
-        setChangingArchive(false);
+        finishArchive();
         setArchiveError(message);
         toast.add({ title: message, type: "error" });
       },
@@ -120,42 +140,49 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
   }
 
   return (
-    <li className="grid gap-3 rounded-lg border p-3">
-      <div className="grid gap-1">
-        <p className="font-medium break-words">{variant.label}</p>
-        <p className="text-sm text-muted-foreground">
-          {sizeTypeLabels[variant.sizeType]} · Ordre {variant.sortOrder}
-        </p>
-        {variant.archived ? (
-          <StatusBadge tone="neutral">Archivée</StatusBadge>
-        ) : null}
-      </div>
+    <li className="grid gap-3 rounded-2xl border border-border bg-card p-3.5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-4">
+      <div className="grid gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <p className="font-medium break-words">{variant.label}</p>
+          <span className="text-xs text-muted-foreground">
+            · {sizeTypeLabels[variant.sizeType]}
+          </span>
+          {variant.archived ? (
+            <span className="text-xs text-muted-foreground">Archivée</span>
+          ) : null}
+        </div>
 
-      <dl className="grid grid-cols-3 gap-2 text-sm">
-        <div>
-          <dt className="text-muted-foreground">Total</dt>
-          <dd className="font-medium" data-quantity="total">
-            {variant.totalQty}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Disponible</dt>
-          <dd className="font-medium" data-quantity="available">
-            {variant.availableQty}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">En réservation</dt>
-          <dd className="font-medium" data-quantity="out">
-            {variant.outQty}
-          </dd>
-        </div>
-      </dl>
+        <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-xs text-muted-foreground">Stock total</dt>
+            <dd className="font-semibold" data-quantity="total">
+              {variant.totalQty}
+            </dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-xs text-muted-foreground">Disponible</dt>
+            <dd className="font-semibold" data-quantity="available">
+              {variant.availableQty}
+            </dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-xs text-muted-foreground">En réservation</dt>
+            <dd className="font-semibold" data-quantity="out">
+              {variant.outQty}
+            </dd>
+          </div>
+        </dl>
+      </div>
 
       <FormError message={archiveError} />
 
       {editing ? (
-        <form method="post" noValidate onSubmit={save} className="grid gap-3">
+        <form
+          method="post"
+          noValidate
+          onSubmit={save}
+          className="grid gap-3 lg:col-span-2"
+        >
           <FormError message={errors.form} />
           <VariantFields
             defaults={{
@@ -195,11 +222,11 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
           </div>
         </form>
       ) : (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-2 lg:w-56 lg:grid-cols-1">
           <Button
             variant="outline"
             className="h-11"
-            disabled={!hydrated || changingArchive}
+            disabled={!hydrated || changingArchive !== undefined}
             onClick={() => {
               setPreviousTotal(variant.totalQty);
               setEditing(true);
@@ -212,21 +239,39 @@ export function VariantCard({ variant }: { variant: VariantSummary }) {
             className={
               variant.archived
                 ? "h-11"
-                : "h-11 border-destructive/40 text-destructive hover:text-destructive"
+                : "h-11 border-status-danger-border text-status-danger-foreground hover:bg-status-danger hover:text-status-danger-foreground"
             }
-            disabled={!hydrated || changingArchive}
-            onClick={changeArchive}
+            disabled={!hydrated || changingArchive !== undefined}
+            onClick={() =>
+              variant.archived
+                ? void changeArchive("restore")
+                : setConfirmingArchive(true)
+            }
           >
-            {changingArchive
-              ? variant.archived
-                ? "Restauration…"
-                : "Archivage…"
-              : variant.archived
-                ? "Restaurer la taille"
-                : "Archiver la taille"}
+            {changingArchive === "restore"
+              ? "Restauration…"
+              : changingArchive === "archive"
+                ? "Archivage…"
+                : variant.archived
+                  ? "Restaurer la taille"
+                  : "Archiver la taille"}
           </Button>
         </div>
       )}
+
+      {/* Always mounted, so an archive of a size that stays listed closes the
+          sheet instead of tearing it out with the card. */}
+      <ConfirmDialog
+        open={confirmingArchive}
+        title="Archiver cette taille ?"
+        message="Elle disparaît du catalogue et ne peut plus être réservée. Son stock, son historique et les réservations en cours ne changent pas. Vous pourrez la restaurer."
+        subject={variant.label}
+        confirmLabel="Archiver la taille"
+        tone="danger"
+        pending={changingArchive !== undefined}
+        onConfirm={() => void changeArchive("archive")}
+        onCancel={() => setConfirmingArchive(false)}
+      />
     </li>
   );
 }

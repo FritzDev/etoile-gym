@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Menu du compte desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="position: relative; min-height: 860px; overflow: hidden; font-family: Inter, system-ui, sans-serif; color: #032038">
+  <dc-import name="HomeDesktop" hint-size="100%,900px"></dc-import>
+  <div style="position: absolute; left: 40px; bottom: 24px; padding: 8px 12px; border-radius: 999px; background: #4f6375"><div style="display: flex; gap: 6px; align-items: center"><span style="font-size: 12px; font-weight: 600; color: #e3f3fb; margin-right: 4px">Aperçu :</span><button onClick="{{ asCoach }}" style="{{ coachTab }}">Coach</button><button onClick="{{ asAdmin }}" style="{{ adminTab }}">Gestionnaire</button></div></div>
+  <section role="menu" aria-label="Mon compte" style="position: absolute; right: 40px; top: 76px; width: 320px; background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; box-shadow: 0 20px 50px rgba(3, 32, 56, 0.2); padding: 16px; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; align-items: center; gap: 12px">
+      <span style="width: 48px; height: 48px; border-radius: 24px; background: #032038; color: #ffffff; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{ initials }}</span>
+      <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 16px; font-weight: 700">{{ name }}</span><span style="font-size: 13px; color: #47607a">{{ email }}</span></span>
+    </div>
+    <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center">
+      <span style="font-size: 12px; color: #47607a; margin-right: 2px">Coach pour</span>
+      <sc-for list="{{ teams }}" as="t" hint-placeholder-count="2"><span style="font-size: 12px; padding: 4px 10px; border-radius: 8px; background: #f5fbfe; border: 1px solid #cde7f5">{{ t }}</span></sc-for>
+    </div>
+    <div style="height: 1px; background: #cde7f5"></div>
+    <sc-if value="{{ admin }}" hint-placeholder-val="{{ true }}">
+    <a role="menuitem" href="Admin.dc.html" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px; border-radius: 10px; font-size: 14px; font-weight: 600; background: #eef8fd">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span style="flex: 1">Gestion du club</span><span style="font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #e3f3fb; color: #0b4c66; border: 1px solid #8fc9e3">Gestionnaire</span></a>
+    </sc-if>
+    <a role="menuitem" href="ReservationsDesktop.dc.html" style="display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: 10px; font-size: 14px; font-weight: 500">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM8 2v4M16 2v4M4 10h16"/></svg>Mes réservations</a>
+    <a role="menuitem" href="SignInDesktop.dc.html" style="display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: 10px; font-size: 14px; font-weight: 600; color: #8a1f1f">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>Se déconnecter</a>
+    <p style="margin: 0; font-size: 12px; color: #47607a; line-height: 1.5">Pour changer votre nom, votre adresse e-mail ou votre mot de passe, demandez à un gestionnaire.</p>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { admin: true }; }
+  renderVals() {
+    const admin = this.state.admin;
+    const tab = (on) => 'height: 34px; padding: 0 14px; border-radius: 999px; font: 600 12px Inter, sans-serif; ' + (on ? 'background: #ffffff; color: #032038; border: 0;' : 'background: transparent; color: #ffffff; border: 1px solid #8fa3b5;');
+    return {
+      admin, coach: !admin,
+      name: admin ? 'Dominique Exemple' : 'Camille Exemple',
+      email: admin ? 'dominique@example.com' : 'coach.camille@example.com',
+      initials: admin ? 'DE' : 'CE',
+      teams: admin ? ['Minimes'] : ['Benjamins', 'Poussines'],
+      coachTab: tab(!admin), adminTab: tab(admin),
+      asCoach: () => this.setState({ admin: false }), asAdmin: () => this.setState({ admin: true }),
+    };
+  }
+}
+</script>
+</body>
+</html>

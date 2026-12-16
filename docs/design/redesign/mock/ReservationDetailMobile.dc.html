@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Remise et retour mobile</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-direction: column; overflow: hidden">
+  <header style="padding: 16px 20px 10px; display: flex; align-items: center; gap: 10px">
+    <a href="ReservationsListMobile.dc.html" aria-label="Retour aux réservations" style="width: 44px; height: 44px; border-radius: 22px; border: 1px solid #cde7f5; background: #ffffff; display: flex; align-items: center; justify-content: center; flex: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
+    <span style="flex: 1; display: flex; flex-direction: column"><h1 style="margin: 0; font-size: 20px; font-weight: 700">Minimes</h1><span style="font-size: 12px; color: #47607a">Alex Exemple · 16 costumes</span></span>
+    <span style="font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #fff3d1; color: #6a4a00; border: 1px solid #e0bf68">Sorti</span>
+  </header>
+
+  <main style="flex: 1; overflow: hidden; padding: 6px 20px 0; display: flex; flex-direction: column; gap: 14px">
+    <ol aria-label="Étapes" style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+      <li style="display: flex; flex-direction: column; gap: 6px"><span style="height: 5px; border-radius: 3px; background: #032038"></span><span style="font-size: 12px; color: #3f4c58">Réservé</span></li>
+      <li style="display: flex; flex-direction: column; gap: 6px"><span style="height: 5px; border-radius: 3px; background: #032038"></span><span style="font-size: 12px; color: #3f4c58">Sorti</span></li>
+      <li style="display: flex; flex-direction: column; gap: 6px"><span style="height: 5px; border-radius: 3px; background: #0497dd"></span><span style="font-size: 12px; font-weight: 700">Rendu</span></li>
+    </ol>
+
+    <section style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; overflow: hidden">
+      <div style="padding: 14px 16px; border-bottom: 1px solid #cde7f5; display: flex; justify-content: space-between; align-items: center; gap: 8px">
+        <h2 style="margin: 0; font-size: 15px; font-weight: 600">Pièces rendues</h2>
+        <button onClick="{{ allBack }}" style="height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 12px Inter, sans-serif">Tout est revenu</button>
+      </div>
+      <sc-for list="{{ lines }}" as="l" hint-placeholder-count="3">
+        <div style="padding: 12px 16px; border-bottom: 1px solid #eef8fd; display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-size: 14px; font-weight: 600">{{ l.name }}</span><span style="font-size: 12px; color: #47607a; white-space: nowrap">Taille {{ l.size }}</span></div>
+          <div style="display: flex; align-items: center; gap: 8px">
+            <button aria-label="Une de moins" onClick="{{ l.dec }}" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 600 20px Inter, sans-serif">−</button>
+            <span style="width: 70px; text-align: center; font-size: 16px; font-weight: 600">{{ l.back }} / {{ l.out }}</span>
+            <button aria-label="Une de plus" onClick="{{ l.inc }}" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 600 20px Inter, sans-serif">+</button>
+            <span style="margin-left: auto; font-size: 12px; font-weight: 600; color: {{ l.missColor }}">{{ l.missLabel }}</span>
+          </div>
+        </div>
+      </sc-for>
+    </section>
+  </main>
+
+  <div style="background: #ffffff; border-top: 1px solid #cde7f5; padding: 12px 20px 28px; display: flex; flex-direction: column; gap: 10px">
+    <span style="font-size: 13px; color: #3f4c58">{{ summary }}</span>
+    <button style="height: 52px; border-radius: 14px; border: 0; background: #032038; color: #ffffff; font: 600 16px Inter, sans-serif">Enregistrer le retour</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { back: [10, 3, 2] }; }
+  renderVals() {
+    const base = [
+      { name: 'Combinaisons léopard', size: '10 ans', out: 10 },
+      { name: 'Chemises léopard', size: 'S', out: 4 },
+      { name: 'Pantalons kaki', size: 'M', out: 2 },
+    ];
+    const set = (i, v) => { const b = this.state.back.slice(); b[i] = v; this.setState({ back: b }); };
+    let missing = 0;
+    const lines = base.map((l, i) => {
+      const back = this.state.back[i]; const miss = l.out - back; missing += miss;
+      return { ...l, back, missLabel: miss ? miss + ' manquant' + (miss > 1 ? 's' : '') : 'Complet', missColor: miss ? '#8a1f1f' : '#1c5a2b',
+        inc: () => set(i, Math.min(l.out, back + 1)), dec: () => set(i, Math.max(0, back - 1)) };
+    });
+    return {
+      lines,
+      summary: missing ? missing + ' pièce(s) quitteront le stock comme manquantes ou abîmées. Action définitive.' : 'Tout est revenu. La réservation sera fermée.',
+      allBack: () => this.setState({ back: base.map((l) => l.out) }),
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -3,8 +3,9 @@
 // docs/TECHNICAL_PLAN.md, rules 4, 6 and 8; docs/DECISIONS.md, 010 and 028).
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
+import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { db } from "@/lib/core/db";
-import { decodePageCursor } from "@/lib/core/pagination";
+import { decodePageCursor, type PageCursor } from "@/lib/core/pagination";
 import {
   checkOutReservation,
   readAdminReservation,
@@ -14,20 +15,27 @@ import {
   createVariant,
 } from "../../../tests/support/costume-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
-import {
-  listLosses,
-  parseLossFilters,
-  readLossesPages,
-  recordReturn,
-} from "./returns";
+import { readWholeList } from "../../../tests/support/whole-list";
+import { parseLossFilters, readLossesPages, recordReturn } from "./returns";
 
 beforeEach(() => emptyDatabase(db));
+
+const allLosses = (filters: ReturnType<typeof parseLossFilters>) =>
+  readWholeList((pageSize) => readLossesPages(db, filters, 1, null, pageSize));
 
 // What the Server Actions do: each change is one transaction.
 const checkOut = (input: Parameters<typeof checkOutReservation>[1]) =>
   db.$transaction((tx) => checkOutReservation(tx, input));
 const record = (input: Parameters<typeof recordReturn>[1]) =>
   db.$transaction((tx) => recordReturn(tx, input));
+
+// What the handout screen sends with a checkout.
+const versionOf = async (reservationId: string) =>
+  (
+    await db.reservation.findUniqueOrThrow({
+      where: { id: reservationId },
+    })
+  ).updatedAt.toISOString();
 
 function createUser(name: string, role: "COACH" | "ADMIN" = "COACH") {
   return db.user.create({
@@ -86,7 +94,11 @@ async function checkedOutReservation(coachId: string, adminId: string) {
     where: { id: gone.id },
     data: { availableQty: { increment: 4 } },
   });
-  await checkOut({ reservationId: reservation.id, adminId });
+  await checkOut({
+    reservationId: reservation.id,
+    adminId,
+    version: await versionOf(reservation.id),
+  });
   const lines = await db.reservationLine.findMany({
     where: { reservationId: reservation.id, removedAt: null },
     orderBy: { variantId: "asc" },
@@ -386,7 +398,7 @@ describe("the list of all losses", () => {
       })),
     });
 
-    const losses = await listLosses(db);
+    const losses = await allLosses(parseLossFilters({}));
 
     // The fully returned line lost nothing and stays out.
     expect(losses).toHaveLength(2);
@@ -410,7 +422,7 @@ describe("the list of all losses", () => {
       admin.id,
     );
 
-    expect(await listLosses(db)).toEqual([]);
+    expect(await allLosses(parseLossFilters({}))).toEqual([]);
     await record({
       reservationId: reservation.id,
       adminId: admin.id,
@@ -420,11 +432,86 @@ describe("the list of all losses", () => {
       })),
     });
 
-    expect(await listLosses(db)).toEqual([]);
+    expect(await allLosses(parseLossFilters({}))).toEqual([]);
   }, 30_000);
 });
 
 describe("the losses list pages", () => {
+  test("pages every loss once on a connection whose TimeZone is not UTC", async () => {
+    const admin = await createUser("Admin Exemple", "ADMIN");
+    const coach = await createUser("Aline Martin");
+    const variant = await createVariant(db, { sizeValue: "7", totalQty: 30 });
+    const lineIds: string[] = [];
+    for (const [index, teamName] of [
+      "Poussines A",
+      "Poussines B",
+      "Poussines C",
+    ].entries()) {
+      const reservation = await createReservation(db, coach.id, {
+        teamName,
+        lines: [{ variantId: variant.id, quantity: 1 }],
+      });
+      await checkOut({
+        reservationId: reservation.id,
+        adminId: admin.id,
+        version: await versionOf(reservation.id),
+      });
+      const [line] = await db.reservationLine.findMany({
+        where: { reservationId: reservation.id },
+      });
+      if (!line) {
+        throw new Error("the reservation needs a line");
+      }
+      await record({
+        reservationId: reservation.id,
+        adminId: admin.id,
+        lines: [{ lineId: line.id, returnedQty: 0 }],
+      });
+      await db.reservation.update({
+        where: { id: reservation.id },
+        data: {
+          returnedAt: new Date(Date.UTC(2026, 0, 1, 10, -index * 10)),
+        },
+      });
+      lineIds.push(line.id);
+    }
+
+    // The cursor must name the same instant whatever the connection's
+    // TimeZone: a session set to Paris must not shift the comparison and
+    // skip a loss between two pages.
+    const { downloaded, firstPageCursor } = await db.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SET LOCAL TimeZone = 'Europe/Paris'`;
+        const ids: string[] = [];
+        let cursor: PageCursor | null = null;
+        let firstPageCursor: PageCursor | null = null;
+        do {
+          const page = await readLossesPages(
+            tx,
+            parseLossFilters({}),
+            1,
+            cursor,
+            2,
+          );
+          ids.push(...page.items.map(({ id }) => id));
+          cursor = decodePageCursor(page.nextCursor, 3, [
+            "date",
+            "string",
+            "number",
+          ]);
+          firstPageCursor ??= cursor;
+        } while (cursor !== null);
+        return { downloaded: ids, firstPageCursor };
+      },
+    );
+
+    expect(downloaded).toHaveLength(lineIds.length);
+    expect(new Set(downloaded)).toEqual(new Set(lineIds));
+    expect(firstPageCursor?.key[0]).toEqual(
+      new Date(Date.UTC(2026, 0, 1, 9, 50)),
+    );
+  }, 60_000);
+
   test("reads two lines at a time without a duplicate, and searches the coach", async () => {
     const admin = await createUser("Admin Exemple", "ADMIN");
     for (const name of ["Aline Martin", "Bruno Petit"]) {
@@ -477,7 +564,7 @@ describe("the losses list pages", () => {
       "Mésange bleue",
     ]) {
       const model = await db.costumeModel.create({
-        data: { name, category: "TOP" },
+        data: { name, categoryId: startingCategoryIds.TOP },
       });
       variants.push(
         await createVariant(db, {
@@ -492,7 +579,11 @@ describe("the losses list pages", () => {
       teamName: "Poussines — pirates",
       lines: variants.map(({ id }) => ({ variantId: id, quantity: 1 })),
     });
-    await checkOut({ reservationId: reservation.id, adminId: admin.id });
+    await checkOut({
+      reservationId: reservation.id,
+      adminId: admin.id,
+      version: await versionOf(reservation.id),
+    });
     const lines = await db.reservationLine.findMany({
       where: { reservationId: reservation.id },
     });

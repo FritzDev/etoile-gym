@@ -5,7 +5,8 @@ import type {
   SaveBookingWindowResult,
 } from "@/lib/booking/action-results";
 import type { BookingWindowStatus } from "@/lib/booking/booking-window";
-import { formatDateTime } from "@/lib/core/dates";
+import { formatDate, formatDateTime } from "@/lib/core/dates";
+import type { StatusTone } from "@/lib/core/status-tones";
 
 // The statuses a result can answer with, success ones included.
 type ResultStatus<T> = T extends { status: infer Status extends string }
@@ -23,6 +24,79 @@ export function bookingWindowStatusMessage(status: BookingWindowStatus) {
       return `Les réservations sont ouvertes jusqu’au ${formatDateTime(status.window.closesAt)}.`;
     case "closed":
       return "Les réservations sont fermées.";
+  }
+}
+
+// The short state label the home card shows above the sentence. The label
+// always names the state in words, so its tone is never the only sign
+// (docs/DECISIONS.md, 041).
+export function bookingWindowStateLabel(state: BookingWindowStatus["state"]) {
+  switch (state) {
+    case "not-configured":
+      return "Réservations fermées";
+    case "not-open":
+      return "Ouverture à venir";
+    case "open":
+      return "Réservations ouvertes";
+    case "closed":
+      return "Réservations fermées";
+  }
+}
+
+// The dates of the period, under the sentence, so every state shows the dates
+// its decision came from.
+export function bookingWindowPeriodMessage(window: {
+  opensAt: Date;
+  closesAt: Date;
+}) {
+  return `Période de réservation : du ${formatDateTime(window.opensAt)} au ${formatDateTime(window.closesAt)}.`;
+}
+
+// A window an admin closed by hand is not closed by its dates: name the day so
+// the two closed states read differently.
+export function bookingWindowClosedByHandMessage(closedAt: Date) {
+  return `Fermées par un gestionnaire le ${formatDateTime(closedAt)}.`;
+}
+
+// The short state a counter or a chip shows, and the pastel tone it takes
+// (docs/DECISIONS.md, 041). The text always names the state, so the tone only
+// helps tell the states apart.
+export type BookingWindowChip = {
+  label: string;
+  tone: StatusTone;
+};
+
+export function bookingWindowChip(
+  status: BookingWindowStatus,
+): BookingWindowChip {
+  switch (status.state) {
+    case "not-configured":
+      // The admin has to set the dates: this waits on someone.
+      return { label: "Période à régler", tone: "warning" };
+    case "not-open":
+      return {
+        label: `Ouverture le ${formatDate(status.window.opensAt)}`,
+        tone: "information",
+      };
+    case "open":
+      return { label: "Réservations ouvertes", tone: "success" };
+    case "closed":
+      return { label: "Réservations fermées", tone: "neutral" };
+  }
+}
+
+// The same state in one word, for the meta of a list row where the chip's
+// sentence would not fit.
+export function bookingWindowShortLabel(status: BookingWindowStatus) {
+  switch (status.state) {
+    case "not-configured":
+      return "À régler";
+    case "not-open":
+      return "À venir";
+    case "open":
+      return "Ouverte";
+    case "closed":
+      return "Fermée";
   }
 }
 

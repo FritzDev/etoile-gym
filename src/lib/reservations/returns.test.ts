@@ -28,9 +28,10 @@ function row(overrides: {
       sizeValue: overrides.sizeValue === undefined ? "S" : overrides.sizeValue,
       sizeType: overrides.sizeType ?? "LETTER",
       sortOrder: overrides.sortOrder ?? 0,
-      costumeModel: { name: overrides.name },
+      costumeModel: { id: `model-${overrides.name}`, name: overrides.name },
     },
     reservation: {
+      teamId: `team-${overrides.team ?? "poussines"}`,
       teamName: overrides.team ?? "Poussines — pirates",
       returnedAt: overrides.returnedAt,
       coach: { name: "Aline Martin" },
@@ -171,6 +172,7 @@ describe("lossesOf", () => {
           sizeType: "AGE",
         }),
         reservation: {
+          teamId: "team-poussines",
           teamName: "Poussines — pirates",
           returnedAt: new Date("2026-06-01T10:00:00.000Z"),
           coach: { name: "Aline Martin" },

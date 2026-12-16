@@ -91,7 +91,7 @@ first commit, and check that `.husky/_` and `src/generated/prisma` exist; the de
   or `page.goto()`, whose failures are printed: use `e2e/support/links.ts`. A page that opened a
   link keeps the token in its address, so check it with `expectAddress()`, never `toHaveURL()`.
 - **Layout**: business logic goes in a domain folder of `src/lib/`: `core/` (database, environment,
-  log, dates, utils, navigation, the access guard), `auth/`, `accounts/`, `catalogue/`, `seed/`.
+  log, dates, navigation, the access guard), `auth/`, `accounts/`, `catalogue/`, `seed/`.
   French UI messages live in `<domain>/messages.ts` when the server and the screens share them;
   text only one screen uses stays in its app folder. Client-only helpers stay next to their screens
   in `src/app/`. No barrel files. Server Actions live in files named `actions.ts` or
@@ -99,6 +99,14 @@ first commit, and check that `.husky/_` and `src/generated/prisma` exist; the de
   the threshold (`docs/DECISIONS.md` → 031).
 - **Environment variables**: a new variable goes into `.env.example`, the env validation schema and
   the hosting settings.
+
+## Dependency updates
+
+Dependabot (`.github/dependabot.yml`) updates npm, GitHub Actions and the images in `compose.yaml`.
+It cannot read images named directly in `.github/workflows/ci.yml`: bump the gitleaks digest by hand
+together with the version in `README.md` and its comment in `ci.yml`, and keep the workflow's
+PostgreSQL service images and SeaweedFS digest in step with `compose.yaml`
+(`src/lib/core/container-images.test.ts` fails when either drifts).
 
 ## Work tracking
 
@@ -118,10 +126,16 @@ source of truth, and the tooling that read the backlog is retired (`docs/DECISIO
   `Closes #N`, and close the issue once it is checked.
 - `profile:` picks the factory's models. `agent:skip` marks a task done outside the factory, by a
   human or in an interactive session.
+- Dependabot updates run weekly against `dev` and keep exact versions and action SHAs; routine
+  minor and patch bumps are grouped, the Prisma packages move together, and Better Auth updates
+  carry a group that says to read `docs/DECISIONS.md` → 023 before merging
+  (`docs/DECISIONS.md` → 066). Review them like any pull request: exact pins and action SHAs stay
+  pinned, the Prisma packages stay together, Better Auth has read 023, and CI is green.
 - The factory gives its agents every comment of an issue, and this repository is public. A task's
   issue stays locked; an issue opened later is locked before it is launched, and carries its task
   key in its title and its dependencies as GitHub "blocked by" links (`docs/DECISIONS.md` → 029).
-- Launch with `--parallel 1`, one batch at a time: worktrees share the test databases and port 3100.
+- Launch with `--parallel 1`, one batch at a time: worktrees share the test databases and the e2e
+  port unless each sets `E2E_DATABASE_URL` and `E2E_PORT` (`README.md` → Working in a Git worktree).
 - The factory does not wait for an open blocker that it neither runs in the batch nor started
   before: it only warns. An open `agent:skip` blocker means the task is not launched yet.
 

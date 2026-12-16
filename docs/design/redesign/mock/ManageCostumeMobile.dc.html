@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Fiche costume gestion mobile</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032038;text-decoration:none}a:hover{color:#0b4c66}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-direction: column; overflow: hidden">
+  <header style="padding: 16px 20px 10px; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <a href="CostumesListMobile.dc.html" aria-label="Retour aux costumes" style="width: 44px; height: 44px; border-radius: 22px; border: 1px solid #cde7f5; background: #ffffff; display: flex; align-items: center; justify-content: center; flex: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
+      <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><h1 style="margin: 0; font-size: 19px; font-weight: 700">Combinaisons léopard</h1><span style="font-size: 12px; color: #47607a">Robes &amp; combis · 4 tailles</span></span>
+    </div>
+    <div role="tablist" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; background: #e3f3fb; border-radius: 12px">
+      <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+        <button role="tab" onClick="{{ t.pick }}" style="{{ t.style }}">{{ t.label }}</button>
+      </sc-for>
+    </div>
+  </header>
+
+  <main style="flex: 1; overflow: hidden; padding: 4px 20px 0; display: flex; flex-direction: column; gap: 12px">
+    <sc-if value="{{ isSizes }}" hint-placeholder-val="{{ true }}">
+      <sc-for list="{{ variants }}" as="v" hint-placeholder-count="4">
+        <div style="background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; justify-content: space-between; align-items: center">
+            <span style="font-size: 15px; font-weight: 600">{{ v.label }} <span style="font-size: 12px; font-weight: 500; color: #47607a">· {{ v.kind }}</span></span>
+            <span style="font-size: 12px; color: #3f4c58">{{ v.free }} libres · {{ v.held }} réservés</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px">
+            <span style="font-size: 13px; color: #47607a; flex: 1">Stock total</span>
+            <button aria-label="Retirer un" style="width: 40px; height: 40px; border-radius: 10px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 600 18px Inter, sans-serif">−</button>
+            <span style="width: 36px; text-align: center; font-size: 16px; font-weight: 600">{{ v.total }}</span>
+            <button aria-label="Ajouter un" style="width: 40px; height: 40px; border-radius: 10px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 600 18px Inter, sans-serif">+</button>
+          </div>
+        </div>
+      </sc-for>
+      <button style="height: 48px; border-radius: 14px; border: 1px dashed #8fc9e3; background: #ffffff; color: #0b4c66; font: 600 14px Inter, sans-serif">+ Ajouter une taille</button>
+    </sc-if>
+
+    <sc-if value="{{ isInfo }}" hint-placeholder-val="{{ false }}">
+      <div style="height: 150px; border-radius: 16px; border: 2px dashed #8fc9e3; background: #eef8fd; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #0b4c66">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>
+        <span style="font-size: 14px; font-weight: 600">Prendre ou ajouter des photos</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <label for="nm" style="font-size: 13px; font-weight: 600">Nom</label>
+        <input id="nm" value="Combinaisons léopard" style="height: 48px; border-radius: 12px; border: 1px solid #cde7f5; padding: 0 14px; font: 16px Inter, sans-serif; color: #032038">
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 13px; font-weight: 600">Catégorie</span>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap">
+          <button style="height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 13px Inter, sans-serif">Hauts</button>
+          <button style="height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 13px Inter, sans-serif">Bas</button>
+          <button style="height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #032038; background: #032038; color: #ffffff; font: 600 13px Inter, sans-serif">Robes &amp; combis</button>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 13px; font-weight: 600">Couleurs</span>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap">
+          <span style="height: 36px; padding: 0 12px; border-radius: 999px; background: #e3f3fb; border: 1px solid #8fc9e3; font-size: 13px; display: flex; align-items: center; gap: 6px"><span style="width: 14px; height: 14px; border-radius: 7px; background: #8a5a2b"></span>Marron</span>
+          <span style="height: 36px; padding: 0 12px; border-radius: 999px; background: #e3f3fb; border: 1px solid #8fc9e3; font-size: 13px; display: flex; align-items: center; gap: 6px"><span style="width: 14px; height: 14px; border-radius: 7px; background: #1f1f1f"></span>Noir</span>
+          <button style="height: 36px; padding: 0 12px; border-radius: 999px; border: 1px dashed #8fc9e3; background: #ffffff; color: #0b4c66; font: 500 13px Inter, sans-serif">+ Couleur</button>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isArchive }}" hint-placeholder-val="{{ false }}">
+      <div style="background: #ffffff; border: 1px solid #e79b93; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+        <h2 style="margin: 0; font-size: 16px; font-weight: 600">Archiver le costume</h2>
+        <span style="font-size: 14px; color: #3f4c58; line-height: 1.5">Il sera caché du catalogue et ne pourra plus être réservé. Ses tailles et son historique sont conservés. Vous pourrez le restaurer.</span>
+        <button style="height: 48px; border-radius: 12px; border: 1px solid #e79b93; background: #ffffff; color: #8a1f1f; font: 600 15px Inter, sans-serif">Archiver</button>
+      </div>
+    </sc-if>
+  </main>
+
+  <div style="background: #ffffff; border-top: 1px solid #cde7f5; padding: 12px 20px 28px">
+    <button style="width: 100%; height: 52px; border-radius: 14px; border: 0; background: #032038; color: #ffffff; font: 600 16px Inter, sans-serif">Enregistrer</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'sizes' }; }
+  renderVals() {
+    const base = 'height: 40px; border: 0; border-radius: 9px; font-family: Inter, sans-serif; font-size: 14px; ';
+    const tab = this.state.tab;
+    return {
+      isSizes: tab === 'sizes', isInfo: tab === 'info', isArchive: tab === 'archive',
+      tabs: [['info', 'Infos'], ['sizes', 'Tailles'], ['archive', 'Archivage']].map(([k, label]) => ({
+        label, pick: () => this.setState({ tab: k }),
+        style: base + (k === tab ? 'background: #ffffff; color: #032038; font-weight: 600; box-shadow: 0 1px 3px rgba(3, 32, 56, 0.12);' : 'background: transparent; color: #3f4c58; font-weight: 500;') })),
+      variants: [
+        { label: '7 ans', kind: 'Âge', total: 4, free: 4, held: 0 },
+        { label: '8 ans', kind: 'Âge', total: 10, free: 2, held: 8 },
+        { label: '10 ans', kind: 'Âge', total: 10, free: 0, held: 10 },
+        { label: 'S', kind: 'Lettre', total: 8, free: 7, held: 1 },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

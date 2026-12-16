@@ -1,19 +1,13 @@
 import { expect, test } from "vitest";
 import {
-  categories,
-  categoryLabels,
   pieceCount,
   sizeTypeLabels,
   sizeTypes,
 } from "@/lib/catalogue/costume-labels";
 
-test("names the categories and size types in French", () => {
-  expect(categories).toEqual(["BOTTOM", "TOP", "DRESS_JUMPSUIT"]);
-  expect(categoryLabels).toEqual({
-    BOTTOM: "Bas",
-    TOP: "Hauts",
-    DRESS_JUMPSUIT: "Robes & combis",
-  });
+// A category's French name and symbol are data of its row, never a label in
+// the code (docs/DECISIONS.md, 067), so this file no longer names them.
+test("names the size types in French", () => {
   expect(sizeTypes).toEqual(["AGE", "LETTER", "NUMBER", "ONE_SIZE", "CUSTOM"]);
   expect(sizeTypeLabels).toMatchObject({
     AGE: "Âge",

@@ -1,12 +1,20 @@
 import { describe, expect, test } from "vitest";
 import {
   groupCatalogueSizes,
-  hasActiveFilters,
   parseCatalogueFilters,
+  resolveCatalogueCategory,
   resolveCatalogueColor,
   resolveCatalogueSize,
 } from "@/lib/catalogue/catalogue-browse";
+import {
+  type CategoryOption,
+  startingCategories,
+} from "@/lib/catalogue/categories";
 import { type ColourOption, startingColours } from "@/lib/catalogue/colors";
+import {
+  activeFilterCount,
+  hasActiveFilters,
+} from "@/lib/catalogue/filter-state";
 
 function starting(key: string) {
   const found = startingColours.find((row) => row.key === key);
@@ -16,9 +24,22 @@ function starting(key: string) {
   return found;
 }
 
+function startingCategory(key: string) {
+  const found = startingCategories.find((row) => row.key === key);
+  if (!found) {
+    throw new Error(`the starting category ${key} is missing`);
+  }
+  return found;
+}
+
 const colourId = (key: string) => starting(key).id;
+const categoryId = (key: string) => startingCategory(key).id;
 const colour = (key: string): ColourOption => {
   const { key: _key, ...option } = starting(key);
+  return option;
+};
+const category = (key: string): CategoryOption => {
+  const { key: _key, ...option } = startingCategory(key);
   return option;
 };
 
@@ -31,7 +52,6 @@ describe("parseCatalogueFilters", () => {
       category: null,
       size: null,
       color: null,
-      availability: "all",
     });
     expect(hasActiveFilters(filters)).toBe(false);
   });
@@ -40,21 +60,19 @@ describe("parseCatalogueFilters", () => {
     expect(
       parseCatalogueFilters({
         q: ["  Tutus\u200B ", "ignored"],
-        category: ["TOP", "BOTTOM"],
+        category: [categoryId("TOP"), categoryId("BOTTOM")],
         size: " 7 ",
         color: [colourId("RED"), colourId("BLUE")],
-        availability: "available",
       }),
     ).toEqual({
       search: "Tutus",
-      category: "TOP",
+      category: categoryId("TOP"),
       size: "7",
       color: colourId("RED"),
-      availability: "available",
     });
   });
 
-  test("ignores an unknown category, size, colour or availability", () => {
+  test("ignores an unknown category, size or colour, and an old availability value", () => {
     expect(
       parseCatalogueFilters({
         category: "SHOES",
@@ -67,20 +85,49 @@ describe("parseCatalogueFilters", () => {
       category: null,
       size: null,
       color: null,
-      availability: "all",
     });
+    // An old address still carries `availability`: it is ignored without an
+    // error, and never activates a filter (docs/DECISIONS.md, 069).
+    expect(parseCatalogueFilters({ availability: "sold-out" })).toEqual(
+      parseCatalogueFilters({}),
+    );
+    expect(
+      hasActiveFilters(parseCatalogueFilters({ availability: "sold-out" })),
+    ).toBe(false);
+  });
+
+  test("counts the filters the sheet holds, without the search", () => {
+    expect(activeFilterCount(parseCatalogueFilters({}))).toBe(0);
+    expect(activeFilterCount(parseCatalogueFilters({ q: "tutu" }))).toBe(0);
+    expect(
+      activeFilterCount(
+        parseCatalogueFilters({
+          category: categoryId("TOP"),
+          size: "M",
+          color: colourId("RED"),
+        }),
+      ),
+    ).toBe(3);
   });
 
   test("sees an active filter", () => {
     for (const input of [
       { q: "tutu" },
-      { category: "TOP" },
+      { category: categoryId("TOP") },
       { size: "M" },
       { color: colourId("RED") },
-      { availability: "sold-out" },
     ]) {
       expect(hasActiveFilters(parseCatalogueFilters(input))).toBe(true);
     }
+  });
+
+  test("ignores an old category value, and keeps an id", () => {
+    // A shared link may still carry the old enum value (`?category=TOP`): the
+    // list still opens, unfiltered (docs/DECISIONS.md, 067).
+    expect(parseCatalogueFilters({ category: "TOP" }).category).toBeNull();
+    expect(
+      parseCatalogueFilters({ category: categoryId("TOP") }).category,
+    ).toBe(categoryId("TOP"));
   });
 });
 
@@ -179,5 +226,20 @@ describe("resolveCatalogueColor", () => {
     );
     expect(resolveCatalogueColor(offered, colourId("GREEN"))).toBeNull();
     expect(resolveCatalogueColor(offered, null)).toBeNull();
+  });
+});
+
+describe("resolveCatalogueCategory", () => {
+  const offered = [
+    { ...category("BOTTOM"), active: true },
+    { ...category("ACCESSORIES"), active: true },
+  ];
+
+  test("uses an offered category, and ignores an unknown one", () => {
+    expect(
+      resolveCatalogueCategory(offered, categoryId("ACCESSORIES"))?.name,
+    ).toBe("Accessoires");
+    expect(resolveCatalogueCategory(offered, categoryId("TOP"))).toBeNull();
+    expect(resolveCatalogueCategory(offered, null)).toBeNull();
   });
 });

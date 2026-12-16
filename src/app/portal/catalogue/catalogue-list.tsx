@@ -1,9 +1,9 @@
 "use client";
 
-import { cn } from "cn";
-import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ModelPhoto } from "@/components/model-photo";
+import { retryToast } from "@/components/retry-toast";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,12 +12,10 @@ import type {
   CatalogueFilters,
   CatalogueListItem,
 } from "@/lib/catalogue/catalogue-browse";
-import type { ColourOption } from "@/lib/catalogue/colors";
-import { categoryLabels } from "@/lib/catalogue/costume-labels";
 import { availableCountLabel } from "@/lib/catalogue/messages";
+import { stockTone } from "@/lib/catalogue/stock-tone";
 import { loadCataloguePage } from "./actions";
 import { catalogueHref, catalogueQuery } from "./catalogue-url";
-import { ModelPhoto } from "./model-photo";
 
 const loadMoreLabel = "Voir plus";
 const loadFailedMessage = "La suite du catalogue n’a pas pu se charger.";
@@ -33,15 +31,17 @@ export function CatalogueList({
   initialNextCursor,
   loadedPages,
   filters,
-  size,
-  colour,
+  sizeLabel,
+  colourName,
 }: {
   initialItems: CatalogueListItem[];
   initialNextCursor: string | null;
   loadedPages: number;
   filters: CatalogueFilters;
-  size: string | null;
-  colour: ColourOption | null;
+  // What the chosen size and colour are called: the card says what its count is
+  // about, so it can never look like the model's total.
+  sizeLabel: string | null;
+  colourName: string | null;
 }) {
   const [items, setItems] = useState(initialItems);
   const [nextCursor, setNextCursor] = useState(initialNextCursor);
@@ -55,6 +55,9 @@ export function CatalogueList({
   // answer that arrives after that has no list to append to and must not move
   // the address.
   const alive = useRef(true);
+  // The toaster outlives this list. Close its retry toast when the list goes,
+  // or its stale `loadMore` would run on an unmounted component.
+  const retryToastId = useRef<string | null>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
   const storageKey = `${scrollStorageKey}:${JSON.stringify(catalogueQuery(filters))}`;
@@ -63,6 +66,10 @@ export function CatalogueList({
     alive.current = true;
     return () => {
       alive.current = false;
+      if (retryToastId.current) {
+        toast.close(retryToastId.current);
+        retryToastId.current = null;
+      }
     };
   }, []);
 
@@ -81,7 +88,10 @@ export function CatalogueList({
       }
       if (result.status !== "ok") {
         setFailed(true);
-        toast.add({ title: loadFailedMessage, type: "error" });
+        retryToastId.current = retryToast(
+          loadFailedMessage,
+          () => void loadMore(),
+        );
         return;
       }
       setItems((current) => {
@@ -106,7 +116,10 @@ export function CatalogueList({
       }
       // The error itself is never shown: it could hold private details.
       setFailed(true);
-      toast.add({ title: loadFailedMessage, type: "error" });
+      retryToastId.current = retryToast(
+        loadFailedMessage,
+        () => void loadMore(),
+      );
     } finally {
       if (alive.current) {
         loadingRef.current = false;
@@ -181,23 +194,26 @@ export function CatalogueList({
         {nextCursor === null ? "" : " affichés"}
       </p>
 
-      <ul className="grid gap-3 sm:grid-cols-2">
+      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
         {items.map((model) => (
           <ModelCard
             key={model.id}
             model={model}
-            size={size}
-            colour={colour}
             from={returnHref}
+            sizeLabel={sizeLabel}
+            colourName={colourName}
           />
         ))}
       </ul>
 
       {loading ? (
-        <div className="grid gap-3 sm:grid-cols-2" role="status">
+        <div
+          className="grid grid-cols-2 gap-3 lg:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]"
+          role="status"
+        >
           <span className="sr-only">Chargement de la suite…</span>
           {["one", "two"].map((key) => (
-            <Skeleton key={key} className="h-24 w-full bg-secondary" />
+            <Skeleton key={key} className="aspect-[3/4] w-full bg-secondary" />
           ))}
         </div>
       ) : null}
@@ -227,7 +243,7 @@ export function CatalogueList({
               event.preventDefault();
               void loadMore();
             }}
-            className="inline-flex h-11 items-center justify-center rounded-lg border bg-card px-3 font-medium text-primary"
+            className="inline-flex h-11 items-center justify-center rounded-xl border border-border bg-card px-3 font-medium text-primary"
           >
             {loadMoreLabel}
           </a>
@@ -239,60 +255,51 @@ export function CatalogueList({
 
 function ModelCard({
   model,
-  size,
-  colour,
   from,
+  sizeLabel,
+  colourName,
 }: {
   model: CatalogueListItem;
-  size: string | null;
-  colour: ColourOption | null;
   // The catalogue address this card came from, encoded for the detail's link.
   from: string;
+  sizeLabel: string | null;
+  colourName: string | null;
 }) {
+  const stock = availableCountLabel(model.availableQty, sizeLabel, colourName);
+
   return (
     <li>
       <Link
         href={`/portal/catalogue/${model.id}?from=${from}`}
-        data-sold-out={model.soldOut ? "true" : undefined}
-        className={cn(
-          "flex gap-3 rounded-xl border bg-card p-3 hover:bg-muted",
-          model.soldOut && "bg-muted/40",
-        )}
+        className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card outline-none focus-visible:ring-3 focus-visible:ring-ring/50 hover:border-ring"
       >
-        <ModelPhoto
-          className={cn("size-20 shrink-0", model.soldOut && "opacity-60")}
-        />
-        <span className="flex min-w-0 flex-1 flex-col justify-center gap-1">
-          <span className="font-heading text-base font-semibold break-words">
+        <div className="relative block aspect-[4/3] w-full overflow-hidden bg-secondary">
+          <ModelPhoto
+            photoKey={model.photoKey}
+            className="size-full rounded-none"
+          />
+          <span className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)]">
+            <StatusBadge
+              tone={stockTone(model.availableQty)}
+              className="px-2 py-0.5 text-[11px] leading-5"
+            >
+              {stock}
+            </StatusBadge>
+          </span>
+        </div>
+        <span className="flex min-w-0 flex-col gap-0.5 px-3 pt-2.5 pb-3">
+          <span className="font-heading text-sm font-semibold break-words text-primary">
             {model.name}
           </span>
-          <span className="text-sm text-muted-foreground">
-            {categoryLabels[model.category]}
+          <span className="text-xs text-muted-foreground">
+            {model.category.symbol} {model.category.name}
           </span>
-          <span className="flex flex-wrap items-center gap-2">
-            {model.soldOut ? (
-              <StatusBadge tone="danger" className="px-2 text-xs">
-                Épuisé
-              </StatusBadge>
-            ) : null}
-            <span
-              className={cn(
-                "text-sm",
-                model.soldOut ? "text-muted-foreground" : "font-medium",
-              )}
-            >
-              {availableCountLabel(
-                model.availableQty,
-                size,
-                colour?.name ?? null,
-              )}
+          {model.colours.length === 0 ? null : (
+            <span className="line-clamp-2 text-xs text-muted-foreground">
+              {model.colours.join(" · ")}
             </span>
-          </span>
+          )}
         </span>
-        <ChevronRightIcon
-          aria-hidden="true"
-          className="size-5 shrink-0 self-center text-muted-foreground"
-        />
       </Link>
     </li>
   );

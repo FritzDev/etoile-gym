@@ -8,17 +8,29 @@ import {
 } from "@/lib/accounts/accounts";
 import { checkAccess } from "@/lib/auth/session";
 import {
-  type ModelSummary,
+  type ModelListItem,
   parseModelFilters,
   readModelPages,
 } from "@/lib/catalogue/catalogue";
+import { categorySchema } from "@/lib/catalogue/catalogue-schemas";
+import {
+  type CategorySummary,
+  parseCategoryFilters,
+  readCategoryPages,
+} from "@/lib/catalogue/category-list";
 import {
   type ColourSummary,
   parseColourFilters,
   readColoursPages,
 } from "@/lib/catalogue/colour-list";
 import { db } from "@/lib/core/db";
-import { type CursorValueType, decodePageCursor } from "@/lib/core/pagination";
+import {
+  type CursorValueType,
+  decodePageCursor,
+  type PageCursor,
+  type PageSlice,
+} from "@/lib/core/pagination";
+import { reservationStatusSchema } from "@/lib/reservations/admin-reservation-schemas";
 import {
   type AdminReservation,
   parseAdminReservationFilters,
@@ -34,6 +46,7 @@ import {
   parseLossFilters,
   readLossesPages,
 } from "@/lib/reservations/returns";
+import { teamIdSchema } from "@/lib/teams/team-schemas";
 import {
   parseTeamFilters,
   readTeamAccountsPages,
@@ -51,22 +64,61 @@ const searchSchema = z.string().max(100);
 const roleSchema = z.enum(["all", "ADMIN", "COACH"]);
 const stateSchema = z.enum(["all", "active", "deactivated"]);
 const modelStateSchema = z.enum(["all", "active", "archived"]);
-const statusSchema = z.enum([
-  "RESERVED",
-  "CHECKED_OUT",
-  "RETURNED",
-  "CANCELLED",
-]);
-const categorySchema = z.enum(["BOTTOM", "TOP", "DRESS_JUMPSUIT"]).nullable();
-const uuidSchema = z.uuid();
+const myReservationTabSchema = z.enum(["current", "past"]);
+
+const accountsFiltersSchema = z.object({
+  search: searchSchema,
+  role: roleSchema,
+  state: stateSchema,
+});
+const searchStateFiltersSchema = z.object({
+  search: searchSchema,
+  state: stateSchema,
+});
+const teamAccountsFiltersSchema = z.object({ teamId: teamIdSchema });
+const stateOnlyFiltersSchema = z.object({ state: stateSchema });
+const modelsFiltersSchema = z.object({
+  search: searchSchema,
+  category: categorySchema.nullable(),
+  state: modelStateSchema,
+});
+const adminReservationsFiltersSchema = z.object({
+  search: searchSchema,
+  status: reservationStatusSchema.nullable(),
+  teamId: teamIdSchema.nullable(),
+});
+const myReservationsFiltersSchema = z.object({ tab: myReservationTabSchema });
+const lossesFiltersSchema = z.object({ search: searchSchema });
 
 const nameKey: CursorValueType[] = ["string"];
 const dateKey: CursorValueType[] = ["date"];
 const colourKey: CursorValueType[] = ["number", "string"];
+// The categories share the colours' cursor shape: a sort order then a name key.
+const categoryKey = colourKey;
 const lossKey: CursorValueType[] = ["date", "string", "number"];
 
-function cursorOf(raw: string, keyTypes: readonly CursorValueType[]) {
-  return decodePageCursor(raw, keyTypes.length, keyTypes);
+async function readListPage<T extends { id: string }, Filters>(
+  input: unknown,
+  filtersSchema: z.ZodType<Filters>,
+  keyTypes: readonly CursorValueType[],
+  read: (filters: Filters, cursor: PageCursor) => Promise<PageSlice<T>>,
+): Promise<ListPageResult<T>> {
+  const parsed = z
+    .object({ cursor: cursorSchema, filters: filtersSchema })
+    .safeParse(input);
+  if (!parsed.success) {
+    return { status: "invalid" };
+  }
+  const cursor = decodePageCursor(
+    parsed.data.cursor,
+    keyTypes.length,
+    keyTypes,
+  );
+  if (cursor === null) {
+    return { status: "invalid" };
+  }
+  const page = await read(parsed.data.filters, cursor);
+  return { status: "ok", items: page.items, nextCursor: page.nextCursor };
 }
 
 // The accounts, one page at a time. An admin only.
@@ -77,30 +129,19 @@ export async function loadAccountsPage(
   if (!access.allowed) {
     return { status: "refused" };
   }
-  const parsed = z
-    .object({
-      cursor: cursorSchema,
-      filters: z.object({
-        search: searchSchema,
-        role: roleSchema,
-        state: stateSchema,
-      }),
-    })
-    .safeParse(input);
-  if (!parsed.success) {
-    return { status: "invalid" };
-  }
-  const cursor = cursorOf(parsed.data.cursor, nameKey);
-  if (cursor === null) {
-    return { status: "invalid" };
-  }
-  const filters = parseAccountFilters({
-    q: parsed.data.filters.search,
-    role: parsed.data.filters.role,
-    state: parsed.data.filters.state,
-  });
-  const page = await readAccountsPages(db, filters, 1, cursor);
-  return { status: "ok", items: page.items, nextCursor: page.nextCursor };
+  return readListPage(
+    input,
+    accountsFiltersSchema,
+    nameKey,
+    (filters, cursor) => {
+      const parsed = parseAccountFilters({
+        q: filters.search,
+        role: filters.role,
+        state: filters.state,
+      });
+      return readAccountsPages(db, parsed, 1, cursor);
+    },
+  );
 }
 
 // The teams, one page at a time. An admin only.
@@ -111,25 +152,18 @@ export async function loadTeamsPage(
   if (!access.allowed) {
     return { status: "refused" };
   }
-  const parsed = z
-    .object({
-      cursor: cursorSchema,
-      filters: z.object({ search: searchSchema, state: stateSchema }),
-    })
-    .safeParse(input);
-  if (!parsed.success) {
-    return { status: "invalid" };
-  }
-  const cursor = cursorOf(parsed.data.cursor, nameKey);
-  if (cursor === null) {
-    return { status: "invalid" };
-  }
-  const filters = parseTeamFilters({
-    q: parsed.data.filters.search,
-    state: parsed.data.filters.state,
-  });
-  const page = await readTeamsPages(db, filters, 1, cursor);
-  return { status: "ok", items: page.items, nextCursor: page.nextCursor };
+  return readListPage(
+    input,
+    searchStateFiltersSchema,
+    nameKey,
+    (filters, cursor) => {
+      const parsed = parseTeamFilters({
+        q: filters.search,
+        state: filters.state,
+      });
+      return readTeamsPages(db, parsed, 1, cursor);
+    },
+  );
 }
 
 // The members of one team, one page at a time. An admin only.
@@ -140,21 +174,12 @@ export async function loadTeamAccountsPage(
   if (!access.allowed) {
     return { status: "refused" };
   }
-  const parsed = z
-    .object({
-      cursor: cursorSchema,
-      filters: z.object({ teamId: uuidSchema, search: searchSchema }),
-    })
-    .safeParse(input);
-  if (!parsed.success) {
-    return { status: "invalid" };
-  }
-  const cursor = cursorOf(parsed.data.cursor, nameKey);
-  if (cursor === null) {
-    return { status: "invalid" };
-  }
-  const page = await readTeamAccountsPages(db, parsed.data.filters, 1, cursor);
-  return { status: "ok", items: page.items, nextCursor: page.nextCursor };
+  return readListPage(
+    input,
+    teamAccountsFiltersSchema,
+    nameKey,
+    (filters, cursor) => readTeamAccountsPages(db, filters, 1, cursor),
+  );
 }
 
 // The colours, one page at a time. An admin only.
@@ -165,59 +190,60 @@ export async function loadColoursPage(
   if (!access.allowed) {
     return { status: "refused" };
   }
-  const parsed = z
-    .object({
-      cursor: cursorSchema,
-      filters: z.object({ search: searchSchema, state: stateSchema }),
-    })
-    .safeParse(input);
-  if (!parsed.success) {
-    return { status: "invalid" };
+  return readListPage(
+    input,
+    searchStateFiltersSchema,
+    colourKey,
+    (filters, cursor) => {
+      const parsed = parseColourFilters({
+        q: filters.search,
+        state: filters.state,
+      });
+      return readColoursPages(db, parsed, 1, cursor);
+    },
+  );
+}
+
+// The categories, one page at a time. An admin only.
+export async function loadCategoriesPage(
+  input: unknown,
+): Promise<ListPageResult<CategorySummary>> {
+  const access = await checkAccess("ADMIN");
+  if (!access.allowed) {
+    return { status: "refused" };
   }
-  const cursor = cursorOf(parsed.data.cursor, colourKey);
-  if (cursor === null) {
-    return { status: "invalid" };
-  }
-  const filters = parseColourFilters({
-    q: parsed.data.filters.search,
-    state: parsed.data.filters.state,
-  });
-  const page = await readColoursPages(db, filters, 1, cursor);
-  return { status: "ok", items: page.items, nextCursor: page.nextCursor };
+  return readListPage(
+    input,
+    stateOnlyFiltersSchema,
+    categoryKey,
+    (filters, cursor) => {
+      const parsed = parseCategoryFilters({ state: filters.state });
+      return readCategoryPages(db, parsed, 1, cursor);
+    },
+  );
 }
 
 // The models of the admin catalogue, one page at a time. An admin only.
 export async function loadModelsPage(
   input: unknown,
-): Promise<ListPageResult<ModelSummary>> {
+): Promise<ListPageResult<ModelListItem>> {
   const access = await checkAccess("ADMIN");
   if (!access.allowed) {
     return { status: "refused" };
   }
-  const parsed = z
-    .object({
-      cursor: cursorSchema,
-      filters: z.object({
-        search: searchSchema,
-        category: categorySchema,
-        state: modelStateSchema,
-      }),
-    })
-    .safeParse(input);
-  if (!parsed.success) {
-    return { status: "invalid" };
-  }
-  const cursor = cursorOf(parsed.data.cursor, nameKey);
-  if (cursor === null) {
-    return { status: "invalid" };
-  }
-  const filters = parseModelFilters({
-    q: parsed.data.filters.search,
-    category: parsed.data.filters.category ?? undefined,
-    state: parsed.data.filters.state,
-  });
-  const page = await readModelPages(db, filters, 1, cursor);
-  return { status: "ok", items: page.items, nextCursor: page.nextCursor };
+  return readListPage(
+    input,
+    modelsFiltersSchema,
+    nameKey,
+    (filters, cursor) => {
+      const parsed = parseModelFilters({
+        q: filters.search,
+        category: filters.category ?? undefined,
+        state: filters.state,
+      });
+      return readModelPages(db, parsed, 1, cursor);
+    },
+  );
 }
 
 // The admin reservations, one page at a time. An admin only.
@@ -228,30 +254,19 @@ export async function loadAdminReservationsPage(
   if (!access.allowed) {
     return { status: "refused" };
   }
-  const parsed = z
-    .object({
-      cursor: cursorSchema,
-      filters: z.object({
-        search: searchSchema,
-        status: statusSchema.nullable(),
-        teamId: uuidSchema.nullable(),
-      }),
-    })
-    .safeParse(input);
-  if (!parsed.success) {
-    return { status: "invalid" };
-  }
-  const cursor = cursorOf(parsed.data.cursor, dateKey);
-  if (cursor === null) {
-    return { status: "invalid" };
-  }
-  const filters = parseAdminReservationFilters({
-    q: parsed.data.filters.search,
-    status: parsed.data.filters.status ?? "all",
-    team: parsed.data.filters.teamId ?? undefined,
-  });
-  const page = await readAdminReservationsPages(db, filters, 1, cursor);
-  return { status: "ok", items: page.items, nextCursor: page.nextCursor };
+  return readListPage(
+    input,
+    adminReservationsFiltersSchema,
+    dateKey,
+    (filters, cursor) => {
+      const parsed = parseAdminReservationFilters({
+        q: filters.search,
+        status: filters.status ?? "all",
+        team: filters.teamId ?? undefined,
+      });
+      return readAdminReservationsPages(db, parsed, 1, cursor);
+    },
+  );
 }
 
 // The coach's own reservations, one page at a time. A coach only.
@@ -262,34 +277,16 @@ export async function loadMyReservationsPage(
   if (!access.allowed) {
     return { status: "refused" };
   }
-  const parsed = z
-    .object({
-      cursor: cursorSchema,
-      filters: z.object({
-        search: searchSchema,
-        status: statusSchema.nullable(),
-      }),
-    })
-    .safeParse(input);
-  if (!parsed.success) {
-    return { status: "invalid" };
-  }
-  const cursor = cursorOf(parsed.data.cursor, dateKey);
-  if (cursor === null) {
-    return { status: "invalid" };
-  }
-  const filters = parseMyReservationFilters({
-    q: parsed.data.filters.search,
-    status: parsed.data.filters.status ?? "",
-  });
-  const page = await readMyReservationsPages(
-    db,
-    { coachId: access.user.id },
-    filters,
-    1,
-    cursor,
+  const coachId = access.user.id;
+  return readListPage(
+    input,
+    myReservationsFiltersSchema,
+    dateKey,
+    (filters, cursor) => {
+      const parsed = parseMyReservationFilters({ tab: filters.tab });
+      return readMyReservationsPages(db, { coachId }, parsed, 1, cursor);
+    },
   );
-  return { status: "ok", items: page.items, nextCursor: page.nextCursor };
 }
 
 // The losses, one page at a time. An admin only.
@@ -300,20 +297,13 @@ export async function loadLossesPage(
   if (!access.allowed) {
     return { status: "refused" };
   }
-  const parsed = z
-    .object({
-      cursor: cursorSchema,
-      filters: z.object({ search: searchSchema }),
-    })
-    .safeParse(input);
-  if (!parsed.success) {
-    return { status: "invalid" };
-  }
-  const cursor = cursorOf(parsed.data.cursor, lossKey);
-  if (cursor === null) {
-    return { status: "invalid" };
-  }
-  const filters = parseLossFilters({ q: parsed.data.filters.search });
-  const page = await readLossesPages(db, filters, 1, cursor);
-  return { status: "ok", items: page.items, nextCursor: page.nextCursor };
+  return readListPage(
+    input,
+    lossesFiltersSchema,
+    lossKey,
+    (filters, cursor) => {
+      const parsed = parseLossFilters({ q: filters.search });
+      return readLossesPages(db, parsed, 1, cursor);
+    },
+  );
 }

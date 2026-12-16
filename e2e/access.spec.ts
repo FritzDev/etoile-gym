@@ -2,17 +2,21 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
   type Accounts,
+  accountDialog,
   appUrl,
   expect,
   expectNoSidewaysScroll,
   fillSignIn,
+  mainNav,
+  openAccountMenu,
+  openManage,
   signIn,
   test,
   toast,
 } from "./support/test.ts";
 
-const homeText = "Les outils du comité arriveront ici.";
-const manageText = "Coachs et gestionnaires : ajout, liens et désactivation.";
+const homeText = "Parcourir le catalogue";
+const manageText = "Réservations à traiter";
 const newAccountText = "Un lien d’activation sera créé";
 const wrongCredentials = "Adresse e-mail ou mot de passe incorrect.";
 const tooMany = "Trop de tentatives. Patientez une minute, puis réessayez.";
@@ -32,7 +36,11 @@ test.describe("a visitor", () => {
     "/portal/manage/booking-window",
     "/portal/manage/reservations",
     "/portal/manage/teams",
+    "/portal/manage/teams/new",
     "/portal/manage/colours",
+    "/portal/manage/colours/new",
+    "/portal/manage/categories",
+    "/portal/manage/categories/new",
     "/portal/manage/losses",
   ]) {
     test(`is led from ${path} to sign-in`, async ({ page }) => {
@@ -62,8 +70,14 @@ test.describe("a visitor", () => {
         ["/portal/manage/catalogue/new", "Créer le costume"],
         ["/portal/manage/booking-window", "Enregistrer la période"],
         ["/portal/manage/reservations", "Coach, équipe ou costume"],
-        ["/portal/manage/teams", "Ajouter une équipe"],
-        ["/portal/manage/colours", "Ajouter une couleur"],
+        // The header's add button is static, like Accounts': the protected
+        // child is what must not arrive.
+        ["/portal/manage/teams", "Nom de l’équipe"],
+        ["/portal/manage/teams/new", "Créer l’équipe"],
+        ["/portal/manage/colours", "Nom de la couleur"],
+        ["/portal/manage/colours/new", "Créer la couleur"],
+        ["/portal/manage/categories", "Nom de la catégorie"],
+        ["/portal/manage/categories/new", "Créer la catégorie"],
         [
           "/portal/manage/losses",
           // The page renders one branch or the other, so check both.
@@ -83,20 +97,28 @@ test.describe("a visitor", () => {
   }
 });
 
-test("a coach sees their menu only and cannot open the admin area", async ({
+test("a coach sees their tabs only and cannot open the admin area", async ({
   page,
   accounts,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const coach = await accounts.newUser({ role: "COACH" });
   await signIn(page, coach);
-  const menu = page.getByRole("navigation", { name: "Menu principal" });
-  await expect(menu.getByRole("link")).toHaveText([
+  await expect(mainNav(page).getByRole("link")).toHaveText([
     "Accueil",
     "Catalogue",
     "Panier",
     "Réservations",
   ]);
-  await expect(page.getByText("Coach", { exact: true })).toBeVisible();
+  // Gestion is in the account menu, and a coach does not get it there either.
+  await openAccountMenu(page);
+  await expect(
+    accountDialog(page).getByRole("link", { name: "Gestion du club" }),
+  ).toHaveCount(0);
+  await expect(
+    accountDialog(page).getByText("Coach", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await page.goto("/portal/manage");
 
@@ -111,14 +133,23 @@ test("a coach sees their menu only and cannot open the admin area", async ({
     "/portal/manage/booking-window",
     "/portal/manage/reservations",
     "/portal/manage/teams",
+    "/portal/manage/teams/new",
     "/portal/manage/colours",
+    "/portal/manage/colours/new",
+    "/portal/manage/categories",
+    "/portal/manage/categories/new",
     "/portal/manage/losses",
   ]) {
     await page.goto(path);
     await expect(
       page.getByRole("heading", { level: 1, name: "Page introuvable" }),
     ).toBeVisible();
-    await expect(page.getByText("Catalogue")).toHaveCount(0);
+    // The coach's own Catalogue tab stays; the admin catalogue heading does not.
+    await expect(
+      page
+        .getByRole("main")
+        .getByRole("heading", { level: 1, name: "Catalogue" }),
+    ).toHaveCount(0);
     await expect(page.getByText("Période de réservation")).toHaveCount(0);
     await expect(page.getByText("Coach, équipe ou costume")).toHaveCount(0);
     await expect(page.getByText("Manquants ou abîmés")).toHaveCount(0);
@@ -130,29 +161,30 @@ test("a coach sees their menu only and cannot open the admin area", async ({
   }
 });
 
-test("an admin reaches the admin area from the menu", async ({
+test("an admin reaches the admin area from the account menu", async ({
   page,
   accounts,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   const admin = await accounts.newUser({ role: "ADMIN" });
   await signIn(page, admin);
-  const menu = page.getByRole("navigation", { name: "Menu principal" });
-  await expect(menu.getByRole("link")).toHaveText([
+  // The computer's bar has the three coach links; Gestion is not one of them.
+  await expect(mainNav(page).getByRole("link")).toHaveText([
     "Accueil",
     "Catalogue",
-    "Panier",
-    "Réservations",
-    "Gestion",
+    "Mes réservations",
   ]);
 
-  await menu.getByRole("link", { name: "Gestion" }).click();
+  await openManage(page);
 
   await expect(page).toHaveURL("/portal/manage");
   await expect(page.getByText(manageText)).toBeVisible();
-  await expect(menu.getByRole("link", { name: "Gestion" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  // The Gestion side menu marks the hub, and no tab is active.
+  await expect(
+    page
+      .getByRole("navigation", { name: "Gestion" })
+      .getByRole("link", { name: "Tableau de bord" }),
+  ).toHaveAttribute("aria-current", "page");
   await expectNoSidewaysScroll(page);
   // The same requests as a visitor's and a coach's, below and above: they do
   // carry the text for an admin, so its absence for others means something.
@@ -179,9 +211,9 @@ test.describe("a deactivated account", () => {
       data: { deactivatedAt: new Date() },
     });
 
-    await page
-      .getByRole("navigation", { name: "Menu principal" })
-      .getByRole("link", { name: "Gestion" })
+    await openAccountMenu(page);
+    await accountDialog(page)
+      .getByRole("link", { name: "Gestion du club" })
       .click();
 
     await expect(page).toHaveURL("/sign-in");
@@ -284,7 +316,9 @@ test("opening the app at another address does not blame the password", async ({
   accounts,
 }) => {
   const user = await accounts.newUser();
-  await page.goto("http://127.0.0.1:3100/sign-in");
+  const otherAddress = new URL(appUrl);
+  otherAddress.hostname = "127.0.0.1";
+  await page.goto(`${otherAddress.origin}/sign-in`);
   const answer = page.waitForResponse("**/api/auth/sign-in/email");
 
   await fillSignIn(page, user.email, user.password);

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Fiche compte desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0b4c66;text-decoration:none}a:hover{color:#032038}
+</style>
+</helmet>
+<div style="min-height: 860px; background: #f5fbfe; font-family: Inter, system-ui, sans-serif; color: #032038; display: flex; flex-wrap: wrap">
+  <dc-import name="AdminNav" active="accounts" hint-size="240px,860px"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; max-width: 1100px; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <nav aria-label="Fil d’Ariane" style="font-size: 14px; color: #47607a; display: flex; gap: 8px"><a href="Accounts.dc.html">Comptes</a><span aria-hidden="true">/</span><span style="color: #032038; font-weight: 600">Noa Exemple</span></nav>
+    <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap">
+      <span style="width: 56px; height: 56px; border-radius: 28px; background: #e3f3fb; color: #0b4c66; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center">NE</span>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 4px">
+        <h1 style="margin: 0; font-size: 26px; font-weight: 700">Noa Exemple</h1>
+        <span style="font-size: 14px; color: #47607a">Coach · coach.noa@example.com</span>
+      </div>
+      <span style="font-size: 13px; font-weight: 600; padding: 5px 12px; border-radius: 999px; background: #fff3d1; color: #6a4a00; border: 1px solid #e0bf68">En attente d’activation</span>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section style="flex: 1 1 360px; background: #ffffff; border: 1px solid #cde7f5; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-size: 16px; font-weight: 600">Informations</h2>
+        <div style="display: flex; flex-direction: column; gap: 6px"><label for="n" style="font-size: 13px; font-weight: 600">Nom</label><input id="n" value="Noa Exemple" style="height: 44px; border-radius: 12px; border: 1px solid #cde7f5; padding: 0 12px; font: 15px Inter, sans-serif; color: #032038"></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><label for="e" style="font-size: 13px; font-weight: 600">Adresse e-mail</label><input id="e" value="coach.noa@example.com" style="height: 44px; border-radius: 12px; border: 1px solid #cde7f5; padding: 0 12px; font: 15px Inter, sans-serif; color: #032038"></div>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <span style="font-size: 13px; font-weight: 600">Rôle</span>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+            <button style="height: 44px; border-radius: 12px; border: 2px solid #032038; background: #f5fbfe; color: #032038; font: 600 14px Inter, sans-serif">Coach</button>
+            <button style="height: 44px; border-radius: 12px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 14px Inter, sans-serif">Gestionnaire</button>
+          </div>
+        </div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center"><span style="font-size: 13px; font-weight: 600; margin-right: 4px">Équipes</span><span style="font-size: 12px; padding: 4px 10px; border-radius: 8px; background: #f5fbfe; border: 1px solid #cde7f5">Poussines</span><a href="Teams.dc.html" style="font-size: 13px; font-weight: 600; padding: 4px">Gérer</a></div>
+        <button style="align-self: flex-end; height: 44px; padding: 0 18px; border-radius: 12px; border: 0; background: #032038; color: #ffffff; font: 600 14px Inter, sans-serif">Enregistrer</button>
+      </section>
+
+      <div style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 20px">
+        <section style="background: #ffffff; border: 2px solid #0497dd; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+          <h2 style="margin: 0; font-size: 16px; font-weight: 600">Lien pour le mot de passe</h2>
+          <span style="font-size: 13px; color: #3f4c58; line-height: 1.5">Il permet à la personne de choisir son premier mot de passe. Il n’est affiché qu’une fois.</span>
+          <div style="display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px; height: 46px; border-radius: 12px; background: #f5fbfe; border: 1px solid #cde7f5">
+            <span style="flex: 1; min-width: 0; font-size: 13px; color: #3f4c58; overflow: hidden; white-space: nowrap">https://[ADRESSE DU SITE]/activate#…</span>
+            <button style="height: 34px; padding: 0 12px; border-radius: 9px; border: 0; background: #032038; color: #ffffff; font: 600 13px Inter, sans-serif">Copier</button>
+          </div>
+          <button style="height: 40px; border-radius: 10px; border: 1px solid #cde7f5; background: #ffffff; color: #032038; font: 500 13px Inter, sans-serif">Créer un nouveau lien</button>
+        </section>
+        <section style="background: #ffffff; border: 1px solid #e79b93; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-size: 16px; font-weight: 600">Accès</h2>
+          <span style="font-size: 13px; color: #3f4c58; line-height: 1.5">Désactiver le compte met fin à ses sessions et à ses liens en attente. Un gestionnaire peut le réactiver.</span>
+          <button style="align-self: flex-start; height: 42px; padding: 0 16px; border-radius: 12px; border: 1px solid #e79b93; background: #ffffff; color: #8a1f1f; font: 600 14px Inter, sans-serif">Désactiver le compte</button>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -9,11 +9,11 @@ export const largestQuantity = 2_147_483_647;
 // The confirmation refuses more lines than this, so the basket never holds more.
 export const largestBasketLineCount = 100;
 
-export const teamIdSchema = z.uuid({ error: "Choisissez une équipe." });
+const teamIdSchema = z.uuid({ error: "Choisissez une équipe." });
 
 // Created by the phone for one basket submission and never shown
 // (docs/GLOSSARY.md): a bad one is a broken request, not a field to correct.
-export const submissionIdSchema = z.uuid();
+const submissionIdSchema = z.uuid();
 
 export const basketLineInputSchema = z.object({
   variantId: z.uuid(),
@@ -45,7 +45,6 @@ export const confirmBasketSchema = z.object({
 });
 
 export type BasketLineInput = z.infer<typeof basketLineInputSchema>;
-export type ConfirmBasketInput = z.infer<typeof confirmBasketSchema>;
 
 export type ConfirmBasketErrors = {
   teamId?: string;
@@ -113,5 +112,3 @@ export type LineOutcome = z.infer<typeof lineOutcomeSchema>;
 export const storedConfirmationSchema = z.object({
   lines: z.array(lineOutcomeSchema),
 });
-
-export type StoredConfirmation = z.infer<typeof storedConfirmationSchema>;

@@ -3,18 +3,20 @@
 // ("Stock rules" in docs/TECHNICAL_PLAN.md; docs/DECISIONS.md, 010 and 028).
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
+import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { db } from "@/lib/core/db";
-import { decodePageCursor } from "@/lib/core/pagination";
+import { decodePageCursor, type PageCursor } from "@/lib/core/pagination";
 import {
   type CancelReservationResult,
   type CheckOutReservationResult,
   cancelReservation,
   checkOutReservation,
-  listAdminReservations,
+  countAdminReservations,
   parseAdminReservationFilters,
   readAdminReservation,
   readAdminReservationsPages,
 } from "@/lib/reservations/admin-reservations";
+import { changeMyReservationLine } from "@/lib/reservations/my-reservations";
 import {
   createCostumeModel,
   createReservation,
@@ -29,6 +31,15 @@ const cancel = (input: Parameters<typeof cancelReservation>[1]) =>
   db.$transaction((tx) => cancelReservation(tx, input));
 const checkOut = (input: Parameters<typeof checkOutReservation>[1]) =>
   db.$transaction((tx) => checkOutReservation(tx, input));
+
+// What the handout screen sends: the version its read of the reservation
+// showed.
+const versionOf = async (reservationId: string) =>
+  (
+    await db.reservation.findUniqueOrThrow({
+      where: { id: reservationId },
+    })
+  ).updatedAt.toISOString();
 
 function createUser(name: string, role: "COACH" | "ADMIN" = "COACH") {
   return db.user.create({
@@ -50,22 +61,28 @@ const linesOf = (id: string) =>
   db.reservationLine.findMany({ where: { reservationId: id } });
 
 describe("the admin list", () => {
-  test("groups by coach, then shows each team, with every line", async () => {
+  test("reads every reservation with its coach, teams and lines, newest first", async () => {
     const aline = await createUser("Aline Martin");
     const bruno = await createUser("Bruno Petit");
     const variant = await createVariant(db, { sizeValue: "7", totalQty: 9 });
-    await createReservation(db, aline.id, {
+    const pirates = await createReservation(db, aline.id, {
       teamName: "Poussines — pirates",
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
-    await createReservation(db, aline.id, {
+    const acros = await createReservation(db, aline.id, {
       teamName: "Benjamins — acros",
       lines: [{ variantId: variant.id, quantity: 1 }],
     });
-    await createReservation(db, bruno.id, {
+    const stars = await createReservation(db, bruno.id, {
       teamName: "Minimes — étoiles",
       lines: [{ variantId: variant.id, quantity: 3 }],
     });
+    for (const [index, reservation] of [pirates, acros, stars].entries()) {
+      await db.reservation.update({
+        where: { id: reservation.id },
+        data: { createdAt: new Date(Date.UTC(2026, 0, 1, 10, index)) },
+      });
+    }
     // A deactivated team is read with the coach, marked as such: only the
     // person summary hides it (docs/DECISIONS.md, 042).
     await db.team.create({
@@ -76,16 +93,21 @@ describe("the admin list", () => {
       },
     });
 
-    const groups = await listAdminReservations(db, {
-      status: null,
-      search: "",
-    });
+    const page = await readAdminReservationsPages(
+      db,
+      parseAdminReservationFilters({ status: "all" }),
+      1,
+      null,
+      10,
+    );
 
-    expect(groups.map(({ coachName }) => coachName)).toEqual([
-      "Aline Martin",
-      "Bruno Petit",
+    expect(page.items.map(({ teamName }) => teamName)).toEqual([
+      "Minimes — étoiles",
+      "Benjamins — acros",
+      "Poussines — pirates",
     ]);
-    expect(groups[0]).toMatchObject({
+    expect(page.items[2]).toMatchObject({
+      coachName: "Aline Martin",
       coachRole: "COACH",
       coachTeams: [
         { name: "Anciennes — archives", deactivated: true },
@@ -93,18 +115,11 @@ describe("the admin list", () => {
         { name: "Poussines — pirates", deactivated: false },
       ],
     });
-    expect(groups[0]?.reservations.map(({ teamName }) => teamName)).toEqual([
-      "Benjamins — acros",
-      "Poussines — pirates",
-    ]);
-    expect(groups[1]?.reservations.map(({ teamName }) => teamName)).toEqual([
-      "Minimes — étoiles",
-    ]);
-    expect(groups[0]?.reservations[0]?.lines).toEqual([
+    expect(page.items[2]?.lines).toEqual([
       {
         id: expect.any(String),
         variantId: variant.id,
-        quantity: 1,
+        quantity: 2,
         returnedQty: null,
         removedAt: null,
         costumeModelName: "Short d'exemple",
@@ -116,7 +131,7 @@ describe("the admin list", () => {
   test("orders tied lines by list rank, then label, as the other screens do", async () => {
     const coach = await createUser("Aline Martin");
     const model = await db.costumeModel.create({
-      data: { name: "Zorro d'exemple", category: "BOTTOM" },
+      data: { name: "Zorro d'exemple", categoryId: startingCategoryIds.BOTTOM },
     });
     const variant = (data: NonNullable<Parameters<typeof createVariant>[1]>) =>
       createVariant(db, { costumeModelId: model.id, sortOrder: 0, ...data });
@@ -159,12 +174,24 @@ describe("the admin list", () => {
       teamName: "Benjamins — acros",
       lines: [{ variantId: variant.id, quantity: 1 }],
     });
-    await checkOut({ reservationId: checkedOut.id, adminId: admin.id });
+    await checkOut({
+      reservationId: checkedOut.id,
+      adminId: admin.id,
+      version: await versionOf(checkedOut.id),
+    });
 
     const idsOf = async (status: "RESERVED" | "CHECKED_OUT" | null) =>
-      (await listAdminReservations(db, { status, search: "" })).flatMap(
-        ({ reservations }) => reservations.map(({ id }) => id),
-      );
+      (
+        await readAdminReservationsPages(
+          db,
+          parseAdminReservationFilters({
+            status: status === null ? "all" : status,
+          }),
+          1,
+          null,
+          10,
+        )
+      ).items.map(({ id }) => id);
 
     expect(await idsOf("RESERVED")).toEqual([reserved.id]);
     expect(await idsOf("CHECKED_OUT")).toEqual([checkedOut.id]);
@@ -175,7 +202,10 @@ describe("the admin list", () => {
     const aline = await createUser("Aline Martin");
     const bruno = await createUser("Bruno Petit");
     const model = await db.costumeModel.create({
-      data: { name: "Tutu étoilé", category: "DRESS_JUMPSUIT" },
+      data: {
+        name: "Tutu étoilé",
+        categoryId: startingCategoryIds.DRESS_JUMPSUIT,
+      },
     });
     const variant = await createVariant(db, {
       costumeModelId: model.id,
@@ -194,7 +224,10 @@ describe("the admin list", () => {
     // search for its name must not bring the team back.
     const camille = await createUser("Camille Roux");
     const removedModel = await db.costumeModel.create({
-      data: { name: "Tutu rose", category: "DRESS_JUMPSUIT" },
+      data: {
+        name: "Tutu rose",
+        categoryId: startingCategoryIds.DRESS_JUMPSUIT,
+      },
     });
     const removedVariant = await createVariant(db, {
       costumeModelId: removedModel.id,
@@ -211,13 +244,21 @@ describe("the admin list", () => {
     });
 
     const idsFor = async (search: string) =>
-      (await listAdminReservations(db, { status: null, search })).flatMap(
-        ({ reservations }) => reservations.map(({ id }) => id),
-      );
+      (
+        await readAdminReservationsPages(
+          db,
+          parseAdminReservationFilters({ status: "all", q: search }),
+          1,
+          null,
+          10,
+        )
+      ).items.map(({ id }) => id);
 
     expect(await idsFor("aline")).toEqual([alines.id]);
     expect(await idsFor("PIRATES")).toEqual([alines.id]);
-    expect(await idsFor("tutu")).toEqual([alines.id, brunos.id]);
+    expect(new Set(await idsFor("tutu"))).toEqual(
+      new Set([alines.id, brunos.id]),
+    );
     expect(await idsFor("tutu rose")).toEqual([]);
     expect(await idsFor("inconnu")).toEqual([]);
   });
@@ -248,6 +289,8 @@ describe("the admin list", () => {
       ],
       checkedOutAt: null,
       checkedOutByName: null,
+      // The version the handout screen sends back with a checkout.
+      updatedAt: expect.any(Date),
     });
     expect(read?.lines).toHaveLength(1);
     expect(await readAdminReservation(db, randomUUID())).toBeNull();
@@ -266,6 +309,7 @@ describe("checking out", () => {
     const result = await checkOut({
       reservationId: reservation.id,
       adminId: admin.id,
+      version: await versionOf(reservation.id),
     });
 
     expect(result).toEqual({ status: "checked-out" });
@@ -286,13 +330,19 @@ describe("checking out", () => {
     const reservation = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 3 }],
     });
-    await checkOut({ reservationId: reservation.id, adminId: first.id });
+    const version = await versionOf(reservation.id);
+    await checkOut({
+      reservationId: reservation.id,
+      adminId: first.id,
+      version,
+    });
     const before = await reservationOf(reservation.id);
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     const again = await checkOut({
       reservationId: reservation.id,
       adminId: second.id,
+      version,
     });
 
     expect(again).toEqual({ status: "not-reserved" });
@@ -306,25 +356,116 @@ describe("checking out", () => {
     const admin = await createUser("Admin Exemple", "ADMIN");
 
     expect(
-      await checkOut({ reservationId: randomUUID(), adminId: admin.id }),
+      await checkOut({
+        reservationId: randomUUID(),
+        adminId: admin.id,
+        version: new Date().toISOString(),
+      }),
     ).toEqual({ status: "not-found" });
   });
 
-  test("refuses a reservation that is no longer RESERVED", async () => {
+  test("refuses a reservation that is no longer RESERVED, even with the version it was read at", async () => {
     const coach = await createUser("Aline Martin");
     const admin = await createUser("Admin Exemple", "ADMIN");
     const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
     const reservation = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
+    // The version the admin's page showed, read before the cancellation
+    // moved both the status and the clock: the status names the refusal.
+    const version = await versionOf(reservation.id);
     await cancel({ reservationId: reservation.id });
 
     const results: CheckOutReservationResult[] = [
-      await checkOut({ reservationId: reservation.id, adminId: admin.id }),
+      await checkOut({
+        reservationId: reservation.id,
+        adminId: admin.id,
+        version,
+      }),
     ];
 
     expect(results).toEqual([{ status: "not-reserved" }]);
     expect((await reservationOf(reservation.id)).status).toBe("CANCELLED");
+  });
+
+  test("refuses a stale page: the coach's line change after the handout was read checks nothing out", async () => {
+    const coach = await createUser("Aline Martin");
+    const admin = await createUser("Admin Exemple", "ADMIN");
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    // What the admin's page showed, read before the coach changed a line.
+    const read = await readAdminReservation(db, reservation.id);
+    if (!read) {
+      throw new Error("the reservation needs its read");
+    }
+    const [line] = await linesOf(reservation.id);
+    if (!line) {
+      throw new Error("the reservation needs its line");
+    }
+
+    // The coach lowers the line's quantity after the page was read, as their
+    // own screen does: the reservation stays RESERVED and its clock moves.
+    await db.$transaction((tx) =>
+      changeMyReservationLine(tx, {
+        coachId: coach.id,
+        reservationId: reservation.id,
+        lineId: line.id,
+        quantity: 1,
+      }),
+    );
+
+    const result = await checkOut({
+      reservationId: reservation.id,
+      adminId: admin.id,
+      version: read.updatedAt.toISOString(),
+    });
+
+    expect(result).toEqual({ status: "stale" });
+    // Nothing was checked out: the old page's quantity would have made the
+    // return count pieces the coach never took.
+    const row = await reservationOf(reservation.id);
+    expect(row.status).toBe("RESERVED");
+    expect(row.checkedOutAt).toBeNull();
+    expect(row.checkedOutById).toBeNull();
+    // The lowered quantity's stock is back, and the checkout holds nothing.
+    expect(await availableOf(variant.id)).toBe(4);
+    // The page the admin reloads carries the new version, and that one
+    // checks out.
+    expect(
+      await checkOut({
+        reservationId: reservation.id,
+        adminId: admin.id,
+        version: await versionOf(reservation.id),
+      }),
+    ).toEqual({ status: "checked-out" });
+  });
+
+  test("checks out on a connection whose TimeZone is not UTC", async () => {
+    const coach = await createUser("Aline Martin");
+    const admin = await createUser("Admin Exemple", "ADMIN");
+    const variant = await createVariant(db, { sizeValue: "S", totalQty: 5 });
+    const reservation = await createReservation(db, coach.id, {
+      lines: [{ variantId: variant.id, quantity: 2 }],
+    });
+    const version = await versionOf(reservation.id);
+
+    // The version must name the same instant whatever the connection's
+    // TimeZone: a session set to Paris must not shift the comparison and
+    // answer stale to a checkout the page still allows.
+    const result = await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL TimeZone = 'Europe/Paris'`;
+      return checkOutReservation(tx, {
+        reservationId: reservation.id,
+        adminId: admin.id,
+        version,
+      });
+    });
+
+    expect(result).toEqual({ status: "checked-out" });
+    expect((await reservationOf(reservation.id)).status).toBe("CHECKED_OUT");
+    expect(await availableOf(variant.id)).toBe(3);
   });
 });
 
@@ -407,7 +548,11 @@ describe("cancelling", () => {
     const reservation = await createReservation(db, coach.id, {
       lines: [{ variantId: variant.id, quantity: 2 }],
     });
-    await checkOut({ reservationId: reservation.id, adminId: admin.id });
+    await checkOut({
+      reservationId: reservation.id,
+      adminId: admin.id,
+      version: await versionOf(reservation.id),
+    });
 
     const result: CancelReservationResult = await cancel({
       reservationId: reservation.id,
@@ -468,6 +613,59 @@ describe("the admin reservations list pages", () => {
           ({ id }) => id,
         ),
       ),
+    );
+  });
+
+  test("pages every reservation once on a connection whose TimeZone is not UTC", async () => {
+    const coach = await createUser("Aline Martin");
+    const reservations = [];
+    for (const [index, teamName] of [
+      "Équipe A",
+      "Équipe B",
+      "Équipe C",
+    ].entries()) {
+      const reservation = await createReservation(db, coach.id, { teamName });
+      await db.reservation.update({
+        where: { id: reservation.id },
+        data: {
+          createdAt: new Date(Date.UTC(2026, 0, 1, 10, -index * 10)),
+        },
+      });
+      reservations.push(reservation);
+    }
+    const filters = parseAdminReservationFilters({ status: "all" });
+
+    // The cursor must name the same instant whatever the connection's
+    // TimeZone: a session set to Paris must not shift the comparison and
+    // skip a reservation between two pages.
+    const { downloaded, firstPageCursor } = await db.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SET LOCAL TimeZone = 'Europe/Paris'`;
+        const ids: string[] = [];
+        let cursor: PageCursor | null = null;
+        let firstPageCursor: PageCursor | null = null;
+        do {
+          const page = await readAdminReservationsPages(
+            tx,
+            filters,
+            1,
+            cursor,
+            2,
+          );
+          ids.push(...page.items.map(({ id }) => id));
+          cursor = decodePageCursor(page.nextCursor, 1);
+          firstPageCursor ??= cursor;
+        } while (cursor !== null);
+        return { downloaded: ids, firstPageCursor };
+      },
+    );
+
+    expect(downloaded).toHaveLength(reservations.length);
+    expect(new Set(downloaded)).toEqual(
+      new Set(reservations.map(({ id }) => id)),
+    );
+    expect(firstPageCursor?.key[0]).toEqual(
+      new Date(Date.UTC(2026, 0, 1, 9, 50)),
     );
   });
 
@@ -533,5 +731,83 @@ describe("the admin reservations list pages", () => {
         q,
       ).toEqual([reservation.id]);
     }
+  });
+});
+
+describe("the admin reservations counts", () => {
+  test("counts every status, following the search and team, never the status filter", async () => {
+    const aline = await createUser("Aline Martin");
+    const bruno = await createUser("Bruno Petit");
+    const admin = await createUser("Admin Exemple", "ADMIN");
+    await createReservation(db, aline.id, {
+      teamName: "Poussines pirates",
+    });
+    const acros = await createReservation(db, aline.id, {
+      teamName: "Benjamins acros",
+    });
+    await createReservation(db, bruno.id, {
+      teamName: "Minimes étoiles",
+    });
+    await db.reservation.update({
+      where: { id: acros.id },
+      data: {
+        status: "CHECKED_OUT",
+        checkedOutAt: new Date(),
+        checkedOutById: admin.id,
+      },
+    });
+    const team = await db.team.findFirstOrThrow({
+      where: { name: "Minimes étoiles" },
+    });
+
+    // The status filter is the chip that was chosen: it never hides the other
+    // chips' counts.
+    expect(
+      await countAdminReservations(
+        db,
+        parseAdminReservationFilters({ status: "RESERVED" }),
+      ),
+    ).toEqual({
+      RESERVED: 2,
+      CHECKED_OUT: 1,
+      RETURNED: 0,
+      CANCELLED: 0,
+    });
+
+    expect(
+      await countAdminReservations(
+        db,
+        parseAdminReservationFilters({ status: "all", q: "aline" }),
+      ),
+    ).toEqual({
+      RESERVED: 1,
+      CHECKED_OUT: 1,
+      RETURNED: 0,
+      CANCELLED: 0,
+    });
+
+    expect(
+      await countAdminReservations(
+        db,
+        parseAdminReservationFilters({ status: "all", team: team.id }),
+      ),
+    ).toEqual({
+      RESERVED: 1,
+      CHECKED_OUT: 0,
+      RETURNED: 0,
+      CANCELLED: 0,
+    });
+
+    expect(
+      await countAdminReservations(
+        db,
+        parseAdminReservationFilters({ status: "all", q: "inconnu" }),
+      ),
+    ).toEqual({
+      RESERVED: 0,
+      CHECKED_OUT: 0,
+      RETURNED: 0,
+      CANCELLED: 0,
+    });
   });
 });

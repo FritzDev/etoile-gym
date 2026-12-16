@@ -35,8 +35,8 @@ export default defineConfig({
         "src/**/actions.ts",
         "src/**/*.actions.ts",
       ],
-      // utils.ts only re-exports for shadcn.
-      exclude: ["src/lib/core/utils.ts", "src/**/*.test.{ts,tsx}"],
+      // Test files do not count towards the threshold.
+      exclude: ["src/**/*.test.{ts,tsx}"],
       thresholds: {
         // Per file, so well-tested files cannot hide an untested one.
         perFile: true,

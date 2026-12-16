@@ -16,8 +16,10 @@ backups/
 import/
 *.pdf
 
-# Photos uploaded in local development
-.uploads/
+# Photos are stored in object storage, never as local files
+# (docs/DECISIONS.md, 032). Keep any local storage data out of the repository.
+docker/seaweedfs/data/
+storage-data/
 
 # Local agent settings and worktrees
 .claude/settings.local.json

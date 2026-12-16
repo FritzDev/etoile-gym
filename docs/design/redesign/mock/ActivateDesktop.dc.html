@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Choisir un mot de passe desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="min-height: 860px; display: flex; flex-wrap: wrap; font-family: Inter, system-ui, sans-serif; color: #032038; background: #ffffff">
+  <section style="flex: 1 1 420px; background: #032038; color: #ffffff; position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; padding: 48px; box-sizing: border-box; min-height: 320px">
+    <div style="position: absolute; right: -120px; top: -100px; width: 420px; height: 420px; border-radius: 210px; background: #0497dd; opacity: 0.22"></div>
+    <div style="display: flex; align-items: center; gap: 14px; position: relative">
+      <img src="/_blob/93f07e59a83688c5c01fd08d6d533632" alt="Etoile Gym Calais" style="width: 64px; height: 64px; border-radius: 18px; background: #ffffff; padding: 6px; box-sizing: border-box">
+      <span style="display: flex; flex-direction: column"><span style="font-size: 20px; font-weight: 700">Etoile Gym</span><span style="font-size: 14px; color: #cde7f5">Espace comité</span></span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 12px; position: relative; max-width: 420px">
+      <span style="font-size: 36px; font-weight: 700; line-height: 1.15">Bienvenue, Noa.</span>
+      <span style="font-size: 16px; color: #cde7f5; line-height: 1.5">Un gestionnaire du club vous a créé un compte coach. Choisissez votre mot de passe pour commencer.</span>
+    </div>
+  </section>
+  <section style="flex: 1 1 420px; display: flex; align-items: center; justify-content: center; padding: 48px 24px; box-sizing: border-box">
+    <form style="width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 16px">
+      <h1 style="margin: 0; font-size: 28px; font-weight: 700">Choisir un mot de passe</h1>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <label for="pw" style="font-size: 14px; font-weight: 500">Nouveau mot de passe</label>
+        <div style="display: flex; align-items: center; height: 50px; border-radius: 12px; border: 2px solid #0497dd; padding: 0 4px 0 16px">
+          <input id="pw" type="password" value="motdepasse1" style="flex: 1; border: 0; outline: 0; font: 16px Inter, sans-serif; color: #032038; background: transparent; min-width: 0">
+          <button type="button" aria-label="Afficher le mot de passe" style="width: 44px; height: 44px; border: 0; background: transparent; color: #47607a; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        </div>
+        <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #1c5a2b"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Au moins 10 caractères</span>
+      </div>
+      <a href="HomeDesktop.dc.html" style="height: 52px; border-radius: 12px; background: #032038; color: #ffffff; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; text-decoration: none">Enregistrer le mot de passe</a>
+      <div style="display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: #fff3d1; border: 1px solid #e0bf68; color: #6a4a00; font-size: 13px; line-height: 1.45">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex: none; margin-top: 1px" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span>Ce lien ne sert qu’une fois et expire dans 7 jours. S’il ne marche plus, demandez-en un nouveau à un gestionnaire.</span>
+      </div>
+    </form>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
