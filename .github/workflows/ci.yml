@@ -299,6 +299,7 @@ jobs:
   # gate keeps it: it runs even when a shard failed, and fails unless every
   # shard succeeded. A cancelled or skipped matrix has a result other than
   # "success", so it fails here too.
+  # On a release pull request the gate is skipped with the shards (DECISIONS 075).
   e2e-gate:
     name: ${{ github.event_name == 'pull_request' && github.head_ref == 'dev' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && 'Build and end-to-end tests (release PR, see push run)' || 'Build and end-to-end tests' }}
     runs-on: ubuntu-24.04
