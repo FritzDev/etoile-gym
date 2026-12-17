@@ -14,27 +14,6 @@ import type { StatusTone } from "@/lib/core/status-tones";
 import type { MyReservation } from "@/lib/reservations/my-reservations";
 import { HomeTile } from "./home-tile";
 
-// The greeting. On a phone it sits on two lines, under the shell's logo, as
-// the boards draw it; on a computer it is the page's one title. The whole
-// string stays the heading's accessible name, which the sign-in flow and the
-// tests look for.
-export function HomeGreeting({ name }: { name: string }) {
-  return (
-    <h1
-      aria-label={`Bonjour ${name}`}
-      className="font-heading font-semibold text-primary"
-    >
-      <span className="block text-[13px] font-normal text-muted-foreground lg:hidden">
-        Bonjour,
-      </span>
-      <span className="hidden lg:inline">Bonjour </span>
-      <span className="block text-[17px] lg:inline lg:text-[28px] lg:font-bold lg:tracking-[-0.01em]">
-        {name}
-      </span>
-    </h1>
-  );
-}
-
 // The states a card can show. The label always names the state, so its tone
 // only helps spot it (docs/DECISIONS.md, 041).
 const bookingWindowTones: Record<BookingWindowStatus["state"], StatusTone> = {
