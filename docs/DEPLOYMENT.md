@@ -262,6 +262,36 @@ organisation → the project → **Issues**.
 one clean report in **Issues**, with no message and no address in it. Keep the check's results in
 the task's issue (#237).
 
+## Uptime alerts
+
+UptimeRobot watches the site from outside (`docs/DECISIONS.md` → 074). In its dashboard, two HTTP
+monitors on the production address:
+
+| Path                   | Interval |
+| ---------------------- | -------- |
+| `/api/health`          | 5 minutes |
+| `/api/health/database` | 12 hours  |
+
+Never shorten the second one: each call wakes the Neon database (see "Checks on the deployment").
+
+**Who is alerted**: two people, by email: the holder of the UptimeRobot account and a second person
+the club names. Their addresses are set in UptimeRobot only, never in this repository. Sentry's
+alerts go to the same two.
+
+**After changing the monitors or recipients**, force a failure: point a monitor at a path that does
+not exist, check that both people get the email, then restore it.
+
+**When an alert arrives**, check in this order:
+
+1. Vercel: its status page, then the latest production deployment and the function logs (kept 1
+   hour).
+2. Neon, especially for `/api/health/database`: its status page, then the project's usage
+   (compute hours and transfer; using up either suspends the database) and `DATABASE_URL`.
+3. If the latest release caused it, roll back (see "Rolling back").
+
+The database monitor runs twice a day, so a database outage can take up to 12 hours to be noticed
+this way.
+
 ## Checks on the deployment
 
 Run after the first deployment, and after changing the hosting setup. The results of the first run
