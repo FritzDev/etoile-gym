@@ -50,6 +50,9 @@ export default defineConfig({
       DATABASE_URL: E2E_DATABASE_URL,
       BETTER_AUTH_URL: baseURL,
       STORAGE_BUCKET: TEST_STORAGE_BUCKET,
+      // The end-to-end build is made with no DSN, so the app it serves can
+      // never report anything to Sentry (docs/DECISIONS.md, 073).
+      NEXT_PUBLIC_SENTRY_DSN: "",
     },
   },
 });
