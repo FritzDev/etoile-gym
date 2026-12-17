@@ -39,9 +39,15 @@ env:
   STORAGE_SECRET_ACCESS_KEY: etoile-gym-local-secret
   NEXT_TELEMETRY_DISABLED: "1"
 
+# A release pull request (dev -> main, from this repository) has the same head commit
+# as the push run on dev, so its own jobs are skipped instead of running twice
+# (DECISIONS 075). A skipped job counts as passed: it also takes another name, so
+# only the push run can report the check names that the main ruleset requires.
 jobs:
   secrets:
-    name: Secret scan
+    name: ${{ github.event_name == 'pull_request' && github.head_ref == 'dev' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && 'Secret scan (release PR, see push run)' || 'Secret scan' }}
+    if: &unless-release-pr >-
+      github.event_name != 'pull_request' || github.head_ref != 'dev' || github.base_ref != 'main' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -64,7 +70,8 @@ jobs:
           git "--log-opts=--all --full-history --diff-merges=first-parent" /repo
 
   static:
-    name: Static checks
+    name: ${{ github.event_name == 'pull_request' && github.head_ref == 'dev' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && 'Static checks (release PR, see push run)' || 'Static checks' }}
+    if: *unless-release-pr
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -90,7 +97,8 @@ jobs:
       - run: pnpm typecheck
 
   tests:
-    name: Tests with coverage
+    name: ${{ github.event_name == 'pull_request' && github.head_ref == 'dev' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && 'Tests with coverage (release PR, see push run)' || 'Tests with coverage' }}
+    if: *unless-release-pr
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services: &postgres-service # Same throwaway PostgreSQL in both database jobs.
@@ -151,6 +159,7 @@ jobs:
     # the suite by test group (one file in one browser project), and a group
     # never appears in two shards (docs/DECISIONS.md, 056).
     name: Build and end-to-end tests (${{ matrix.shard }}/4)
+    if: *unless-release-pr
     runs-on: ubuntu-24.04
     strategy:
       # Every shard reports its own failures.
@@ -291,11 +300,12 @@ jobs:
   # shard succeeded. A cancelled or skipped matrix has a result other than
   # "success", so it fails here too.
   e2e-gate:
-    name: Build and end-to-end tests
+    name: ${{ github.event_name == 'pull_request' && github.head_ref == 'dev' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && 'Build and end-to-end tests (release PR, see push run)' || 'Build and end-to-end tests' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     needs: e2e
-    if: always()
+    if: >-
+      always() && (github.event_name != 'pull_request' || github.head_ref != 'dev' || github.base_ref != 'main' || github.event.pull_request.head.repo.full_name != github.repository)
     steps:
       - name: Every shard passed
         env:

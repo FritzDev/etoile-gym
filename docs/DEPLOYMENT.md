@@ -115,6 +115,8 @@ The prompts are zsh's. Close the terminal afterwards. Keep `import/inventory.jso
 
 1. Check that `dev`'s latest CI run is green, and choose a moment when the club is not using the app
    heavily (not during a gala weekend).
+   The release pull request skips its own jobs and takes its checks from that run
+   (`docs/DECISIONS.md` → 075).
 2. Open a pull request from `dev` to `main`, titled `release: vYYYY.MM.N` (for example
    `release: v2026.12.1`). Its description lists the issues it ships and the migrations it applies,
    counted from where the branches split, so a hotfix on `main` is not shown as removed:
