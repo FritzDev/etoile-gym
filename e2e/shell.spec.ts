@@ -156,6 +156,137 @@ test("the computer's top bar carries the coach links and the basket's count", as
   ).toHaveAttribute("data-basket-count", "1");
 });
 
+test("the phone header keeps the account avatar at the right edge on every coach screen", async ({
+  page,
+  accounts,
+}) => {
+  const coach = await accounts.newUser({ role: "COACH" });
+  // A long name must not push the avatar away from the right edge.
+  coach.name = "Camille Exemple Des Ursulines De Calais";
+  await accounts.client.user.update({
+    where: { id: coach.id },
+    data: { name: coach.name },
+  });
+  await signIn(page, coach);
+  await closeToasts(page);
+
+  for (const width of [390, 360, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const { path, title } of [
+      { path: "/portal", title: `Bonjour ${coach.name}` },
+      { path: "/portal/catalogue", title: "Catalogue" },
+      { path: "/portal/basket", title: "Panier" },
+      { path: "/portal/reservations", title: "Mes réservations" },
+    ]) {
+      await page.goto(path);
+      await expect(heading(page, title)).toBeVisible();
+      const header = page.locator("header").filter({ visible: true });
+      const logo = header.getByRole("link", { name: /Etoile Gym/ });
+      const avatar = header.getByRole("button", { name: "Mon compte" });
+      await expect(logo).toBeVisible();
+      await expect(avatar).toBeVisible();
+
+      const logoBox = await logo.boundingBox();
+      const avatarBox = await avatar.boundingBox();
+      expect(logoBox?.x).toBeLessThanOrEqual(24);
+      const avatarRight = (avatarBox?.x ?? 0) + (avatarBox?.width ?? 0);
+      // The avatar touches the page content's right padding, not the logo.
+      const paddingRight = await page
+        .getByRole("main")
+        .evaluate((main) => parseFloat(getComputedStyle(main).paddingRight));
+      expect(avatarRight).toBeGreaterThan(width - paddingRight - 2);
+      expect(avatarRight).toBeLessThanOrEqual(width - paddingRight + 2);
+      expect((avatarBox?.x ?? 0) - (logoBox?.x ?? 0)).toBeGreaterThan(
+        width / 2,
+      );
+      expect(Math.round(avatarBox?.width ?? 0)).toBe(44);
+      expect(Math.round(avatarBox?.height ?? 0)).toBe(44);
+
+      // Nothing overflows sideways, even at 360 px with a long name.
+      const overflow = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+      );
+      expect(overflow).toBe(false);
+    }
+  }
+});
+
+test("the computer header still holds the logo, the links, the basket and the avatar in order", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const coach = await accounts.newUser({ role: "COACH" });
+  await signIn(page, coach);
+  await closeToasts(page);
+
+  const header = page.locator("header").filter({ visible: true });
+  const logo = header.getByRole("link", { name: /Etoile Gym/ });
+  const nav = mainNav(page);
+  await expect(nav.getByRole("link")).toHaveText([
+    "Accueil",
+    "Catalogue",
+    "Mes réservations",
+  ]);
+  const basket = header.getByRole("link", { name: /^Panier/ });
+  const avatar = header.getByRole("button", { name: "Mon compte" });
+  for (const control of [logo, nav, basket, avatar]) {
+    await expect(control).toBeVisible();
+  }
+
+  const boxes = await Promise.all(
+    [logo, nav, basket, avatar].map((control) => control.boundingBox()),
+  );
+  for (let index = 1; index < boxes.length; index += 1) {
+    const previous = boxes[index - 1];
+    const next = boxes[index];
+    expect((previous?.x ?? 0) + (previous?.width ?? 0)).toBeLessThanOrEqual(
+      next?.x ?? 0,
+    );
+  }
+  // The avatar sits at the right edge of the header's content box.
+  const row = header.locator("div").first();
+  const rowBox = await row.boundingBox();
+  const paddingRight = await row.evaluate((element) =>
+    parseFloat(getComputedStyle(element).paddingRight),
+  );
+  const avatarBox = boxes[3];
+  expect(
+    Math.abs(
+      (avatarBox?.x ?? 0) +
+        (avatarBox?.width ?? 0) -
+        ((rowBox?.x ?? 0) + (rowBox?.width ?? 0) - paddingRight),
+    ),
+  ).toBeLessThan(2);
+});
+
+test("the Gestion phone header keeps the logo at the left and the avatar at the right", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(phone);
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openManage(page);
+
+  const header = page.locator("header").filter({ visible: true });
+  const logo = header.getByRole("link", { name: /Etoile Gym/ });
+  const avatar = header.getByRole("button", { name: "Mon compte" });
+  await expect(logo).toBeVisible();
+  await expect(avatar).toBeVisible();
+  const logoBox = await logo.boundingBox();
+  const avatarBox = await avatar.boundingBox();
+  expect(logoBox?.x ?? 999).toBeLessThan(24);
+  const avatarRight = (avatarBox?.x ?? 0) + (avatarBox?.width ?? 0);
+  expect(avatarRight).toBeGreaterThan(phone.width - 24);
+  expect(avatarRight).toBeLessThanOrEqual(phone.width);
+  expect((avatarBox?.x ?? 0) - (logoBox?.x ?? 0)).toBeGreaterThan(
+    phone.width / 2,
+  );
+});
+
 test("the account menu is a bottom sheet on a phone, traps focus, closes and returns it", async ({
   page,
   accounts,
