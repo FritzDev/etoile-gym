@@ -108,17 +108,19 @@ describe("CostumeOrder", () => {
     expect(markup).not.toContain('role="alert"');
   });
 
-  it("preselects the only size in stock when the other sizes are sold out", () => {
+  it("asks for a size when several sizes exist and the only in-stock one is not chosen", () => {
     const soldOut = variant("size-8", "8 ans", 0);
     const inStock = variant("size-10", "10 ans", 2);
     const variants = [soldOut, inStock];
     const markup = render(variants);
 
-    expect(initialSelectedVariantId(variants)).toBe(inStock.id);
-    expect(needsSizeChoice(variants, null)).toBe(false);
+    expect(initialSelectedVariantId(variants)).toBeNull();
+    expect(needsSizeChoice(variants, null)).toBe(true);
     expect(sizeButton(markup, "8 ans")).toContain("disabled");
-    expect(sizeButton(markup, "10 ans")).toContain('aria-pressed="true"');
-    expect(text(markup)).toContain("Taille 10 ans");
+    expect(sizeButton(markup, "10 ans")).not.toContain('aria-pressed="true"');
+    expect(text(markup)).toContain("Taille —");
+    expect(text(markup)).toContain("Choisissez une taille");
+    expect(phoneBarStatus(markup)).toBe("Choisissez une taille");
     expect(markup).not.toContain('role="alert"');
   });
 
@@ -175,7 +177,7 @@ describe("CostumeOrder", () => {
         [variant("size-8", "8 ans", 0), variant("size-10", "10 ans", 2)],
         null,
       ),
-    ).toBe(false);
+    ).toBe(true);
     expect(needsSizeChoice([], null)).toBe(false);
   });
 });

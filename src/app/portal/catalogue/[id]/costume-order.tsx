@@ -74,20 +74,21 @@ export const chooseSizeMessage = "Choisissez une taille.";
 export function initialSelectedVariantId(
   variants: readonly CatalogueVariant[],
 ): string | null {
-  const inStock = variants.filter(({ availableQty }) => availableQty > 0);
-  const only = inStock.length === 1 ? inStock[0] : undefined;
-  return only !== undefined ? only.id : null;
+  const only = variants.length === 1 ? variants[0] : undefined;
+  return only !== undefined && only.availableQty > 0 ? only.id : null;
 }
 
-// Several sizes in stock and none chosen: a tap on a quantity or add control
-// explains that a size is missing instead of staying silently disabled. Sold
-// out sizes cannot be chosen, so they do not count as a choice.
+// Several sizes can be chosen and none is chosen yet: a tap on a quantity or
+// add control explains that a size is missing instead of staying silently
+// disabled. Sold out sizes cannot be chosen, so an all-sold-out costume has
+// nothing to ask for and keeps its controls disabled.
 export function needsSizeChoice(
   variants: readonly CatalogueVariant[],
   selectedId: string | null,
 ) {
   return (
-    variants.filter(({ availableQty }) => availableQty > 0).length > 1 &&
+    variants.length > 1 &&
+    variants.some(({ availableQty }) => availableQty > 0) &&
     selectedId === null
   );
 }
