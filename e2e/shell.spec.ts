@@ -600,7 +600,10 @@ test("the footer follows every coach screen and stays above the phone's fixed ba
 
   for (const { path, title } of [
     { path: "/portal", title: `Bonjour ${coach.name}` },
-    { path: "/portal/catalogue", title: "Catalogue" },
+    // Filter the catalogue to this test's own model: other tests leave enough
+    // models for an extra page, and the list loads it as soon as the footer
+    // scrolls into view, moving the footer away again.
+    { path: `/portal/catalogue?q=${token}`, title: "Catalogue" },
     { path: "/portal/basket", title: "Panier" },
     { path: "/portal/reservations", title: "Mes réservations" },
   ]) {
