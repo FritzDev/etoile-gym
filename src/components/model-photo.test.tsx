@@ -2,19 +2,44 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { ModelPhoto } from "./model-photo";
 
+function elements(markup: string) {
+  return [...markup.matchAll(/<([a-z0-9]+)([^>]*)>/g)].map(
+    ([, name, attrs]) => {
+      const classMatch = attrs.match(/\bclass="([^"]*)"/);
+      return {
+        name,
+        attrs,
+        classes: classMatch ? classMatch[1].split(/\s+/).filter(Boolean) : [],
+      };
+    },
+  );
+}
+
 describe("ModelPhoto", () => {
   test("renders a photo whole inside its box, on the secondary surface", () => {
     const markup = renderToStaticMarkup(
-      <ModelPhoto photoKey="00000000-0000-4000-8000-000000000000" />,
+      <ModelPhoto
+        photoKey="00000000-0000-4000-8000-000000000000"
+        className="size-12"
+      />,
     );
+    const wrapper = elements(markup).find((element) => element.name === "div");
+    const image = elements(markup).find((element) => element.name === "img");
 
-    expect(markup).toContain("object-contain");
-    expect(markup).not.toContain("object-cover");
-    expect(markup).toContain("bg-secondary");
-    expect(markup).toContain('data-photo="thumb"');
-    expect(markup).toContain(
+    expect(wrapper?.classes).toEqual(
+      expect.arrayContaining(["overflow-hidden", "bg-secondary", "size-12"]),
+    );
+    expect(wrapper?.classes).not.toContain("object-contain");
+
+    expect(image?.attrs).toContain('data-photo="thumb"');
+    expect(image?.attrs).toContain(
       'src="/api/photos/00000000-0000-4000-8000-000000000000/thumb"',
     );
+    expect(image?.classes).toEqual(
+      expect.arrayContaining(["object-contain", "max-h-full", "max-w-full"]),
+    );
+    expect(image?.classes).not.toContain("size-12");
+    expect(image?.classes).not.toContain("object-cover");
   });
 
   test("uses the full photo size when asked", () => {
@@ -25,23 +50,28 @@ describe("ModelPhoto", () => {
         alt="Photo du costume"
       />,
     );
+    const image = elements(markup).find((element) => element.name === "img");
 
-    expect(markup).toContain('data-photo="full"');
-    expect(markup).toContain(
+    expect(image?.attrs).toContain('data-photo="full"');
+    expect(image?.attrs).toContain(
       'src="/api/photos/00000000-0000-4000-8000-000000000000/full"',
     );
-    expect(markup).toContain('alt="Photo du costume"');
-    expect(markup).toContain("object-contain");
+    expect(image?.attrs).toContain('alt="Photo du costume"');
+    expect(image?.classes).toContain("object-contain");
   });
 
   test("keeps the placeholder when there is no photo", () => {
     const markup = renderToStaticMarkup(
       <ModelPhoto photoKey={null} className="h-40 w-full" />,
     );
+    const placeholder = elements(markup).find(
+      (element) => element.name === "div",
+    );
 
-    expect(markup).toContain('data-photo="placeholder"');
-    expect(markup).toContain("bg-secondary");
-    expect(markup).toContain("h-40 w-full");
+    expect(placeholder?.attrs).toContain('data-photo="placeholder"');
+    expect(placeholder?.classes).toEqual(
+      expect.arrayContaining(["bg-secondary", "h-40", "w-full"]),
+    );
     expect(markup).not.toContain("<img");
     expect(markup).not.toContain("object-contain");
   });
