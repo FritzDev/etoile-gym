@@ -74,17 +74,22 @@ export const chooseSizeMessage = "Choisissez une taille.";
 export function initialSelectedVariantId(
   variants: readonly CatalogueVariant[],
 ): string | null {
-  const only = variants.length === 1 ? variants[0] : undefined;
-  return only !== undefined && only.availableQty > 0 ? only.id : null;
+  const inStock = variants.filter(({ availableQty }) => availableQty > 0);
+  const only = inStock.length === 1 ? inStock[0] : undefined;
+  return only !== undefined ? only.id : null;
 }
 
-// Several sizes and none chosen: a tap on a quantity or add control explains
-// that a size is missing instead of staying silently disabled.
+// Several sizes in stock and none chosen: a tap on a quantity or add control
+// explains that a size is missing instead of staying silently disabled. Sold
+// out sizes cannot be chosen, so they do not count as a choice.
 export function needsSizeChoice(
   variants: readonly CatalogueVariant[],
   selectedId: string | null,
 ) {
-  return variants.length > 1 && selectedId === null;
+  return (
+    variants.filter(({ availableQty }) => availableQty > 0).length > 1 &&
+    selectedId === null
+  );
 }
 
 // Reading window.localStorage itself can throw when storage is blocked.
@@ -163,7 +168,13 @@ export function CostumeOrder({
 
   function promptForSize() {
     setSizePromptRequested(true);
-    toast.add({ title: chooseSizeMessage, type: "error" });
+    // One id: repeated taps replace the message instead of stacking identical
+    // alerts on top of the inline prompt.
+    toast.add({
+      id: "costume-size-required",
+      title: chooseSizeMessage,
+      type: "error",
+    });
     const section = sizesSection.current;
     if (!section || typeof window === "undefined") {
       return;
@@ -481,7 +492,9 @@ export function CostumeOrder({
             </span>
             <span className="truncate text-sm font-semibold">
               {selectedLabel === null
-                ? "Choisissez une taille"
+                ? askForSize
+                  ? "Choisissez une taille"
+                  : "Épuisé"
                 : selectedSoldOut
                   ? "Taille épuisée"
                   : maxQuantity === 0

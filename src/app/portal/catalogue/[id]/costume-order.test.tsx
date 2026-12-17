@@ -45,7 +45,27 @@ function sizeButton(markup: string, label: string) {
   return markup.slice(start, markup.indexOf(">", labelAt));
 }
 
+function buttonWithLabel(markup: string, label: string) {
+  const labelAt = markup.indexOf(`aria-label="${label}"`);
+  if (labelAt < 0) {
+    throw new Error(`no button ${label}`);
+  }
+  const start = markup.lastIndexOf("<button", labelAt);
+  return markup.slice(start, markup.indexOf(">", labelAt));
+}
+
 const text = (markup: string) => markup.replace(/<!-- -->/g, "");
+
+function submitButtons(markup: string) {
+  return markup.match(/<button[^>]*type="submit"[^>]*>/g) ?? [];
+}
+
+function phoneBarStatus(markup: string) {
+  const match = text(markup).match(
+    /<span class="truncate text-sm font-semibold">([^<]*)<\/span>/,
+  );
+  return match?.[1] ?? "";
+}
 
 describe("CostumeOrder", () => {
   it("preselects the only size when it is in stock, on the server render too", () => {
@@ -70,6 +90,7 @@ describe("CostumeOrder", () => {
     expect(sizeButton(markup, "8 ans")).not.toContain('aria-pressed="true"');
     expect(text(markup)).toContain("Taille —");
     expect(text(markup)).not.toContain(">Taille 8 ans<");
+    expect(phoneBarStatus(markup)).toBe("Épuisé");
     expect(markup).not.toContain('role="alert"');
   });
 
@@ -85,6 +106,43 @@ describe("CostumeOrder", () => {
     expect(text(markup)).toContain("Taille —");
     expect(text(markup)).toContain("Choisissez une taille");
     expect(markup).not.toContain('role="alert"');
+  });
+
+  it("preselects the only size in stock when the other sizes are sold out", () => {
+    const soldOut = variant("size-8", "8 ans", 0);
+    const inStock = variant("size-10", "10 ans", 2);
+    const variants = [soldOut, inStock];
+    const markup = render(variants);
+
+    expect(initialSelectedVariantId(variants)).toBe(inStock.id);
+    expect(needsSizeChoice(variants, null)).toBe(false);
+    expect(sizeButton(markup, "8 ans")).toContain("disabled");
+    expect(sizeButton(markup, "10 ans")).toContain('aria-pressed="true"');
+    expect(text(markup)).toContain("Taille 10 ans");
+    expect(markup).not.toContain('role="alert"');
+  });
+
+  it("leaves the controls disabled when every size is sold out", () => {
+    const variants = [
+      variant("size-8", "8 ans", 0),
+      variant("size-10", "10 ans", 0),
+    ];
+    const markup = render(variants);
+
+    expect(initialSelectedVariantId(variants)).toBeNull();
+    expect(needsSizeChoice(variants, null)).toBe(false);
+    expect(markup).not.toContain('aria-pressed="true"');
+    expect(text(markup)).not.toContain("Choisissez une taille");
+    expect(phoneBarStatus(markup)).toBe("Épuisé");
+    expect(markup).not.toContain('role="alert"');
+    expect(buttonWithLabel(markup, "Retirer un")).toContain("disabled");
+    expect(buttonWithLabel(markup, "Ajouter un")).toContain("disabled");
+    expect(markup).toMatch(/<input[^>]*id="costume-quantity"[^>]*disabled/);
+    const submits = submitButtons(markup);
+    expect(submits.length).toBeGreaterThan(0);
+    for (const submit of submits) {
+      expect(submit).toContain("disabled");
+    }
   });
 
   it("keeps the empty state when the costume has no size", () => {
@@ -106,6 +164,18 @@ describe("CostumeOrder", () => {
     expect(needsSizeChoice(variants, null)).toBe(true);
     expect(needsSizeChoice(variants, variants[0]?.id ?? null)).toBe(false);
     expect(needsSizeChoice([variant("size-8", "8 ans", 0)], null)).toBe(false);
+    expect(
+      needsSizeChoice(
+        [variant("size-8", "8 ans", 0), variant("size-10", "10 ans", 0)],
+        null,
+      ),
+    ).toBe(false);
+    expect(
+      needsSizeChoice(
+        [variant("size-8", "8 ans", 0), variant("size-10", "10 ans", 2)],
+        null,
+      ),
+    ).toBe(false);
     expect(needsSizeChoice([], null)).toBe(false);
   });
 });
