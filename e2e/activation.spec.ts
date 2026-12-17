@@ -78,6 +78,9 @@ test("a coach activates their account, signs in and signs out", async ({
   await page.goBack();
   await expectAddress(page, "/sign-in");
   await expect(page.getByRole("button", { name: "Mon compte" })).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Accueil" }),
+  ).toHaveCount(0);
 });
 
 test.describe("a link that cannot be used", () => {
