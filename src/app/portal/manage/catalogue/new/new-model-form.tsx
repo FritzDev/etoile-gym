@@ -646,7 +646,7 @@ export function NewModelForm({
                   <img
                     src={photoPreview}
                     alt="Aperçu de la sélection"
-                    className="h-32 w-full rounded-lg object-cover"
+                    className="h-32 w-full rounded-lg bg-secondary object-contain"
                   />
                 ) : (
                   <>
