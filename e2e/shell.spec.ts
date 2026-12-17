@@ -174,7 +174,7 @@ test("the phone header keeps the account avatar at the right edge on every coach
   for (const width of [390, 360, 768]) {
     await page.setViewportSize({ width, height: 844 });
     for (const { path, title } of [
-      { path: "/portal", title: `Bonjour ${coach.name}` },
+      { path: "/portal", title: "Accueil" },
       { path: "/portal/catalogue", title: "Catalogue" },
       { path: "/portal/basket", title: "Panier" },
       { path: "/portal/reservations", title: "Mes réservations" },
@@ -600,7 +600,7 @@ test("the footer follows every coach screen and stays above the phone's fixed ba
   const year = parisYear();
 
   for (const { path, title } of [
-    { path: "/portal", title: `Bonjour ${coach.name}` },
+    { path: "/portal", title: "Accueil" },
     // Filter the catalogue to this test's own model: other tests leave enough
     // models for an extra page, and the list loads it as soon as the footer
     // scrolls into view, moving the footer away again.
