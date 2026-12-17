@@ -34,18 +34,25 @@ export function ModelPhoto({
   }
 
   return (
-    // biome-ignore lint/performance/noImgElement: the image optimizer drops the session cookie.
-    <img
-      data-photo={size}
-      src={photoUrl(photoKey, size)}
-      alt={alt}
-      loading={size === "thumb" ? "lazy" : "eager"}
-      decoding="async"
+    <div
       className={cn(
-        "rounded-lg bg-secondary object-cover",
+        // The box keeps its size and the photo stays whole inside it, centered
+        // on the secondary surface. The image is capped at its stored size so
+        // a small photo is never enlarged.
+        "flex items-center justify-center overflow-hidden rounded-lg bg-secondary",
         size === "thumb" ? "size-20" : "size-40",
         className,
       )}
-    />
+    >
+      {/* biome-ignore lint/performance/noImgElement: the image optimizer drops the session cookie. */}
+      <img
+        data-photo={size}
+        src={photoUrl(photoKey, size)}
+        alt={alt}
+        loading={size === "thumb" ? "lazy" : "eager"}
+        decoding="async"
+        className="max-h-full max-w-full object-contain"
+      />
+    </div>
   );
 }
