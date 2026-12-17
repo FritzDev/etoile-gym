@@ -543,3 +543,161 @@ test("Inter is served by the app, with no request to a font host", async ({
     await page.evaluate(() => getComputedStyle(document.body).fontFamily),
   ).toContain("Inter");
 });
+
+const parisYear = () =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+  }).format(new Date());
+
+function footerLink(page: Page) {
+  return page
+    .getByRole("contentinfo")
+    .getByRole("link", { name: "Fritz", exact: true });
+}
+
+async function expectFooterAboveBar(
+  page: Page,
+  bar: ReturnType<Page["locator"]>,
+) {
+  // Retry the scroll while the streamed page settles: a list that grows after
+  // the first scroll leaves the footer below the fold again.
+  await expect
+    .poll(async () => {
+      await page.evaluate(() =>
+        window.scrollTo(0, document.documentElement.scrollHeight),
+      );
+      const linkBox = await footerLink(page).boundingBox();
+      const barBox = await bar.boundingBox();
+      if (!linkBox || !barBox) {
+        return false;
+      }
+      const bottom = linkBox.y + linkBox.height;
+      const viewportHeight = page.viewportSize()?.height ?? 0;
+      return (
+        linkBox.y >= 0 &&
+        bottom <= barBox.y + 0.5 &&
+        bottom <= viewportHeight + 0.5
+      );
+    })
+    .toBe(true);
+}
+
+test("the footer follows every coach screen and stays above the phone's fixed bars", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(phone);
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Justaucorps ${token}`;
+  const model = await createModel(accounts, modelName);
+  const coach = await accounts.newUser({ role: "COACH" });
+  await signIn(page, coach);
+
+  const footer = page.getByRole("contentinfo");
+  const link = footer.getByRole("link", { name: "Fritz", exact: true });
+  const year = parisYear();
+
+  for (const { path, title } of [
+    { path: "/portal", title: `Bonjour ${coach.name}` },
+    { path: "/portal/catalogue", title: "Catalogue" },
+    { path: "/portal/basket", title: "Panier" },
+    { path: "/portal/reservations", title: "Mes réservations" },
+  ]) {
+    await page.goto(path);
+    await expect(heading(page, title)).toBeVisible();
+    await expect(footer).toBeVisible();
+    await expect(footer).toContainText(`© ${year} Etoile Gym · Fait avec`);
+    await expect(footer).toContainText("Fait avec amour par");
+    await expect(link).toHaveAttribute("href", "https://github.com/FritzDev/");
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await expectFooterAboveBar(page, mainNav(page));
+  }
+
+  const linkBox = await link.boundingBox();
+  expect(linkBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+  // A focused screen has no tab bar; its fixed action bar still leaves the
+  // footer clear when scrolled to the end.
+  await page.goto(`/portal/catalogue/${model.id}`);
+  await expect(heading(page, modelName)).toBeVisible();
+  const actionBar = page
+    .locator("div.fixed")
+    .filter({ has: page.getByRole("button", { name: "Ajouter au panier" }) })
+    .filter({ visible: true });
+  await expect(actionBar).toBeVisible();
+  await expect(footer).toBeVisible();
+  await expectFooterAboveBar(page, actionBar);
+});
+
+test("the footer sits on the Gestion screens and clears the phone's tab bar", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(phone);
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openManage(page);
+
+  const footer = page.getByRole("contentinfo");
+  await expect(footer).toBeVisible();
+  await expect(footer).toContainText(`© ${parisYear()} Etoile Gym · Fait avec`);
+  await expectFooterAboveBar(page, mainNav(page));
+
+  await page.goto("/portal/manage/accounts");
+  await expect(heading(page, "Comptes")).toBeVisible();
+  // Wait for the streamed list so the document height is final before
+  // scrolling to its end.
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("listitem")
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await expect(footer).toBeVisible();
+  await expectFooterAboveBar(page, mainNav(page));
+});
+
+test("on a computer a short page keeps the footer at the bottom, clear of the Gestion side menu, and the link is reachable with a focus ring", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(computer);
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+
+  await page.goto("/portal/reservations");
+  await expect(heading(page, "Mes réservations")).toBeVisible();
+  const footer = page.getByRole("contentinfo");
+  const footerBox = await footer.boundingBox();
+  expect((footerBox?.y ?? 0) + (footerBox?.height ?? 0)).toBeGreaterThanOrEqual(
+    computer.height - 2,
+  );
+  await expect(footer).toContainText(`© ${parisYear()} Etoile Gym · Fait avec`);
+
+  const link = footerLink(page);
+  await link.focus();
+  await expect(link).toBeFocused();
+  const ring = await link.evaluate(
+    (element) => getComputedStyle(element).boxShadow,
+  );
+  expect(ring).not.toBe("none");
+  const linkBox = await link.boundingBox();
+  expect(linkBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+  // The Gestion side menu keeps its own column and the footer begins to its
+  // right, never under it.
+  await openManage(page);
+  const sidebar = page.locator("aside").filter({ visible: true });
+  const manageFooter = page.getByRole("contentinfo");
+  await expect(manageFooter).toBeVisible();
+  const sidebarBox = await sidebar.boundingBox();
+  const manageFooterBox = await manageFooter.boundingBox();
+  expect(sidebarBox).not.toBeNull();
+  expect(manageFooterBox).not.toBeNull();
+  expect((sidebarBox?.x ?? 0) + (sidebarBox?.width ?? 0)).toBeLessThanOrEqual(
+    manageFooterBox?.x ?? 0,
+  );
+});
