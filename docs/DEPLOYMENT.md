@@ -34,6 +34,7 @@ your password manager, never in the repository, an issue or a chat.
 | `MIGRATION_DATABASE_URL` | Vercel, Production only                       | Neon's **direct** connection string (no `-pooler`). Used by migrations only.             |
 | `BETTER_AUTH_SECRET`     | Vercel, Production only                       | At least 32 random characters, used only here: `openssl rand -base64 32`.                |
 | `BETTER_AUTH_URL`        | Vercel, Production only                       | The production address, an origin with `https://`, e.g. `https://<project>.vercel.app`. |
+| `NEXT_PUBLIC_SENTRY_DSN` | Vercel, Production only                       | The Sentry DSN, from the EU project below (docs/DECISIONS.md → 073). Optional: without it nothing is reported. A DSN is not a secret, but mark it **Sensitive** anyway: the repository must never hold it. |
 | `ENABLE_EXPERIMENTAL_COREPACK` | Vercel, Production only                 | `1`, so Vercel uses the pnpm version of `package.json`.                                  |
 
 Set them in Vercel → Project → Settings → Environment Variables, each for **Production** only:
@@ -226,12 +227,54 @@ test buckets. The test setup creates its own test bucket if it is absent.
 
 Previews do not exist, and the Preview environment never gets these variables.
 
+## Error reports (from T076)
+
+Unhandled errors are reported to hosted Sentry, scrubbed to the kind of error and the route
+(`docs/DECISIONS.md` → 073). Done once, by someone creating the Sentry organisation:
+
+1. Create the Sentry organisation on the free **Developer** plan, in the **EU region** (Frankfurt):
+   the region is chosen when the organisation is created, and it cannot move. Create one project
+   for the app (Next.js) and take its DSN (**Settings → Client Keys (DSN)**). If the EU region is
+   not offered on the free plan, stop and decide before merging anything that reports.
+2. In **Project Settings → Alerts**, create an alert rule that emails the same **two people as the
+   uptime alerts (T074)** when a new issue appears. The free plan has one member: that account
+   reads the reports; the second person receives the alert emails only.
+3. Keep **spike protection on** (Organisation Settings → Spike Protection): it is the account's own
+   defence against a flood. The plan's per-key rate limits need a Business plan, so the app caps
+   itself instead: 3 reports per error per loaded page, 300 a day per server instance.
+4. Add the DSN to Vercel as `NEXT_PUBLIC_SENTRY_DSN`, **Production only**, marked **Sensitive**.
+   Nothing else is needed: there is no auth token, because source maps are not uploaded
+   (`docs/DECISIONS.md` → 073).
+
+**What is sent, and who can read it.** Sentry (Functional Software, Inc.) in the EU receives, per
+unhandled error: the error's kind (for example `TypeError`), the route without its query string,
+and scrubbed stack frames. Never a message, a name, an email, a cookie, a header, a query string or
+an activation token (`docs/DECISIONS.md` → 025). Nothing is sent at all when the DSN is absent —
+development, tests, CI and the e2e build never report. Events are kept 30 days on the free plan
+(check the current figure on Sentry's pricing page). One person has access: the club's Sentry
+account; the two alert addresses receive emails. **Where to read reports:** sentry.io → the
+organisation → the project → **Issues**.
+
+**After the release that ships this**, verify on the production address: force one server error
+(for example a page whose Server Action fails) and one browser error, and check that each produces
+one clean report in **Issues**, with no message and no address in it. Keep the check's results in
+the task's issue (#237).
+
 ## Checks on the deployment
 
 Run after the first deployment, and after changing the hosting setup. The results of the first run
 are in the pull request of T004.
 
 - **Sign-in** works at the production address.
+- **Health checks**: two public routes answer without signing in and carry no version, configuration
+  or personal data: `GET /api/health` answers `200` with a fixed body and never touches the database,
+  storage or session; `GET /api/health/database` runs one trivial query through the pooled connection
+  and answers `200` when it succeeds or `503` otherwise. `/api/health` can be pinged as often as
+  every 5 minutes (it never wakes the database); keep `/api/health/database` at once or twice a day.
+  Neon's free database sleeps after 5 idle minutes, and keeping it awake all month would exceed the
+  100 free compute hours; each database check wakes it, so the first route takes the frequent pings
+  and the second only proves the database is reachable. A `503` from `/api/health/database` means
+  the database did not answer: check Neon and `DATABASE_URL`.
 - **Region**: Settings → Functions shows `fra1`, and a function's log shows `fra1`.
 - **Migrations**: the build log shows `prisma migrate deploy` applying, or finding nothing to apply.
   To check that a failure stops the deployment: a migration that fails would be released to `main`,

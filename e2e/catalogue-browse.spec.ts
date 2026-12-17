@@ -316,10 +316,12 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   ).toHaveCount(0);
   await expectNoSidewaysScroll(page);
 
-  // A sold out size cannot be added.
+  // Several sizes choose none for the coach: the quantity waits for a size,
+  // and the add button stays tappable to explain that.
   await expect(
     main(page).getByRole("button", { name: "Ajouter au panier" }),
-  ).toBeDisabled();
+  ).toBeEnabled();
+  await expect(main(page).getByLabel("Quantité")).toBeDisabled();
 
   // A cleared field takes the next digit as it is typed: the clamp waits for
   // the field to be left, so « 5 » never becomes « 15 ».

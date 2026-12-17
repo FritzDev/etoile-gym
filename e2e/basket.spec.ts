@@ -1137,3 +1137,198 @@ test("a change saved by another tab while confirming keeps the retry's submissio
   await expect(basketLines(page)).toHaveCount(1);
   await otherTab.close();
 });
+
+test("a one-size costume is ready to add and a several-sizes costume asks for a size", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const oneSizeName = `Tutus une taille ${token}`;
+  const severalName = `Tutus plusieurs tailles ${token}`;
+  const oneSizeLabel = "8 ans";
+  const severalLabel = "10 ans";
+  const coach = await accounts.newUser({ role: "COACH" });
+  await createModel(accounts, oneSizeName, [
+    { label: oneSizeLabel, sizeValue: "8", totalQty: 3, availableQty: 3 },
+  ]);
+  const { model: severalModel } = await createModel(accounts, severalName, [
+    { label: "6 ans", sizeValue: "6", totalQty: 3, availableQty: 3 },
+    { label: severalLabel, sizeValue: "10", totalQty: 3, availableQty: 3 },
+  ]);
+  if (!severalModel) {
+    throw new Error("the several-sizes model must exist");
+  }
+  await signIn(page, coach);
+  const viewport = page.viewportSize();
+  const phone = (viewport?.width ?? 0) < 1024;
+  const storedLineCount = () =>
+    page.evaluate(() => {
+      let count = 0;
+      for (let index = 0; index < localStorage.length; index += 1) {
+        const key = localStorage.key(index);
+        const value = key?.startsWith("basket:v1:")
+          ? localStorage.getItem(key)
+          : null;
+        if (!value) {
+          continue;
+        }
+        const parsed = JSON.parse(value) as { lines?: unknown[] };
+        count += parsed.lines?.length ?? 0;
+      }
+      return count;
+    });
+
+  await page.goto(`/portal/catalogue?q=${token}`);
+  await expect(
+    main(page).getByText("2 costumes", { exact: true }),
+  ).toBeVisible();
+  await main(page).getByRole("link").filter({ hasText: oneSizeName }).click();
+  await expect(heading(page, oneSizeName)).toBeVisible();
+
+  // The only size is already chosen, on the server render too: the stock line
+  // and the phone bar read it at once, and adding needs no size tap.
+  const onlySize = main(page).getByRole("button", {
+    name: `Taille ${oneSizeLabel}`,
+    exact: true,
+  });
+  await expect(onlySize).toHaveAttribute("aria-pressed", "true");
+  const sizeRegion = () => main(page).getByRole("region", { name: "Taille" });
+  await expect(
+    sizeRegion().getByText("3 disponibles").filter({ visible: true }),
+  ).toBeVisible();
+  await expect(
+    sizeRegion().getByText(`en ${oneSizeLabel}`).filter({ visible: true }),
+  ).toBeVisible();
+  if (phone) {
+    await expect(
+      main(page).getByText(`Taille ${oneSizeLabel}`).filter({ visible: true }),
+    ).toBeVisible();
+  }
+  await main(page)
+    .getByRole("button", { name: "Ajouter au panier", exact: true })
+    .click();
+  await expect(
+    toast(page, `Ajouté au panier : ${oneSizeLabel} × 1.`).last(),
+  ).toBeVisible();
+  await expect.poll(storedLineCount).toBe(1);
+  await closeToasts(page);
+  await openBasket(page);
+  const oneSizeLine = basketLines(page).filter({ hasText: oneSizeLabel });
+  await expect(oneSizeLine).toHaveCount(1);
+  await expect(oneSizeLine).toContainText(oneSizeName);
+  await expect(oneSizeLine.getByLabel("Quantité", { exact: true })).toHaveValue(
+    "1",
+  );
+
+  // A costume with several sizes chooses none for the coach: the quantity
+  // buttons and the add button explain what is missing instead of sitting
+  // disabled, and change neither the quantity nor the basket.
+  await page.goto(`/portal/catalogue?q=${token}`);
+  await expect(
+    main(page).getByText("2 costumes", { exact: true }),
+  ).toBeVisible();
+  await main(page).getByRole("link").filter({ hasText: severalName }).click();
+  await expect(heading(page, severalName)).toBeVisible();
+  const severalSize = main(page).getByRole("button", {
+    name: `Taille ${severalLabel}`,
+    exact: true,
+  });
+  const alert = main(page).getByRole("alert");
+  const quantityField = main(page).getByLabel("Quantité");
+  const prompt = "Choisissez une taille.";
+  await expect(severalSize).toHaveAttribute("aria-pressed", "false");
+  await expect(
+    main(page).getByRole("button", { name: "Retirer un", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    main(page).getByRole("button", { name: "Ajouter un", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    main(page).getByRole("button", { name: "Ajouter au panier", exact: true }),
+  ).toBeEnabled();
+  await expect(quantityField).toBeDisabled();
+
+  const expectPrompt = async () => {
+    await expect(toast(page, prompt).last()).toBeVisible();
+    await expect(alert).toHaveText(prompt);
+    await expect(severalSize).toHaveAttribute("aria-invalid", "true");
+    await expect(severalSize).toHaveAttribute(
+      "aria-describedby",
+      "costume-sizes-error",
+    );
+    await expect
+      .poll(() =>
+        severalSize.evaluate((element) => getComputedStyle(element).boxShadow),
+      )
+      .not.toBe("none");
+    await expect(quantityField).toHaveValue("1");
+    expect(await storedLineCount()).toBe(1);
+  };
+
+  await main(page)
+    .getByRole("button", { name: "Ajouter un", exact: true })
+    .click();
+  await expectPrompt();
+  await closeToasts(page);
+  await main(page)
+    .getByRole("button", { name: "Retirer un", exact: true })
+    .click();
+  await expectPrompt();
+  await closeToasts(page);
+
+  if (phone) {
+    // On a phone, a tap on the bottom add bar scrolls the size section back
+    // into view when it sits off screen.
+    const section = sizeRegion();
+    await page.setViewportSize({ width: 390, height: 480 });
+    await page.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight),
+    );
+    const offScreen = () =>
+      section.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return box.top < 0 || box.bottom > window.innerHeight;
+      });
+    await expect.poll(offScreen).toBe(true);
+    await main(page)
+      .getByRole("button", { name: "Ajouter au panier", exact: true })
+      .click();
+    await expectPrompt();
+    await expect.poll(offScreen).toBe(false);
+    if (viewport) {
+      await page.setViewportSize(viewport);
+    }
+    await closeToasts(page);
+  } else {
+    await main(page)
+      .getByRole("button", { name: "Ajouter au panier", exact: true })
+      .click();
+    await expectPrompt();
+    await closeToasts(page);
+  }
+
+  // Choosing a size clears the prompt and its marking, then adding works.
+  await severalSize.click();
+  await expect(severalSize).toHaveAttribute("aria-pressed", "true");
+  await expect(main(page).getByRole("alert")).toHaveCount(0);
+  await expect(severalSize).not.toHaveAttribute("aria-invalid", "true");
+  await expect(severalSize).not.toHaveAttribute(
+    "aria-describedby",
+    "costume-sizes-error",
+  );
+  await main(page)
+    .getByRole("button", { name: "Ajouter au panier", exact: true })
+    .click();
+  await expect(
+    toast(page, `Ajouté au panier : ${severalLabel} × 1.`).last(),
+  ).toBeVisible();
+  await expect.poll(storedLineCount).toBe(2);
+  await closeToasts(page);
+  await openBasket(page);
+  await expect(basketLines(page)).toHaveCount(2);
+  const severalLine = basketLines(page).filter({ hasText: severalLabel });
+  await expect(severalLine).toContainText(severalName);
+  await expect(severalLine.getByLabel("Quantité", { exact: true })).toHaveValue(
+    "1",
+  );
+});

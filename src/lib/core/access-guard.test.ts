@@ -165,9 +165,15 @@ describe("actionProblems", () => {
 });
 
 describe("Route Handlers", () => {
-  // The authentication library needs its own endpoint. The photo route serves a
-  // private bucket and must check access itself.
-  const publicRoutes = ["src/app/api/auth/[...all]/route.ts"];
+  // The authentication library needs its own endpoint. The two health routes
+  // are public on purpose for uptime checks: they show no version,
+  // configuration or personal data (docs/DEPLOYMENT.md). The photo route
+  // serves a private bucket and must check access itself.
+  const publicRoutes = [
+    "src/app/api/auth/[...all]/route.ts",
+    "src/app/api/health/database/route.ts",
+    "src/app/api/health/route.ts",
+  ];
   const guardedRoutes = ["src/app/api/photos/[key]/[size]/route.ts"];
   const routes = files.filter((file) => file.endsWith("/route.ts"));
 

@@ -103,12 +103,39 @@ const storageEnvSchema = z.object({
 // 032). The setup gives its name to STORAGE_BUCKET for the run.
 const testStorageEnvSchema = z.object({ TEST_STORAGE_BUCKET: storageBucket });
 
+// Error reporting to Sentry (docs/DECISIONS.md, 073). Optional: absent in
+// development, tests, CI and the e2e build, and then nothing is sent. A DSN
+// is not a secret — the browser needs it too — so it is a NEXT_PUBLIC_
+// variable, the only one the app uses. Unlike the storage names (032), the
+// name says the provider: a DSN is Sentry's shape, not a standard another
+// provider would read.
+const errorReportDsn = z
+  .url({
+    protocol: /^https$/,
+    hostname: /.+/,
+    error: missing("must be an https:// Sentry DSN"),
+    abort: true,
+  })
+  .refine((value) => /^\/\d+$/.test(new URL(value).pathname), {
+    error: "must be an https:// Sentry DSN",
+  });
+
+const errorReportEnvSchema = z.object({
+  // An empty value counts as absent: `.env.example` leaves it empty, and
+  // the e2e build passes an empty one so the app it serves can never report.
+  NEXT_PUBLIC_SENTRY_DSN: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    errorReportDsn.optional(),
+  ),
+});
+
 // Everything the app needs at run time.
 const envSchema = z.object({
   ...databaseEnvSchema.shape,
   ...appUrlEnvSchema.shape,
   BETTER_AUTH_SECRET: authSecret,
   ...storageEnvSchema.shape,
+  ...errorReportEnvSchema.shape,
 });
 
 // Production builds on Vercel only: the direct (unpooled) connection that
@@ -173,6 +200,11 @@ export function parseTestEnv(source: Source) {
 
 export function parseTestStorageEnv(source: Source) {
   return parse(testStorageEnvSchema, source);
+}
+
+export function parseErrorReportEnv(source: Source) {
+  const { NEXT_PUBLIC_SENTRY_DSN: dsn } = parse(errorReportEnvSchema, source);
+  return { dsn };
 }
 
 export function parseE2eEnv(source: Source) {

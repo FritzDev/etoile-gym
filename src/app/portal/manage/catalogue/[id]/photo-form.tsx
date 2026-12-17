@@ -181,7 +181,7 @@ export function ModelPhotoForm({
             <img
               src={preview}
               alt="Aperçu de la sélection"
-              className="h-32 w-32 rounded-lg object-cover"
+              className="h-32 w-32 rounded-lg bg-secondary object-contain"
             />
           ) : null}
         </div>
