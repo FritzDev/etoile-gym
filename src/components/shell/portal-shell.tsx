@@ -30,7 +30,9 @@ export function PortalFrame({
       </main>
       <Suspense
         fallback={
-          <footer className="portal-footer min-h-11" aria-hidden="true" />
+          <footer className="portal-footer" aria-hidden="true">
+            <div className="min-h-11" />
+          </footer>
         }
       >
         <PortalFooter />

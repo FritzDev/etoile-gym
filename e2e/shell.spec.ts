@@ -16,6 +16,7 @@ import {
   signIn,
   signOut,
   test,
+  toast,
 } from "./support/test.ts";
 
 const phone = { width: 390, height: 844 };
@@ -634,6 +635,84 @@ test("the footer follows every coach screen and stays above the phone's fixed ba
   await expectFooterAboveBar(page, actionBar);
 });
 
+test("the footer stays above the basket's fixed form and the return screen's fixed bar on a phone", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(phone);
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Justaucorps ${token}`;
+  const teamName = `Poussines — ${token}`;
+  const now = Date.now();
+  await accounts.client.bookingWindow.upsert({
+    where: { id: 1 },
+    update: {
+      opensAt: new Date(now - 86_400_000),
+      closesAt: new Date(now + 86_400_000),
+      closedAt: null,
+    },
+    create: {
+      id: 1,
+      opensAt: new Date(now - 86_400_000),
+      closesAt: new Date(now + 86_400_000),
+    },
+  });
+  const model = await createModel(accounts, modelName);
+  const variant = await accounts.client.variant.findFirstOrThrow({
+    where: { costumeModelId: model.id },
+  });
+  const coach = await accounts.newUser({ role: "COACH" });
+  const team = await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  const footer = page.getByRole("contentinfo");
+
+  await signIn(page, coach);
+  await page.goto(`/portal/catalogue/${model.id}`);
+  await expect(heading(page, modelName)).toBeVisible();
+  await addCostumeToBasket(page, "7 ans", 1);
+  await expect(
+    toast(page, "Ajouté au panier : 7 ans × 1.").last(),
+  ).toBeVisible();
+  await page.goto("/portal/basket");
+  await expect(heading(page, "Panier")).toBeVisible();
+  const teamRadio = page
+    .getByRole("main")
+    .getByRole("radio", { name: teamName, exact: true });
+  await teamRadio.locator("xpath=ancestor::label[1]").click();
+  await expect(teamRadio).toBeChecked();
+  const basketForm = page.locator("form.fixed").filter({ visible: true });
+  await expect(basketForm).toBeVisible();
+  await expect(footer).toBeVisible();
+  await expectFooterAboveBar(page, basketForm);
+
+  const reservation = await accounts.client.reservation.create({
+    data: {
+      coachId: coach.id,
+      teamId: team.id,
+      teamName,
+      status: "CHECKED_OUT",
+      submissionId: randomUUID(),
+      confirmationResult: {},
+      checkedOutAt: new Date(),
+      checkedOutById: admin.id,
+      lines: { create: [{ variantId: variant.id, quantity: 2 }] },
+    },
+  });
+  await signOut(page);
+  await signIn(page, admin);
+  await page.goto(`/portal/manage/reservations/${reservation.id}`);
+  await expect(heading(page, teamName)).toBeVisible();
+  const returnBar = page
+    .locator("div.fixed")
+    .filter({
+      has: page.getByRole("button", { name: "Enregistrer le retour" }),
+    })
+    .filter({ visible: true });
+  await expect(returnBar).toBeVisible();
+  await expect(footer).toBeVisible();
+  await expectFooterAboveBar(page, returnBar);
+});
+
 test("the footer sits on the Gestion screens and clears the phone's tab bar", async ({
   page,
   accounts,
@@ -703,4 +782,33 @@ test("on a computer a short page keeps the footer at the bottom, clear of the Ge
   expect((sidebarBox?.x ?? 0) + (sidebarBox?.width ?? 0)).toBeLessThanOrEqual(
     manageFooterBox?.x ?? 0,
   );
+
+  // On a wide screen the credit stays centred under the main content column.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const columns = await page.evaluate(() => {
+    const contentBox = (selector: string) => {
+      const element = document.querySelector(selector);
+      if (!element) {
+        return null;
+      }
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return {
+        left: rect.left + Number.parseFloat(style.paddingLeft),
+        right: rect.right - Number.parseFloat(style.paddingRight),
+      };
+    };
+    return {
+      main: contentBox(".portal-main"),
+      footer: contentBox(".portal-footer"),
+    };
+  });
+  expect(columns.main).not.toBeNull();
+  expect(columns.footer).not.toBeNull();
+  expect(
+    Math.abs((columns.footer?.left ?? 0) - (columns.main?.left ?? 0)),
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs((columns.footer?.right ?? 0) - (columns.main?.right ?? 0)),
+  ).toBeLessThanOrEqual(1);
 });
