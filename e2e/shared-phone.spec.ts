@@ -111,7 +111,7 @@ test("a session that could not be closed after activating is announced", async (
   await closeToasts(page);
   await page.getByRole("link", { name: "Continuer" }).click();
   await expect(
-    page.getByRole("heading", { level: 1, name: `Bonjour ${first.name}` }),
+    page.getByRole("heading", { level: 1, name: "Accueil" }),
   ).toBeVisible();
 });
 

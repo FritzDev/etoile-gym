@@ -1,5 +1,5 @@
-// The coach's home screen: the greeting, the booking-window card in each of
-// its states, the two tiles and the coach's own reservations in progress
+// The coach's home screen: the booking-window card in each of its states, the
+// two tiles and the coach's own reservations in progress
 // (docs/design/redesign/README.md, "Coach" → Home).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
@@ -70,6 +70,48 @@ async function bookFor(
   }
   return reservation;
 }
+
+test("the home starts with its content under a hidden Accueil title", async ({
+  page,
+  accounts,
+}) => {
+  const coach = await accounts.newUser({ role: "COACH" });
+  await signIn(page, coach);
+
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/portal");
+    await expect(heading(page, "Accueil")).toBeVisible();
+    await expect(page.getByText(/Bonjour/)).toHaveCount(0);
+
+    // One title, for assistive technology, that never names the coach.
+    const title = page.locator("h1");
+    await expect(title).toHaveCount(1);
+    await expect(title).toHaveText("Accueil");
+    await expect(title).not.toContainText(coach.name);
+    const titleBox = await title.boundingBox();
+    expect(titleBox?.width ?? Infinity).toBeLessThanOrEqual(1);
+    expect(titleBox?.height ?? Infinity).toBeLessThanOrEqual(1);
+
+    // No empty gap where the greeting was: the first card starts directly at
+    // the page's top padding, as content does on the other portal screens.
+    const firstCard = windowCard(page);
+    await expect(firstCard).toBeVisible();
+    const gap = await firstCard.evaluate((card) => {
+      const main = card.closest("main");
+      if (!main) {
+        throw new Error("the home card sits outside main");
+      }
+      const style = getComputedStyle(main);
+      return (
+        card.getBoundingClientRect().top -
+        main.getBoundingClientRect().top -
+        parseFloat(style.paddingTop)
+      );
+    });
+    expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+  }
+});
 
 test("the home shows the open window, the two counts and the coach's own reservations", async ({
   page,
@@ -149,7 +191,7 @@ test("the home shows the open window, the two counts and the coach's own reserva
     { key: basketStorageKey(coach.id), variantId: variant.id, modelName },
   );
   await page.reload();
-  await expect(heading(page, `Bonjour ${coach.name}`)).toBeVisible();
+  await expect(heading(page, "Accueil")).toBeVisible();
 
   // The window: its state, its sentence and both dates.
   const card = windowCard(page);
@@ -190,7 +232,7 @@ test("the home shows the open window, the two counts and the coach's own reserva
   // The computer layout keeps the same content and fits 1280 px.
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.reload();
-  await expect(heading(page, `Bonjour ${coach.name}`)).toBeVisible();
+  await expect(heading(page, "Accueil")).toBeVisible();
   await expect(basketTile(page)).toContainText("Pas encore réservés");
   await expect(reservationsTile(page)).toContainText(ownTeam);
   await expectNoSidewaysScroll(page);
@@ -331,7 +373,7 @@ test("the reservations tile marks the teams the three cards cannot show", async 
   }
 
   await signIn(page, coach);
-  await expect(heading(page, `Bonjour ${coach.name}`)).toBeVisible();
+  await expect(heading(page, "Accueil")).toBeVisible();
 
   // Four in progress, but only three cards: the detail says the list goes on.
   const tile = reservationsTile(page);

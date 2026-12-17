@@ -9,7 +9,6 @@ import {
 } from "@/lib/reservations/my-reservations";
 import {
   BookingWindowCard,
-  HomeGreeting,
   HomeReservations,
   HomeReservationsTile,
 } from "./home";
@@ -47,11 +46,14 @@ async function PortalHome() {
 
   return (
     <div data-slot="home" className="grid gap-5 lg:gap-7">
-      <HomeGreeting name={user.name} />
+      {/* The screen starts directly with its content; this hidden title keeps
+          one <h1> for assistive technology without naming the signed-in user
+          (the account menu shows their name). */}
+      <h1 className="sr-only">Accueil</h1>
 
       <div className="grid gap-4 lg:grid-cols-3 lg:items-stretch lg:gap-5">
-        {/* Its own read, so a slow query does not hold the greeting, the basket
-            tile or the card's links. */}
+        {/* Its own read, so a slow query does not hold the first card, the
+            basket tile or the card's links. */}
         <Suspense
           fallback={<HomeBookingWindowSkeleton className="lg:col-span-2" />}
         >

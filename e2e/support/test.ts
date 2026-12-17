@@ -138,7 +138,7 @@ export async function signIn(
   await fillSignIn(page, user.email, user.password);
   await expect(page).toHaveURL("/portal");
   await expect(
-    page.getByRole("heading", { level: 1, name: `Bonjour ${user.name}` }),
+    page.getByRole("heading", { level: 1, name: "Accueil" }),
   ).toBeVisible();
   // Signing in flashes a success toast on arrival. It never times out in the
   // test browser and covers the phone's tab bar, so wait for it and clear the

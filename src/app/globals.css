@@ -133,21 +133,66 @@
  * keeps the layout on the server: a client hook that reads the address would
  * hold the page's content behind it (docs/DECISIONS.md, 055).
  */
+.portal-frame {
+  display: flex;
+  flex-direction: column;
+  /* On a phone the fixed bars overlay the bottom of the viewport: leave room
+     for the tallest one and the safe area under the credit line, and let it
+     end after the content. */
+  padding-bottom: calc(11rem + env(safe-area-inset-bottom));
+}
+
+/* The basket's fixed confirmation form is taller than a bar: its summary,
+   booking-window notice and button sit above the tab bar, and it can gain an
+   error block. While the form is present it marks the page and measures itself
+   into --basket-form-clearance as its height changes; the other basket states
+   keep the normal clearance. */
+@media (max-width: 1023px) {
+  .portal-frame:has([data-basket-form]) {
+    padding-bottom: calc(
+      var(--basket-form-clearance, 17rem) +
+      env(safe-area-inset-bottom)
+    );
+  }
+}
+
 .portal-frame > .portal-main {
   width: 100%;
   max-width: 48rem;
   margin-inline: auto;
-  padding: 1rem 1rem 11rem;
+  padding: 1rem 1rem 1.5rem;
+}
+
+.portal-footer {
+  padding-inline: 1rem;
 }
 
 @media (min-width: 1024px) {
+  .portal-frame {
+    padding-bottom: 0;
+  }
   .portal-frame > .portal-main {
+    /* A short page still puts the footer at the bottom of the viewport. */
+    flex: 1;
     padding: 2rem 1.5rem 2.5rem;
+  }
+  .portal-footer {
+    padding-inline: 1.5rem;
+    padding-bottom: 1.5rem;
   }
   .portal-frame:has(> aside) > .portal-main {
     max-width: 72rem;
     margin-inline: 0;
     padding-left: 17.5rem;
+    padding-right: 2.5rem;
+  }
+  /* The Gestion side menu stays in its own fixed column: the footer starts to
+     its right and keeps the main's content column, so the credit stays centred
+     under it. */
+  .portal-frame:has(> aside) > .portal-footer {
+    max-width: calc(72rem - 17.5rem);
+    margin-left: 17.5rem;
+    padding-left: 0;
     padding-right: 2.5rem;
   }
   /* The home screen follows its own board, which lays the booking window and
@@ -169,6 +214,7 @@
    (pnpm guide:pdf). The shell's bars, menus and back links are left out. */
 @media print {
   .portal-frame {
+    padding-bottom: 0;
     background: var(--background);
   }
   .portal-frame > :not(.portal-main) {

@@ -1,8 +1,8 @@
 import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// The home screen while its reads run: the greeting, the booking-window card,
-// the two tiles and the reservations, in the places they will take
+// The home screen while its reads run: the booking-window card, the two tiles
+// and the reservations, in the places they will take
 // (docs/design/redesign/README.md, "Shared" → Loading and error). Each region
 // also has its own fallback below, so one slow read only holds its own part.
 export function HomeSkeleton() {
@@ -14,8 +14,6 @@ export function HomeSkeleton() {
       aria-busy="true"
     >
       <span className="sr-only">Chargement…</span>
-
-      <Skeleton className="h-6 w-40 rounded-md bg-secondary lg:h-9 lg:w-56" />
 
       <div className="grid gap-4 lg:grid-cols-3 lg:gap-5">
         <HomeBookingWindowSkeleton className="lg:col-span-2" />
