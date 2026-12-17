@@ -356,7 +356,7 @@ test("leaving the add page while a colour is created keeps the admin there", asy
     .getByRole("link", { name: "Etoile Gym Espace comité" })
     .filter({ visible: true })
     .click();
-  const home = heading(page, "Bonjour Admin Exemple");
+  const home = heading(page, "Accueil");
   await expect(home).toBeVisible();
   // A push from the action would fetch the list. Record those requests from
   // before the answer arrives, then read them after the success toast — the

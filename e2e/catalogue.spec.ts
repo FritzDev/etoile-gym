@@ -746,7 +746,7 @@ test("a running creation keeps the costume form locked when the admin leaves", a
     .getByRole("link", { name: "Etoile Gym Espace comité" })
     .filter({ visible: true })
     .click();
-  await expect(heading(page, "Bonjour Admin Exemple")).toBeVisible();
+  await expect(heading(page, "Accueil")).toBeVisible();
   await page.goBack();
   await expect(heading(page, "Nouveau costume")).toBeVisible();
   await expect(primary(page)).toBeDisabled();
@@ -804,7 +804,7 @@ test("a creation that answers after the admin left starts the form again", async
     .getByRole("link", { name: "Etoile Gym Espace comité" })
     .filter({ visible: true })
     .click();
-  await expect(heading(page, "Bonjour Admin Exemple")).toBeVisible();
+  await expect(heading(page, "Accueil")).toBeVisible();
   release();
   await expect(shown(page, "Costume créé.")).toBeVisible();
   await expect(page).toHaveURL("/portal");

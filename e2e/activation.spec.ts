@@ -58,7 +58,7 @@ test("a coach activates their account, signs in and signs out", async ({
   await expectAddress(page, "/portal");
   await expect(toast(page, "Connexion réussie.")).toBeVisible();
   await expect(
-    page.getByRole("heading", { level: 1, name: `Bonjour ${user.name}` }),
+    page.getByRole("heading", { level: 1, name: "Accueil" }),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
 
@@ -77,7 +77,7 @@ test("a coach activates their account, signs in and signs out", async ({
   // Back shows nothing of the signed-out account.
   await page.goBack();
   await expectAddress(page, "/sign-in");
-  await expect(page.getByText(`Bonjour ${user.name}`)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Mon compte" })).toHaveCount(0);
 });
 
 test.describe("a link that cannot be used", () => {

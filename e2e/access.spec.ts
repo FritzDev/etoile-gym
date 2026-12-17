@@ -257,7 +257,7 @@ test("a page restored from the browser's memory is checked again", async ({
   });
 
   await expect(page).toHaveURL("/sign-in");
-  await expect(page.getByText(`Bonjour ${user.name}`)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Mon compte" })).toHaveCount(0);
 });
 
 async function signedInCoach(page: Page, accounts: Accounts) {

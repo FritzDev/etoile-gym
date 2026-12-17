@@ -315,7 +315,7 @@ test("an admin adds an account, shares its link, and the person activates it", a
   await openLink(phone, link);
   await choosePassword(phone, lastPassword);
   await fillSignIn(phone, person.email, lastPassword);
-  await expect(heading(phone, `Bonjour ${person.name}`)).toBeVisible();
+  await expect(heading(phone, "Accueil")).toBeVisible();
   await phone.context().close();
 
   await page.reload();
@@ -410,7 +410,7 @@ test.describe("a new link is gone", () => {
     expect(await browserHolds(page, link)).toBe(true);
 
     await homeLink(page).click();
-    await expect(heading(page, /^Bonjour /)).toBeVisible();
+    await expect(heading(page, "Accueil")).toBeVisible();
 
     await expect(
       page.locator("h1", { hasText: "Ajouter un compte" }),
@@ -434,7 +434,7 @@ test.describe("a new link is gone", () => {
     const link = await readNewLink(page, appUrl);
 
     await homeLink(page).click();
-    await expect(heading(page, /^Bonjour /)).toBeVisible();
+    await expect(heading(page, "Accueil")).toBeVisible();
     await expectBrowserForgets(page, link);
 
     await page.goBack();
@@ -444,7 +444,7 @@ test.describe("a new link is gone", () => {
     await expect(button(page, "Créer le compte")).toBeEnabled();
     await expectBrowserForgets(page, link);
     await page.goForward();
-    await expect(heading(page, /^Bonjour /)).toBeVisible();
+    await expect(heading(page, "Accueil")).toBeVisible();
     await expectBrowserForgets(page, link);
   });
 
@@ -495,7 +495,7 @@ test.describe("a new link is gone", () => {
     await expect.poll(() => answer.includes("/activate#")).toBe(true);
 
     await homeLink(page).click();
-    await expect(heading(page, /^Bonjour /)).toBeVisible();
+    await expect(heading(page, "Accueil")).toBeVisible();
     const delivered = page.waitForEvent(
       "requestfinished",
       (request) => request.method() === "POST",
@@ -782,7 +782,7 @@ test("a new link replaces the earlier one, after asking", async ({
   await openLink(phone, second);
   await choosePassword(phone, lastPassword);
   await fillSignIn(phone, email, lastPassword);
-  await expect(heading(phone, `Bonjour ${name}`)).toBeVisible();
+  await expect(heading(phone, "Accueil")).toBeVisible();
   await phone.context().close();
 });
 
@@ -805,7 +805,7 @@ test("a reset link changes nothing until used, then signs the coach out", async 
   await expect(onScreen(page, "Actif", { exact: true })).toBeVisible();
   await expect(toned(page, "Actif")).toHaveAttribute("data-tone", "success");
   await coachPhone.reload();
-  await expect(heading(coachPhone, `Bonjour ${coach.name}`)).toBeVisible();
+  await expect(heading(coachPhone, "Accueil")).toBeVisible();
 
   const otherDevice = await otherPhone(browser);
   await openLink(otherDevice, link);
@@ -819,7 +819,7 @@ test("a reset link changes nothing until used, then signs the coach out", async 
   ).toBeVisible();
   await coachPhone.goto("/sign-in");
   await fillSignIn(coachPhone, coach.email, lastPassword);
-  await expect(heading(coachPhone, `Bonjour ${coach.name}`)).toBeVisible();
+  await expect(heading(coachPhone, "Accueil")).toBeVisible();
   await coachPhone.context().close();
   await otherDevice.context().close();
 });
@@ -979,7 +979,7 @@ test("deactivating signs the coach out, and reactivating needs a new link", asyn
   await openLink(coachPhone, link);
   await choosePassword(coachPhone, lastPassword);
   await fillSignIn(coachPhone, coach.email, lastPassword);
-  await expect(heading(coachPhone, `Bonjour ${coach.name}`)).toBeVisible();
+  await expect(heading(coachPhone, "Accueil")).toBeVisible();
   await coachPhone.context().close();
 });
 

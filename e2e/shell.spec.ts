@@ -173,7 +173,7 @@ test("the phone header keeps the account avatar at the right edge on every coach
   for (const width of [390, 360, 768]) {
     await page.setViewportSize({ width, height: 844 });
     for (const { path, title } of [
-      { path: "/portal", title: `Bonjour ${coach.name}` },
+      { path: "/portal", title: "Accueil" },
       { path: "/portal/catalogue", title: "Catalogue" },
       { path: "/portal/basket", title: "Panier" },
       { path: "/portal/reservations", title: "Mes réservations" },
