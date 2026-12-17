@@ -16,6 +16,7 @@ import {
   signIn,
   signOut,
   test,
+  toast,
 } from "./support/test.ts";
 
 const phone = { width: 390, height: 844 };
@@ -542,4 +543,294 @@ test("Inter is served by the app, with no request to a font host", async ({
   expect(
     await page.evaluate(() => getComputedStyle(document.body).fontFamily),
   ).toContain("Inter");
+});
+
+const parisYear = () =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+  }).format(new Date());
+
+function footerLink(page: Page) {
+  return page
+    .getByRole("contentinfo")
+    .getByRole("link", { name: "Fritz", exact: true });
+}
+
+async function expectFooterAboveBar(
+  page: Page,
+  bar: ReturnType<Page["locator"]>,
+) {
+  // Retry the scroll while the streamed page settles: a list that grows after
+  // the first scroll leaves the footer below the fold again.
+  await expect
+    .poll(async () => {
+      await page.evaluate(() =>
+        window.scrollTo(0, document.documentElement.scrollHeight),
+      );
+      const linkBox = await footerLink(page).boundingBox();
+      const barBox = await bar.boundingBox();
+      if (!linkBox || !barBox) {
+        return false;
+      }
+      const bottom = linkBox.y + linkBox.height;
+      const viewportHeight = page.viewportSize()?.height ?? 0;
+      return (
+        linkBox.y >= 0 &&
+        bottom <= barBox.y + 0.5 &&
+        bottom <= viewportHeight + 0.5
+      );
+    })
+    .toBe(true);
+}
+
+test("the footer follows every coach screen and stays above the phone's fixed bars", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(phone);
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Justaucorps ${token}`;
+  const model = await createModel(accounts, modelName);
+  const coach = await accounts.newUser({ role: "COACH" });
+  await signIn(page, coach);
+
+  const footer = page.getByRole("contentinfo");
+  const link = footer.getByRole("link", { name: "Fritz", exact: true });
+  const year = parisYear();
+
+  for (const { path, title } of [
+    { path: "/portal", title: "Accueil" },
+    // Filter the catalogue to this test's own model: other tests leave enough
+    // models for an extra page, and the list loads it as soon as the footer
+    // scrolls into view, moving the footer away again.
+    { path: `/portal/catalogue?q=${token}`, title: "Catalogue" },
+    { path: "/portal/basket", title: "Panier" },
+    { path: "/portal/reservations", title: "Mes réservations" },
+  ]) {
+    await page.goto(path);
+    await expect(heading(page, title)).toBeVisible();
+    await expect(footer).toBeVisible();
+    await expect(footer).toContainText(`© ${year} Etoile Gym · Fait avec`);
+    await expect(footer).toContainText("Fait avec amour par");
+    await expect(link).toHaveAttribute("href", "https://github.com/FritzDev/");
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await expectFooterAboveBar(page, mainNav(page));
+  }
+
+  // An empty basket has no fixed form: it keeps the normal phone clearance.
+  await page.goto("/portal/basket");
+  await expect(heading(page, "Panier")).toBeVisible();
+  const emptyClearance = await page.evaluate(() => {
+    const frame = document.querySelector(".portal-frame");
+    return frame ? Number.parseFloat(getComputedStyle(frame).paddingBottom) : 0;
+  });
+  expect(emptyClearance).toBeLessThan(200);
+
+  const linkBox = await link.boundingBox();
+  expect(linkBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+  // A focused screen has no tab bar; its fixed action bar still leaves the
+  // footer clear when scrolled to the end.
+  await page.goto(`/portal/catalogue/${model.id}`);
+  await expect(heading(page, modelName)).toBeVisible();
+  const actionBar = page
+    .locator("div.fixed")
+    .filter({ has: page.getByRole("button", { name: "Ajouter au panier" }) })
+    .filter({ visible: true });
+  await expect(actionBar).toBeVisible();
+  await expect(footer).toBeVisible();
+  await expectFooterAboveBar(page, actionBar);
+});
+
+test("the footer stays above the basket's fixed form and the return screen's fixed bar on a phone", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(phone);
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Justaucorps ${token}`;
+  const teamName = `Poussines — ${token}`;
+  const now = Date.now();
+  await accounts.client.bookingWindow.upsert({
+    where: { id: 1 },
+    update: {
+      opensAt: new Date(now - 86_400_000),
+      closesAt: new Date(now + 86_400_000),
+      closedAt: null,
+    },
+    create: {
+      id: 1,
+      opensAt: new Date(now - 86_400_000),
+      closesAt: new Date(now + 86_400_000),
+    },
+  });
+  const model = await createModel(accounts, modelName);
+  const variant = await accounts.client.variant.findFirstOrThrow({
+    where: { costumeModelId: model.id },
+  });
+  const coach = await accounts.newUser({ role: "COACH" });
+  const team = await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  const footer = page.getByRole("contentinfo");
+
+  await signIn(page, coach);
+  await page.goto(`/portal/catalogue/${model.id}`);
+  await expect(heading(page, modelName)).toBeVisible();
+  await addCostumeToBasket(page, "7 ans", 1);
+  await expect(
+    toast(page, "Ajouté au panier : 7 ans × 1.").last(),
+  ).toBeVisible();
+  await page.goto("/portal/basket");
+  await expect(heading(page, "Panier")).toBeVisible();
+  const teamRadio = page
+    .getByRole("main")
+    .getByRole("radio", { name: teamName, exact: true });
+  await teamRadio.locator("xpath=ancestor::label[1]").click();
+  await expect(teamRadio).toBeChecked();
+  const basketForm = page.locator("form.fixed").filter({ visible: true });
+  await expect(basketForm).toBeVisible();
+  await expect(footer).toBeVisible();
+  await expectFooterAboveBar(page, basketForm);
+
+  // Narrowest screen and a failed confirmation: the notice wraps and the form
+  // gains its error block, and the footer follows the taller fixed form.
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.route("**/portal/basket", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.continue(),
+  );
+  await page.getByRole("button", { name: "Confirmer la réservation" }).click();
+  await expect(basketForm.getByRole("alert")).toBeVisible();
+  await closeToasts(page);
+  await expectFooterAboveBar(page, basketForm);
+  await page.unroute("**/portal/basket");
+  await page.setViewportSize(phone);
+
+  const reservation = await accounts.client.reservation.create({
+    data: {
+      coachId: coach.id,
+      teamId: team.id,
+      teamName,
+      status: "CHECKED_OUT",
+      submissionId: randomUUID(),
+      confirmationResult: {},
+      checkedOutAt: new Date(),
+      checkedOutById: admin.id,
+      lines: { create: [{ variantId: variant.id, quantity: 2 }] },
+    },
+  });
+  await signOut(page);
+  await signIn(page, admin);
+  await page.goto(`/portal/manage/reservations/${reservation.id}`);
+  await expect(heading(page, teamName)).toBeVisible();
+  const returnBar = page
+    .locator("div.fixed")
+    .filter({
+      has: page.getByRole("button", { name: "Enregistrer le retour" }),
+    })
+    .filter({ visible: true });
+  await expect(returnBar).toBeVisible();
+  await expect(footer).toBeVisible();
+  await expectFooterAboveBar(page, returnBar);
+});
+
+test("the footer sits on the Gestion screens and clears the phone's tab bar", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(phone);
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openManage(page);
+
+  const footer = page.getByRole("contentinfo");
+  await expect(footer).toBeVisible();
+  await expect(footer).toContainText(`© ${parisYear()} Etoile Gym · Fait avec`);
+  await expectFooterAboveBar(page, mainNav(page));
+
+  await page.goto("/portal/manage/accounts");
+  await expect(heading(page, "Comptes")).toBeVisible();
+  // Wait for the streamed list so the document height is final before
+  // scrolling to its end.
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("listitem")
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await expect(footer).toBeVisible();
+  await expectFooterAboveBar(page, mainNav(page));
+});
+
+test("on a computer a short page keeps the footer at the bottom, clear of the Gestion side menu, and the link is reachable with a focus ring", async ({
+  page,
+  accounts,
+}) => {
+  await page.setViewportSize(computer);
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+
+  await page.goto("/portal/reservations");
+  await expect(heading(page, "Mes réservations")).toBeVisible();
+  const footer = page.getByRole("contentinfo");
+  const footerBox = await footer.boundingBox();
+  expect((footerBox?.y ?? 0) + (footerBox?.height ?? 0)).toBeGreaterThanOrEqual(
+    computer.height - 2,
+  );
+  await expect(footer).toContainText(`© ${parisYear()} Etoile Gym · Fait avec`);
+
+  const link = footerLink(page);
+  await link.focus();
+  await expect(link).toBeFocused();
+  const ring = await link.evaluate(
+    (element) => getComputedStyle(element).boxShadow,
+  );
+  expect(ring).not.toBe("none");
+  const linkBox = await link.boundingBox();
+  expect(linkBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+  // The Gestion side menu keeps its own column and the footer begins to its
+  // right, never under it.
+  await openManage(page);
+  const sidebar = page.locator("aside").filter({ visible: true });
+  const manageFooter = page.getByRole("contentinfo");
+  await expect(manageFooter).toBeVisible();
+  const sidebarBox = await sidebar.boundingBox();
+  const manageFooterBox = await manageFooter.boundingBox();
+  expect(sidebarBox).not.toBeNull();
+  expect(manageFooterBox).not.toBeNull();
+  expect((sidebarBox?.x ?? 0) + (sidebarBox?.width ?? 0)).toBeLessThanOrEqual(
+    manageFooterBox?.x ?? 0,
+  );
+
+  // On a wide screen the credit stays centred under the main content column.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const columns = await page.evaluate(() => {
+    const contentBox = (selector: string) => {
+      const element = document.querySelector(selector);
+      if (!element) {
+        return null;
+      }
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return {
+        left: rect.left + Number.parseFloat(style.paddingLeft),
+        right: rect.right - Number.parseFloat(style.paddingRight),
+      };
+    };
+    return {
+      main: contentBox(".portal-main"),
+      footer: contentBox(".portal-footer"),
+    };
+  });
+  expect(columns.main).not.toBeNull();
+  expect(columns.footer).not.toBeNull();
+  expect(
+    Math.abs((columns.footer?.left ?? 0) - (columns.main?.left ?? 0)),
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs((columns.footer?.right ?? 0) - (columns.main?.right ?? 0)),
+  ).toBeLessThanOrEqual(1);
 });

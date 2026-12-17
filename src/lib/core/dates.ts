@@ -44,6 +44,12 @@ type WallClock = {
   second: number;
 };
 
+// The calendar year in Paris at that instant, so a yearly notice turns over at
+// midnight in the club's time zone, not UTC.
+export function currentParisYear(date: Date = new Date()) {
+  return parisWallClock(date).year;
+}
+
 function parisWallClock(date: Date): WallClock {
   const parts: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
   for (const part of parisParts.formatToParts(date)) {

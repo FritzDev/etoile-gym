@@ -1,5 +1,6 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
+  currentParisYear,
   formatDate,
   formatDateTime,
   formatParisDateTimeInput,
@@ -12,6 +13,29 @@ describe("formatDate", () => {
     expect(formatDate(new Date("2026-01-10T23:30:00.000Z"))).toBe(
       "11 janvier 2026",
     );
+  });
+});
+
+describe("currentParisYear", () => {
+  test.each([
+    // 31 December in Paris, still before midnight.
+    ["2026-12-31T22:59:59Z", 2026],
+    // Midnight in Paris is 23:00 UTC in winter.
+    ["2026-12-31T23:00:00Z", 2027],
+    ["2027-01-01T00:00:00Z", 2027],
+    ["2026-01-01T00:00:00Z", 2026],
+  ])("reads %s as %i in Paris", (utc, expected) => {
+    expect(currentParisYear(new Date(utc))).toBe(expected);
+  });
+
+  test("reads the current instant when no date is given", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-31T23:30:00.000Z"));
+      expect(currentParisYear()).toBe(2027);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
