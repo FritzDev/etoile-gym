@@ -232,6 +232,15 @@ Run after the first deployment, and after changing the hosting setup. The result
 are in the pull request of T004.
 
 - **Sign-in** works at the production address.
+- **Health checks**: two public routes answer without signing in and carry no version, configuration
+  or personal data: `GET /api/health` answers `200` with a fixed body and never touches the database,
+  storage or session; `GET /api/health/database` runs one trivial query through the pooled connection
+  and answers `200` when it succeeds or `503` otherwise. `/api/health` can be pinged as often as
+  every 5 minutes (it never wakes the database); keep `/api/health/database` at once or twice a day.
+  Neon's free database sleeps after 5 idle minutes, and keeping it awake all month would exceed the
+  100 free compute hours; each database check wakes it, so the first route takes the frequent pings
+  and the second only proves the database is reachable. A `503` from `/api/health/database` means
+  the database did not answer: check Neon and `DATABASE_URL`.
 - **Region**: Settings → Functions shows `fra1`, and a function's log shows `fra1`.
 - **Migrations**: the build log shows `prisma migrate deploy` applying, or finding nothing to apply.
   To check that a failure stops the deployment: a migration that fails would be released to `main`,
