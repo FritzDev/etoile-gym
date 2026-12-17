@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Panier" };
 
 export default function BasketPage() {
   return (
-    <div className="grid gap-4" data-basket-page>
+    <div className="grid gap-4">
       <h1 className="font-heading text-[26px] font-bold tracking-tight text-primary lg:text-[28px]">
         Panier
       </h1>

@@ -144,10 +144,11 @@
 
 /* The basket's fixed confirmation form is taller than a bar: its summary,
    booking-window notice and button sit above the tab bar, and it can gain an
-   error block. The page reserves its room from the first paint, and the form
-   measures itself into --basket-form-clearance as its height changes. */
+   error block. While the form is present it marks the page and measures itself
+   into --basket-form-clearance as its height changes; the other basket states
+   keep the normal clearance. */
 @media (max-width: 1023px) {
-  .portal-frame:has([data-basket-page]) {
+  .portal-frame:has([data-basket-form]) {
     padding-bottom: calc(
       var(--basket-form-clearance, 17rem) +
       env(safe-area-inset-bottom)

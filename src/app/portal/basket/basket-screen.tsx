@@ -562,10 +562,9 @@ export function BasketScreen({
   const showForm = showHint && hasPicker && result === null;
   const hasSideBottom = showForm || showHint;
 
-  // Keep the footer's clearance above the fixed form's real height: the page's
-  // server shell reserves the default from the first paint, then the form
-  // reports its measured height here whenever its notice wraps or an error
-  // block appears.
+  // Keep the footer's clearance above the fixed form's real height while it is
+  // present; the form reports its height here whenever its notice wraps or an
+  // error block appears, and other basket states keep the normal clearance.
   useEffect(() => {
     const form = showForm ? formRef.current : null;
     const root = document.documentElement;
@@ -596,7 +595,10 @@ export function BasketScreen({
   // form share one side panel, split around the lines section, which stays in
   // the first column.
   return (
-    <div className="grid gap-4 pb-24 lg:pb-0">
+    <div
+      className="grid gap-4 pb-24 lg:pb-0"
+      data-basket-form={showForm ? "" : undefined}
+    >
       {noTeam ? (
         <Hint tone="warning" live title={basketNoTeamTitle}>
           {basketNoTeamMessage}

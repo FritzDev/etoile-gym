@@ -619,6 +619,15 @@ test("the footer follows every coach screen and stays above the phone's fixed ba
     await expectFooterAboveBar(page, mainNav(page));
   }
 
+  // An empty basket has no fixed form: it keeps the normal phone clearance.
+  await page.goto("/portal/basket");
+  await expect(heading(page, "Panier")).toBeVisible();
+  const emptyClearance = await page.evaluate(() => {
+    const frame = document.querySelector(".portal-frame");
+    return frame ? Number.parseFloat(getComputedStyle(frame).paddingBottom) : 0;
+  });
+  expect(emptyClearance).toBeLessThan(200);
+
   const linkBox = await link.boundingBox();
   expect(linkBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 
