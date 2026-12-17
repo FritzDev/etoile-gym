@@ -89,8 +89,11 @@ const identifierText = /^[\p{L}\p{N}_.:-]{1,120}$/u;
 const routeText = /^\/[A-Za-z0-9_.\-/[\]]{0,199}$/;
 
 // A script address, as a stack frame writes it: query string and fragment
-// removed before this is applied.
-const frameText = /^[\p{L}\p{N}_:./~@+-]{1,500}$/u;
+// removed before this is applied. Turbopack names its server chunks with
+// brackets (`.next/server/chunks/ssr/[root-of-the-server]__….js`,
+// `…_[id]_page_actions_….js`, `[turbopack]_runtime.js`), and V8 names an
+// unknown frame `<anonymous>`, so brackets and angle brackets are kept.
+const frameText = /^[\p{L}\p{N}_:./~@+[\]<>-]{1,500}$/u;
 
 // A function name, as a stack frame writes it. Source names only: no
 // character of an address, a token or a connection string.
@@ -122,6 +125,15 @@ export function holdsPrivateShape(text: string): boolean {
     credentialsUrlShape.test(text) ||
     connectionUrlShape.test(text)
   );
+}
+
+// A stack frame's file name is a path or a chunk address, never prose, and
+// pnpm writes package versions into it (`node_modules/.pnpm/next@16.5.2_…`,
+// which the email shape mistakes for an address): only the URL shapes are
+// checked there, after the query string and fragment are stripped. The
+// function name beside it, and every route, still get the email check.
+function holdsPrivateShapeInFrameFilename(text: string): boolean {
+  return credentialsUrlShape.test(text) || connectionUrlShape.test(text);
 }
 
 // A route, a transaction name or any kept text, minus what must not leave.
@@ -159,7 +171,7 @@ function cleanFrame(raw: RawFrame): CleanFrame | undefined {
       : undefined;
   if (
     filename !== undefined &&
-    (!frameText.test(filename) || holdsPrivateShape(filename))
+    (!frameText.test(filename) || holdsPrivateShapeInFrameFilename(filename))
   ) {
     return undefined;
   }
@@ -211,10 +223,26 @@ function routeFromRequest(request: unknown): string | undefined {
     return undefined;
   }
   try {
-    return cleanRoutePath(new URL(url).pathname);
+    const path = cleanRoutePath(new URL(url).pathname);
+    return path === undefined ? undefined : replaceRowIds(path);
   } catch {
     return undefined;
   }
+}
+
+// A browser page path carries the row that was open
+// (`/portal/manage/accounts/<id>`): the ids are the app's uuid v7 rows
+// (prisma/schema.prisma), and the route is reported with the pattern's
+// placeholder instead, so no report names the row (docs/DECISIONS.md,
+// 073).
+const rowIdSegment =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function replaceRowIds(path: string): string {
+  return path
+    .split("/")
+    .map((segment) => (rowIdSegment.test(segment) ? "[id]" : segment))
+    .join("/");
 }
 
 // The server's onRequestError tags the event with the route *pattern*
@@ -238,11 +266,12 @@ function routeFromTransaction(transaction: unknown): string | undefined {
     return undefined;
   }
   // The server names the transaction "GET /portal/catalogue/[id]": the method
-  // is dropped, the route pattern is kept.
+  // is dropped, the route pattern is kept. A browser names the page's path,
+  // whose row ids become the placeholder.
   const match = /^[A-Z]+ (\S+)$/.exec(transaction);
-  return match === null
-    ? cleanRoutePath(transaction)
-    : cleanRoutePath(match[1]);
+  const path =
+    match === null ? cleanRoutePath(transaction) : cleanRoutePath(match[1]);
+  return path === undefined ? undefined : replaceRowIds(path);
 }
 
 // Reduces a Sentry error event to what may be sent. Returns null to drop the
@@ -287,7 +316,11 @@ export function scrubErrorEvent(
   };
 }
 
-// The key repeated identical errors share: the kind, the route and the stack.
+// The key repeated identical errors share: the kind, the route pattern and
+// the stack. The browser's page path never enters it: the same bug on many
+// rows of one page is one fingerprint — one per-page cap — not one per row,
+// and a report's key never names the row that was open
+// (docs/DECISIONS.md, 073).
 export function errorReportFingerprint(event: ScrubbedErrorEvent): string {
   const frames = event.exception.values
     .flatMap((value) => value.stacktrace?.frames ?? [])
@@ -297,7 +330,7 @@ export function errorReportFingerprint(event: ScrubbedErrorEvent): string {
     )
     .join("|");
   return `${event.exception.values.map((value) => value.type).join(",")}|${
-    event.tags.route ?? event.tags.route_pattern ?? ""
+    event.tags.route_pattern ?? ""
   }|${frames}`.slice(0, 500);
 }
 
@@ -333,6 +366,36 @@ export function createDailyErrorReportCap(
     sent += 1;
     return sent <= max;
   };
+}
+
+// The browser integrations that are about errors, by name. The SDK's
+// defaults hold others: `Breadcrumbs` and `Console` (URLs and console
+// output), `BrowserSession` (a session envelope sent on every page load,
+// with no error, that `beforeSend` never sees), `BrowserTracing`,
+// `HttpContext`, `CultureContext`, `ConversationId`. A name not in this
+// union is a non-error integration, and the type refuses it.
+type ErrorClientIntegrationName =
+  | "GlobalHandlers"
+  | "LinkedErrors"
+  | "Dedupe"
+  | "BrowserApiErrors"
+  | "EventFilters"
+  | "FunctionToString"
+  // Rewrites stack frame file names; it collects nothing.
+  | "NextjsClientStackFrameNormalization";
+
+const errorClientIntegrationNames = [
+  "GlobalHandlers",
+  "LinkedErrors",
+  "Dedupe",
+  "BrowserApiErrors",
+  "EventFilters",
+  "FunctionToString",
+  "NextjsClientStackFrameNormalization",
+] as const satisfies readonly ErrorClientIntegrationName[];
+
+export function isErrorClientIntegration(name: string): boolean {
+  return (errorClientIntegrationNames as readonly string[]).includes(name);
 }
 
 // A server render error reaches the browser's error boundary with a digest and

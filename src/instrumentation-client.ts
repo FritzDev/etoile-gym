@@ -8,6 +8,7 @@ import { parseErrorReportEnv } from "@/lib/core/env";
 import {
   createErrorReportLimiter,
   errorReportFingerprint,
+  isErrorClientIntegration,
   isServerReportedBoundaryError,
   type RawErrorEvent,
   scrubErrorEvent,
@@ -60,18 +61,26 @@ if (dsn !== undefined) {
       frameContextLines: 0,
     } satisfies ExhaustiveDataCollection,
     tracesSampleRate: 0,
-    // Breadcrumbs would carry URLs and console output, and the SDK's default
-    // client integrations that are not about errors stay off with them.
+    // Errors only (docs/DECISIONS.md, 073): of the SDK's default client
+    // integrations, only the error ones are kept, by name
+    // (`isErrorClientIntegration`) — `BrowserSession` sends a session
+    // envelope on every page load, with no error, and `beforeSend` never
+    // sees it; `Breadcrumbs` and `Console` carry URLs and console output.
     integrations: (defaults) =>
-      defaults.filter((integration) => integration.name !== "Breadcrumbs"),
+      defaults.filter((integration) =>
+        isErrorClientIntegration(integration.name),
+      ),
+    // The SDK's own counts of dropped events are not errors either.
+    sendClientReports: false,
     beforeSend,
   });
 }
 
-// The error boundaries (src/app/error.tsx, src/app/global-error.tsx) call
-// this: React catches render errors, so the SDK's global handlers never see
-// them. A server render error arrives with a digest and without its message;
-// `onRequestError` has already reported it, and the boundary stays silent.
+// Every error boundary reports through `useReportBrowserError`
+// (src/components/use-error-report.ts): React catches render errors, so the
+// SDK's global handlers never see them. A server render error arrives with
+// a digest and without its message; `onRequestError` has already reported
+// it, and the boundary stays silent.
 export function reportBrowserError(error: unknown) {
   if (dsn !== undefined && !isServerReportedBoundaryError(error)) {
     Sentry.captureException(error);

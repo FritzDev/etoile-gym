@@ -6,6 +6,7 @@ import {
   createErrorReportLimiter,
   errorReportFingerprint,
   holdsPrivateShape,
+  isErrorClientIntegration,
   isServerReportedBoundaryError,
   type RawErrorEvent,
   scrubErrorEvent,
@@ -286,6 +287,81 @@ describe("scrubErrorEvent", () => {
     expect(scrubbed?.exception.values[0].stacktrace?.frames).toHaveLength(1);
   });
 
+  // The server's own frames, from this worktree's build: Turbopack names
+  // its chunks with brackets, pnpm writes package versions into paths
+  // (`next@16.5` is not an email address), and V8 names an unknown frame
+  // `<anonymous>`. None of them holds user data, so none drops the stack.
+  test("keeps a server stack of Turbopack chunks, a pnpm path and <anonymous>", () => {
+    const event = dirtyErrorEvent();
+    (
+      event.exception as { values: { stacktrace?: unknown }[] }
+    ).values[0].stacktrace = {
+      frames: [
+        {
+          filename:
+            "/vercel/path0/.next/server/chunks/ssr/[root-of-the-server]__049lth-04jh1z._.js",
+          function: "Object.callback",
+          lineno: 1,
+        },
+        {
+          filename:
+            "/vercel/path0/.next/server/chunks/ssr/1oeh_server_app_portal_manage_catalogue_[id]_page_actions_mjs_0p0a-j35lb-uv._.js",
+          function: "createServerReference",
+          lineno: 42,
+        },
+        {
+          filename:
+            "node_modules/.pnpm/next@16.5.2_react@19.3.1/node_modules/next/dist/server/base-server.js",
+          function: "renderToReadableStream",
+          lineno: 12,
+        },
+        {
+          filename: "<anonymous>",
+          function: "<anonymous>",
+          lineno: 3,
+        },
+      ],
+    };
+
+    const scrubbed = scrubErrorEvent(event);
+    expect(scrubbed?.exception.values[0].stacktrace?.frames).toHaveLength(4);
+    expect(sentText(scrubbed ?? {})).not.toContain("do-not-print");
+  });
+
+  test("still drops a frame whose file name is a connection URL", () => {
+    const event = dirtyErrorEvent();
+    (
+      event.exception as { values: { stacktrace?: unknown }[] }
+    ).values[0].stacktrace = {
+      frames: [
+        {
+          filename: `${fakeConnectionString}/query.js`,
+          function: "Object.callback",
+          lineno: 1,
+        },
+      ],
+    };
+
+    expect(scrubErrorEvent(event)?.exception.values[0]).toEqual({
+      type: "TypeError",
+    });
+  });
+
+  // The browser's page path names the row that was open; the report keeps
+  // the route pattern's placeholder instead (docs/DECISIONS.md, 073).
+  test("reports the browser's page path with the row id replaced", () => {
+    const event = dirtyErrorEvent();
+    delete (event as { contexts?: unknown }).contexts;
+    delete (event as { transaction?: unknown }).transaction;
+    (event as { request?: unknown }).request = {
+      url: "https://portal.example.com/portal/manage/accounts/0192a7c3-8f21-7abc-9def-0123456789ab",
+    };
+
+    expect(scrubErrorEvent(event)?.tags.route).toBe(
+      "/portal/manage/accounts/[id]",
+    );
+  });
+
   test("cleans a query string off a frame's file name", () => {
     const event = dirtyErrorEvent();
     (
@@ -335,6 +411,68 @@ describe("errorReportFingerprint", () => {
     expect(errorReportFingerprint(scrubbedOf(event))).not.toBe(
       errorReportFingerprint(scrubbedOf(other)),
     );
+  });
+
+  // The page path never enters the fingerprint: the same bug on many rows
+  // of one page is one fingerprint — one per-page cap — not one per row.
+  test("counts the same bug on many rows as one fingerprint", () => {
+    const onRow = (uuid: string) => {
+      const event = dirtyErrorEvent();
+      delete (event as { contexts?: unknown }).contexts;
+      delete (event as { transaction?: unknown }).transaction;
+      (event as { request?: unknown }).request = {
+        url: `https://portal.example.com/portal/manage/accounts/${uuid}`,
+      };
+      return scrubbedOf(event);
+    };
+
+    expect(
+      errorReportFingerprint(onRow("0192a7c3-8f21-7abc-9def-0123456789ab")),
+    ).toBe(
+      errorReportFingerprint(onRow("0192a7c3-8f21-7abc-9def-0123456789ac")),
+    );
+  });
+});
+
+describe("isErrorClientIntegration", () => {
+  // The defaults of @sentry/browser 11.27, plus the two @sentry/nextjs
+  // ones: only the integrations that are about errors may stay. The
+  // session envelope of release health (`BrowserSession`) leaves on every
+  // page load, with no error, and `beforeSend` never sees it
+  // (docs/DECISIONS.md, 073).
+  test("keeps only the error integrations of the SDK's browser defaults", () => {
+    const defaults = [
+      "EventFilters",
+      "FunctionToString",
+      "ConversationId",
+      "BrowserApiErrors",
+      "Breadcrumbs",
+      "Console",
+      "GlobalHandlers",
+      "LinkedErrors",
+      "Dedupe",
+      "HttpContext",
+      "CultureContext",
+      "BrowserSession",
+      "BrowserTracing",
+      "NextjsClientStackFrameNormalization",
+    ];
+
+    expect(defaults.filter(isErrorClientIntegration)).toEqual([
+      "EventFilters",
+      "FunctionToString",
+      "BrowserApiErrors",
+      "GlobalHandlers",
+      "LinkedErrors",
+      "Dedupe",
+      "NextjsClientStackFrameNormalization",
+    ]);
+  });
+
+  test("drops an integration it does not know", () => {
+    expect(isErrorClientIntegration("Breadcrumbs")).toBe(false);
+    expect(isErrorClientIntegration("BrowserSession")).toBe(false);
+    expect(isErrorClientIntegration("SomethingNew")).toBe(false);
   });
 });
 
