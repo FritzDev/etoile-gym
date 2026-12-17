@@ -2,7 +2,7 @@
 
 import { cn } from "cn";
 import { MinusIcon, PlusIcon } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Hint } from "@/components/hint";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -66,6 +66,33 @@ function cappedQuantityMessage(max: number, held: number) {
     : `Quantité ramenée à ${max} : il n’en reste que ${max}.`;
 }
 
+// The prompt when several sizes exist and none has been chosen yet.
+export const chooseSizeMessage = "Choisissez une taille.";
+
+// A costume with one size in stock is ready to add: preselect it so the coach
+// does not have to tap a size that is already the only choice.
+export function initialSelectedVariantId(
+  variants: readonly CatalogueVariant[],
+): string | null {
+  const only = variants.length === 1 ? variants[0] : undefined;
+  return only !== undefined && only.availableQty > 0 ? only.id : null;
+}
+
+// Several sizes can be chosen and none is chosen yet: a tap on a quantity or
+// add control explains that a size is missing instead of staying silently
+// disabled. Sold out sizes cannot be chosen, so an all-sold-out costume has
+// nothing to ask for and keeps its controls disabled.
+export function needsSizeChoice(
+  variants: readonly CatalogueVariant[],
+  selectedId: string | null,
+) {
+  return (
+    variants.length > 1 &&
+    variants.some(({ availableQty }) => availableQty > 0) &&
+    selectedId === null
+  );
+}
+
 // Reading window.localStorage itself can throw when storage is blocked.
 function phoneStorage(): Storage | null {
   try {
@@ -88,10 +115,14 @@ export function CostumeOrder({
   variants: CatalogueVariant[];
 }) {
   const hydrated = useHydrated();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    initialSelectedVariantId(variants),
+  );
   // The field keeps what is typed, as text: clearing it must stay empty while
   // the coach types the next digit, so no clamp can turn « 5 » into « 15 ».
   const [quantity, setQuantity] = useState("1");
+  const [sizePromptRequested, setSizePromptRequested] = useState(false);
+  const sizesSection = useRef<HTMLElement>(null);
   // The phone's basket, so the cap counts what it already holds for the size.
   // It is not known while the server renders, and is read once the browser can
   // store it (docs/DECISIONS.md, 005).
@@ -129,10 +160,42 @@ export function CostumeOrder({
   const quantityNumber = validQuantity(quantity, maxQuantity);
   const typedNumber = typedQuantity(quantity);
   const selectedSoldOut = selected !== null && selected.availableQty === 0;
+  const askForSize = needsSizeChoice(variants, selected?.id ?? null);
+  const showSizePrompt = askForSize && sizePromptRequested;
   // Typed above the cap: the field still says what was typed, and the screen
   // explains the cap instead of asking for a quantity.
   const overCap =
     typedNumber !== null && maxQuantity >= 1 && typedNumber > maxQuantity;
+
+  function promptForSize() {
+    setSizePromptRequested(true);
+    // One id: repeated taps replace the message instead of stacking identical
+    // alerts on top of the inline prompt.
+    toast.add({
+      id: "costume-size-required",
+      title: chooseSizeMessage,
+      type: "error",
+    });
+    const section = sizesSection.current;
+    if (!section || typeof window === "undefined") {
+      return;
+    }
+    // Only a phone scrolls: the size buttons can sit above the quantity and
+    // add controls once the coach has scrolled down.
+    if (window.matchMedia("(min-width: 1024px)").matches) {
+      return;
+    }
+    const box = section.getBoundingClientRect();
+    if (box.top >= 0 && box.bottom <= window.innerHeight) {
+      return;
+    }
+    section.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+      block: "center",
+    });
+  }
 
   function choose(variant: CatalogueVariant) {
     if (variant.availableQty === 0) {
@@ -140,11 +203,35 @@ export function CostumeOrder({
     }
     setSelectedId(variant.id);
     setQuantity("1");
+    setSizePromptRequested(false);
+  }
+
+  function removeOne() {
+    if (!selected) {
+      if (askForSize) {
+        promptForSize();
+      }
+      return;
+    }
+    setQuantity(String(Math.max(1, (quantityNumber ?? 1) - 1)));
+  }
+
+  function addOne() {
+    if (!selected) {
+      if (askForSize) {
+        promptForSize();
+      }
+      return;
+    }
+    setQuantity(String(Math.min(maxQuantity, (quantityNumber ?? 0) + 1)));
   }
 
   function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selected) {
+      if (askForSize) {
+        promptForSize();
+      }
       return;
     }
     if (typedNumber === null) {
@@ -219,7 +306,11 @@ export function CostumeOrder({
 
   return (
     <form onSubmit={add} method="post" noValidate className="grid gap-5">
-      <section aria-labelledby="costume-sizes" className="grid gap-2.5">
+      <section
+        ref={sizesSection}
+        aria-labelledby="costume-sizes"
+        className="grid gap-2.5"
+      >
         <div className="flex items-baseline justify-between gap-3">
           <h2
             id="costume-sizes"
@@ -246,6 +337,12 @@ export function CostumeOrder({
                   disabled={!hydrated || soldOut}
                   aria-pressed={current}
                   aria-label={`Taille ${variant.label}`}
+                  aria-invalid={showSizePrompt && !soldOut ? true : undefined}
+                  aria-describedby={
+                    showSizePrompt && !soldOut
+                      ? "costume-sizes-error"
+                      : undefined
+                  }
                   data-sold-out={soldOut ? "true" : undefined}
                   className={cn(
                     "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 text-primary outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -254,6 +351,9 @@ export function CostumeOrder({
                       : "border-border bg-background hover:bg-muted",
                     soldOut &&
                       "cursor-not-allowed border-dashed border-input bg-muted text-muted-foreground hover:bg-muted",
+                    showSizePrompt &&
+                      !soldOut &&
+                      "border-destructive ring-2 ring-destructive",
                   )}
                 >
                   <span className="text-[15px] font-semibold">
@@ -273,6 +373,15 @@ export function CostumeOrder({
             })}
           </div>
         )}
+        {showSizePrompt ? (
+          <p
+            id="costume-sizes-error"
+            role="alert"
+            className="text-sm text-destructive"
+          >
+            {chooseSizeMessage}
+          </p>
+        ) : null}
         {selected ? (
           <p className="text-xs text-muted-foreground" aria-live="polite">
             <StatusBadge
@@ -302,14 +411,11 @@ export function CostumeOrder({
           <button
             type="button"
             aria-label="Retirer un"
-            onClick={() =>
-              setQuantity(String(Math.max(1, (quantityNumber ?? 1) - 1)))
-            }
+            onClick={removeOne}
             disabled={
               !hydrated ||
-              !selected ||
-              quantityNumber === null ||
-              quantityNumber <= 1
+              (!askForSize &&
+                (!selected || quantityNumber === null || quantityNumber <= 1))
             }
             className="flex size-11 items-center justify-center rounded-lg bg-muted text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-40"
           >
@@ -347,17 +453,14 @@ export function CostumeOrder({
           <button
             type="button"
             aria-label="Ajouter un"
-            onClick={() =>
-              setQuantity(
-                String(Math.min(maxQuantity, (quantityNumber ?? 0) + 1)),
-              )
-            }
+            onClick={addOne}
             disabled={
               !hydrated ||
-              !selected ||
-              maxQuantity < 1 ||
-              quantityNumber === null ||
-              quantityNumber >= maxQuantity
+              (!askForSize &&
+                (!selected ||
+                  maxQuantity < 1 ||
+                  quantityNumber === null ||
+                  quantityNumber >= maxQuantity))
             }
             className="flex size-11 items-center justify-center rounded-lg bg-muted text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-40"
           >
@@ -367,7 +470,9 @@ export function CostumeOrder({
         <Button
           type="submit"
           disabled={
-            !hydrated || !selected || maxQuantity < 1 || typedNumber === null
+            !hydrated ||
+            (!askForSize &&
+              (!selected || maxQuantity < 1 || typedNumber === null))
           }
           className="hidden h-[54px] flex-1 text-[15px] font-semibold lg:inline-flex"
         >
@@ -388,7 +493,9 @@ export function CostumeOrder({
             </span>
             <span className="truncate text-sm font-semibold">
               {selectedLabel === null
-                ? "Choisissez une taille"
+                ? askForSize
+                  ? "Choisissez une taille"
+                  : "Épuisé"
                 : selectedSoldOut
                   ? "Taille épuisée"
                   : maxQuantity === 0
@@ -403,7 +510,9 @@ export function CostumeOrder({
           <Button
             type="submit"
             disabled={
-              !hydrated || !selected || maxQuantity < 1 || typedNumber === null
+              !hydrated ||
+              (!askForSize &&
+                (!selected || maxQuantity < 1 || typedNumber === null))
             }
             className="h-13 min-w-40 flex-1 text-[15px] font-semibold"
           >
