@@ -143,10 +143,15 @@
 }
 
 /* The basket's fixed confirmation form is taller than a bar: its summary,
-   booking-window notice and button sit above the tab bar. */
+   booking-window notice and button sit above the tab bar, and it can gain an
+   error block. The page reserves its room from the first paint, and the form
+   measures itself into --basket-form-clearance as its height changes. */
 @media (max-width: 1023px) {
-  .portal-frame:has(form.fixed) {
-    padding-bottom: calc(16rem + env(safe-area-inset-bottom));
+  .portal-frame:has([data-basket-page]) {
+    padding-bottom: calc(
+      var(--basket-form-clearance, 17rem) +
+      env(safe-area-inset-bottom)
+    );
   }
 }
 

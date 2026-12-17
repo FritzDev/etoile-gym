@@ -127,6 +127,9 @@ export function BasketScreen({
   // The result replaces the form: focus has to go somewhere on that swap
   // instead of the document.
   const resultHeading = useRef<HTMLHeadingElement>(null);
+  // The fixed confirmation form, so its real height clears the footer even when
+  // its notice wraps or an error block appears.
+  const formRef = useRef<HTMLFormElement>(null);
 
   // The heading only exists once the result is rendered: focus it there.
   useEffect(() => {
@@ -559,6 +562,32 @@ export function BasketScreen({
   const showForm = showHint && hasPicker && result === null;
   const hasSideBottom = showForm || showHint;
 
+  // Keep the footer's clearance above the fixed form's real height: the page's
+  // server shell reserves the default from the first paint, then the form
+  // reports its measured height here whenever its notice wraps or an error
+  // block appears.
+  useEffect(() => {
+    const form = showForm ? formRef.current : null;
+    const root = document.documentElement;
+    if (!form) {
+      root.style.removeProperty("--basket-form-clearance");
+      return;
+    }
+    const measure = () => {
+      root.style.setProperty(
+        "--basket-form-clearance",
+        `max(17rem, calc(${form.getBoundingClientRect().height}px + 4.5rem))`,
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(form);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--basket-form-clearance");
+    };
+  }, [showForm]);
+
   // On a phone the lines come before the form in the DOM, so the tab order is
   // the order of what is confirmed; the form is fixed at the bottom anyway.
   // The no-stock hint is moved above the lines with order-* inside the
@@ -654,6 +683,7 @@ export function BasketScreen({
           >
             {showForm ? (
               <form
+                ref={formRef}
                 method="post"
                 noValidate
                 onSubmit={submit}

@@ -685,6 +685,19 @@ test("the footer stays above the basket's fixed form and the return screen's fix
   await expect(footer).toBeVisible();
   await expectFooterAboveBar(page, basketForm);
 
+  // Narrowest screen and a failed confirmation: the notice wraps and the form
+  // gains its error block, and the footer follows the taller fixed form.
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.route("**/portal/basket", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.continue(),
+  );
+  await page.getByRole("button", { name: "Confirmer la réservation" }).click();
+  await expect(basketForm.getByRole("alert")).toBeVisible();
+  await closeToasts(page);
+  await expectFooterAboveBar(page, basketForm);
+  await page.unroute("**/portal/basket");
+  await page.setViewportSize(phone);
+
   const reservation = await accounts.client.reservation.create({
     data: {
       coachId: coach.id,
