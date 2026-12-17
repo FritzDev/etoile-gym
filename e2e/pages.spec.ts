@@ -144,6 +144,30 @@ test("the portal's not-found leads home and to the catalogue", async ({
   await expectNoSidewaysScroll(page);
 });
 
+// The e2e build is made without a Sentry DSN, so the app it serves reports
+// nothing anywhere (docs/DECISIONS.md, 073). This also guards the response
+// headers: no Content Security Policy is set today, and one that appears must
+// allow the report requests.
+test("no error report leaves the served app", async ({ page, accounts }) => {
+  const requests: string[] = [];
+  page.on("request", (request) => requests.push(request.url()));
+
+  const response = await page.goto("/");
+  const policy = response?.headers()["content-security-policy"];
+  expect(
+    policy === undefined || policy.includes("sentry.io"),
+    `content-security-policy: ${policy ?? "none"}`,
+  ).toBe(true);
+
+  await signIn(page, await accounts.newUser());
+  await page.goto("/portal/catalogue/pas-un-identifiant");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Page introuvable" }),
+  ).toBeVisible();
+
+  expect(requests.filter((url) => url.includes("sentry"))).toEqual([]);
+});
+
 // Without this, the browser would send the form itself, with the password in the
 // address of a GET request.
 test.describe("before the page's scripts run", () => {

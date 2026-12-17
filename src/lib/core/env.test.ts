@@ -4,6 +4,7 @@ import {
   parseDatabaseEnv,
   parseE2eEnv,
   parseEnv,
+  parseErrorReportEnv,
   parseStorageEnv,
   parseTestEnv,
   parseTestStorageEnv,
@@ -258,6 +259,50 @@ describe("parseEnv", () => {
       parseEnv({ ...valid, BETTER_AUTH_SECRET: "do-not-print" }),
     );
 
+    expect(message).not.toContain("do-not-print");
+  });
+});
+
+describe("parseErrorReportEnv", () => {
+  const dsn =
+    "https://0123456789abcdef0123456789abcdef@o000000.ingest.sentry.io/0000000";
+
+  // Absent, the app sends nothing anywhere (docs/DECISIONS.md, 073): that is
+  // the state of development, tests, CI and the e2e build.
+  test("is absent without the variable", () => {
+    expect(parseErrorReportEnv({})).toEqual({ dsn: undefined });
+  });
+
+  test("treats an empty value as absent", () => {
+    expect(parseErrorReportEnv({ NEXT_PUBLIC_SENTRY_DSN: "" })).toEqual({
+      dsn: undefined,
+    });
+  });
+
+  test("reads a DSN", () => {
+    expect(parseErrorReportEnv({ NEXT_PUBLIC_SENTRY_DSN: dsn })).toEqual({
+      dsn,
+    });
+  });
+
+  test.each([
+    "not a url",
+    "https://00000000000000000000000000000000@o000000.ingest.eu.sentry.io",
+    "http://00000000000000000000000000000000@o000000.ingest.eu.sentry.io/0",
+  ])("refuses %j", (value) => {
+    expect(() =>
+      parseErrorReportEnv({ NEXT_PUBLIC_SENTRY_DSN: value }),
+    ).toThrow("NEXT_PUBLIC_SENTRY_DSN: must be an https:// Sentry DSN");
+  });
+
+  test("never puts the DSN in the error message", () => {
+    const message = errorMessage(() =>
+      parseErrorReportEnv({
+        NEXT_PUBLIC_SENTRY_DSN: "https://do-not-print@example.invalid",
+      }),
+    );
+
+    expect(message).toContain("NEXT_PUBLIC_SENTRY_DSN:");
     expect(message).not.toContain("do-not-print");
   });
 });
