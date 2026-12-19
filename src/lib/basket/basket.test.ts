@@ -235,7 +235,7 @@ describe("a basket stored before the article rename", () => {
     expect(parsed.submissionId).toBe(submission);
   });
 
-  test("is written back under the new key only", () => {
+  test("is written with both keys, so the previous build can read it", () => {
     const store = new Map<string, string>();
     const storage = {
       getItem: (key: string) => store.get(key) ?? null,
@@ -248,9 +248,19 @@ describe("a basket stored before the article rename", () => {
 
     writeBasket(storage, "user-1", readBasket(storage, "user-1"));
 
-    const written = store.get(basketStorageKey("user-1")) ?? "";
-    expect(written).toContain("articleModelName");
-    expect(written).not.toContain("costumeModelName");
+    const written = JSON.parse(store.get(basketStorageKey("user-1")) ?? "{}");
+    expect(written.lines).toEqual([
+      {
+        variantId: first,
+        articleModelName: "Tutus d’été",
+        costumeModelName: "Tutus d’été",
+        label: "7 ans",
+        quantity: 2,
+      },
+    ]);
+    expect(parseBasket(written)).toEqual(
+      parseBasket(stored({ costumeModelName: "Tutus d’été" })),
+    );
   });
 
   test("keeps the new key when both are present", () => {

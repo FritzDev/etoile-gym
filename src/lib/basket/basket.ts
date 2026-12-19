@@ -84,7 +84,9 @@ export function parseBasket(value: unknown): Basket {
 
 // A basket stored before the costume models became article models holds the
 // name of each line under its old key. The key stays readable so that basket is
-// not lost; it is written back under the new one (docs/DECISIONS.md, 077).
+// not lost, and it is written next to the new one on every save, so the
+// previous build, which may still be served after a rollback or in an open
+// tab, can read what this one stores (docs/DECISIONS.md, 077).
 const legacyArticleModelNameKey = "costumeModelName";
 
 function renameLegacyLineKey(item: unknown): unknown {
@@ -304,13 +306,25 @@ export function readBasket(storage: BasketStorage, userId: string): Basket {
   }
 }
 
+// What is stored: each line also carries its name under the legacy key, for the
+// build that may still run beside this one (docs/DECISIONS.md, 077).
+export function serialiseBasket(basket: Basket): string {
+  return JSON.stringify({
+    ...basket,
+    lines: basket.lines.map((line) => ({
+      ...line,
+      [legacyArticleModelNameKey]: line.articleModelName,
+    })),
+  });
+}
+
 export function writeBasket(
   storage: BasketStorage,
   userId: string,
   basket: Basket,
 ) {
   try {
-    storage.setItem(basketStorageKey(userId), JSON.stringify(basket));
+    storage.setItem(basketStorageKey(userId), serialiseBasket(basket));
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event(BASKET_CHANGED_EVENT));
     }

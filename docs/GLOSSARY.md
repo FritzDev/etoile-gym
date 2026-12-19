@@ -13,13 +13,13 @@ The code says `article`; the database still says `costume` until a later task re
 
 | Code (English) | Table / type | UI (French) | Meaning |
 | --- | --- | --- | --- |
-| article model | `ArticleModel` (table `CostumeModel` until the database is renamed) | Article, modèle | One kind of article, for example a costume or an accessory, with a name, a category and a photo, for example red tutus |
-| category | `ArticleCategory`, `ArticleModel.categoryId` | Catégorie | The list a article model belongs to, kept by admins: a French name, a symbol (one emoji), an order, deactivated rather than deleted. Every model has exactly one (`docs/DECISIONS.md` → 067) |
+| article model | `ArticleModel` (table `CostumeModel` until the database is renamed) | Article, modèle | One kind of article (a costume, an accessory…), with a name, a category and a photo, for example red tutus |
+| category | `ArticleCategory`, `ArticleModel.categoryId` | Catégorie | The list an article model belongs to, kept by admins: a French name, a symbol (one emoji), an order, deactivated rather than deleted. Every model has exactly one (`docs/DECISIONS.md` → 067) |
 | legacy category | `ArticleModel.legacyCategory`, `Category` | — (never shown) | The enum column of the release before the categories table. A database trigger keeps the previous release's writes flowing into the key; a later release drops both |
 | variant | `Variant` | Taille | What stock is counted on: a size value. A model has 1..n variants |
 | a variant's article model | `Variant.articleModel`, `articleModelId` | Article | Not `model`, which Prisma uses for something else |
 | variant label | — (derived by `variantLabel()`) | Taille | The French label shown for a variant, for example « 7 ans » or « TU enfant ». Never stored |
-| colour | `Colour`, `ArticleModelColour.colourId` | Couleur | A colour of a article model, from the list admins keep. French name, swatch, order, deactivated rather than deleted. Zero, one or several |
+| colour | `Colour`, `ArticleModelColour.colourId` | Couleur | A colour of an article model, from the list admins keep. French name, swatch, order, deactivated rather than deleted. Zero, one or several |
 | size type | `Variant.sizeType`, `SizeType` | Type de taille | `AGE` (Âge), `LETTER` (Lettre), `NUMBER` (Numéro), `ONE_SIZE` (Taille unique, TU), `CUSTOM` (Sur mesure), `NONE` (Sans taille) |
 | size value | `Variant.sizeValue` | Taille | The chosen value of the fixed list of its type, in English (`7`, `XL`, `34`, `ADULT`, `CHILD`, `CUSTOM`, `NONE`), or an age range (`10-12`). Required. Unique per model |
 | one size adult/child | `Variant.sizeValue` (`ADULT`, `CHILD`) | TU adulte, TU enfant | The only two one-size values; no other one-size spelling |
@@ -47,7 +47,7 @@ The code says `article`; the database still says `costume` until a later task re
 ### Colours
 
 A **colour** is a row of `Colour`, kept by admins (`docs/DECISIONS.md` → 036): a French name, a
-`#rrggbb` swatch, a sort order and a deactivation date. A article model has zero, one or several
+`#rrggbb` swatch, a sort order and a deactivation date. An article model has zero, one or several
 colours, whatever its sizes, through `ArticleModelColour` (`docs/DECISIONS.md` → 045). The name is
 data and can be renamed; the screens always show it next to the swatch. A deactivated colour stays
 on the models that have it and is never offered for a new one. The migration starts the list with
@@ -57,7 +57,7 @@ Beige, Marron, Rouge, Rose, Orange, Jaune, Vert, Kaki, Bleu, Bleu marine, Violet
 ### Categories
 
 A **category** is a row of `ArticleCategory`, kept by admins (`docs/DECISIONS.md` → 067): a French
-name, a symbol (one emoji), a sort order and a deactivation date. A article model has exactly one,
+name, a symbol (one emoji), a sort order and a deactivation date. An article model has exactly one,
 by foreign key. The name and the symbol are data and can be renamed; every screen that names a
 category shows its current symbol and name. A deactivated category stays on the models that have
 it and is never offered for a new one. The migration starts the list with the three values the
