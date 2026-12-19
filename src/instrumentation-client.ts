@@ -28,7 +28,13 @@ const allowsFingerprint = createErrorReportLimiter(3);
 // The kind of error and the route only (docs/DECISIONS.md, 073): no message,
 // no request, no user, no breadcrumbs, and nothing the scrubber cannot clean.
 function beforeSend(event: ErrorEvent): ErrorEvent | null {
-  const scrubbed = scrubErrorEvent(event as unknown as RawErrorEvent);
+  // The page's address comes from here, because the integration that adds it
+  // (`HttpContext`) is removed: it also adds headers. The scrubber keeps the
+  // route only: no query string, no fragment, no row id, no unknown segment.
+  const scrubbed = scrubErrorEvent({
+    ...(event as unknown as RawErrorEvent),
+    request: { url: window.location.href },
+  });
   if (scrubbed === null) {
     return null;
   }
