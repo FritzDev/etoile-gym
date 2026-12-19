@@ -24,11 +24,11 @@ import { runAction } from "../run-action";
 // Adding, replacing and removing a model's photo from a phone. The upload
 // screen says that no photo may show a person (acceptance criterion of T007).
 export function ModelPhotoForm({
-  costumeModelId,
+  articleModelId,
   photoKey,
   name,
 }: {
-  costumeModelId: string;
+  articleModelId: string;
   photoKey: string | null;
   name: string;
 }) {
@@ -84,7 +84,7 @@ export function ModelPhotoForm({
     }
 
     const body = new FormData();
-    body.set("costumeModelId", costumeModelId);
+    body.set("articleModelId", articleModelId);
     body.set("photo", compressed.file, compressed.file.name);
 
     await runAction(
@@ -116,7 +116,7 @@ export function ModelPhotoForm({
     setRemoving(true);
     setError(undefined);
     await runAction(
-      () => deleteModelPhoto({ costumeModelId }),
+      () => deleteModelPhoto({ articleModelId }),
       (result) => {
         setRemoving(false);
         setConfirmOpen(false);

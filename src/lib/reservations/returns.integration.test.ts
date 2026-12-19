@@ -13,7 +13,7 @@ import {
 import {
   createReservation,
   createVariant,
-} from "../../../tests/support/costume-records";
+} from "../../../tests/support/article-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 import { readWholeList } from "../../../tests/support/whole-list";
 import { parseLossFilters, readLossesPages, recordReturn } from "./returns";
@@ -563,12 +563,12 @@ describe("the losses list pages", () => {
       "Abeille dorée",
       "Mésange bleue",
     ]) {
-      const model = await db.costumeModel.create({
+      const model = await db.articleModel.create({
         data: { name, categoryId: startingCategoryIds.TOP },
       });
       variants.push(
         await createVariant(db, {
-          costumeModelId: model.id,
+          articleModelId: model.id,
           sizeValue: "7",
           totalQty: 3,
           availableQty: 3,
@@ -611,7 +611,7 @@ describe("the losses list pages", () => {
     // The model order the screen shows, not the line ids' order.
     expect(
       [...first.items, ...second.items].map(
-        ({ costumeModelName }) => costumeModelName,
+        ({ articleModelName }) => articleModelName,
       ),
     ).toEqual(["Abeille dorée", "Mésange bleue", "Zèbre à paillettes"]);
   }, 60_000);

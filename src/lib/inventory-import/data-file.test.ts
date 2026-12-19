@@ -35,7 +35,7 @@ describe("validateDataFile", () => {
     );
   });
 
-  test("names the costume of every problem", () => {
+  test("names the article of every problem", () => {
     expect(
       errors(
         model({ variants: [{ size: null, quantity: null }] }),
@@ -55,7 +55,7 @@ describe("validateDataFile", () => {
     ]);
   });
 
-  test("asks for a size, unless the costume is left out", () => {
+  test("asks for a size, unless the article is left out", () => {
     expect(errors(model({ variants: [] }))).toHaveLength(1);
     expect(errors(model({ variants: [], skip: "Perdu" }))).toEqual([]);
   });

@@ -32,7 +32,7 @@ async function Category({
   await requireAccess("ADMIN");
   const id = categoryIdSchema.safeParse((await params).id);
   const category = id.success
-    ? await db.costumeCategory.findUnique({
+    ? await db.articleCategory.findUnique({
         where: { id: id.data },
         select: {
           id: true,

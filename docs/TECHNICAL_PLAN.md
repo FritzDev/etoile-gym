@@ -8,28 +8,28 @@ in one Next.js app:
 1. A **committee portal**: private tools for the people who run the club. **This is built first.**
 2. A **public showroom**: a presentation site for the club. **Later.**
 
-The first portal app is **gala costume inventory and reservation**.
+The first portal app is **gala article inventory and reservation**.
 
-- **In scope now**: sign-in and coach management, costume catalogue, reservations, booking window,
+- **In scope now**: sign-in and coach management, article catalogue, reservations, booking window,
   loan tracking, backups.
 - **Out of scope now**: the public showroom, other portal apps, email sending, payments, offline
   mode, live push updates of stock.
 
-## Gala costume app
+## Gala article app
 
 ### The problem
 
-Over the years the club has collected about 60 costume models (bottoms, tops, dresses and
+Over the years the club has collected about 60 article models (bottoms, tops, dresses and
 jumpsuits). Each model comes in several sizes and quantities, for example red tutus, one size
 (4–5 years), 29 items. The inventory lives in static PDFs, one page per model with a photo. Before
-the end-of-year gala, about 30 coaches try to reserve costumes for their teams at the same time.
+the end-of-year gala, about 30 coaches try to reserve articles for their teams at the same time.
 The rule is first come, first served, but nothing prevents double booking, and nobody tracks what
 was handed out or what came back.
 
 ### Users
 
 - About 30 **coaches**, mostly on phones, not technical.
-- 1 or 2 **admins** (costume managers). An admin may also coach, so can be linked to teams and book like a coach (decision 049).
+- 1 or 2 **admins** (article managers). An admin may also coach, so can be linked to teams and book like a coach (decision 049).
 - Use is seasonal: heavy for a few weeks around the gala, almost idle the rest of the year.
 
 ### Features
@@ -57,8 +57,8 @@ is unique per model. The forms pick the type, then a value of that type's list; 
 resets the value. A new variant's default order is the value's position in the list, and an admin
 can still change it.
 
-A **colour** belongs to the costume model, whatever its sizes (`docs/DECISIONS.md` → 045): a model
-has zero, one or several, through `CostumeModelColour`. Colours are rows of a list admins keep
+A **colour** belongs to the article model, whatever its sizes (`docs/DECISIONS.md` → 045): a model
+has zero, one or several, through `ArticleModelColour`. Colours are rows of a list admins keep
 (`docs/DECISIONS.md` → 036): a French name, a `#rrggbb` swatch, a sort order and a deactivation
 date; a colour is never deleted while a model has it. The model forms and the filter read the
 active colours from the database, in their sort order; a deactivated colour stays on the models
@@ -141,15 +141,19 @@ Names are indicative; the authentication tables follow Better Auth.
 | --- | --- |
 | `User` | name, email (unique), role (`ADMIN`, `COACH`), deactivation date, teams (coaches and admins) |
 | `Team` | name (unique ignoring case and accents), deactivation date; many-to-many with accounts |
-| `Colour` | French name (unique ignoring case and accents, at most 50 characters), `#rrggbb` swatch, sort order, deactivation date; never deleted while a costume model has it |
-| `CostumeCategory` | French name (unique ignoring case and accents, at most 50 characters), symbol (one emoji), sort order, deactivation date; never deleted while a costume model has it (`docs/DECISIONS.md` → 067) |
+| `Colour` | French name (unique ignoring case and accents, at most 50 characters), `#rrggbb` swatch, sort order, deactivation date; never deleted while an article model has it |
+| `ArticleCategory` | French name (unique ignoring case and accents, at most 50 characters), symbol (one emoji), sort order, deactivation date; never deleted while an article model has it (`docs/DECISIONS.md` → 067) |
 | `ActivationToken` | user, token hash, expiry, date used |
-| `CostumeModel` | name, category (required foreign key to `CostumeCategory`), photo key, archive date, colours (rows of `Colour`); the legacy `category` enum column stays until a later release drops it |
+| `ArticleModel` | name, category (required foreign key to `ArticleCategory`), photo key, archive date, colours (rows of `Colour`); the legacy `category` enum column stays until a later release drops it |
 | `Variant` | model, `sizeValue` (fixed list of its type, required, unique per model), `sizeType`, `sortOrder`, `totalQty`, `availableQty`, archive date |
-| `CostumeModelColour` | model, colour (foreign key, deletes restricted); at most once per model |
+| `ArticleModelColour` | model, colour (foreign key, deletes restricted); at most once per model |
 | `BookingWindow` | single row: `opensAt`, `closesAt`, `closedAt` (closed by an admin) |
 | `Reservation` | coach, team (foreign key), team name at booking time (snapshot), status, submission id (unique per coach), confirmation result, status dates, admins who checked out and recorded the return |
 | `ReservationLine` | reservation, variant, quantity, returned quantity, removal date |
+
+The code names `ArticleCategory`, `ArticleModel` and `ArticleModelColour`; their tables are still
+`CostumeCategory`, `CostumeModel` and `CostumeModelColour` until a later task renames the database
+(decision 077).
 
 The database enforces the stock, quantity, status, booking window and uniqueness rules. No record
 with history is removed by a cascade: only a variant's sign-in data and a model's colour links go
@@ -198,7 +202,7 @@ reserved or checked out.
 11. **Change a reserved line's quantity** (docs/DECISIONS.md → 062): one transaction that locks the
     reservation first, then a relative update. Lowering puts the difference back, whatever the booking
     window says. Raising books the difference under the same checks a confirmation makes: booking
-    open, the team still the coach's and active, the costume not archived, within the stock — each
+    open, the team still the coach's and active, the article not archived, within the stock — each
     check inside the transaction, each refusal naming the one that failed. The minimum is 1;
     removing the line is the separate action for 0.
 

@@ -1,6 +1,6 @@
-// What `pnpm db:seed` inserts: the 15 costumes of the UX mock
+// What `pnpm db:seed` inserts: the 15 articles of the UX mock
 // (docs/design/costumes/), three invented coaches and the teams they book for.
-// seed-data.test.ts compares the costumes with the mock. Nothing here is
+// seed-data.test.ts compares the articles with the mock. Nothing here is
 // imported from docs/.
 // Also loaded by scripts run with Node: relative imports, with their extension.
 import type { SizeType } from "../../generated/prisma/enums.ts";
@@ -15,17 +15,17 @@ import type { StartingColourKey } from "../catalogue/colors.ts";
 const seedId = (group: "8001" | "8002" | "8003" | "8004", number: number) =>
   `5eed0000-0000-7000-${group}-${String(number).padStart(12, "0")}`;
 
-// The colours of a costume model, named by the key of the 17 starting colours.
+// The colours of an article model, named by the key of the 17 starting colours.
 // The seed links them to the rows the migration creates; it creates no colour
-// (docs/DECISIONS.md, 036). A costume whose colour is only in its name still
+// (docs/DECISIONS.md, 036). An article whose colour is only in its name still
 // gets it here, so that the colour filter finds it. A variant's size is a value
 // of the fixed list of its type (decision 035); colours belong to the model
-// (decision 045). A costume's category is a row admins keep: the seed links it
+// (decision 045). An article's category is a row admins keep: the seed links it
 // to one of the rows the migration creates and creates no category
 // (docs/DECISIONS.md, 067).
 type Size = [number: number, sizeValue: string, totalQty: number];
 
-function costume(
+function article(
   number: number,
   name: string,
   category: StartingCategoryKey,
@@ -48,9 +48,9 @@ function costume(
   };
 }
 
-export const seedCostumes = [
-  costume(1, "Tutus rouges", "BOTTOM", "ONE_SIZE", ["RED"], [[1, "CHILD", 29]]),
-  costume(
+export const seedArticles = [
+  article(1, "Tutus rouges", "BOTTOM", "ONE_SIZE", ["RED"], [[1, "CHILD", 29]]),
+  article(
     2,
     "Tutus blancs",
     "BOTTOM",
@@ -58,10 +58,10 @@ export const seedCostumes = [
     ["WHITE"],
     [[1, "CHILD", 22]],
   ),
-  // The mock gives this costume five colour "sizes"; colours now belong to the
+  // The mock gives this article five colour "sizes"; colours now belong to the
   // model and stock is counted per size, so it has one child size and all five
   // colours.
-  costume(
+  article(
     3,
     "Paréos indiens",
     "BOTTOM",
@@ -69,7 +69,7 @@ export const seedCostumes = [
     ["ORANGE", "PURPLE", "YELLOW", "RED", "NAVY"],
     [[1, "CHILD", 15]],
   ),
-  costume(
+  article(
     4,
     "Jupes dorées",
     "BOTTOM",
@@ -80,7 +80,7 @@ export const seedCostumes = [
       [2, "7", 13],
     ],
   ),
-  costume(
+  article(
     5,
     "Jupes blanches transparentes",
     "BOTTOM",
@@ -92,8 +92,8 @@ export const seedCostumes = [
       [3, "L", 3],
     ],
   ),
-  costume(6, "Pantalons argentés", "BOTTOM", "AGE", ["SILVER"], [[1, "7", 24]]),
-  costume(
+  article(6, "Pantalons argentés", "BOTTOM", "AGE", ["SILVER"], [[1, "7", 24]]),
+  article(
     7,
     "Pantalons kaki",
     "BOTTOM",
@@ -105,7 +105,7 @@ export const seedCostumes = [
       [3, "12", 5],
     ],
   ),
-  costume(
+  article(
     8,
     "Cache-cœur noir paillettes",
     "TOP",
@@ -117,7 +117,7 @@ export const seedCostumes = [
       [3, "L", 2],
     ],
   ),
-  costume(
+  article(
     9,
     "Chemises léopard",
     "TOP",
@@ -128,7 +128,7 @@ export const seedCostumes = [
       [2, "7", 5],
     ],
   ),
-  costume(
+  article(
     10,
     "Crop top rose froufrou",
     "TOP",
@@ -140,7 +140,7 @@ export const seedCostumes = [
       [3, "7", 14],
     ],
   ),
-  costume(
+  article(
     11,
     "Débardeurs rouges",
     "TOP",
@@ -152,7 +152,7 @@ export const seedCostumes = [
       [3, "M", 2],
     ],
   ),
-  costume(
+  article(
     12,
     "T-shirt or",
     "TOP",
@@ -163,7 +163,7 @@ export const seedCostumes = [
       [2, "36", 5],
     ],
   ),
-  costume(
+  article(
     13,
     "Robes jaunes",
     "DRESS_JUMPSUIT",
@@ -176,7 +176,7 @@ export const seedCostumes = [
       [4, "10", 2],
     ],
   ),
-  costume(
+  article(
     14,
     "Combinaisons léopard",
     "DRESS_JUMPSUIT",
@@ -184,7 +184,7 @@ export const seedCostumes = [
     ["BROWN"],
     [[1, "7", 13]],
   ),
-  costume(
+  article(
     15,
     "Costume velours rouge",
     "DRESS_JUMPSUIT",

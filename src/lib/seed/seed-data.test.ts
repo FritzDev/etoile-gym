@@ -5,11 +5,11 @@ import { z } from "zod";
 import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { startingColours } from "@/lib/catalogue/colors";
 import { sizeValues, variantLabel } from "@/lib/catalogue/sizes";
-import { seedCoaches, seedCostumes, seedTeams } from "@/lib/seed/seed-data";
+import { seedArticles, seedCoaches, seedTeams } from "@/lib/seed/seed-data";
 
-// The mock is read as text, and only its list of costumes is evaluated, on its
+// The mock is read as text, and only its list of articles is evaluated, on its
 // own: nothing is imported from docs/.
-type MockCostume = [
+type MockArticle = [
   name: string,
   category: "B" | "H" | "R",
   emoji: string,
@@ -17,7 +17,7 @@ type MockCostume = [
   sizes: Record<string, number>,
 ];
 
-function mockCostumes(): MockCostume[] {
+function mockArticles(): MockArticle[] {
   const html = readFileSync(
     new URL(
       "../../../docs/design/costumes/costumes-mock.html",
@@ -27,7 +27,7 @@ function mockCostumes(): MockCostume[] {
   );
   const list = /const SEED=(\[[\s\S]*?\])\.map\(/.exec(html)?.[1];
   if (!list) {
-    throw new Error("The mock no longer holds its list of costumes.");
+    throw new Error("The mock no longer holds its list of articles.");
   }
   return JSON.parse(
     runInNewContext(`JSON.stringify(${list})`, {}, { timeout: 1000 }),
@@ -49,11 +49,11 @@ const categoryKeyOf = (categoryId: string) => {
   );
 };
 
-const variants = seedCostumes.flatMap((costume) => costume.variants);
+const variants = seedArticles.flatMap((article) => article.variants);
 
-describe("the seeded costumes match the mock", () => {
+describe("the seeded articles match the mock", () => {
   test("names, categories, the order of sizes and quantities", () => {
-    const expected = mockCostumes().map(([name, category, , , sizes]) => ({
+    const expected = mockArticles().map(([name, category, , , sizes]) => ({
       name,
       category: categories[category],
       // Paréos indiens gave each colour its own quantity in the mock; colours
@@ -66,7 +66,7 @@ describe("the seeded costumes match the mock", () => {
     }));
 
     expect(
-      seedCostumes.map(({ name, categoryId, variants }) => ({
+      seedArticles.map(({ name, categoryId, variants }) => ({
         name,
         category: categoryKeyOf(categoryId),
         quantities: variants.map(({ totalQty }) => totalQty),
@@ -75,7 +75,7 @@ describe("the seeded costumes match the mock", () => {
   });
 
   test("15 models, 31 variants and 246 items", () => {
-    expect(seedCostumes).toHaveLength(15);
+    expect(seedArticles).toHaveLength(15);
     expect(variants).toHaveLength(31);
     expect(variants.reduce((sum, { totalQty }) => sum + totalQty, 0)).toBe(246);
   });
@@ -88,8 +88,8 @@ describe("the seeded costumes match the mock", () => {
 
   test("the labels follow the lists, so the invalid mock label is replaced", () => {
     const labelOf = (name: string, index: number) => {
-      const variant = seedCostumes
-        .find((costume) => costume.name === name)
+      const variant = seedArticles
+        .find((article) => article.name === name)
         ?.variants.at(index);
       if (!variant) {
         throw new Error(`no variant ${index} for ${name}`);
@@ -108,25 +108,25 @@ describe("the seeded costumes match the mock", () => {
   });
 
   test("the variants of a model are numbered from 0, in order", () => {
-    for (const costume of seedCostumes) {
-      expect(costume.variants.map(({ sortOrder }) => sortOrder)).toEqual(
-        costume.variants.map((_, index) => index),
+    for (const article of seedArticles) {
+      expect(article.variants.map(({ sortOrder }) => sortOrder)).toEqual(
+        article.variants.map((_, index) => index),
       );
     }
   });
 
   test("every colour of a model is a starting colour", () => {
     const keys = startingColours.map(({ key }) => key);
-    for (const { colours } of seedCostumes) {
+    for (const { colours } of seedArticles) {
       for (const colour of colours) {
         expect(keys).toContain(colour);
       }
-      // The seed writes at least one colour per costume, so that the filter
+      // The seed writes at least one colour per article, so that the filter
       // works.
       expect(colours.length).toBeGreaterThan(0);
     }
     // Paréos indiens has the five colours the mock gave it as "sizes".
-    expect(seedCostumes[2]?.colours).toEqual([
+    expect(seedArticles[2]?.colours).toEqual([
       "ORANGE",
       "PURPLE",
       "YELLOW",
@@ -139,7 +139,7 @@ describe("the seeded costumes match the mock", () => {
 describe("the seeded ids and coaches", () => {
   test("every id is a UUID, and none is used twice", () => {
     const ids = [
-      ...seedCostumes,
+      ...seedArticles,
       ...variants,
       ...seedCoaches,
       ...seedTeams,
@@ -153,8 +153,8 @@ describe("the seeded ids and coaches", () => {
 
   // A changed id would make the next run insert the row a second time.
   test("the ids stay the same from one version to the next", () => {
-    expect(seedCostumes[0]?.id).toBe("5eed0000-0000-7000-8001-000000000001");
-    expect(seedCostumes[14]?.variants[0]?.id).toBe(
+    expect(seedArticles[0]?.id).toBe("5eed0000-0000-7000-8001-000000000001");
+    expect(seedArticles[14]?.variants[0]?.id).toBe(
       "5eed0000-0000-7000-8002-000000001501",
     );
     expect(seedCoaches[0]?.id).toBe("5eed0000-0000-7000-8003-000000000001");

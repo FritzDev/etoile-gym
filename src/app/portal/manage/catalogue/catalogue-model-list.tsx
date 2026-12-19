@@ -132,7 +132,7 @@ function ModelRow({ model, from }: { model: ModelListItem; from: string }) {
     restoring.current = true;
     setPending(true);
     void runAction(
-      () => restoreModel({ costumeModelId: model.id }),
+      () => restoreModel({ articleModelId: model.id }),
       (result) => {
         restoring.current = false;
         setPending(false);

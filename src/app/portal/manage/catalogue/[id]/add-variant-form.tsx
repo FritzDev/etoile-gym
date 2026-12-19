@@ -21,10 +21,10 @@ import { runAction } from "../run-action";
 type Errors = CatalogueErrors & { form?: string };
 
 export function AddVariantForm({
-  costumeModelId,
+  articleModelId,
   nextSortOrder,
 }: {
-  costumeModelId: string;
+  articleModelId: string;
   nextSortOrder: number;
 }) {
   const hydrated = useHydrated();
@@ -59,7 +59,7 @@ export function AddVariantForm({
     const data = new FormData(current);
     const parsed = newVariantSchema.safeParse({
       ...Object.fromEntries(data),
-      costumeModelId,
+      articleModelId,
     });
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message ?? "";

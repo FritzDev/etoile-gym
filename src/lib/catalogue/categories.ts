@@ -12,7 +12,7 @@ export type CategoryOption = {
   sortOrder: number;
 };
 
-// A category as a costume model carries it: a deactivated category stays on
+// A category as an article model carries it: a deactivated category stays on
 // the model that has it and is still shown there.
 export type CategoryRef = CategoryOption & { active: boolean };
 

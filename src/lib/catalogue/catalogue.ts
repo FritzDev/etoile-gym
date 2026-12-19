@@ -1,4 +1,4 @@
-// The rules for managing the costume catalogue (docs/DECISIONS.md, 012 and
+// The rules for managing the article catalogue (docs/DECISIONS.md, 012 and
 // 028; "Stock rules" in docs/TECHNICAL_PLAN.md). Server only. The Server
 // Actions check the session, the role and validate the input before calling
 // these functions.
@@ -73,7 +73,7 @@ const modelFields = {
   photoKey: true,
   archivedAt: true,
   colours: { select: { colour: { select: colourFields } } },
-} satisfies Prisma.CostumeModelSelect;
+} satisfies Prisma.ArticleModelSelect;
 
 const variantFields = {
   id: true,
@@ -84,7 +84,7 @@ const variantFields = {
   archivedAt: true,
 } satisfies Prisma.VariantSelect;
 
-type StoredModel = Prisma.CostumeModelGetPayload<{
+type StoredModel = Prisma.ArticleModelGetPayload<{
   select: typeof modelFields;
 }>;
 type StoredVariant = Prisma.VariantGetPayload<{ select: typeof variantFields }>;
@@ -231,7 +231,7 @@ export async function readModelPages(
   const ids = await readModelIdRows(client, filters, cursor, readLimit(take));
   const modelIds = ids.map(({ id }) => id);
   const [rows, stock] = await Promise.all([
-    client.costumeModel.findMany({
+    client.articleModel.findMany({
       where: { id: { in: modelIds } },
       select: modelFields,
     }),
@@ -239,15 +239,15 @@ export async function readModelPages(
     // (docs/DECISIONS.md, 044). Archived sizes are not offered, so they are
     // not counted.
     client.variant.groupBy({
-      by: ["costumeModelId"],
-      where: { costumeModelId: { in: modelIds }, archivedAt: null },
+      by: ["articleModelId"],
+      where: { articleModelId: { in: modelIds }, archivedAt: null },
       _count: { _all: true },
       _sum: { totalQty: true, availableQty: true },
     }),
   ]);
   const byId = new Map(rows.map((row) => [row.id, row]));
   const stockById = new Map(
-    stock.map((entry) => [entry.costumeModelId, entry]),
+    stock.map((entry) => [entry.articleModelId, entry]),
   );
   const page = takePageBatch(ids, pageSize, pageCount, (row) => [row.sortKey]);
   return {
@@ -286,10 +286,10 @@ export function parseVariantState(
 // on screen may hide the archived ones.
 export async function nextVariantSortOrder(
   client: Client,
-  costumeModelId: string,
+  articleModelId: string,
 ) {
   const highest = await client.variant.aggregate({
-    where: { costumeModelId },
+    where: { articleModelId },
     _max: { sortOrder: true },
   });
   return (highest._max.sortOrder ?? -1) + 1;
@@ -297,11 +297,11 @@ export async function nextVariantSortOrder(
 
 export async function findModel(
   client: Client,
-  costumeModelId: string,
+  articleModelId: string,
   variantState: VariantStateFilter = "active",
 ): Promise<ModelDetails | null> {
-  const model = await client.costumeModel.findUnique({
-    where: { id: costumeModelId },
+  const model = await client.articleModel.findUnique({
+    where: { id: articleModelId },
     select: {
       ...modelFields,
       variants: {
@@ -334,13 +334,13 @@ export async function findModel(
 async function unavailableColourIds(
   client: Client,
   colourIds: string[],
-  costumeModelId?: string,
+  articleModelId?: string,
 ) {
   if (colourIds.length === 0) {
     return [];
   }
   const ids = Prisma.join(colourIds);
-  const allowed = await (costumeModelId === undefined
+  const allowed = await (articleModelId === undefined
     ? client.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "Colour"
         WHERE "id" IN (${ids}) AND "deactivatedAt" IS NULL
@@ -352,7 +352,7 @@ async function unavailableColourIds(
             "c"."deactivatedAt" IS NULL
             OR EXISTS (
               SELECT 1 FROM "CostumeModelColour" "mc"
-              WHERE "mc"."costumeModelId" = ${costumeModelId}
+              WHERE "mc"."costumeModelId" = ${articleModelId}
                 AND "mc"."colourId" = "c"."id"
             )
           )
@@ -369,9 +369,9 @@ async function unavailableColourIds(
 async function categoryUnavailable(
   client: Prisma.TransactionClient,
   categoryId: string,
-  costumeModelId?: string,
+  articleModelId?: string,
 ) {
-  const allowed = await (costumeModelId === undefined
+  const allowed = await (articleModelId === undefined
     ? client.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "CostumeCategory"
         WHERE "id" = ${categoryId} AND "deactivatedAt" IS NULL
@@ -383,7 +383,7 @@ async function categoryUnavailable(
             "c"."deactivatedAt" IS NULL
             OR "c"."id" = (
               SELECT "m"."categoryId" FROM "CostumeModel" "m"
-              WHERE "m"."id" = ${costumeModelId}
+              WHERE "m"."id" = ${articleModelId}
             )
           )
         FOR SHARE OF "c"`);
@@ -405,7 +405,7 @@ export async function addModel(
     if ((await unavailableColourIds(tx, colors)).length > 0) {
       return { status: "color-unavailable" as const };
     }
-    const model = await tx.costumeModel.create({
+    const model = await tx.articleModel.create({
       data: {
         name: normalizeNameText(name),
         categoryId: category,
@@ -413,37 +413,37 @@ export async function addModel(
       },
       select: { id: true },
     });
-    return { status: "created" as const, costumeModelId: model.id };
+    return { status: "created" as const, articleModelId: model.id };
   });
 }
 
 export async function editModel(
   client: PrismaClient,
   {
-    costumeModelId,
+    articleModelId,
     name,
     category,
     colors,
   }: {
-    costumeModelId: string;
+    articleModelId: string;
     name: string;
     category: string;
     colors: string[];
   },
 ) {
   return client.$transaction(async (tx) => {
-    const model = await lockModel(tx, costumeModelId);
+    const model = await lockModel(tx, articleModelId);
     if (!model) {
       return { status: "not-found" as const };
     }
-    if (await categoryUnavailable(tx, category, costumeModelId)) {
+    if (await categoryUnavailable(tx, category, articleModelId)) {
       return { status: "category-unavailable" as const };
     }
-    if ((await unavailableColourIds(tx, colors, costumeModelId)).length > 0) {
+    if ((await unavailableColourIds(tx, colors, articleModelId)).length > 0) {
       return { status: "color-unavailable" as const };
     }
-    await tx.costumeModel.update({
-      where: { id: costumeModelId },
+    await tx.articleModel.update({
+      where: { id: articleModelId },
       data: {
         name: normalizeNameText(name),
         categoryId: category,
@@ -460,11 +460,11 @@ export async function editModel(
 // Archiving a model leaves its variants as they are (docs/DECISIONS.md, 028).
 export async function setModelArchived(
   client: Client,
-  { costumeModelId, archived }: { costumeModelId: string; archived: boolean },
+  { articleModelId, archived }: { articleModelId: string; archived: boolean },
 ) {
-  const { count } = await client.costumeModel.updateMany({
+  const { count } = await client.articleModel.updateMany({
     where: {
-      id: costumeModelId,
+      id: articleModelId,
       archivedAt: archived ? null : { not: null },
     },
     data: { archivedAt: archived ? new Date() : null },
@@ -472,8 +472,8 @@ export async function setModelArchived(
   if (count === 1) {
     return { status: archived ? ("archived" as const) : ("restored" as const) };
   }
-  const model = await client.costumeModel.findUnique({
-    where: { id: costumeModelId },
+  const model = await client.articleModel.findUnique({
+    where: { id: articleModelId },
     select: { archivedAt: true },
   });
   if (!model) {
@@ -498,13 +498,13 @@ type SizeHolder = {
 // The unique index is on the exact stored value: no case folding is needed.
 async function variantWithSizeValue(
   client: Client,
-  costumeModelId: string,
+  articleModelId: string,
   sizeValue: string,
   exceptId?: string,
 ): Promise<SizeHolder | null> {
   const row = await client.variant.findFirst({
     where: {
-      costumeModelId,
+      articleModelId,
       sizeValue,
       ...(exceptId ? { id: { not: exceptId } } : {}),
     },
@@ -540,11 +540,11 @@ function hasCode(error: unknown, code: string) {
 // model waits too, and an archive that came first is seen.
 async function lockModel(
   client: Client,
-  costumeModelId: string,
+  articleModelId: string,
 ): Promise<{ archivedAt: Date | null } | null> {
   const [model] = await client.$queryRaw<{ archivedAt: Date | null }[]>`
     SELECT "archivedAt" FROM "CostumeModel"
-    WHERE "id" = ${costumeModelId}
+    WHERE "id" = ${articleModelId}
     FOR UPDATE`;
   return model ?? null;
 }
@@ -552,13 +552,13 @@ async function lockModel(
 export async function addVariant(
   client: PrismaClient,
   {
-    costumeModelId,
+    articleModelId,
     sizeValue,
     sizeType,
     sortOrder,
     totalQty,
   }: {
-    costumeModelId: string;
+    articleModelId: string;
     sizeValue: string;
     sizeType: SizeType;
     sortOrder: number;
@@ -567,20 +567,20 @@ export async function addVariant(
 ) {
   try {
     return await client.$transaction(async (tx) => {
-      const model = await lockModel(tx, costumeModelId);
+      const model = await lockModel(tx, articleModelId);
       if (!model) {
         return { status: "model-not-found" as const };
       }
       if (model.archivedAt !== null) {
         return { status: "model-archived" as const };
       }
-      const holder = await variantWithSizeValue(tx, costumeModelId, sizeValue);
+      const holder = await variantWithSizeValue(tx, articleModelId, sizeValue);
       if (holder) {
         return sizeTaken(holder);
       }
       const variant = await tx.variant.create({
         data: {
-          costumeModelId,
+          articleModelId,
           sizeValue,
           sizeType,
           sortOrder,
@@ -596,7 +596,7 @@ export async function addVariant(
     if (hasCode(error, "P2002")) {
       const raced = await variantWithSizeValue(
         client,
-        costumeModelId,
+        articleModelId,
         sizeValue,
       );
       return raced
@@ -639,22 +639,22 @@ export async function updateVariant(
   const difference = totalQty - previousTotal;
   const variant = await client.variant.findUnique({
     where: { id: variantId },
-    select: { costumeModelId: true },
+    select: { articleModelId: true },
   });
   if (!variant) {
     return { status: "not-found" as const };
   }
-  const { costumeModelId } = variant;
+  const { articleModelId } = variant;
 
   try {
     return await client.$transaction(async (tx) => {
-      const model = await lockModel(tx, costumeModelId);
+      const model = await lockModel(tx, articleModelId);
       if (!model) {
         return { status: "not-found" as const };
       }
       const holder = await variantWithSizeValue(
         tx,
-        costumeModelId,
+        articleModelId,
         sizeValue,
         variantId,
       );
@@ -697,7 +697,7 @@ export async function updateVariant(
     if (hasCode(error, "P2002")) {
       const holder = await variantWithSizeValue(
         client,
-        costumeModelId,
+        articleModelId,
         sizeValue,
         variantId,
       );

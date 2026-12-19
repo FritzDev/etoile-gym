@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { pieceCount } from "@/lib/catalogue/costume-labels";
+import { pieceCount } from "@/lib/catalogue/article-labels";
 import { formatDateTime } from "@/lib/core/dates";
 import type {
   AdminReservation,
@@ -194,7 +194,7 @@ export function ReservationLinesCard({
   );
 }
 
-// The line of one costume and size, with its quantity and, once the return is
+// The line of one article and size, with its quantity and, once the return is
 // recorded, what came back and what did not.
 export function LineRow({
   line,
@@ -218,7 +218,7 @@ export function LineRow({
     >
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium break-words">
-          {line.costumeModelName} — taille {line.label}
+          {line.articleModelName} — taille {line.label}
         </span>
         {returned ? (
           <span className="block text-[13px] text-muted-foreground">

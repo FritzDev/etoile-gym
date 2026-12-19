@@ -16,12 +16,12 @@ import {
 } from "@/lib/photos/messages";
 import { storageKey } from "@/lib/photos/photo-url";
 import { createPhotoStorage, type StorageConfig } from "@/lib/photos/storage";
+import { createArticleModel } from "../../../../../tests/support/article-records";
 import {
   cookieOf,
   createAccount,
   sendSignIn,
 } from "../../../../../tests/support/auth-requests";
-import { createCostumeModel } from "../../../../../tests/support/costume-records";
 import { emptyDatabase } from "../../../../../tests/support/empty-database";
 
 const incoming = vi.hoisted(() => ({ cookie: "" }));
@@ -60,16 +60,16 @@ async function jpeg() {
 
 async function form(photo: Blob | null = null) {
   const body = new FormData();
-  body.set("costumeModelId", (await model()).id);
+  body.set("articleModelId", (await model()).id);
   if (photo) {
     body.set("photo", photo, "photo.jpg");
   }
   return body;
 }
 
-let currentModel: Awaited<ReturnType<typeof createCostumeModel>> | undefined;
+let currentModel: Awaited<ReturnType<typeof createArticleModel>> | undefined;
 async function model() {
-  currentModel ??= await createCostumeModel(db);
+  currentModel ??= await createArticleModel(db);
   return currentModel;
 }
 
@@ -105,17 +105,17 @@ describe("who may change a photo", () => {
         await signedIn("COACH");
       }
       const body = new FormData();
-      body.set("costumeModelId", target.id);
+      body.set("articleModelId", target.id);
       body.set("photo", new File([await jpeg()], "photo.jpg"), "photo.jpg");
 
       expect(await actions.uploadModelPhoto(body)).toEqual({
         status: refusal,
       });
       expect(
-        await actions.deleteModelPhoto({ costumeModelId: target.id }),
+        await actions.deleteModelPhoto({ articleModelId: target.id }),
       ).toEqual({ status: refusal });
       expect(
-        await db.costumeModel.findUniqueOrThrow({ where: { id: target.id } }),
+        await db.articleModel.findUniqueOrThrow({ where: { id: target.id } }),
       ).toMatchObject({ photoKey: null });
     },
   );
@@ -168,7 +168,7 @@ describe("uploading a photo", () => {
     vi.mocked(refresh).mockClear();
 
     expect(
-      await actions.deleteModelPhoto({ costumeModelId: (await model()).id }),
+      await actions.deleteModelPhoto({ articleModelId: (await model()).id }),
     ).toEqual({ status: "removed" });
     expect(refresh).toHaveBeenCalledOnce();
     expect(
@@ -176,13 +176,13 @@ describe("uploading a photo", () => {
     ).toBeNull();
     expect(await storage.get(storageKey(uploaded.photoKey, "full"))).toBeNull();
     expect(
-      await actions.deleteModelPhoto({ costumeModelId: (await model()).id }),
+      await actions.deleteModelPhoto({ articleModelId: (await model()).id }),
     ).toEqual({ status: "no-photo" });
   });
 
   test.each([
     ["no input", undefined, "invalid"],
-    ["another kind of input", { costumeModelId: randomUUID() }, "invalid"],
+    ["another kind of input", { articleModelId: randomUUID() }, "invalid"],
   ])("refuses %s", async (_case, input, status) => {
     await signedIn("ADMIN");
 
@@ -256,10 +256,10 @@ describe("uploading a photo", () => {
     });
   });
 
-  test("reports an unknown costume", async () => {
+  test("reports an unknown article", async () => {
     await signedIn("ADMIN");
     const body = new FormData();
-    body.set("costumeModelId", randomUUID());
+    body.set("articleModelId", randomUUID());
     body.set("photo", new File([await jpeg()], "photo.jpg"), "photo.jpg");
 
     expect(await actions.uploadModelPhoto(body)).toEqual({
@@ -270,7 +270,7 @@ describe("uploading a photo", () => {
 });
 
 describe("removing a photo", () => {
-  test.each([undefined, null, "text", {}, { costumeModelId: "not-a-uuid" }])(
+  test.each([undefined, null, "text", {}, { articleModelId: "not-a-uuid" }])(
     "refuses an invalid request: %j",
     async (input) => {
       await signedIn("ADMIN");
@@ -281,11 +281,11 @@ describe("removing a photo", () => {
     },
   );
 
-  test("reports an unknown costume", async () => {
+  test("reports an unknown article", async () => {
     await signedIn("ADMIN");
 
     expect(
-      await actions.deleteModelPhoto({ costumeModelId: randomUUID() }),
+      await actions.deleteModelPhoto({ articleModelId: randomUUID() }),
     ).toEqual({ status: "not-found" });
     expect(refresh).not.toHaveBeenCalled();
   });

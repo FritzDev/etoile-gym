@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { addVariant, updateVariant } from "@/lib/catalogue/catalogue";
 
-const costumeModelId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5e";
+const articleModelId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5e";
 const variantId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d5f";
 
 type Holder = {
@@ -20,7 +20,7 @@ function failingClient(error: unknown, holders: Holder[] = []) {
       throw error;
     },
     variant: {
-      findUnique: async () => ({ costumeModelId }),
+      findUnique: async () => ({ articleModelId }),
       findFirst: async () => holders[0] ?? null,
     },
   } as unknown as PrismaClient;
@@ -48,7 +48,7 @@ describe("a size the unique index refused", () => {
     const client = failingClient({ code: "P2002" }, holders);
 
     expect(
-      await addVariant(client, { costumeModelId, ...variant }),
+      await addVariant(client, { articleModelId, ...variant }),
     ).toMatchObject({
       status: "size-taken",
       archived: false,
@@ -82,7 +82,7 @@ describe("any other database failure", () => {
   test("is thrown again when adding a variant", async () => {
     await expect(
       addVariant(failingClient("not a known error"), {
-        costumeModelId,
+        articleModelId,
         ...variant,
       }),
     ).rejects.toBe("not a known error");

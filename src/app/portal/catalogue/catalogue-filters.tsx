@@ -20,13 +20,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useHydrated } from "@/components/use-hydrated";
+import { sizeTypeLabels } from "@/lib/catalogue/article-labels";
 import type {
   CatalogueFilters,
   CatalogueSizeGroup,
 } from "@/lib/catalogue/catalogue-browse";
 import type { CategoryRef } from "@/lib/catalogue/categories";
 import type { ColourOption } from "@/lib/catalogue/colors";
-import { sizeTypeLabels } from "@/lib/catalogue/costume-labels";
 import { activeFilterCount } from "@/lib/catalogue/filter-state";
 import { countCatalogueResults } from "./actions";
 import { catalogueHref } from "./catalogue-url";

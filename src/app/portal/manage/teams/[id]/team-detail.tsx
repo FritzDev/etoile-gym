@@ -19,7 +19,7 @@ import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
 import { refusalMessage } from "@/lib/accounts/messages";
-import { pieceCount } from "@/lib/catalogue/costume-labels";
+import { pieceCount } from "@/lib/catalogue/article-labels";
 import { formatDate } from "@/lib/core/dates";
 import { listHref } from "@/lib/core/list-url";
 import { roleLabels } from "@/lib/core/navigation";
@@ -791,7 +791,7 @@ function reservationDate(reservation: AdminReservation) {
 
 function reservationTitle(reservation: AdminReservation) {
   const open = reservation.lines.filter((line) => line.removedAt === null);
-  const models = [...new Set(open.map((line) => line.costumeModelName))];
+  const models = [...new Set(open.map((line) => line.articleModelName))];
   if (models.length === 0) {
     return "Réservation sans ligne";
   }

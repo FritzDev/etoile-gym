@@ -19,9 +19,9 @@ import { db } from "@/lib/core/db";
 import { decodePageCursor } from "@/lib/core/pagination";
 import { testDatabaseUrl } from "../../../tests/integration/test-database-url";
 import {
-  createCostumeModel,
+  createArticleModel,
   createVariant,
-} from "../../../tests/support/costume-records";
+} from "../../../tests/support/article-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
 beforeEach(() => emptyDatabase(db));
@@ -31,11 +31,11 @@ const noFilters = parseCatalogueFilters({});
 // A listed model: an active model with an active size in stock. Tests that
 // need a sold-out or size-less model create one without this helper.
 async function model(name: string, category: StartingCategoryKey = "BOTTOM") {
-  const created = await db.costumeModel.create({
+  const created = await db.articleModel.create({
     data: { name, categoryId: startingCategoryIds[category] },
   });
   await createVariant(db, {
-    costumeModelId: created.id,
+    articleModelId: created.id,
     sizeValue: "M",
     totalQty: 3,
     availableQty: 3,
@@ -44,7 +44,7 @@ async function model(name: string, category: StartingCategoryKey = "BOTTOM") {
 }
 
 async function archiveModel(id: string) {
-  await db.costumeModel.update({
+  await db.articleModel.update({
     where: { id },
     data: { archivedAt: new Date() },
   });
@@ -66,7 +66,7 @@ describe("reading the catalogue as a coach", () => {
     ] as const) {
       await model(name, category);
     }
-    const archived = await createCostumeModel(db);
+    const archived = await createArticleModel(db);
     await archiveModel(archived.id);
 
     const page = await readCataloguePage(db, noFilters);
@@ -80,20 +80,20 @@ describe("reading the catalogue as a coach", () => {
   });
 
   test("a model comes with its active sizes in order, and what is out", async () => {
-    const found = await createCostumeModel(db, { colours: ["BLUE", "RED"] });
+    const found = await createArticleModel(db, { colours: ["BLUE", "RED"] });
     await createVariant(db, {
-      costumeModelId: found.id,
+      articleModelId: found.id,
       sizeValue: "M",
       totalQty: 5,
       availableQty: 2,
     });
     const second = await createVariant(db, {
-      costumeModelId: found.id,
+      articleModelId: found.id,
       sizeValue: "S",
       totalQty: 3,
     });
     const hidden = await createVariant(db, {
-      costumeModelId: found.id,
+      articleModelId: found.id,
       sizeValue: "XL",
       totalQty: 4,
     });
@@ -115,7 +115,7 @@ describe("reading the catalogue as a coach", () => {
   });
 
   test("a model comes with its colours in the list's order", async () => {
-    const found = await createCostumeModel(db, { colours: ["NAVY", "WHITE"] });
+    const found = await createArticleModel(db, { colours: ["NAVY", "WHITE"] });
 
     const detail = await readCatalogueModel(db, found.id);
 
@@ -126,11 +126,11 @@ describe("reading the catalogue as a coach", () => {
   });
 
   test("a listed model comes with its active colour names", async () => {
-    const found = await createCostumeModel(db, {
+    const found = await createArticleModel(db, {
       name: "Tutus colorés",
       colours: ["RED", "BLUE"],
     });
-    await createVariant(db, { costumeModelId: found.id, sizeValue: "M" });
+    await createVariant(db, { articleModelId: found.id, sizeValue: "M" });
 
     const page = await readCataloguePage(db, noFilters);
 
@@ -138,19 +138,19 @@ describe("reading the catalogue as a coach", () => {
   });
 
   test("a model with no active size in stock is not listed", async () => {
-    const found = await createCostumeModel(db);
+    const found = await createArticleModel(db);
     const archived = await createVariant(db, {
-      costumeModelId: found.id,
+      articleModelId: found.id,
       sizeValue: "S",
     });
     await archiveVariant(archived.id);
     await createVariant(db, {
-      costumeModelId: found.id,
+      articleModelId: found.id,
       sizeValue: "M",
       totalQty: 3,
       availableQty: 0,
     });
-    await createCostumeModel(db);
+    await createArticleModel(db);
 
     const page = await readCataloguePage(db, noFilters);
 
@@ -334,56 +334,56 @@ describe("a page of the list", () => {
 
 describe("the list's filters", () => {
   async function catalogue() {
-    const tutus = await createCostumeModel(db, {
+    const tutus = await createArticleModel(db, {
       name: "Tutus d’été",
       category: "BOTTOM",
       colours: ["RED"],
     });
     await createVariant(db, {
-      costumeModelId: tutus.id,
+      articleModelId: tutus.id,
       sizeValue: "7",
       totalQty: 5,
       availableQty: 3,
     });
     await createVariant(db, {
-      costumeModelId: tutus.id,
+      articleModelId: tutus.id,
       sizeValue: "S",
       totalQty: 1,
       availableQty: 0,
     });
-    const robes = await createCostumeModel(db, {
+    const robes = await createArticleModel(db, {
       name: "Robes étoilées",
       category: "DRESS_JUMPSUIT",
       colours: ["BLUE"],
     });
     await createVariant(db, {
-      costumeModelId: robes.id,
+      articleModelId: robes.id,
       sizeValue: "M",
       totalQty: 4,
       availableQty: 2,
     });
-    const pareo = await createCostumeModel(db, {
+    const pareo = await createArticleModel(db, {
       name: "Paréo orangé",
       category: "BOTTOM",
       colours: ["ORANGE"],
     });
     await createVariant(db, {
-      costumeModelId: pareo.id,
+      articleModelId: pareo.id,
       sizeValue: "2",
       totalQty: 4,
       availableQty: 0,
     });
-    const vide = await createCostumeModel(db, {
+    const vide = await createArticleModel(db, {
       name: "Modèle sans taille",
       category: "TOP",
     });
-    const hidden = await createCostumeModel(db, {
+    const hidden = await createArticleModel(db, {
       name: "Costume archivé",
       category: "TOP",
       colours: ["GREEN"],
     });
     await createVariant(db, {
-      costumeModelId: hidden.id,
+      articleModelId: hidden.id,
       sizeValue: "7",
       totalQty: 4,
     });
@@ -563,22 +563,22 @@ describe("the result count", () => {
   });
 
   test("uses the same size, colour and in-stock rules as the list", async () => {
-    const found = await createCostumeModel(db, {
+    const found = await createArticleModel(db, {
       name: "Tutus d’été",
       colours: ["RED"],
     });
     await createVariant(db, {
-      costumeModelId: found.id,
+      articleModelId: found.id,
       sizeValue: "7",
       totalQty: 2,
       availableQty: 2,
     });
-    const other = await createCostumeModel(db, {
+    const other = await createArticleModel(db, {
       name: "Robes d’hiver",
       colours: ["BLUE"],
     });
     await createVariant(db, {
-      costumeModelId: other.id,
+      articleModelId: other.id,
       sizeValue: "7",
       totalQty: 2,
       availableQty: 0,
@@ -602,59 +602,59 @@ describe("the result count", () => {
 
 describe("the filter options", () => {
   test("offer only in-stock sizes and the colours of models the list can show", async () => {
-    const first = await createCostumeModel(db, {
+    const first = await createArticleModel(db, {
       name: "Tutus",
       colours: ["RED"],
     });
     await createVariant(db, {
-      costumeModelId: first.id,
+      articleModelId: first.id,
       sizeValue: "7",
       totalQty: 2,
       availableQty: 2,
     });
     // A sold-out size and an archived size are not offered.
     await createVariant(db, {
-      costumeModelId: first.id,
+      articleModelId: first.id,
       sizeValue: "S",
       totalQty: 2,
       availableQty: 0,
     });
     const archived = await createVariant(db, {
-      costumeModelId: first.id,
+      articleModelId: first.id,
       sizeValue: "10",
       totalQty: 2,
       availableQty: 2,
     });
     await archiveVariant(archived.id);
-    const second = await createCostumeModel(db, {
+    const second = await createArticleModel(db, {
       name: "Robes",
       colours: ["NAVY"],
     });
     await createVariant(db, {
-      costumeModelId: second.id,
+      articleModelId: second.id,
       sizeValue: "M",
       totalQty: 2,
       availableQty: 2,
     });
     // A colour whose only model is sold out or has no active variant is not
     // offered: the filter must not open an empty list.
-    const soldOut = await createCostumeModel(db, {
+    const soldOut = await createArticleModel(db, {
       name: "Paréo",
       colours: ["ORANGE"],
     });
     await createVariant(db, {
-      costumeModelId: soldOut.id,
+      articleModelId: soldOut.id,
       sizeValue: "2",
       totalQty: 2,
       availableQty: 0,
     });
-    await createCostumeModel(db, { name: "Sans taille", colours: ["GREEN"] });
-    const hidden = await createCostumeModel(db, {
+    await createArticleModel(db, { name: "Sans taille", colours: ["GREEN"] });
+    const hidden = await createArticleModel(db, {
       name: "Archivé",
       colours: ["BLACK"],
     });
     await createVariant(db, {
-      costumeModelId: hidden.id,
+      articleModelId: hidden.id,
       sizeValue: "XL",
       availableQty: 2,
     });
@@ -682,7 +682,7 @@ describe("the filter options", () => {
 
 describe("the detail of a model", () => {
   test("an archived model, or an unknown one, has no detail page", async () => {
-    const archived = await createCostumeModel(db);
+    const archived = await createArticleModel(db);
     await archiveModel(archived.id);
 
     expect(await readCatalogueModel(db, archived.id)).toBeNull();

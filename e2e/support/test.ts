@@ -322,8 +322,8 @@ export async function chooseCatalogueCategory(
   await page.waitForLoadState("networkidle");
 }
 
-// A size chip on a costume's screen, then the one « Ajouter au panier ».
-export async function addCostumeToBasket(
+// A size chip on an article's screen, then the one « Ajouter au panier ».
+export async function addArticleToBasket(
   page: Page,
   sizeLabel: string,
   quantity = 1,

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ReservationStatusBadge } from "@/components/reservation-status-badge";
-import { pieceCount } from "@/lib/catalogue/costume-labels";
+import { pieceCount } from "@/lib/catalogue/article-labels";
 import { formatDateTime } from "@/lib/core/dates";
 import { itemHref, listHref } from "@/lib/core/list-url";
 import type {
@@ -28,7 +28,7 @@ function piecesOf(reservation: AdminReservation) {
 function modelsOf(reservation: AdminReservation) {
   return new Set(
     openReservationLines(reservation.lines).map(
-      (line) => line.costumeModelName,
+      (line) => line.articleModelName,
     ),
   ).size;
 }

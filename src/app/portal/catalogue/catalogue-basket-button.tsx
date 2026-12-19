@@ -6,7 +6,7 @@ import { useBasketLineCount } from "@/components/shell/use-basket-count";
 
 // The phone's basket shortcut, above the tab bar. The basket is on the phone
 // and holds no stock (docs/DECISIONS.md, 005); its line count follows a write
-// from the costume screen without a reload.
+// from the article screen without a reload.
 export function CatalogueBasketButton({ userId }: { userId: string }) {
   // Nothing is known before the first read: show a dash rather than a wrong 0,
   // as the home screen's basket tile does.

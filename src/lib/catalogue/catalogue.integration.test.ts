@@ -21,11 +21,11 @@ import {
 import { db } from "@/lib/core/db";
 import { decodePageCursor } from "@/lib/core/pagination";
 import {
+  createArticleModel,
   createCoach,
-  createCostumeModel,
   createTeam,
   createVariant,
-} from "../../../tests/support/costume-records";
+} from "../../../tests/support/article-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
 beforeEach(() => emptyDatabase(db));
@@ -34,7 +34,7 @@ const colour = (key: StartingColourKey) => startingColourIds[key];
 
 const stored = (id: string) => db.variant.findUniqueOrThrow({ where: { id } });
 const modelOf = (id: string) =>
-  db.costumeModel.findUniqueOrThrow({ where: { id } });
+  db.articleModel.findUniqueOrThrow({ where: { id } });
 // The model as the screens read it: its category row, never the legacy column.
 const categoryOf = async (id: string) => {
   const found = await findModel(db, id);
@@ -192,29 +192,29 @@ describe("reading the catalogue", () => {
     ).items;
 
     expect(models.map(({ id }) => id)).toEqual(
-      [first.costumeModelId, second.costumeModelId].sort((a, b) =>
+      [first.articleModelId, second.articleModelId].sort((a, b) =>
         a.localeCompare(b),
       ),
     );
   });
 
   test("a model comes with its variants in order, and what is out", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
     await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "M",
       sortOrder: 1,
       totalQty: 5,
       availableQty: 3,
     });
     await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "S",
       sortOrder: 2,
       totalQty: 4,
     });
     await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "L",
       sortOrder: 0,
       totalQty: 2,
@@ -246,31 +246,31 @@ describe("models", () => {
     if (created.status !== "created") {
       throw new Error(created.status);
     }
-    expect(await modelOf(created.costumeModelId)).toMatchObject({
+    expect(await modelOf(created.articleModelId)).toMatchObject({
       name: "Tutus rouges",
     });
-    expect(await categoryOf(created.costumeModelId)).toMatchObject({
+    expect(await categoryOf(created.articleModelId)).toMatchObject({
       id: startingCategoryIds.BOTTOM,
     });
 
     expect(
       await editModel(db, {
-        costumeModelId: created.costumeModelId,
+        articleModelId: created.articleModelId,
         name: "Tutus écarlates",
         category: startingCategoryIds.TOP,
         colors: [],
       }),
     ).toEqual({ status: "updated" });
-    expect(await modelOf(created.costumeModelId)).toMatchObject({
+    expect(await modelOf(created.articleModelId)).toMatchObject({
       name: "Tutus écarlates",
     });
-    expect(await categoryOf(created.costumeModelId)).toMatchObject({
+    expect(await categoryOf(created.articleModelId)).toMatchObject({
       id: startingCategoryIds.TOP,
     });
 
     expect(
       await editModel(db, {
-        costumeModelId: randomUUID(),
+        articleModelId: randomUUID(),
         name: "Inconnu",
         category: startingCategoryIds.TOP,
         colors: [],
@@ -290,31 +290,31 @@ describe("models", () => {
 
     // The database keeps the rows; the read puts them in the list's order.
     expect(
-      (await findModel(db, created.costumeModelId))?.colours.map(
+      (await findModel(db, created.articleModelId))?.colours.map(
         ({ name }) => name,
       ),
     ).toEqual(["Rouge", "Bleu"]);
     expect(
       (await readModelPages(db, parseModelFilters({ state: "all" }))).items[0],
     ).toMatchObject({
-      id: created.costumeModelId,
+      id: created.articleModelId,
       colours: expect.any(Array),
     });
 
     expect(
       await editModel(db, {
-        costumeModelId: created.costumeModelId,
+        articleModelId: created.articleModelId,
         name: "Tutus",
         category: startingCategoryIds.BOTTOM,
         colors: [colour("GREEN")],
       }),
     ).toEqual({ status: "updated" });
     expect(
-      (await findModel(db, created.costumeModelId))?.colours.map(
+      (await findModel(db, created.articleModelId))?.colours.map(
         ({ name }) => name,
       ),
     ).toEqual(["Vert"]);
-    expect(await db.costumeModelColour.count()).toBe(1);
+    expect(await db.articleModelColour.count()).toBe(1);
   });
 
   test("refuse a colour that is not active", async () => {
@@ -330,11 +330,11 @@ describe("models", () => {
         colors: [startingColourIds.RED],
       }),
     ).toEqual({ status: "color-unavailable" });
-    expect(await db.costumeModel.count()).toBe(0);
+    expect(await db.articleModel.count()).toBe(0);
   });
 
   test("refuse a category that is not active", async () => {
-    await db.costumeCategory.update({
+    await db.articleCategory.update({
       where: { id: startingCategoryIds.TOP },
       data: { deactivatedAt: new Date() },
     });
@@ -347,13 +347,13 @@ describe("models", () => {
     ).toEqual({ status: "category-unavailable" });
     expect(
       await editModel(db, {
-        costumeModelId: randomUUID(),
+        articleModelId: randomUUID(),
         name: "Inconnu",
         category: startingCategoryIds.TOP,
         colors: [],
       }),
     ).toEqual({ status: "not-found" });
-    expect(await db.costumeModel.count()).toBe(0);
+    expect(await db.articleModel.count()).toBe(0);
   });
 
   test("keep a deactivated category they already have, but no other", async () => {
@@ -364,14 +364,14 @@ describe("models", () => {
     if (created.status !== "created") {
       throw new Error(created.status);
     }
-    await db.costumeCategory.updateMany({
+    await db.articleCategory.updateMany({
       data: { deactivatedAt: new Date() },
     });
 
     // The model's own deactivated category can be kept.
     expect(
       await editModel(db, {
-        costumeModelId: created.costumeModelId,
+        articleModelId: created.articleModelId,
         name: "Tutus",
         category: startingCategoryIds.TOP,
         colors: [],
@@ -380,20 +380,20 @@ describe("models", () => {
     // Another deactivated category cannot be newly chosen.
     expect(
       await editModel(db, {
-        costumeModelId: created.costumeModelId,
+        articleModelId: created.articleModelId,
         name: "Tutus",
         category: startingCategoryIds.BOTTOM,
         colors: [],
       }),
     ).toEqual({ status: "category-unavailable" });
     // The model keeps its category.
-    expect(await categoryOf(created.costumeModelId)).toMatchObject({
+    expect(await categoryOf(created.articleModelId)).toMatchObject({
       id: startingCategoryIds.TOP,
     });
   });
 
   test("keep a deactivated colour they already have, and can remove it", async () => {
-    const model = await createCostumeModel(db, { colours: ["RED"] });
+    const model = await createArticleModel(db, { colours: ["RED"] });
     await db.colour.update({
       where: { id: startingColourIds.RED },
       data: { deactivatedAt: new Date() },
@@ -406,7 +406,7 @@ describe("models", () => {
     // Keeping it is allowed.
     expect(
       await editModel(db, {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         name: "Short d'exemple",
         category: startingCategoryIds.BOTTOM,
         colors: [startingColourIds.RED],
@@ -415,17 +415,17 @@ describe("models", () => {
     // Removing it is allowed.
     expect(
       await editModel(db, {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         name: "Short d'exemple",
         category: startingCategoryIds.BOTTOM,
         colors: [],
       }),
     ).toEqual({ status: "updated" });
-    expect(await db.costumeModelColour.count()).toBe(0);
+    expect(await db.articleModelColour.count()).toBe(0);
     // It cannot be added again.
     expect(
       await editModel(db, {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         name: "Short d'exemple",
         category: startingCategoryIds.BOTTOM,
         colors: [startingColourIds.RED],
@@ -434,15 +434,15 @@ describe("models", () => {
   });
 
   test("are archived and restored without touching their variants", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
     const variant = await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "S",
     });
 
     expect(
       await setModelArchived(db, {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         archived: true,
       }),
     ).toEqual({ status: "archived" });
@@ -452,26 +452,26 @@ describe("models", () => {
 
     expect(
       await setModelArchived(db, {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         archived: true,
       }),
     ).toEqual({ status: "already-archived" });
     expect(
       await setModelArchived(db, {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         archived: false,
       }),
     ).toEqual({ status: "restored" });
     expect((await modelOf(model.id)).archivedAt).toBeNull();
     expect(
       await setModelArchived(db, {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         archived: false,
       }),
     ).toEqual({ status: "already-active" });
     expect(
       await setModelArchived(db, {
-        costumeModelId: randomUUID(),
+        articleModelId: randomUUID(),
         archived: true,
       }),
     ).toEqual({ status: "not-found" });
@@ -480,10 +480,10 @@ describe("models", () => {
 
 describe("variants and their sizes", () => {
   test("are created with a value of the list and both quantities equal", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     const result = await addVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "7",
       sizeType: "AGE",
       sortOrder: 2,
@@ -504,9 +504,9 @@ describe("variants and their sizes", () => {
   });
 
   test("an archived size is refused with the variant to restore", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
     const created = await addVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "S",
       sizeType: "LETTER",
       sortOrder: 0,
@@ -522,7 +522,7 @@ describe("variants and their sizes", () => {
 
     expect(
       await addVariant(db, {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         sizeValue: "S",
         sizeType: "LETTER",
         sortOrder: 1,
@@ -543,7 +543,7 @@ describe("variants and their sizes", () => {
     ).toEqual({ status: "restored" });
     expect(
       await addVariant(db, {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         sizeValue: "S",
         sizeType: "LETTER",
         sortOrder: 1,
@@ -553,14 +553,14 @@ describe("variants and their sizes", () => {
   });
 
   test("reads the active sizes by default and the archived ones on request", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
     const active = await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "S",
       sortOrder: 0,
     });
     const archived = await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "M",
       sortOrder: 1,
     });
@@ -588,15 +588,15 @@ describe("variants and their sizes", () => {
   });
 
   test("an archived model refuses a new size", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
     await setModelArchived(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       archived: true,
     });
 
     expect(
       await addVariant(db, {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         sizeValue: "M",
         sizeType: "LETTER",
         sortOrder: 0,
@@ -604,16 +604,16 @@ describe("variants and their sizes", () => {
       }),
     ).toEqual({ status: "model-archived" });
     expect(
-      await db.variant.count({ where: { costumeModelId: model.id } }),
+      await db.variant.count({ where: { articleModelId: model.id } }),
     ).toBe(0);
 
     await setModelArchived(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       archived: false,
     });
     expect(
       await addVariant(db, {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         sizeValue: "M",
         sizeType: "LETTER",
         sortOrder: 0,
@@ -623,12 +623,12 @@ describe("variants and their sizes", () => {
   });
 
   test("two additions of one size at once make one variant", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     const results = await Promise.all(
       Array.from({ length: 8 }, (_, index) =>
         addVariant(db, {
-          costumeModelId: model.id,
+          articleModelId: model.id,
           sizeValue: "XS",
           sizeType: "LETTER",
           sortOrder: index,
@@ -644,21 +644,21 @@ describe("variants and their sizes", () => {
       results.filter(({ status }) => status === "size-taken"),
     ).toHaveLength(7);
     expect(
-      await db.variant.count({ where: { costumeModelId: model.id } }),
+      await db.variant.count({ where: { articleModelId: model.id } }),
     ).toBe(1);
   });
 
   test("a rename cannot take a size, and its stock is left alone", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
     const first = await addVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "S",
       sizeType: "LETTER",
       sortOrder: 0,
       totalQty: 3,
     });
     const second = await addVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "M",
       sizeType: "LETTER",
       sortOrder: 1,
@@ -872,10 +872,10 @@ describe("the admin models pages", () => {
         throw new Error(result.status);
       }
       await setModelArchived(db, {
-        costumeModelId: result.costumeModelId,
+        articleModelId: result.articleModelId,
         archived: true,
       });
-      archived.push(result.costumeModelId);
+      archived.push(result.articleModelId);
     }
     // An active model with the same token must stay out of this list.
     const active = await addModel(db, {
@@ -900,7 +900,7 @@ describe("the admin models pages", () => {
     const downloaded = [...first.items, ...second.items].map(({ id }) => id);
     expect(new Set(downloaded).size).toBe(downloaded.length);
     expect(downloaded).not.toContain(
-      active.status === "created" ? active.costumeModelId : "",
+      active.status === "created" ? active.articleModelId : "",
     );
     expect(downloaded.sort()).toEqual([...archived].sort());
 
@@ -943,7 +943,7 @@ describe("the admin models pages", () => {
       }),
     );
     expect(page.items.map(({ id }) => id)).toEqual(
-      bottom.status === "created" ? [bottom.costumeModelId] : [],
+      bottom.status === "created" ? [bottom.articleModelId] : [],
     );
   });
 
@@ -961,13 +961,13 @@ describe("the admin models pages", () => {
       throw new Error("setup");
     }
     await setModelArchived(db, {
-      costumeModelId: archived.costumeModelId,
+      articleModelId: archived.articleModelId,
       archived: true,
     });
 
     const byDefault = await readModelPages(db, parseModelFilters({ q: token }));
     expect(byDefault.items.map(({ id }) => id)).toEqual([
-      active.costumeModelId,
+      active.articleModelId,
     ]);
 
     const all = await readModelPages(
@@ -975,32 +975,32 @@ describe("the admin models pages", () => {
       parseModelFilters({ q: token, state: "all" }),
     );
     expect(all.items.map(({ id }) => id).sort()).toEqual(
-      [active.costumeModelId, archived.costumeModelId].sort(),
+      [active.articleModelId, archived.articleModelId].sort(),
     );
   });
 
   test("reads each model's active sizes and their stock in one page", async () => {
     const token = randomUUID().slice(0, 8);
-    const model = await createCostumeModel(db, {
+    const model = await createArticleModel(db, {
       name: `Stock ${token}`,
       category: "TOP",
     });
     const first = await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "S",
       totalQty: 5,
       availableQty: 3,
     });
     expect(first.availableQty).toBe(3);
     await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "M",
       totalQty: 2,
       availableQty: 2,
     });
     // An archived size is no longer offered: it leaves every number below.
     const gone = await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "L",
       totalQty: 9,
       availableQty: 9,

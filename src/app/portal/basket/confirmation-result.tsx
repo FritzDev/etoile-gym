@@ -5,13 +5,13 @@ import type { Ref } from "react";
 import { StatusBadge } from "@/components/status-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { pieceCount } from "@/lib/catalogue/costume-labels";
+import { pieceCount } from "@/lib/catalogue/article-labels";
 import type { StatusTone } from "@/lib/core/status-tones";
 import type { LineOutcome } from "@/lib/reservations/confirmation-schemas";
 
 export type ResultLine = {
   outcome: LineOutcome;
-  costumeModelName: string;
+  articleModelName: string;
   label: string;
 };
 
@@ -90,7 +90,7 @@ export function ConfirmationResult({
         </div>
 
         <ul className="overflow-hidden rounded-xl border border-border">
-          {result.lines.map(({ outcome, costumeModelName, label }) => {
+          {result.lines.map(({ outcome, articleModelName, label }) => {
             const short = outcome.status === "short";
             return (
               <li
@@ -104,7 +104,7 @@ export function ConfirmationResult({
                 <div className="flex items-center gap-2">
                   <span className="min-w-0 flex-1 text-sm">
                     <span className="font-semibold break-words">
-                      {costumeModelName}
+                      {articleModelName}
                     </span>
                     {label === "" ? null : (
                       <span

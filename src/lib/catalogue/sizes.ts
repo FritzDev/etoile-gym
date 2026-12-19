@@ -2,12 +2,12 @@
 // 035). The code and the database store the English value; the screens show the
 // French label, which is derived here and never stored. The order of a list is
 // the order the filter and the screens show its values in. Every variant has a
-// size: colours belong to the costume model (decision 045).
+// size: colours belong to the article model (decision 045).
 import type { Prisma } from "@/generated/prisma/client";
 import type { SizeType } from "@/generated/prisma/enums";
 import { type ColourRef, sortColours } from "@/lib/catalogue/colors";
 
-// Single years, and the ranges the club's costumes are labelled with, each
+// Single years, and the ranges the club's articles are labelled with, each
 // placed after its lower age (docs/DECISIONS.md, 072).
 export const ageValues = [
   "2",

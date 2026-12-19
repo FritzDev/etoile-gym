@@ -14,13 +14,13 @@ import { hashToken, setPasswordFromLink } from "@/lib/auth/activation-link";
 import { readCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/core/db";
 import { decodePageCursor } from "@/lib/core/pagination";
+import { createTeam } from "../../../tests/support/article-records";
 import {
   appUrl,
   cookieOf,
   createAccount,
   sendSignIn,
 } from "../../../tests/support/auth-requests";
-import { createTeam } from "../../../tests/support/costume-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 import { readWholeList } from "../../../tests/support/whole-list";
 

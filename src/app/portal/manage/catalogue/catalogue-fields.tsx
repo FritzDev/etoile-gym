@@ -7,17 +7,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useHydrated } from "@/components/use-hydrated";
 import type { SizeType } from "@/generated/prisma/enums";
+import { sizeTypeLabels, sizeTypes } from "@/lib/catalogue/article-labels";
 import type { CatalogueErrors } from "@/lib/catalogue/catalogue-schemas";
 import type { CategoryRef } from "@/lib/catalogue/categories";
 import type { ColourRef } from "@/lib/catalogue/colors";
-import { sizeTypeLabels, sizeTypes } from "@/lib/catalogue/costume-labels";
 import {
   sizeValueLabel,
   sizeValueRank,
   sizeValuesFor,
 } from "@/lib/catalogue/sizes";
 
-// The fields of the forms that create and edit a costume model. A model
+// The fields of the forms that create and edit an article model. A model
 // carries zero, one or several colours (docs/DECISIONS.md, 045) and exactly one
 // category (docs/DECISIONS.md, 067). No category is checked by default: an
 // admin chooses one, so nothing is hardcoded.

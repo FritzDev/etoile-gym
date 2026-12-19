@@ -127,12 +127,12 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
   const longLabel = "10 ans";
   const coach = await accounts.newUser({ role: "COACH" });
   await closeBooking(accounts);
-  const model = await accounts.client.costumeModel.create({
+  const model = await accounts.client.articleModel.create({
     data: { name: modelName, categoryId: startingCategoryIds.BOTTOM },
   });
   const short = await accounts.client.variant.create({
     data: {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "5",
       sizeType: "AGE",
       sortOrder: 0,
@@ -142,7 +142,7 @@ test("a coach removes a line and cancels a reservation, even once booking is clo
   });
   const long = await accounts.client.variant.create({
     data: {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "10",
       sizeType: "AGE",
       sortOrder: 1,
@@ -341,7 +341,7 @@ test("the reservation controls wait for hydration", async ({
   const token = randomUUID().slice(0, 8);
   const teamName = `Poussines à annuler ${token}`;
   const coach = await accounts.newUser({ role: "COACH" });
-  const model = await accounts.client.costumeModel.create({
+  const model = await accounts.client.articleModel.create({
     data: {
       name: `Tutus du gala ${token}`,
       categoryId: startingCategoryIds.BOTTOM,
@@ -349,7 +349,7 @@ test("the reservation controls wait for hydration", async ({
   });
   const variant = await accounts.client.variant.create({
     data: {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "5",
       sizeType: "AGE",
       sortOrder: 0,
@@ -422,12 +422,12 @@ test("a coach changes a line's quantity, and a raise outside the rules is refuse
       closesAt: new Date(now + 3_600_000),
     },
   });
-  const model = await accounts.client.costumeModel.create({
+  const model = await accounts.client.articleModel.create({
     data: { name: modelName, categoryId: startingCategoryIds.TOP },
   });
   const variant = await accounts.client.variant.create({
     data: {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "9",
       sizeType: "AGE",
       sortOrder: 0,
@@ -657,7 +657,7 @@ test("a coach sees only their own reservations", async ({ page, accounts }) => {
   const coach = await accounts.newUser({ role: "COACH" });
   const other = await accounts.newUser({ role: "COACH" });
   const admin = await accounts.newUser({ role: "ADMIN" });
-  const model = await accounts.client.costumeModel.create({
+  const model = await accounts.client.articleModel.create({
     data: {
       name: `Tutus du gala ${token}`,
       categoryId: startingCategoryIds.BOTTOM,
@@ -665,7 +665,7 @@ test("a coach sees only their own reservations", async ({ page, accounts }) => {
   });
   const variant = await accounts.client.variant.create({
     data: {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "7",
       sizeType: "AGE",
       sortOrder: 0,

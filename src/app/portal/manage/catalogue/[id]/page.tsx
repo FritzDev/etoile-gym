@@ -12,7 +12,7 @@ import {
   nextVariantSortOrder,
   parseVariantState,
 } from "@/lib/catalogue/catalogue";
-import { costumeModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
+import { articleModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
 import { sortCategories } from "@/lib/catalogue/categories";
 import { listActiveCategories } from "@/lib/catalogue/category-list";
 import { sortColours } from "@/lib/catalogue/colors";
@@ -20,7 +20,7 @@ import { listActiveColours } from "@/lib/catalogue/colour-list";
 import { db } from "@/lib/core/db";
 import { safeListHref } from "@/lib/core/list-url";
 import { AddVariantForm } from "./add-variant-form";
-import { CostumeDetail } from "./costume-detail";
+import { ArticleDetail } from "./article-detail";
 import { EditModelForm } from "./edit-model-form";
 import { ModelArchiveButton } from "./model-archive-button";
 import { ModelPhotoForm } from "./photo-form";
@@ -48,7 +48,7 @@ async function Model({
   "params" | "searchParams"
 >) {
   await requireAccess("ADMIN");
-  const id = costumeModelIdSchema.safeParse((await params).id);
+  const id = articleModelIdSchema.safeParse((await params).id);
   const search = (await searchParams) ?? {};
   const variantState = parseVariantState(search.state);
   const model = id.success ? await findModel(db, id.data, variantState) : null;
@@ -66,7 +66,7 @@ async function Model({
       listActiveCategories(db),
       nextVariantSortOrder(db, model.id),
       db.variant.count({
-        where: { costumeModelId: model.id, archivedAt: null },
+        where: { articleModelId: model.id, archivedAt: null },
       }),
     ]);
   const modelColours = sortColours([
@@ -82,7 +82,7 @@ async function Model({
   // The model's colours, deactivated ones included: the edit form starts
   // ticked on them, and an option marked « (désactivée) » can be unticked.
   const defaultColors = model.colours;
-  const saveFormId = `costume-${model.id}`;
+  const saveFormId = `article-${model.id}`;
   const sizeLabel = `taille${activeVariantCount > 1 ? "s" : ""}`;
   const meta = [
     `${model.category.symbol} ${model.category.name}`,
@@ -99,8 +99,8 @@ async function Model({
   return (
     <>
       <ManageCrumb label={model.name} />
-      <CostumeDetail
-        costumeModelId={model.id}
+      <ArticleDetail
+        articleModelId={model.id}
         name={model.name}
         meta={meta}
         colours={colourSummary}
@@ -110,12 +110,12 @@ async function Model({
         infos={
           <Section title="Informations">
             <ModelPhotoForm
-              costumeModelId={model.id}
+              articleModelId={model.id}
               photoKey={model.photoKey}
               name={model.name}
             />
             <EditModelForm
-              costumeModelId={model.id}
+              articleModelId={model.id}
               name={model.name}
               category={model.category.id}
               defaultColors={defaultColors}
@@ -167,7 +167,7 @@ async function Model({
               </Hint>
             ) : (
               <AddVariantForm
-                costumeModelId={model.id}
+                articleModelId={model.id}
                 nextSortOrder={nextSortOrder}
               />
             )}
@@ -175,7 +175,7 @@ async function Model({
         }
         archivage={
           <ModelArchiveButton
-            costumeModelId={model.id}
+            articleModelId={model.id}
             name={model.name}
             archived={model.archived}
           />

@@ -11,11 +11,11 @@ import { startingColourIds } from "@/lib/catalogue/colors";
 import { setColourDeactivated } from "@/lib/catalogue/colour-list";
 import { db } from "@/lib/core/db";
 import {
+  createArticleModel,
   createCoach,
-  createCostumeModel,
   createTeam,
   createVariant,
-} from "../../../tests/support/costume-records";
+} from "../../../tests/support/article-records";
 import { refusalOf } from "../../../tests/support/database-refusal";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
@@ -86,7 +86,7 @@ const book = (
       id: variantId,
       availableQty: { gte: quantity },
       archivedAt: null,
-      costumeModel: { archivedAt: null },
+      articleModel: { archivedAt: null },
     },
     data: { availableQty: { decrement: quantity } },
   });
@@ -253,12 +253,12 @@ describe("one booking window", () => {
 
 describe("one variant size per model", () => {
   test("the same stored value makes one variant", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     const outcomes = await atOnce(4, () =>
       refusalOf(() =>
         createVariant(db, {
-          costumeModelId: model.id,
+          articleModelId: model.id,
           sizeType: "LETTER",
           sizeValue: "XS",
         }),
@@ -275,7 +275,7 @@ describe("one variant size per model", () => {
 
 describe("a deactivated colour is never newly added", () => {
   test("a model write waits for a deactivation in flight, then refuses the colour", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     const second = await overlapping(
       (transaction) =>
@@ -285,7 +285,7 @@ describe("a deactivated colour is never newly added", () => {
         }),
       () =>
         editModel(db, {
-          costumeModelId: model.id,
+          articleModelId: model.id,
           name: "Short d'exemple",
           category: startingCategoryIds.BOTTOM,
           colors: [startingColourIds.RED],
@@ -293,6 +293,6 @@ describe("a deactivated colour is never newly added", () => {
     );
 
     expect(second).toEqual({ status: "color-unavailable" });
-    expect(await db.costumeModelColour.count()).toBe(0);
+    expect(await db.articleModelColour.count()).toBe(0);
   });
 });

@@ -87,7 +87,7 @@ export function sameColours(
   );
 }
 
-// A colour needs its costume model, and is deactivated rather than deleted. A
+// A colour needs its article model, and is deactivated rather than deleted. A
 // colour name is limited to 50 characters. A model carries zero, one or several
 // colours: the form refuses more than this generous bound.
 export const largestColourCount = 100;

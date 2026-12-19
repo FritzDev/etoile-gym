@@ -28,7 +28,7 @@ async function NewModel() {
     <NewModelForm
       colours={colours}
       categories={categories}
-      formId="new-costume-form"
+      formId="new-article-form"
     />
   );
 }

@@ -1,4 +1,4 @@
-// The loan journey end to end: a coach books costumes through the basket, an
+// The loan journey end to end: a coach books articles through the basket, an
 // admin checks the reservation out at the handout, then records a return
 // where one piece is missing. The missing piece leaves the stock, the
 // history shows it with the date and the admin, and the losses list names it
@@ -8,7 +8,7 @@ import type { Page } from "@playwright/test";
 import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import {
   type Accounts,
-  addCostumeToBasket,
+  addArticleToBasket,
   closeToasts,
   expect,
   expectNoSidewaysScroll,
@@ -53,12 +53,12 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   // Custom labels: a test model must not add a standard size another
   // end-to-end test reads from the shared database
   // (docs/lessons-learned.md, L21).
-  const model = await accounts.client.costumeModel.create({
+  const model = await accounts.client.articleModel.create({
     data: { name: modelName, categoryId: startingCategoryIds.BOTTOM },
   });
   const variant = await accounts.client.variant.create({
     data: {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "7",
       sizeType: "AGE",
       sortOrder: 0,
@@ -78,7 +78,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   // Booking, through the basket as a coach does it.
   await signIn(page, { ...coach, name: coachName });
   await page.goto(`/portal/catalogue/${model.id}`);
-  await addCostumeToBasket(page, sizeLabel, 2);
+  await addArticleToBasket(page, sizeLabel, 2);
   await expect(
     toast(page, `Ajouté au panier : ${sizeLabel} × 2.`).last(),
   ).toBeVisible();
@@ -280,7 +280,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   await expect(
     main(page).getByRole("heading", { level: 1, name: "Manquants ou abîmés" }),
   ).toBeVisible();
-  // The list reads one page at a time: search this test's costume.
+  // The list reads one page at a time: search this test's article.
   await main(page)
     .getByPlaceholder("Article, équipe ou coach")
     .filter({ visible: true })
@@ -328,7 +328,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
     await expect(byTeam).toHaveAttribute("aria-pressed", "true");
     await expect(teamRow).toHaveCount(1);
 
-    // Below 1024 px the switch is gone, so the cards by costume come back:
+    // Below 1024 px the switch is gone, so the cards by article come back:
     // the phone never shows by-team rows without a way out of them.
     const viewport = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 740 });

@@ -31,7 +31,7 @@ import {
 
 type OpenLine = Pick<
   MyReservationLine,
-  "id" | "costumeModelName" | "label" | "quantity"
+  "id" | "articleModelName" | "label" | "quantity"
 >;
 
 // Changing one line of a RESERVED reservation (docs/DECISIONS.md, 062):
@@ -172,7 +172,7 @@ export function ChangeLineButton({
         size="sm"
         className="min-h-11 shrink-0 px-2.5 text-[13px]"
         disabled={pending || removing || !hydrated}
-        aria-label={`Modifier « ${line.costumeModelName} — taille ${line.label} » de l’équipe ${teamName}`}
+        aria-label={`Modifier « ${line.articleModelName} — taille ${line.label} » de l’équipe ${teamName}`}
         onClick={() => {
           setDraft(String(line.quantity));
           setEditing(true);
@@ -194,7 +194,7 @@ export function ChangeLineButton({
 
           <div className="grid gap-0.5 rounded-xl border border-border bg-muted px-3.5 py-3">
             <span className="text-sm font-semibold break-words">
-              {line.costumeModelName}
+              {line.articleModelName}
             </span>
             <span className="text-[13px] text-muted-foreground">
               Taille {line.label} · {teamName}
@@ -250,7 +250,7 @@ export function ChangeLineButton({
         open={confirming}
         title="Retirer cette ligne ?"
         message="La quantité redevient disponible. La réservation reste ouverte."
-        subject={line.costumeModelName}
+        subject={line.articleModelName}
         detail={`Taille ${line.label} · ${teamName}`}
         confirmLabel="Retirer la ligne"
         tone="danger"

@@ -46,7 +46,7 @@ export type MyReservationLine = {
   // Set when the coach removed the line before checkout. It stays in the
   // history (docs/DECISIONS.md, 010).
   removedAt: Date | null;
-  costumeModelName: string;
+  articleModelName: string;
   label: string;
 };
 
@@ -56,7 +56,7 @@ export type MyReservation = {
   teamName: string;
   // When the reservation was confirmed.
   createdAt: Date;
-  // When the costumes were handed out.
+  // When the articles were handed out.
   checkedOutAt: Date | null;
   cancelledAt: Date | null;
   // When the return was recorded.
@@ -78,7 +78,7 @@ const myReservationSelect = {
     // The database cannot rank a derived label, so the map below finishes
     // the order; the stored value's text order is never used.
     orderBy: [
-      { variant: { costumeModel: { name: "asc" } } },
+      { variant: { articleModel: { name: "asc" } } },
       { variant: { sortOrder: "asc" } },
     ],
     select: {
@@ -91,7 +91,7 @@ const myReservationSelect = {
         select: {
           ...variantLabelSelect,
           sortOrder: true,
-          costumeModel: { select: { name: true } },
+          articleModel: { select: { name: true } },
         },
       },
     },
@@ -112,8 +112,8 @@ function toMyReservation({
   }));
   labelled.sort(
     (a, b) =>
-      a.line.variant.costumeModel.name.localeCompare(
-        b.line.variant.costumeModel.name,
+      a.line.variant.articleModel.name.localeCompare(
+        b.line.variant.articleModel.name,
         "fr",
       ) ||
       a.line.variant.sortOrder - b.line.variant.sortOrder ||
@@ -126,7 +126,7 @@ function toMyReservation({
     ...reservation,
     lines: labelled.map(({ line: { variant, ...line }, label }) => ({
       ...line,
-      costumeModelName: variant.costumeModel.name,
+      articleModelName: variant.articleModel.name,
       label,
     })),
   };
@@ -468,7 +468,7 @@ export type ChangeMyLineResult =
   // Raising re-books the difference, under the same rules as a confirmation
   // (docs/DECISIONS.md, 062). Each refusal below says which check failed,
   // and nothing changed: booking is not open any more, the team is not the
-  // coach's any more or is deactivated, the costume is archived, or the
+  // coach's any more or is deactivated, the article is archived, or the
   // stock is short.
   | { status: "window-closed" }
   | { status: "team-unavailable" }
@@ -582,7 +582,7 @@ export async function changeMyReservationLine(
           id: line.variantId,
           availableQty: { gte: difference },
           archivedAt: null,
-          costumeModel: { archivedAt: null },
+          articleModel: { archivedAt: null },
         },
         data: { availableQty: { decrement: difference } },
       });

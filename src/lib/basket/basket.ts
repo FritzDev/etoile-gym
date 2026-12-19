@@ -21,7 +21,7 @@ export { largestBasketLineCount };
 export const basketLineSchema = basketLineInputSchema.extend({
   // What the basket shows when the basket screen is opened offline. The cap
   // follows the longest size label.
-  costumeModelName: z.string().min(1).max(200),
+  articleModelName: z.string().min(1).max(200),
   label: z.string().min(1).max(largestVariantLabelLength),
 });
 
@@ -67,7 +67,7 @@ export function parseBasket(value: unknown): Basket {
       if (lines.length >= largestBasketLineCount) {
         break;
       }
-      const parsed = basketLineSchema.safeParse(item);
+      const parsed = basketLineSchema.safeParse(renameLegacyLineKey(item));
       if (parsed.success) {
         lines.push(parsed.data);
       }
@@ -80,6 +80,29 @@ export function parseBasket(value: unknown): Basket {
     teamId: teamId.success ? teamId.data : null,
     submissionId: submissionId.success ? submissionId.data : null,
   };
+}
+
+// A basket stored before the costume models became article models holds the
+// name of each line under its old key. The key stays readable so that basket is
+// not lost, and it is written next to the new one on every save, so the
+// previous build, which may still be served after a rollback or in an open
+// tab, can read what this one stores (docs/DECISIONS.md, 077).
+const legacyArticleModelNameKey = "costumeModelName";
+
+function renameLegacyLineKey(item: unknown): unknown {
+  if (
+    typeof item !== "object" ||
+    item === null ||
+    !(legacyArticleModelNameKey in item) ||
+    "articleModelName" in item
+  ) {
+    return item;
+  }
+  const { [legacyArticleModelNameKey]: name, ...rest } = item as Record<
+    string,
+    unknown
+  >;
+  return { ...rest, articleModelName: name };
 }
 
 function mergeDuplicateLines(lines: BasketLine[]): BasketLine[] {
@@ -283,13 +306,25 @@ export function readBasket(storage: BasketStorage, userId: string): Basket {
   }
 }
 
+// What is stored: each line also carries its name under the legacy key, for the
+// build that may still run beside this one (docs/DECISIONS.md, 077).
+export function serialiseBasket(basket: Basket): string {
+  return JSON.stringify({
+    ...basket,
+    lines: basket.lines.map((line) => ({
+      ...line,
+      [legacyArticleModelNameKey]: line.articleModelName,
+    })),
+  });
+}
+
 export function writeBasket(
   storage: BasketStorage,
   userId: string,
   basket: Basket,
 ) {
   try {
-    storage.setItem(basketStorageKey(userId), JSON.stringify(basket));
+    storage.setItem(basketStorageKey(userId), serialiseBasket(basket));
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event(BASKET_CHANGED_EVENT));
     }

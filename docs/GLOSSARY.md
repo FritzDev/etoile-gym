@@ -2,24 +2,29 @@
 
 Code, database, routes, file names and docs are in **English**. The UI is in **French**. This table
 is the single mapping between the two. Read it before naming anything; never introduce a synonym
-(no `item` for a costume model, no `order` or `booking` for a reservation, no `cart` for the basket).
+(no `item` for an article model, no `order` or `booking` for a reservation, no `cart` for the basket).
 
 ## Domain
 
+The code says `article`; the database still says `costume` until a later task renames it
+(`docs/DECISIONS.md` → 077): `ArticleModel` is the table `CostumeModel`, `ArticleCategory` is
+`CostumeCategory`, `ArticleModelColour` is `CostumeModelColour`, and `articleModelId` is the column
+`costumeModelId`. Raw SQL and migrations keep the table and column names.
+
 | Code (English) | Table / type | UI (French) | Meaning |
 | --- | --- | --- | --- |
-| costume model | `CostumeModel` | Article, modèle | One kind of costume, with a name, a category and a photo, for example red tutus |
-| category | `CostumeCategory`, `CostumeModel.categoryId` | Catégorie | The list a costume model belongs to, kept by admins: a French name, a symbol (one emoji), an order, deactivated rather than deleted. Every model has exactly one (`docs/DECISIONS.md` → 067) |
-| legacy category | `CostumeModel.legacyCategory`, `Category` | — (never shown) | The enum column of the release before the categories table. A database trigger keeps the previous release's writes flowing into the key; a later release drops both |
+| article model | `ArticleModel` (table `CostumeModel` until the database is renamed) | Article, modèle | One kind of article (a costume, an accessory…), with a name, a category and a photo, for example red tutus |
+| category | `ArticleCategory`, `ArticleModel.categoryId` | Catégorie | The list an article model belongs to, kept by admins: a French name, a symbol (one emoji), an order, deactivated rather than deleted. Every model has exactly one (`docs/DECISIONS.md` → 067) |
+| legacy category | `ArticleModel.legacyCategory`, `Category` | — (never shown) | The enum column of the release before the categories table. A database trigger keeps the previous release's writes flowing into the key; a later release drops both |
 | variant | `Variant` | Taille | What stock is counted on: a size value. A model has 1..n variants |
-| a variant's costume model | `Variant.costumeModel`, `costumeModelId` | Article | Not `model`, which Prisma uses for something else |
+| a variant's article model | `Variant.articleModel`, `articleModelId` | Article | Not `model`, which Prisma uses for something else |
 | variant label | — (derived by `variantLabel()`) | Taille | The French label shown for a variant, for example « 7 ans » or « TU enfant ». Never stored |
-| colour | `Colour`, `CostumeModelColour.colourId` | Couleur | A colour of a costume model, from the list admins keep. French name, swatch, order, deactivated rather than deleted. Zero, one or several |
+| colour | `Colour`, `ArticleModelColour.colourId` | Couleur | A colour of an article model, from the list admins keep. French name, swatch, order, deactivated rather than deleted. Zero, one or several |
 | size type | `Variant.sizeType`, `SizeType` | Type de taille | `AGE` (Âge), `LETTER` (Lettre), `NUMBER` (Numéro), `ONE_SIZE` (Taille unique, TU), `CUSTOM` (Sur mesure), `NONE` (Sans taille) |
 | size value | `Variant.sizeValue` | Taille | The chosen value of the fixed list of its type, in English (`7`, `XL`, `34`, `ADULT`, `CHILD`, `CUSTOM`, `NONE`), or an age range (`10-12`). Required. Unique per model |
 | one size adult/child | `Variant.sizeValue` (`ADULT`, `CHILD`) | TU adulte, TU enfant | The only two one-size values; no other one-size spelling |
 | sort order | `Variant.sortOrder` | Ordre | Order of the variants of a model |
-| photo | `CostumeModel.photoKey` | Photo | The key says where the stored photo is |
+| photo | `ArticleModel.photoKey` | Photo | The key says where the stored photo is |
 | archive | `archivedAt` | Archiver, Archivé | Hidden and not bookable; the history is kept |
 | total quantity | `Variant.totalQty` | Stock total | What the club owns |
 | available quantity | `Variant.availableQty` | Disponible | What can be booked now |
@@ -42,8 +47,8 @@ is the single mapping between the two. Read it before naming anything; never int
 ### Colours
 
 A **colour** is a row of `Colour`, kept by admins (`docs/DECISIONS.md` → 036): a French name, a
-`#rrggbb` swatch, a sort order and a deactivation date. A costume model has zero, one or several
-colours, whatever its sizes, through `CostumeModelColour` (`docs/DECISIONS.md` → 045). The name is
+`#rrggbb` swatch, a sort order and a deactivation date. An article model has zero, one or several
+colours, whatever its sizes, through `ArticleModelColour` (`docs/DECISIONS.md` → 045). The name is
 data and can be renamed; the screens always show it next to the swatch. A deactivated colour stays
 on the models that have it and is never offered for a new one. The migration starts the list with
 the 17 colours of the fixed list 033 held, in the same order: Noir, Blanc, Gris, Argenté, Doré,
@@ -51,8 +56,8 @@ Beige, Marron, Rouge, Rose, Orange, Jaune, Vert, Kaki, Bleu, Bleu marine, Violet
 
 ### Categories
 
-A **category** is a row of `CostumeCategory`, kept by admins (`docs/DECISIONS.md` → 067): a French
-name, a symbol (one emoji), a sort order and a deactivation date. A costume model has exactly one,
+A **category** is a row of `ArticleCategory`, kept by admins (`docs/DECISIONS.md` → 067): a French
+name, a symbol (one emoji), a sort order and a deactivation date. An article model has exactly one,
 by foreign key. The name and the symbol are data and can be renamed; every screen that names a
 category shows its current symbol and name. A deactivated category stays on the models that have
 it and is never offered for a new one. The migration starts the list with the three values the
@@ -73,8 +78,8 @@ helps tell statuses apart (`docs/DECISIONS.md` → 041).
 
 | Code | UI (French) | Meaning |
 | --- | --- | --- |
-| `RESERVED` | Réservé | Confirmed, costumes not handed out yet |
-| `CHECKED_OUT` | Sorti | Costumes handed out |
+| `RESERVED` | Réservé | Confirmed, articles not handed out yet |
+| `CHECKED_OUT` | Sorti | Articles handed out |
 | `RETURNED` | Rendu | Return recorded; the reservation is closed |
 | `CANCELLED` | Annulé | Cancelled before checkout |
 | check out | Marquer sorti | An admin records the handout |
@@ -89,8 +94,8 @@ helps tell statuses apart (`docs/DECISIONS.md` → 041).
 
 | Code (English) | Table / type | UI (French) | Meaning |
 | --- | --- | --- | --- |
-| coach | `COACH` | Coach | Books costumes for their teams. An admin attached to a team is one of its coaches there |
-| admin | `ADMIN` | Gestionnaire | Manages costumes, loans, teams and accounts. May be linked to teams and book like a coach |
+| coach | `COACH` | Coach | Books articles for their teams. An admin attached to a team is one of its coaches there |
+| admin | `ADMIN` | Gestionnaire | Manages articles, loans, teams and accounts. May be linked to teams and book like a coach |
 | activation link | `ActivationToken` | Lien d'activation | Single-use link to set a password, for activation or reset |
 | reset link | `ActivationToken` | Lien de réinitialisation | What the screens call such a link for an account that already has a password |
 | sign in / sign out | `Session` | Se connecter / Se déconnecter | Open or end a session. The screen is « Connexion » |
@@ -112,10 +117,10 @@ helps tell statuses apart (`docs/DECISIONS.md` → 041).
 | activation (`/activate`) | Choisir un mot de passe |
 | catalogue | Catalogue |
 | browse the catalogue (`/portal/catalogue`) | Catalogue |
-| costume model (`/portal/catalogue/[id]`) | Article |
+| article model (`/portal/catalogue/[id]`) | Article |
 | basket (`/portal/basket`) | Panier |
-| new costume model (`/portal/manage/catalogue/new`) | Ajouter un article |
-| costume model (`/portal/manage/catalogue/[id]`) | Article |
+| new article model (`/portal/manage/catalogue/new`) | Ajouter un article |
+| article model (`/portal/manage/catalogue/[id]`) | Article |
 | my reservations (`/portal/reservations`) | Mes réservations |
 | management (admin area, `/portal/manage`) | Gestion |
 | booking window (`/portal/manage/booking-window`) | Période de réservation |
@@ -150,7 +155,7 @@ the matching list.
 | status filter (`state` in the address) | Statut | The active, archived (or deactivated) or all rows of an admin list. Active by default; an archived row is never read unless chosen (`docs/DECISIONS.md` → 050) |
 | cursor (`PageCursor`) | — (never shown) | An opaque position in a list's order, used to read the next page without an offset |
 | load more | Voir plus | The visible link that opens the next page; the list also loads it when its sentinel nears the screen |
-| catalogue name key (`catalogue_name_key()`) | — (never shown) | A name compared without case, accents or repeated spaces; the lists' search and order use it for accounts, teams, costumes and losses |
+| catalogue name key (`catalogue_name_key()`) | — (never shown) | A name compared without case, accents or repeated spaces; the lists' search and order use it for accounts, teams, articles and losses |
 | team name key (`team_name_key()`) | — (never shown) | The same comparison for a team's name; the teams list and the team search use it |
 | colour name key (`colour_name_key()`) | — (never shown) | The same comparison for a colour's name; the colours list uses it |
 | category name key (`category_name_key()`) | — (never shown) | The same comparison for a category's name; the categories list uses it |

@@ -37,7 +37,7 @@ export type ManageActionReservation = {
   teamName: string;
   coachName: string;
   createdAt: Date;
-  // What is still to hand out: the open lines' quantities, and the costume
+  // What is still to hand out: the open lines' quantities, and the article
   // models they belong to.
   pieces: number;
   modelCount: number;
@@ -90,7 +90,7 @@ const actionReservationSelect = {
     where: { removedAt: null },
     select: {
       quantity: true,
-      variant: { select: { costumeModelId: true } },
+      variant: { select: { articleModelId: true } },
     },
   },
 } satisfies Prisma.ReservationSelect;
@@ -111,7 +111,7 @@ export function toManageActionReservation(
     coachName: row.coach.name,
     createdAt: row.createdAt,
     pieces: row.lines.reduce((total, line) => total + line.quantity, 0),
-    modelCount: new Set(row.lines.map(({ variant }) => variant.costumeModelId))
+    modelCount: new Set(row.lines.map(({ variant }) => variant.articleModelId))
       .size,
   };
 }

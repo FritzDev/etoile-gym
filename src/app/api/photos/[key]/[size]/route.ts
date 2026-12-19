@@ -1,4 +1,4 @@
-// Serves a costume photo after checking access. The bucket is private and no
+// Serves an article photo after checking access. The bucket is private and no
 // storage address reaches the browser: this app route is the only one
 // (docs/DECISIONS.md, 032).
 import { checkAccess } from "@/lib/auth/session";

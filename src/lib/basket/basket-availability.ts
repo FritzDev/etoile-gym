@@ -15,7 +15,7 @@ export type BasketAvailabilityLine = {
   bookable: boolean;
   availableQty: number;
   // The catalogue's current spelling, so a renamed size is not shown stale.
-  costumeModelName: string | null;
+  articleModelName: string | null;
   label: string | null;
 };
 
@@ -33,7 +33,7 @@ export async function readBasketAvailability(
       ...variantLabelSelect,
       availableQty: true,
       archivedAt: true,
-      costumeModel: { select: { name: true, archivedAt: true } },
+      articleModel: { select: { name: true, archivedAt: true } },
     },
   });
   const byId = new Map(variants.map((variant) => [variant.id, variant]));
@@ -46,16 +46,16 @@ export async function readBasketAvailability(
         variantId,
         bookable: false,
         availableQty: 0,
-        costumeModelName: null,
+        articleModelName: null,
         label: null,
       };
     }
     return {
       variantId,
       bookable:
-        variant.archivedAt === null && variant.costumeModel.archivedAt === null,
+        variant.archivedAt === null && variant.articleModel.archivedAt === null,
       availableQty: variant.availableQty,
-      costumeModelName: variant.costumeModel.name,
+      articleModelName: variant.articleModel.name,
       label: toVariantLabelFromRow(variant),
     };
   });

@@ -28,7 +28,7 @@ const submission = "01970000-0000-7000-8000-0000000000aa";
 
 const line = (variantId: string, quantity = 1) => ({
   variantId,
-  costumeModelName: "Tutus d’été",
+  articleModelName: "Tutus d’été",
   label: "7 ans",
   quantity,
 });
@@ -209,6 +209,73 @@ describe("the basket in memory", () => {
       basket: { ...basket(), teamId: null },
       cleared: true,
     });
+  });
+});
+
+describe("a basket stored before the article rename", () => {
+  // The name of a line was stored under "costumeModelName".
+  const stored = (name: Record<string, unknown>) => ({
+    lines: [{ variantId: first, label: "7 ans", quantity: 2, ...name }],
+    teamId,
+    submissionId: submission,
+  });
+
+  test("is still read, with the name under its new key", () => {
+    const parsed = parseBasket(stored({ costumeModelName: "Tutus d’été" }));
+
+    expect(parsed.lines).toEqual([
+      {
+        variantId: first,
+        articleModelName: "Tutus d’été",
+        label: "7 ans",
+        quantity: 2,
+      },
+    ]);
+    expect(parsed.teamId).toBe(teamId);
+    expect(parsed.submissionId).toBe(submission);
+  });
+
+  test("is written with both keys, so the previous build can read it", () => {
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => void store.set(key, value),
+    };
+    store.set(
+      basketStorageKey("user-1"),
+      JSON.stringify(stored({ costumeModelName: "Tutus d’été" })),
+    );
+
+    writeBasket(storage, "user-1", readBasket(storage, "user-1"));
+
+    const written = JSON.parse(store.get(basketStorageKey("user-1")) ?? "{}");
+    expect(written.lines).toEqual([
+      {
+        variantId: first,
+        articleModelName: "Tutus d’été",
+        costumeModelName: "Tutus d’été",
+        label: "7 ans",
+        quantity: 2,
+      },
+    ]);
+    expect(parseBasket(written)).toEqual(
+      parseBasket(stored({ costumeModelName: "Tutus d’été" })),
+    );
+  });
+
+  test("keeps the new key when both are present", () => {
+    const parsed = parseBasket(
+      stored({
+        costumeModelName: "Old name",
+        articleModelName: "New name",
+      }),
+    );
+
+    expect(parsed.lines[0]?.articleModelName).toBe("New name");
+  });
+
+  test("still drops a line with no name at all", () => {
+    expect(parseBasket(stored({})).lines).toEqual([]);
   });
 });
 

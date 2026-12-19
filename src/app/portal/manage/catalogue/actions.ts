@@ -15,10 +15,10 @@ import type {
 } from "@/lib/catalogue/action-results";
 import * as catalogue from "@/lib/catalogue/catalogue";
 import {
+  articleModelSchema,
+  articleModelTargetSchema,
+  articleModelUpdateSchema,
   catalogueFieldErrors,
-  costumeModelSchema,
-  costumeModelTargetSchema,
-  costumeModelUpdateSchema,
   newVariantSchema,
   variantTargetSchema,
   variantUpdateSchema,
@@ -42,7 +42,7 @@ export async function createModel(input: unknown): Promise<CreateModelResult> {
   if (!access.allowed) {
     return { status: access.reason };
   }
-  const parsed = costumeModelSchema.safeParse(input);
+  const parsed = articleModelSchema.safeParse(input);
   if (!parsed.success) {
     const errors = catalogueFieldErrors(parsed.error);
     return Object.keys(errors).length > 0
@@ -50,7 +50,7 @@ export async function createModel(input: unknown): Promise<CreateModelResult> {
       : { status: "invalid" };
   }
 
-  return attempt("Costume creation failed", async () => {
+  return attempt("Article creation failed", async () => {
     const result = await catalogue.addModel(db, parsed.data);
     if (result.status === "category-unavailable") {
       // The form offers a category the database no longer does: reload it.
@@ -78,7 +78,7 @@ export async function updateModel(input: unknown): Promise<UpdateModelResult> {
   if (!access.allowed) {
     return { status: access.reason };
   }
-  const parsed = costumeModelUpdateSchema.safeParse(input);
+  const parsed = articleModelUpdateSchema.safeParse(input);
   if (!parsed.success) {
     const errors = catalogueFieldErrors(parsed.error);
     return Object.keys(errors).length > 0
@@ -86,7 +86,7 @@ export async function updateModel(input: unknown): Promise<UpdateModelResult> {
       : { status: "invalid" };
   }
 
-  return attempt("Costume update failed", async () => {
+  return attempt("Article update failed", async () => {
     const result = await catalogue.editModel(db, parsed.data);
     if (result.status === "category-unavailable") {
       // The form offers a category the database no longer does: reload it.
@@ -134,16 +134,16 @@ async function changeModelArchive(
   input: unknown,
   archived: boolean,
 ): Promise<ModelArchiveResult> {
-  const parsed = costumeModelTargetSchema.safeParse(input);
+  const parsed = articleModelTargetSchema.safeParse(input);
   if (!parsed.success) {
     return { status: "invalid" };
   }
 
   return attempt(
-    archived ? "Costume archiving failed" : "Costume restoration failed",
+    archived ? "Article archiving failed" : "Article restoration failed",
     async () => {
       const result = await catalogue.setModelArchived(db, {
-        costumeModelId: parsed.data.costumeModelId,
+        articleModelId: parsed.data.articleModelId,
         archived,
       });
       refresh();

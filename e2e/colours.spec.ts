@@ -1,6 +1,6 @@
 // Colours (« Couleurs ») end to end: an admin keeps the list from a phone, the
 // model forms and the catalogue filter offer only active colours, and a
-// deactivated colour stays on the costume that has it (docs/DECISIONS.md, 045).
+// deactivated colour stays on the article that has it (docs/DECISIONS.md, 045).
 import { randomUUID } from "node:crypto";
 import type { Locator, Page, Request } from "@playwright/test";
 import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
@@ -118,7 +118,7 @@ async function createModelWithColour(
   name: string,
   colourId: string,
 ) {
-  const model = await accounts.client.costumeModel.create({
+  const model = await accounts.client.articleModel.create({
     data: {
       name,
       categoryId: startingCategoryIds.BOTTOM,
@@ -127,7 +127,7 @@ async function createModelWithColour(
   });
   const variant = await accounts.client.variant.create({
     data: {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "M",
       sizeType: "LETTER",
       sortOrder: 0,
@@ -219,7 +219,7 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
   ).toHaveValue("deactivated");
   await closeToasts(page);
 
-  // A costume model that carries the colour shows its current name, and the
+  // An article model that carries the colour shows its current name, and the
   // filter offers that name too.
   const colour = await accounts.client.colour.findFirstOrThrow({
     where: { name: renamed },
@@ -467,7 +467,7 @@ test("a row re-reads a colour another admin changed before it is saved", async (
   ).resolves.toMatchObject({ name: renamed });
 });
 
-test("a deactivated colour stays on its costume but is no longer offered", async ({
+test("a deactivated colour stays on its article but is no longer offered", async ({
   page,
   accounts,
 }) => {
@@ -531,7 +531,7 @@ test("a deactivated colour stays on its costume but is no longer offered", async
   await expect(
     main(page).getByText(`Couleurs : ${colourName}`, { exact: true }),
   ).toBeVisible();
-  // A new costume cannot take it.
+  // A new article cannot take it.
   await page.goto("/portal/manage/catalogue/new");
   await expect(
     page.getByRole("checkbox", { name: colourName, exact: true }),
@@ -554,7 +554,7 @@ test("a deactivated colour stays on its costume but is no longer offered", async
   await closeToasts(page);
 
   // The catalogue filter does not offer a deactivated colour, even though the
-  // costume that still had it is active.
+  // article that still had it is active.
   await page.goto("/portal/catalogue");
   await expect(page.getByLabel("Nom de l’article")).toBeVisible();
   const goneTrigger = page.getByRole("button", { name: /^Filtres/ });

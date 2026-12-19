@@ -31,8 +31,8 @@ const pdfs = process.argv.slice(2);
 if (pdfs.length === 0) {
   stop("Usage: pnpm inventory:extract <file.pdf>...");
 }
-// The file holds the costumes' ids and your corrections: a new extraction
-// would lose both, and loading it would add every costume a second time.
+// The file holds the articles' ids and your corrections: a new extraction
+// would lose both, and loading it would add every article a second time.
 if (existsSync(dataFile)) {
   stop(`${dataFile} exists and is never overwritten. Move it away first.`);
 }
@@ -64,7 +64,7 @@ try {
   writeFileSync(dataFile, `${JSON.stringify(data, null, 2)}\n`);
   const flagged = data.models.filter((model) => model.review?.length);
   console.log(
-    `${data.models.length} costumes written to ${dataFile}, ${flagged.length} with review notes, ${data.leftOut.length} pages left out.`,
+    `${data.models.length} articles written to ${dataFile}, ${flagged.length} with review notes, ${data.leftOut.length} pages left out.`,
   );
   for (const { source, name, review } of flagged) {
     console.log(`- ${source} « ${name} »: ${review?.join(" ")}`);

@@ -33,7 +33,7 @@ const variantSchema = z.object({
 });
 
 const modelSchema = z.object({
-  // Written once by the extraction. A second load recognises the costume by it.
+  // Written once by the extraction. A second load recognises the article by it.
   id: z.uuid(),
   source: z.string(),
   name: text.pipe(z.string().max(100)),
@@ -43,7 +43,7 @@ const modelSchema = z.object({
     .string()
     .regex(/^[\w-]+\.jpg$/)
     .nullable(),
-  // A reason here leaves the costume out of the app.
+  // A reason here leaves the article out of the app.
   skip: text.optional(),
   review: z.array(z.string()).default([]),
   variants: z.array(variantSchema),
@@ -67,7 +67,7 @@ export type ValidData = z.output<typeof dataFileSchema>;
 export type ValidationResult =
   { status: "ok"; data: ValidData } | { status: "invalid"; errors: string[] };
 
-// Every problem at once, each naming the costume it is about, so one pass over
+// Every problem at once, each naming the article it is about, so one pass over
 // the file can fix them all.
 export function validateDataFile(input: unknown): ValidationResult {
   const parsed = dataFileSchema.safeParse(input);

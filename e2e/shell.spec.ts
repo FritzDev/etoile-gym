@@ -6,7 +6,7 @@ import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import {
   type Accounts,
   accountDialog,
-  addCostumeToBasket,
+  addArticleToBasket,
   closeToasts,
   expect,
   mainNav,
@@ -26,12 +26,12 @@ const heading = (page: Page, name: string | RegExp) =>
   page.getByRole("heading", { level: 1, name });
 
 async function createModel(accounts: Accounts, name: string) {
-  const model = await accounts.client.costumeModel.create({
+  const model = await accounts.client.articleModel.create({
     data: { name, categoryId: startingCategoryIds.TOP },
   });
   await accounts.client.variant.create({
     data: {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeType: "AGE",
       sizeValue: "7",
       sortOrder: 0,
@@ -117,7 +117,7 @@ test("the tab bar's basket count follows the phone without a reload", async ({
   await signIn(page, await accounts.newUser({ role: "COACH" }));
 
   await page.goto(`/portal/catalogue/${model.id}`);
-  await addCostumeToBasket(page, "7 ans");
+  await addArticleToBasket(page, "7 ans");
   await page.getByRole("link", { name: "Voir le panier" }).click();
   await expect(heading(page, "Panier")).toBeVisible();
   await expect(mainNavLink(page, /^Panier, 1 ligne$/)).toBeVisible();
@@ -149,7 +149,7 @@ test("the computer's top bar carries the coach links and the basket's count", as
   ).toHaveAttribute("data-basket-count", "0");
 
   await page.goto(`/portal/catalogue/${model.id}`);
-  await addCostumeToBasket(page, "7 ans");
+  await addArticleToBasket(page, "7 ans");
   await page.getByRole("link", { name: "Voir le panier" }).click();
   await expect(heading(page, "Panier")).toBeVisible();
   await expect(
@@ -464,7 +464,7 @@ test("the Gestion trail belongs to the admin's chrome", async ({
   await expect(trail.getByRole("link")).toHaveText(["Gestion", "Articles"]);
   await expect(trail.locator("[aria-current='page']")).toHaveText(name);
 
-  // Every Gestion detail page registers its own name, not only the costume one.
+  // Every Gestion detail page registers its own name, not only the article one.
   const accountName = `Compte ${token}`;
   const account = await accounts.client.user.create({
     data: { name: accountName, email: `trail-${token}@example.com` },
@@ -480,7 +480,7 @@ test("the Gestion trail belongs to the admin's chrome", async ({
   await expect(trail.locator("[aria-current='page']")).toHaveText(teamName);
 
   const categoryName = `Catégorie ${token}`;
-  const category = await accounts.client.costumeCategory.create({
+  const category = await accounts.client.articleCategory.create({
     data: { name: categoryName, symbol: "🎩", sortOrder: 50 },
   });
   await page.goto(`/portal/manage/categories/${category.id}`);
@@ -668,7 +668,7 @@ test("the footer stays above the basket's fixed form and the return screen's fix
   });
   const model = await createModel(accounts, modelName);
   const variant = await accounts.client.variant.findFirstOrThrow({
-    where: { costumeModelId: model.id },
+    where: { articleModelId: model.id },
   });
   const coach = await accounts.newUser({ role: "COACH" });
   const team = await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
@@ -678,7 +678,7 @@ test("the footer stays above the basket's fixed form and the return screen's fix
   await signIn(page, coach);
   await page.goto(`/portal/catalogue/${model.id}`);
   await expect(heading(page, modelName)).toBeVisible();
-  await addCostumeToBasket(page, "7 ans", 1);
+  await addArticleToBasket(page, "7 ans", 1);
   await expect(
     toast(page, "Ajouté au panier : 7 ans × 1.").last(),
   ).toBeVisible();

@@ -167,8 +167,8 @@ export type LossLine = {
   returnedByName: string | null;
   // The model's id, and the name the screen shows: a name is not unique, so
   // only the id tells two models apart.
-  costumeModelId: string;
-  costumeModelName: string;
+  articleModelId: string;
+  articleModelName: string;
   label: string;
   // What was booked, what came back, what did not.
   quantity: number;
@@ -187,7 +187,7 @@ const lossSelect = {
     select: {
       ...variantLabelSelect,
       sortOrder: true,
-      costumeModel: { select: { id: true, name: true } },
+      articleModel: { select: { id: true, name: true } },
     },
   },
   reservation: {
@@ -368,8 +368,8 @@ export function lossesOf(rows: StoredLossLine[]): LossLine[] {
         // way the handout page guards its dates and names.
         returnedAt: row.reservation.returnedAt,
         returnedByName: row.reservation.returnedBy?.name ?? null,
-        costumeModelId: row.variant.costumeModel.id,
-        costumeModelName: row.variant.costumeModel.name,
+        articleModelId: row.variant.articleModel.id,
+        articleModelName: row.variant.articleModel.name,
         label: toVariantLabelFromRow(row.variant),
         sortOrder: row.variant.sortOrder,
         quantity: row.quantity,
@@ -384,8 +384,8 @@ export function lossesOf(rows: StoredLossLine[]): LossLine[] {
       if (aTime !== bTime) {
         return bTime - aTime;
       }
-      const byModel = a.line.costumeModelName.localeCompare(
-        b.line.costumeModelName,
+      const byModel = a.line.articleModelName.localeCompare(
+        b.line.articleModelName,
         "fr",
       );
       if (byModel !== 0) {
