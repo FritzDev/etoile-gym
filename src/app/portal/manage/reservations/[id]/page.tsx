@@ -74,10 +74,10 @@ async function Handout({
   const linesTitle = toHandOut
     ? "À remettre"
     : reservation.status === "CHECKED_OUT"
-      ? "Costumes sortis"
+      ? "Articles sortis"
       : reservation.status === "RETURNED"
-        ? "Costumes rendus"
-        : "Costumes";
+        ? "Articles rendus"
+        : "Articles";
   // The same action the list offers: a return needs a line still open.
   const returning = action === "return";
 

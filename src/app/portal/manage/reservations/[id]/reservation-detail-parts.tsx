@@ -128,9 +128,9 @@ export function ReservationHistory({
 
   const waiting =
     reservation.status === "RESERVED"
-      ? "En attente de la remise des costumes."
+      ? "En attente de la remise des articles."
       : reservation.status === "CHECKED_OUT"
-        ? "En attente du retour des costumes."
+        ? "En attente du retour des articles."
         : null;
 
   return (

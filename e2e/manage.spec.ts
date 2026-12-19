@@ -171,7 +171,7 @@ test("the phone layout shows the counters, the booking chip and the three sectio
     ["Réservations", "/portal/manage/reservations"],
     ["Période de réservation", "/portal/manage/booking-window"],
     ["Manquants ou abîmés", "/portal/manage/losses"],
-    ["Costumes", "/portal/manage/catalogue"],
+    ["Articles", "/portal/manage/catalogue"],
     ["Catégories", "/portal/manage/categories"],
     ["Couleurs", "/portal/manage/colours"],
     ["Comptes", "/portal/manage/accounts"],

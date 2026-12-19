@@ -17,7 +17,7 @@ import {
 type Target = "check-out" | "cancel";
 
 const stateMessage =
-  "Pas encore sortie. Après la remise des costumes, marquez la sortie : la date et votre nom seront enregistrés.";
+  "Pas encore sortie. Après la remise des articles, marquez la sortie : la date et votre nom seront enregistrés.";
 
 // The two actions an admin can take on a RESERVED reservation: recording the
 // handout, or cancelling it. The handout is the main button, on the phone's
@@ -156,7 +156,7 @@ export function AdminReservationActions({
       <ConfirmDialog
         open={confirming === "check-out"}
         title="Marquer cette réservation sortie ?"
-        message="Les costumes sont considérés comme remis. La réservation passe au statut Sorti."
+        message="Les articles sont considérés comme remis. La réservation passe au statut Sorti."
         subject={teamName}
         detail={coachName}
         confirmLabel="Marquer sorti"

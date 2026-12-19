@@ -17,7 +17,7 @@ import { parsePageNumber } from "@/lib/core/pagination";
 import { CatalogueModels } from "./catalogue-model-list";
 import { CostumeFilters } from "./costume-filters";
 
-export const metadata: Metadata = { title: "Costumes" };
+export const metadata: Metadata = { title: "Articles" };
 
 export default function CataloguePage({
   searchParams,
@@ -60,10 +60,10 @@ async function Catalogue({
         />
         <div className="min-w-0 flex-1">
           <h1 className="font-heading text-[22px] font-bold tracking-tight text-primary lg:text-[28px]">
-            Costumes
+            Articles
           </h1>
           <p className="hidden text-sm text-muted-foreground lg:block">
-            Les costumes du gala, leurs tailles et leur stock.
+            Les articles du gala, leurs tailles et leur stock.
           </p>
         </div>
         <Link
@@ -71,7 +71,7 @@ async function Catalogue({
           className="fixed right-5 bottom-[calc(3.5rem+1rem+env(safe-area-inset-bottom))] z-30 inline-flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:static lg:size-auto lg:h-11 lg:gap-2 lg:rounded-xl lg:px-4 lg:text-sm lg:font-semibold lg:shadow-none"
         >
           <PlusIcon aria-hidden="true" className="size-6 lg:size-4" />
-          <span className="sr-only lg:not-sr-only">Ajouter un costume</span>
+          <span className="sr-only lg:not-sr-only">Ajouter un article</span>
         </Link>
       </header>
 

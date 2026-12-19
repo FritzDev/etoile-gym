@@ -8,7 +8,7 @@ import type {
 import { maxUploadBytes } from "@/lib/photos/limits";
 
 export const personNotice =
-  "Aucune photo ne doit montrer une personne. Cadrez le costume seul.";
+  "Aucune photo ne doit montrer une personne. Cadrez l’article seul.";
 
 // The screens state the size in Mo, with a French comma and only the decimals
 // that matter. Rounding up would promise more than the server accepts.
@@ -44,8 +44,8 @@ export type PhotoRefusalStatus =
 const refusals: Record<PhotoRefusalStatus, string> = {
   invalid: "La demande n’est pas valable. Rechargez la page.",
   failed: "L’opération a échoué. Réessayez.",
-  "not-found": "Ce costume est introuvable.",
-  "no-photo": "Ce costume n’a pas de photo.",
+  "not-found": "Cet article est introuvable.",
+  "no-photo": "Cet article n’a pas de photo.",
   "signed-out": "Votre session a pris fin. Reconnectez-vous.",
   forbidden: "Vous n’avez plus accès à cette page.",
 };

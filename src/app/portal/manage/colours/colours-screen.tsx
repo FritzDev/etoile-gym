@@ -174,18 +174,18 @@ function EmptyState({ active }: { active: boolean }) {
 
 function modelCountLabel(count: number) {
   if (count === 0) {
-    return "Aucun costume ne porte cette couleur.";
+    return "Aucun article ne porte cette couleur.";
   }
-  return `${count} costume${count > 1 ? "s" : ""} porte${count > 1 ? "nt" : ""} cette couleur.`;
+  return `${count} article${count > 1 ? "s" : ""} porte${count > 1 ? "nt" : ""} cette couleur.`;
 }
 
 // The card's own count, short enough for a two-column phone grid. The dialogs
 // keep the sentence.
 function modelCountShortLabel(count: number) {
   if (count === 0) {
-    return "Aucun costume";
+    return "Aucun article";
   }
-  return `${count} costume${count > 1 ? "s" : ""}`;
+  return `${count} article${count > 1 ? "s" : ""}`;
 }
 
 function ColourCard({ colour }: { colour: ColourSummary }) {
@@ -418,7 +418,7 @@ function ColourCard({ colour }: { colour: ColourSummary }) {
       <ConfirmDialog
         open={confirming}
         title="Désactiver cette couleur ?"
-        message="Elle ne sera plus proposée. Les costumes qui l’ont la gardent."
+        message="Elle ne sera plus proposée. Les articles qui l’ont la gardent."
         subject={colour.name}
         detail={modelCountLabel(colour.modelCount)}
         confirmLabel="Désactiver la couleur"

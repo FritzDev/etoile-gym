@@ -504,7 +504,7 @@ export function CostumeOrder({
                       ? `Maximum ${maxQuantity}`
                       : typedNumber === null
                         ? "Saisissez une quantité"
-                        : `${typedNumber} costume${typedNumber > 1 ? "s" : ""}`}
+                        : `${typedNumber} article${typedNumber > 1 ? "s" : ""}`}
             </span>
           </div>
           <Button

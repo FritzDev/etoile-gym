@@ -21,13 +21,13 @@ describe("NotFoundScreen", () => {
   });
 
   test("a public screen offers only the way home", () => {
-    // A signed-out visitor cannot use the catalogue, and no costume is known
+    // A signed-out visitor cannot use the catalogue, and no article is known
     // to be the reason for an unknown public address.
     const publicMarkup = renderToStaticMarkup(<NotFoundScreen homeHref="/" />);
 
     expect(publicMarkup).toContain('href="/"');
     expect(publicMarkup).toContain("Retour à l’accueil");
     expect(publicMarkup).not.toContain("Voir le catalogue");
-    expect(publicMarkup).not.toContain("costume a été archivé");
+    expect(publicMarkup).not.toContain("article a été archivé");
   });
 });

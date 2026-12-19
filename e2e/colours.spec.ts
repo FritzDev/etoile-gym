@@ -192,7 +192,7 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
   await expect(
     toast(
       page,
-      "Couleur désactivée. Elle n’est plus proposée, mais les costumes qui l’ont la gardent.",
+      "Couleur désactivée. Elle n’est plus proposée, mais les articles qui l’ont la gardent.",
     ).last(),
   ).toBeVisible();
   // The list shows the active colours by default: the deactivated row leaves
@@ -209,7 +209,7 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
   await expect(
     toast(
       page,
-      "Couleur réactivée. Elle est de nouveau proposée dans les costumes et le filtre.",
+      "Couleur réactivée. Elle est de nouveau proposée dans les articles et le filtre.",
     ).last(),
   ).toBeVisible();
   // Reactivating keeps the filter: the row leaves the deactivated list.
@@ -226,7 +226,7 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
   });
   await createModelWithColour(accounts, modelName, colour.id);
   await page.goto(`/portal/catalogue?q=${token}`);
-  await expect(page.getByLabel("Nom du costume")).toBeVisible();
+  await expect(page.getByLabel("Nom de l’article")).toBeVisible();
   const filterTrigger = page.getByRole("button", { name: /^Filtres/ });
   if (await filterTrigger.isVisible()) {
     await filterTrigger.click();
@@ -247,7 +247,7 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
     ).toHaveCount(0);
   }
   await expect(
-    main(page).getByText("1 costume", { exact: true }),
+    main(page).getByText("1 article", { exact: true }),
   ).toBeVisible();
   await main(page).getByRole("link").filter({ hasText: modelName }).click();
   await expect(heading(page, modelName)).toBeVisible();
@@ -497,7 +497,7 @@ test("a deactivated colour stays on its costume but is no longer offered", async
   });
   await expect(checkbox).toBeChecked();
   await page.goto("/portal/catalogue");
-  await expect(page.getByLabel("Nom du costume")).toBeVisible();
+  await expect(page.getByLabel("Nom de l’article")).toBeVisible();
   const offeredTrigger = page.getByRole("button", { name: /^Filtres/ });
   if (await offeredTrigger.isVisible()) {
     await offeredTrigger.click();
@@ -522,7 +522,7 @@ test("a deactivated colour stays on its costume but is no longer offered", async
   await expect(
     toast(
       page,
-      "Couleur désactivée. Elle n’est plus proposée, mais les costumes qui l’ont la gardent.",
+      "Couleur désactivée. Elle n’est plus proposée, mais les articles qui l’ont la gardent.",
     ).last(),
   ).toBeVisible();
   await closeToasts(page);
@@ -547,7 +547,7 @@ test("a deactivated colour stays on its costume but is no longer offered", async
   await kept.uncheck();
   // The page also holds « Enregistrer la photo »: match this form's button only.
   await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
-  await expect(toast(page, "Costume enregistré.").last()).toBeVisible();
+  await expect(toast(page, "Article enregistré.").last()).toBeVisible();
   await expect(
     main(page).getByText(`Couleurs : ${colourName}`, { exact: true }),
   ).toHaveCount(0);
@@ -556,7 +556,7 @@ test("a deactivated colour stays on its costume but is no longer offered", async
   // The catalogue filter does not offer a deactivated colour, even though the
   // costume that still had it is active.
   await page.goto("/portal/catalogue");
-  await expect(page.getByLabel("Nom du costume")).toBeVisible();
+  await expect(page.getByLabel("Nom de l’article")).toBeVisible();
   const goneTrigger = page.getByRole("button", { name: /^Filtres/ });
   if (await goneTrigger.isVisible()) {
     await goneTrigger.click();
@@ -620,7 +620,7 @@ test("a confirm dialog cannot be dismissed while its action runs", async ({
   await expect(
     toast(
       page,
-      "Couleur désactivée. Elle n’est plus proposée, mais les costumes qui l’ont la gardent.",
+      "Couleur désactivée. Elle n’est plus proposée, mais les articles qui l’ont la gardent.",
     ).last(),
   ).toBeVisible();
   await expect(dialog(page)).toBeHidden();

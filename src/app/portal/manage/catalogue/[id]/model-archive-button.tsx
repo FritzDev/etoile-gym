@@ -64,7 +64,7 @@ export function ModelArchiveButton({
         if (result.status === "archived" || result.status === "restored") {
           toast.add({
             title:
-              intent === "archive" ? "Costume archivé." : "Costume restauré.",
+              intent === "archive" ? "Article archivé." : "Article restauré.",
             type: "success",
           });
         } else {
@@ -85,11 +85,11 @@ export function ModelArchiveButton({
         }
       >
         <h2 className="font-heading text-base font-semibold text-primary">
-          {archived ? "Restaurer le costume" : "Archiver le costume"}
+          {archived ? "Restaurer l’article" : "Archiver l’article"}
         </h2>
         <p className="text-sm text-muted-foreground">
           {archived
-            ? "Ce costume est archivé : il est caché du catalogue et ne peut pas être réservé. Ses tailles et son historique sont intacts."
+            ? "Cet article est archivé : il est caché du catalogue et ne peut pas être réservé. Ses tailles et son historique sont intacts."
             : "Il sera caché du catalogue et ne pourra plus être réservé. Ses tailles et son historique sont conservés."}
         </p>
         <FormError message={error} />
@@ -108,8 +108,8 @@ export function ModelArchiveButton({
             : pending === "archive"
               ? "Archivage…"
               : archived
-                ? "Restaurer le costume"
-                : "Archiver le costume"}
+                ? "Restaurer l’article"
+                : "Archiver l’article"}
         </Button>
       </div>
 
@@ -117,10 +117,10 @@ export function ModelArchiveButton({
           tearing it out with the card it belongs to. */}
       <ConfirmDialog
         open={confirming}
-        title="Archiver ce costume ?"
+        title="Archiver cet article ?"
         message="Il disparaît du catalogue et ne peut plus être réservé. Ses tailles, son historique et les réservations en cours ne changent pas. Vous pourrez le restaurer."
         subject={name}
-        confirmLabel="Archiver le costume"
+        confirmLabel="Archiver l’article"
         tone="danger"
         pending={pending !== undefined}
         onConfirm={() => void run("archive")}

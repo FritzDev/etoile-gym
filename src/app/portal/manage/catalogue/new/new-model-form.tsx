@@ -375,11 +375,11 @@ export function NewModelForm({
 
     if (notAdded.length > 0) {
       toast.add({
-        title: `Le costume est créé, mais ${notAdded.length === 1 ? "la taille" : "les tailles"} ${notAdded.join(", ")} n’${notAdded.length === 1 ? "a" : "ont"} pas pu être ajoutée${notAdded.length === 1 ? "" : "s"}.`,
+        title: `L’article est créé, mais ${notAdded.length === 1 ? "la taille" : "les tailles"} ${notAdded.join(", ")} n’${notAdded.length === 1 ? "a" : "ont"} pas pu être ajoutée${notAdded.length === 1 ? "" : "s"}.`,
         type: "error",
       });
     }
-    toast.add({ title: "Costume créé.", type: "success" });
+    toast.add({ title: "Article créé.", type: "success" });
     if (departures.current === shown) {
       // Ready for the next costume: the page is kept, hidden, with its state,
       // so the reset waits for the page to be left (useLeaveScreen) and the
@@ -406,7 +406,7 @@ export function NewModelForm({
   const primaryLabel = pending
     ? "Création…"
     : desktop || step === 3
-      ? "Créer le costume"
+      ? "Créer l’article"
       : "Continuer";
   const totalPieces = sizes.reduce((sum, size) => sum + size.totalQty, 0);
   const photoId = useId();
@@ -425,15 +425,15 @@ export function NewModelForm({
       <header className="flex flex-wrap items-start gap-3 lg:items-end">
         <RoundBackLink
           href="/portal/manage/catalogue"
-          label="Retour aux costumes"
+          label="Retour aux articles"
           className="lg:hidden"
         />
         <div className="min-w-0 flex-1">
           <h1 className="font-heading text-[20px] font-bold tracking-tight text-primary lg:text-[28px]">
-            Nouveau costume
+            Nouvel article
           </h1>
           <p className="hidden text-sm text-muted-foreground lg:block">
-            Le costume apparaît dans le catalogue des coachs dès sa création.
+            L’article apparaît dans le catalogue des coachs dès sa création.
           </p>
         </div>
         <Link
@@ -531,7 +531,7 @@ export function NewModelForm({
                 Tailles et stock
               </h2>
               <p className="text-[13px] text-muted-foreground">
-                Une taille ne peut apparaître qu’une fois par costume.
+                Une taille ne peut apparaître qu’une fois par article.
               </p>
             </div>
 
@@ -633,7 +633,7 @@ export function NewModelForm({
               </h2>
               <p className="text-[13px] text-muted-foreground">
                 Facultatif. Vous pourrez ajouter une photo plus tard depuis la
-                fiche du costume.
+                fiche de l’article.
               </p>
             </div>
             <div className="grid gap-2">
@@ -697,7 +697,7 @@ export function NewModelForm({
               </span>
               <span className="grid min-w-0 gap-0.5">
                 <span className="font-heading text-base font-semibold break-words">
-                  {preview.name || "Nouveau costume"}
+                  {preview.name || "Nouvel article"}
                 </span>
                 <span className="text-[13px] text-muted-foreground">
                   {previewCategoryLabel(categories, preview.category)} ·{" "}

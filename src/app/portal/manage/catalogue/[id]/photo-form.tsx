@@ -142,7 +142,7 @@ export function ModelPhotoForm({
         <ModelPhoto
           photoKey={photoKey}
           size="full"
-          alt={photoKey ? `Photo du costume ${name}` : ""}
+          alt={photoKey ? `Photo de l’article ${name}` : ""}
           className="h-40 w-full max-w-xs"
         />
       </div>
@@ -208,7 +208,7 @@ export function ModelPhotoForm({
           <ConfirmDialog
             open={confirmOpen}
             title="Supprimer la photo ?"
-            message="La photo sera retirée du costume et de son stockage. Cette action est définitive."
+            message="La photo sera retirée de l’article et de son stockage. Cette action est définitive."
             confirmLabel="Supprimer la photo"
             tone="danger"
             pending={removing}

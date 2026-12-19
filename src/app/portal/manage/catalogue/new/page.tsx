@@ -7,7 +7,7 @@ import { listActiveColours } from "@/lib/catalogue/colour-list";
 import { db } from "@/lib/core/db";
 import { NewModelForm } from "./new-model-form";
 
-export const metadata: Metadata = { title: "Ajouter un costume" };
+export const metadata: Metadata = { title: "Ajouter un article" };
 
 export default function NewModelPage() {
   return (

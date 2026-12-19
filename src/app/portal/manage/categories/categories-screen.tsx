@@ -158,9 +158,9 @@ function EmptyState({ state }: { state: CategoryFilters["state"] }) {
 
 function modelCountLabel(count: number) {
   if (count === 0) {
-    return "Aucun costume dans cette catégorie.";
+    return "Aucun article dans cette catégorie.";
   }
-  return `${count} costume${count > 1 ? "s" : ""} dans cette catégorie.`;
+  return `${count} article${count > 1 ? "s" : ""} dans cette catégorie.`;
 }
 
 function CategoryRow({
@@ -361,7 +361,7 @@ function CategoryRow({
       <ConfirmDialog
         open={confirming}
         title="Désactiver cette catégorie ?"
-        message="Elle ne sera plus proposée. Les costumes qui l’ont la gardent."
+        message="Elle ne sera plus proposée. Les articles qui l’ont la gardent."
         subject={category.name}
         detail={modelCountLabel(category.modelCount)}
         confirmLabel="Désactiver la catégorie"
