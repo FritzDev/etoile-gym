@@ -58,7 +58,7 @@ describe("costumeModelSchema", () => {
     });
 
     expect(result.error?.issues.map((issue) => issue.message)).toContain(
-      `Un costume ne peut pas porter plus de ${largestColourCount} couleurs.`,
+      `Un article ne peut pas porter plus de ${largestColourCount} couleurs.`,
     );
   });
 

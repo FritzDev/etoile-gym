@@ -8,11 +8,11 @@ is the single mapping between the two. Read it before naming anything; never int
 
 | Code (English) | Table / type | UI (French) | Meaning |
 | --- | --- | --- | --- |
-| costume model | `CostumeModel` | Costume, modèle | One kind of costume, with a name, a category and a photo, for example red tutus |
+| costume model | `CostumeModel` | Article, modèle | One kind of costume, with a name, a category and a photo, for example red tutus |
 | category | `CostumeCategory`, `CostumeModel.categoryId` | Catégorie | The list a costume model belongs to, kept by admins: a French name, a symbol (one emoji), an order, deactivated rather than deleted. Every model has exactly one (`docs/DECISIONS.md` → 067) |
 | legacy category | `CostumeModel.legacyCategory`, `Category` | — (never shown) | The enum column of the release before the categories table. A database trigger keeps the previous release's writes flowing into the key; a later release drops both |
 | variant | `Variant` | Taille | What stock is counted on: a size value. A model has 1..n variants |
-| a variant's costume model | `Variant.costumeModel`, `costumeModelId` | Costume | Not `model`, which Prisma uses for something else |
+| a variant's costume model | `Variant.costumeModel`, `costumeModelId` | Article | Not `model`, which Prisma uses for something else |
 | variant label | — (derived by `variantLabel()`) | Taille | The French label shown for a variant, for example « 7 ans » or « TU enfant ». Never stored |
 | colour | `Colour`, `CostumeModelColour.colourId` | Couleur | A colour of a costume model, from the list admins keep. French name, swatch, order, deactivated rather than deleted. Zero, one or several |
 | size type | `Variant.sizeType`, `SizeType` | Type de taille | `AGE` (Âge), `LETTER` (Lettre), `NUMBER` (Numéro), `ONE_SIZE` (Taille unique, TU), `CUSTOM` (Sur mesure), `NONE` (Sans taille) |
@@ -112,10 +112,10 @@ helps tell statuses apart (`docs/DECISIONS.md` → 041).
 | activation (`/activate`) | Choisir un mot de passe |
 | catalogue | Catalogue |
 | browse the catalogue (`/portal/catalogue`) | Catalogue |
-| costume model (`/portal/catalogue/[id]`) | Costume |
+| costume model (`/portal/catalogue/[id]`) | Article |
 | basket (`/portal/basket`) | Panier |
-| new costume model (`/portal/manage/catalogue/new`) | Ajouter un costume |
-| costume model (`/portal/manage/catalogue/[id]`) | Costume |
+| new costume model (`/portal/manage/catalogue/new`) | Ajouter un article |
+| costume model (`/portal/manage/catalogue/[id]`) | Article |
 | my reservations (`/portal/reservations`) | Mes réservations |
 | management (admin area, `/portal/manage`) | Gestion |
 | booking window (`/portal/manage/booking-window`) | Période de réservation |
@@ -136,7 +136,7 @@ helps tell statuses apart (`docs/DECISIONS.md` → 041).
 
 The management hub (`/portal/manage`) groups its pages into the same three sections as the Gestion
 side menu: **Pilotage** (dashboard, reservations, booking window, missing or damaged), **Catalogue**
-(costumes, categories and colours) and **Club** (accounts and teams). Its counters « À remettre », « Chez les
+(articles, categories and colours) and **Club** (accounts and teams). Its counters « À remettre », « Chez les
 équipes », « Rendus » and « Manquants ou abîmés » count the reservations and the losses, and link to
 the matching list.
 

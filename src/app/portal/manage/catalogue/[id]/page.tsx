@@ -27,7 +27,7 @@ import { ModelPhotoForm } from "./photo-form";
 import { VariantCard } from "./variant-card";
 
 // Without the name: titles stay in the history of a shared phone.
-export const metadata: Metadata = { title: "Costume" };
+export const metadata: Metadata = { title: "Article" };
 
 export default function ModelPage({
   params,
@@ -163,7 +163,7 @@ async function Model({
             )}
             {model.archived ? (
               <Hint tone="warning">
-                Restaurez le costume pour ajouter une taille.
+                Restaurez l’article pour ajouter une taille.
               </Hint>
             ) : (
               <AddVariantForm

@@ -72,7 +72,7 @@ export function CatalogueModels({
       ) : (
         <>
           <p className="px-1 text-sm text-muted-foreground" aria-live="polite">
-            {list.items.length} costume{list.items.length > 1 ? "s" : ""}
+            {list.items.length} article{list.items.length > 1 ? "s" : ""}
             {list.nextCursor === null ? "" : " affichés"}
           </p>
           <ul className="grid gap-0 overflow-hidden rounded-2xl border border-border bg-card sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:border-0 sm:bg-transparent lg:grid-cols-3 xl:grid-cols-4">
@@ -92,8 +92,8 @@ function EmptyState({ active }: { active: boolean }) {
     <div className="grid gap-2 rounded-2xl border border-border bg-card p-6 text-center">
       <p className="font-medium">
         {active
-          ? "Aucun costume ne correspond à cette recherche."
-          : "Aucun costume pour l’instant."}
+          ? "Aucun article ne correspond à cette recherche."
+          : "Aucun article pour l’instant."}
       </p>
       {active ? (
         <p>
@@ -137,7 +137,7 @@ function ModelRow({ model, from }: { model: ModelListItem; from: string }) {
         restoring.current = false;
         setPending(false);
         if (result.status === "restored") {
-          toast.add({ title: "Costume restauré.", type: "success" });
+          toast.add({ title: "Article restauré.", type: "success" });
         } else if (result.status !== "archived") {
           toast.add({ title: refusalMessage(result.status), type: "error" });
         }
@@ -215,7 +215,7 @@ function ModelRow({ model, from }: { model: ModelListItem; from: string }) {
             }
           >
             <MoreHorizontalIcon aria-hidden="true" />
-            <span className="sr-only">{`Actions pour le costume ${model.name}`}</span>
+            <span className="sr-only">{`Actions pour l’article ${model.name}`}</span>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuItem

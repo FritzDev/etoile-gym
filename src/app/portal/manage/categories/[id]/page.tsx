@@ -49,8 +49,8 @@ async function Category({
   const modelCount = category._count.models;
   const detail =
     modelCount === 0
-      ? "Aucun costume dans cette catégorie."
-      : `${modelCount} costume${modelCount > 1 ? "s" : ""} dans cette catégorie.`;
+      ? "Aucun article dans cette catégorie."
+      : `${modelCount} article${modelCount > 1 ? "s" : ""} dans cette catégorie.`;
 
   return (
     <div className="grid gap-3">

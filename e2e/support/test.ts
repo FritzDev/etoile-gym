@@ -246,7 +246,7 @@ function catalogueFilterSheet(page: Page) {
 async function openCatalogueSheet(page: Page) {
   // The page streams its content: wait for the catalogue itself before asking
   // which layout it drew.
-  await expect(page.getByLabel("Nom du costume")).toBeVisible();
+  await expect(page.getByLabel("Nom de l’article")).toBeVisible();
   const trigger = page.getByRole("button", { name: /^Filtres/ });
   if (!(await trigger.isVisible())) {
     return false;
@@ -278,7 +278,7 @@ export async function setCatalogueFilters(
         .click();
     }
     await sheet
-      .getByRole("button", { name: /^(Voir le|Voir les|Aucun costume)/ })
+      .getByRole("button", { name: /^(Voir l’article|Voir les|Aucun article)/ })
       .click();
     await expect(sheet).toBeHidden();
     return;
@@ -301,7 +301,7 @@ export async function chooseCatalogueCategory(
   page: Page,
   label: string | "all",
 ) {
-  await expect(page.getByLabel("Nom du costume")).toBeVisible();
+  await expect(page.getByLabel("Nom de l’article")).toBeVisible();
   const chip = page.getByRole("link", {
     name: label === "all" ? "Tous" : label,
     exact: true,

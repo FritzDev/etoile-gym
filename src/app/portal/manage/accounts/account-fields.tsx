@@ -7,8 +7,8 @@ import type { AccountErrors } from "@/lib/accounts/account-schemas";
 import { roleLabels } from "@/lib/core/navigation";
 
 const roles: { value: Role; hint: string }[] = [
-  { value: "COACH", hint: "Réserve des costumes." },
-  { value: "ADMIN", hint: "Gère aussi les comptes et les costumes." },
+  { value: "COACH", hint: "Réserve des articles." },
+  { value: "ADMIN", hint: "Gère aussi les comptes et les articles." },
 ];
 
 // The fields of the forms that create and edit an account. Teams are not

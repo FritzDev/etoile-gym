@@ -30,8 +30,8 @@ export default function ColoursPage({
             Couleurs
           </h1>
           <p className="hidden text-sm text-muted-foreground lg:block">
-            Proposées sur les costumes et dans le filtre du catalogue. Une
-            couleur désactivée reste sur les costumes qui l’ont.
+            Proposées sur les articles et dans le filtre du catalogue. Une
+            couleur désactivée reste sur les articles qui l’ont.
           </p>
         </div>
         <Link

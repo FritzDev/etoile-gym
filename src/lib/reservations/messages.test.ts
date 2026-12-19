@@ -52,7 +52,7 @@ describe("refusalMessage", () => {
       "Votre compte n’est plus rattaché à cette équipe, ou elle est désactivée.",
     );
     expect(refusalMessage("archived")).toBe(
-      "Ce costume est archivé : sa quantité ne peut plus être augmentée.",
+      "Cet article est archivé : sa quantité ne peut plus être augmentée.",
     );
     expect(refusalMessage("short")).toBe(
       "Il n’y a pas assez de stock disponible pour cette taille.",

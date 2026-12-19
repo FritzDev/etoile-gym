@@ -161,7 +161,7 @@ export function ReservationDetail({
       {editable ? (
         <div className="grid gap-3 border-t border-border pt-4">
           <p className="text-[13px] leading-relaxed text-muted-foreground">
-            Vous pouvez modifier ou annuler tant que les costumes ne sont pas
+            Vous pouvez modifier ou annuler tant que les articles ne sont pas
             sortis.
           </p>
           <CancelReservationButton

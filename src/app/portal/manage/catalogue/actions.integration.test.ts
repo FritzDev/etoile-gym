@@ -469,7 +469,7 @@ describe("admin actions", () => {
     ).toEqual({
       status: "invalid-fields",
       errors: {
-        colors: `Un costume ne peut pas porter plus de ${largestColourCount} couleurs.`,
+        colors: `Un article ne peut pas porter plus de ${largestColourCount} couleurs.`,
       },
     });
     expect(await db.costumeModel.count()).toBe(0);

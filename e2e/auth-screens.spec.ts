@@ -21,13 +21,13 @@ test("sign-in follows the phone and the computer boards", async ({ page }) => {
     page.getByRole("button", { name: "Se connecter" }),
   ).toBeVisible();
   await expect(
-    page.getByText("Les costumes du gala, réservés en quelques gestes."),
+    page.getByText("Les articles du gala, réservés en quelques gestes."),
   ).toBeHidden();
   await expectNoSidewaysScroll(page);
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(
-    page.getByText("Les costumes du gala, réservés en quelques gestes."),
+    page.getByText("Les articles du gala, réservés en quelques gestes."),
   ).toBeVisible();
   // The navy cover keeps its own background once main turns white (L48).
   await expect(page.locator("main > section").first()).toHaveCSS(
@@ -35,7 +35,7 @@ test("sign-in follows the phone and the computer boards", async ({ page }) => {
     "rgb(3, 32, 56)",
   );
   await expect(
-    page.getByText("Les costumes du gala, réservés en quelques gestes."),
+    page.getByText("Les articles du gala, réservés en quelques gestes."),
   ).toHaveCSS("color", "rgb(255, 255, 255)");
   await expect(
     page.getByRole("button", { name: "Se connecter" }),

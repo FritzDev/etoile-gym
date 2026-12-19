@@ -61,15 +61,15 @@ test.describe("a visitor", () => {
     }) => {
       for (const [path, ...secrets] of [
         ["/portal", homeText],
-        ["/portal/catalogue", "Nom du costume"],
+        ["/portal/catalogue", "Nom de l’article"],
         ["/portal/basket", "Le panier ne réserve rien"],
         ["/portal/reservations", "Aucune réservation"],
         ["/portal/manage", manageText],
         ["/portal/manage/accounts/new", newAccountText],
-        ["/portal/manage/catalogue", "Ajouter un costume"],
-        ["/portal/manage/catalogue/new", "Créer le costume"],
+        ["/portal/manage/catalogue", "Ajouter un article"],
+        ["/portal/manage/catalogue/new", "Créer l’article"],
         ["/portal/manage/booking-window", "Enregistrer la période"],
-        ["/portal/manage/reservations", "Coach, équipe ou costume"],
+        ["/portal/manage/reservations", "Coach, équipe ou article"],
         // The header's add button is static, like Accounts': the protected
         // child is what must not arrive.
         ["/portal/manage/teams", "Nom de l’équipe"],
@@ -81,7 +81,7 @@ test.describe("a visitor", () => {
         [
           "/portal/manage/losses",
           // The page renders one branch or the other, so check both.
-          "Aucun costume manquant ou abîmé.",
+          "Aucun article manquant ou abîmé.",
           "Manquant ou abîmé",
         ],
       ] as const) {
@@ -151,7 +151,7 @@ test("a coach sees their tabs only and cannot open the admin area", async ({
         .getByRole("heading", { level: 1, name: "Catalogue" }),
     ).toHaveCount(0);
     await expect(page.getByText("Période de réservation")).toHaveCount(0);
-    await expect(page.getByText("Coach, équipe ou costume")).toHaveCount(0);
+    await expect(page.getByText("Coach, équipe ou article")).toHaveCount(0);
     await expect(page.getByText("Manquants ou abîmés")).toHaveCount(0);
   }
   // The session cookie is the only difference with a visitor here.

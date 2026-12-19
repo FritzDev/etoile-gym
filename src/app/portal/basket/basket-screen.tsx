@@ -666,7 +666,7 @@ export function BasketScreen({
                 className="flex min-h-13 items-center justify-center gap-2 border-t border-border px-4 text-sm font-semibold text-primary"
               >
                 <PlusIcon aria-hidden="true" className="size-4" />
-                Ajouter d’autres costumes
+                Ajouter d’autres articles
               </Link>
             </Card>
           )}

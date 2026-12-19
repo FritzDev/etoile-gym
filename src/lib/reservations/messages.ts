@@ -65,7 +65,8 @@ const refusals: Record<RefusalStatus, string> = {
     "La période de réservation est fermée : la quantité ne peut plus être augmentée.",
   "team-unavailable":
     "Votre compte n’est plus rattaché à cette équipe, ou elle est désactivée.",
-  archived: "Ce costume est archivé : sa quantité ne peut plus être augmentée.",
+  archived:
+    "Cet article est archivé : sa quantité ne peut plus être augmentée.",
   short: "Il n’y a pas assez de stock disponible pour cette taille.",
   "signed-out": "Votre session a pris fin. Reconnectez-vous.",
   forbidden: "Vous n’avez plus accès à cette page.",
