@@ -175,8 +175,8 @@ async function bookLine(
   >`
     SELECT "v"."sizeValue" AS "sizeValue", "v"."sizeType" AS "sizeType",
       "m"."archivedAt" AS "modelArchivedAt"
-    FROM "Variant" "v"
-    JOIN "CostumeModel" "m" ON "m"."id" = "v"."costumeModelId"
+    FROM "ArticleVariant" "v"
+    JOIN "ArticleModel" "m" ON "m"."id" = "v"."articleModelId"
     WHERE "v"."id" = ${variantId}
     FOR SHARE OF "m"`;
   if (!row) {
@@ -206,7 +206,7 @@ async function bookLine(
     const [left] = await client.$queryRaw<
       { availableQty: number; archivedAt: Date | null }[]
     >`
-      SELECT "availableQty", "archivedAt" FROM "Variant" WHERE "id" = ${variantId}`;
+      SELECT "availableQty", "archivedAt" FROM "ArticleVariant" WHERE "id" = ${variantId}`;
     if (!left) {
       return { status: "not-found", variantId };
     }

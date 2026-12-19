@@ -268,8 +268,8 @@ function adminReservationConditions(
       OR EXISTS (
         SELECT 1
         FROM "ReservationLine" sl
-        JOIN "Variant" sv ON sv."id" = sl."variantId"
-        JOIN "CostumeModel" sm ON sm."id" = sv."costumeModelId"
+        JOIN "ArticleVariant" sv ON sv."id" = sl."variantId"
+        JOIN "ArticleModel" sm ON sm."id" = sv."articleModelId"
         WHERE sl."reservationId" = r."id" AND sl."removedAt" IS NULL
           AND strpos(
             public."catalogue_name_key"(sm."name"),

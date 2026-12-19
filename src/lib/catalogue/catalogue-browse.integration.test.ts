@@ -176,7 +176,7 @@ describe("a page of the list", () => {
       expect(page.items).toHaveLength(2);
       expect(page.nextCursor).not.toBeNull();
       expect(
-        queries.filter((query) => query.includes('FROM "CostumeModel"')),
+        queries.filter((query) => query.includes('FROM "ArticleModel"')),
       ).toHaveLength(1);
     } finally {
       await logged.$disconnect();
@@ -270,7 +270,7 @@ describe("a page of the list", () => {
       // A reload or a return to a long list costs one round trip, not one per
       // page, and every row comes from the same snapshot.
       expect(
-        queries.filter((query) => query.includes('FROM "CostumeModel"')),
+        queries.filter((query) => query.includes('FROM "ArticleModel"')),
       ).toHaveLength(1);
     } finally {
       await logged.$disconnect();

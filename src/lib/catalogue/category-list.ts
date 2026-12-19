@@ -126,7 +126,7 @@ async function readCategoryIdRows(
   return client.$queryRaw<CategoryIdRow[]>(Prisma.sql`
     SELECT c."id", c."sortOrder",
       "category_name_key"(c."name") AS "nameKey"
-    FROM "CostumeCategory" c
+    FROM "ArticleCategory" c
     ${where}
     ORDER BY c."sortOrder", "category_name_key"(c."name"), c."id"
     LIMIT ${take}
@@ -205,7 +205,7 @@ async function findByName(client: Client, name: string) {
   const [category] = await client.$queryRaw<
     { id: string; deactivatedAt: Date | null }[]
   >`
-    SELECT "id", "deactivatedAt" FROM "CostumeCategory"
+    SELECT "id", "deactivatedAt" FROM "ArticleCategory"
     WHERE "category_name_key"("name") = "category_name_key"(${name})
     LIMIT 1`;
   return category ?? null;
@@ -400,7 +400,7 @@ export async function moveCategory(
     const [category] = await tx.$queryRaw<
       { id: string; name: string; sortOrder: number }[]
     >`
-      SELECT "id", "name", "sortOrder" FROM "CostumeCategory"
+      SELECT "id", "name", "sortOrder" FROM "ArticleCategory"
       WHERE "id" = ${categoryId}
       FOR UPDATE`;
     if (!category) {
@@ -423,7 +423,7 @@ export async function moveCategory(
       "id"
     ) > (${category.sortOrder}::int, "category_name_key"(${category.name}), ${category.id})`;
     const [neighbour] = await tx.$queryRaw<{ id: string; sortOrder: number }[]>`
-      SELECT "id", "sortOrder" FROM "CostumeCategory"
+      SELECT "id", "sortOrder" FROM "ArticleCategory"
       WHERE ${direction === "up" ? before : after} ${stateCondition}
       ORDER BY "sortOrder" ${direction === "up" ? Prisma.sql`DESC` : Prisma.sql`ASC`},
         "category_name_key"("name") ${direction === "up" ? Prisma.sql`DESC` : Prisma.sql`ASC`},

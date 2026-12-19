@@ -35,7 +35,7 @@ const allCategories = (filters: ReturnType<typeof parseCategoryFilters>) =>
 const insertCategory = (name: string, { symbol = "🎀", sortOrder = 50 } = {}) =>
   refusalOf(
     () => db.$executeRaw`
-      INSERT INTO "CostumeCategory" ("id", "name", "symbol", "sortOrder", "updatedAt")
+      INSERT INTO "ArticleCategory" ("id", "name", "symbol", "sortOrder", "updatedAt")
       VALUES (${randomUUID()}, ${name}, ${symbol}, ${sortOrder}, now())`,
   );
 
@@ -50,7 +50,7 @@ describe("the database's category rules", () => {
     ["a decomposed accent", "Base\u0301"],
     ["more than 50 characters", "a".repeat(51)],
   ])("refuses a name that is %s", async (_case, name) => {
-    expect(await insertCategory(name)).toBe("23514 CostumeCategory_name_check");
+    expect(await insertCategory(name)).toBe("23514 ArticleCategory_name_check");
   });
 
   test.each([
@@ -60,7 +60,7 @@ describe("the database's category rules", () => {
     ["a decomposed emoji", "e\u0301"],
   ])("refuses a symbol that is %s", async (_case, symbol) => {
     expect(await insertCategory(`Catégorie ${randomUUID()}`, { symbol })).toBe(
-      "23514 CostumeCategory_symbol_check",
+      "23514 ArticleCategory_symbol_check",
     );
   });
 
@@ -70,7 +70,7 @@ describe("the database's category rules", () => {
 
     for (const taken of [`BAS ${suffix}`, `Bás ${suffix}`]) {
       expect(await insertCategory(taken)).toBe(
-        "23505 CostumeCategory_name_key",
+        "23505 ArticleCategory_name_key",
       );
     }
   });
@@ -96,7 +96,7 @@ describe("the database's category rules", () => {
       await refusalOf(
         () =>
           db.$executeRaw`
-          INSERT INTO "CostumeModel" ("id", "name", "categoryId", "updatedAt")
+          INSERT INTO "ArticleModel" ("id", "name", "categoryId", "updatedAt")
           VALUES (${randomUUID()}, 'Tutus', NULL, now())`,
       ),
     ).toBe("23502 categoryId");
@@ -104,10 +104,10 @@ describe("the database's category rules", () => {
       await refusalOf(
         () =>
           db.$executeRaw`
-          INSERT INTO "CostumeModel" ("id", "name", "categoryId", "updatedAt")
+          INSERT INTO "ArticleModel" ("id", "name", "categoryId", "updatedAt")
           VALUES (${randomUUID()}, 'Tutus', ${randomUUID()}, now())`,
       ),
-    ).toBe("23503 CostumeModel_categoryId_fkey");
+    ).toBe("23503 ArticleModel_categoryId_fkey");
   });
 
   test("a category that an article model has cannot be deleted", async () => {
@@ -119,7 +119,7 @@ describe("the database's category rules", () => {
           where: { id: startingCategoryIds.BOTTOM },
         }),
       ),
-    ).toBe("23001 CostumeModel_categoryId_fkey");
+    ).toBe("23001 ArticleModel_categoryId_fkey");
   });
 });
 
@@ -133,7 +133,7 @@ async function holdName(name: string) {
   });
   const holding = db.$transaction(async (tx) => {
     await tx.$executeRaw`
-      INSERT INTO "CostumeCategory" ("id", "name", "symbol", "sortOrder", "updatedAt")
+      INSERT INTO "ArticleCategory" ("id", "name", "symbol", "sortOrder", "updatedAt")
       VALUES (${randomUUID()}, ${name}, '🎀', 50, now())`;
     inserted();
     await new Promise((resolve) => setTimeout(resolve, 300));

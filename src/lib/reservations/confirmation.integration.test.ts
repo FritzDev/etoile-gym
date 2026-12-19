@@ -671,7 +671,7 @@ describe("the locks an admin waits for", () => {
       async (tx) => {
         await confirmBasket(tx, input);
         archiving = db.$executeRaw`
-            UPDATE "CostumeModel"
+            UPDATE "ArticleModel"
             SET "archivedAt" = ${archivedAt}, "updatedAt" = now()
             WHERE "id" = ${first.articleModelId}`
           // Prisma queries are lazy: without a handler the update would reach

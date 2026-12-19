@@ -53,7 +53,7 @@ async function swapPhotoKey(
 ) {
   return client.$transaction(async (tx) => {
     const [model] = await tx.$queryRaw<{ photoKey: string | null }[]>`
-      SELECT "photoKey" FROM "CostumeModel"
+      SELECT "photoKey" FROM "ArticleModel"
       WHERE "id" = ${articleModelId}
       FOR UPDATE`;
     if (!model) {

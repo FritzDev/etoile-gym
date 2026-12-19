@@ -45,7 +45,7 @@ function raiseClient({
       if (sql.includes('FOR SHARE OF "m"')) {
         return [{ archivedAt: null, modelArchivedAt: null }];
       }
-      if (sql.includes('FROM "Variant"')) {
+      if (sql.includes('FROM "ArticleVariant"')) {
         return [{ availableQty: reRead, archivedAt: null }];
       }
       throw new Error(`unexpected query: ${sql}`);

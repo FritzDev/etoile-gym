@@ -559,8 +559,8 @@ export async function changeMyReservationLine(
     >`
       SELECT "v"."archivedAt" AS "archivedAt",
         "m"."archivedAt" AS "modelArchivedAt"
-      FROM "Variant" "v"
-      JOIN "CostumeModel" "m" ON "m"."id" = "v"."costumeModelId"
+      FROM "ArticleVariant" "v"
+      JOIN "ArticleModel" "m" ON "m"."id" = "v"."articleModelId"
       WHERE "v"."id" = ${line.variantId}
       FOR SHARE OF "m"`;
     if (!row) {
@@ -596,7 +596,7 @@ export async function changeMyReservationLine(
       const [left] = await client.$queryRaw<
         { availableQty: number; archivedAt: Date | null }[]
       >`
-        SELECT "availableQty", "archivedAt" FROM "Variant"
+        SELECT "availableQty", "archivedAt" FROM "ArticleVariant"
         WHERE "id" = ${line.variantId}`;
       if (left && (left.archivedAt !== null || row.modelArchivedAt !== null)) {
         return { status: "archived" };

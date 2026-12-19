@@ -298,8 +298,8 @@ async function readLossIdRows(
       v."sortOrder"
     FROM "ReservationLine" l
     JOIN "Reservation" r ON r."id" = l."reservationId"
-    JOIN "Variant" v ON v."id" = l."variantId"
-    JOIN "CostumeModel" m ON m."id" = v."costumeModelId"
+    JOIN "ArticleVariant" v ON v."id" = l."variantId"
+    JOIN "ArticleModel" m ON m."id" = v."articleModelId"
     JOIN "User" u ON u."id" = r."coachId"
     WHERE ${Prisma.join(conditions, " AND ")}
     ORDER BY r."returnedAt" DESC,

@@ -215,7 +215,6 @@ model ArticleCategory {
   models ArticleModel[]
 
   @@index([deactivatedAt])
-  @@map("CostumeCategory")
 }
 
 // One kind of article. Archived, never deleted, once it has history.
@@ -242,14 +241,13 @@ model ArticleModel {
   category ArticleCategory      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
 
   @@index([categoryId])
-  @@map("CostumeModel")
 }
 
 // What stock is counted on. A variant is unavailable when it or its model is
 // archived.
 model Variant {
   id             String    @id @default(uuid(7))
-  articleModelId String    @map("costumeModelId")
+  articleModelId String
   // The chosen value of the fixed list of its type, unique per model. The
   // French label is derived by src/lib/catalogue/sizes.ts, never stored.
   sizeValue      String
@@ -274,6 +272,10 @@ model Variant {
   // "Variant_available_idx" of the catalogue available-variant migration
   // (docs/DECISIONS.md, 069), which Prisma cannot declare.
   @@index([articleModelId, archivedAt])
+  // The model is called "Variant", the table "ArticleVariant": the compatibility
+  // view of the previous release holds the name "Variant" until a later release
+  // drops it (docs/DECISIONS.md, 078).
+  @@map("ArticleVariant")
 }
 
 // An article model's colours. The primary key is what stops a duplicate, and the
@@ -281,7 +283,7 @@ model Variant {
 // which the other foreign keys make undeletable. A colour cannot be deleted
 // while a model has it (docs/DECISIONS.md, 036 and 045).
 model ArticleModelColour {
-  articleModelId String @map("costumeModelId")
+  articleModelId String
   colourId       String
 
   articleModel ArticleModel @relation(fields: [articleModelId], references: [id], onDelete: Cascade)
@@ -289,7 +291,6 @@ model ArticleModelColour {
 
   @@id([articleModelId, colourId])
   @@index([colourId])
-  @@map("CostumeModelColour")
 }
 
 // At most one row, with id 1. No row means booking has never been opened.
