@@ -92,12 +92,20 @@ const routeText = /^\/[A-Za-z0-9_.\-/[\]]{0,199}$/;
 // removed before this is applied. Turbopack names its server chunks with
 // brackets (`.next/server/chunks/ssr/[root-of-the-server]__….js`,
 // `…_[id]_page_actions_….js`, `[turbopack]_runtime.js`), and V8 names an
-// unknown frame `<anonymous>`, so brackets and angle brackets are kept.
-const frameText = /^[\p{L}\p{N}_:./~@+[\]<>-]{1,500}$/u;
+// unknown frame `<anonymous>`, so brackets and angle brackets are kept. A
+// route group keeps its parentheses in a chunk's name
+// (`src_app_(auth)_sign-in_….js`).
+const frameText = /^[\p{L}\p{N}_:./~@+[\]()<>-]{1,500}$/u;
 
 // A function name, as a stack frame writes it. Source names only: no
-// character of an address, a token or a connection string.
-const frameFunctionText = /^[\p{L}\p{N}_$.: <>/*-]{1,200}$/u;
+// character of an address, a token or a connection string. V8 writes a method
+// called under another name `Object.run [as callback]`, and a private one
+// `Store.#read`.
+const frameFunctionText = /^[\p{L}\p{N}_$.: <>/*[\]#-]{1,200}$/u;
+
+// The name the Sentry SDK gives a function that has none. Most stacks hold
+// one: refusing it would drop nearly every stack.
+const unknownFunctionName = "?";
 
 const lowercaseWord = /^[a-z]{1,20}$/;
 
@@ -164,10 +172,24 @@ function cleanWord(value: unknown): string | undefined {
     : undefined;
 }
 
+// An error without a stack, or an inline script, gives a browser frame the
+// page's own address as its file name, with the row that was open or whatever
+// was typed. The route already says which page it was, so only a script keeps
+// its address.
+const webAddress = /^(?:https?|app):\/\//i;
+const scriptFile = /\.[cm]?js$/;
+
+function cleanFrameFilename(value: string): string {
+  const filename = value.split(/[?#]/, 1)[0] ?? value;
+  return webAddress.test(filename) && !scriptFile.test(filename)
+    ? "<anonymous>"
+    : filename;
+}
+
 function cleanFrame(raw: RawFrame): CleanFrame | undefined {
   const filename =
     typeof raw.filename === "string"
-      ? raw.filename.split(/[?#]/, 1)[0]
+      ? cleanFrameFilename(raw.filename)
       : undefined;
   if (
     filename !== undefined &&
@@ -177,9 +199,10 @@ function cleanFrame(raw: RawFrame): CleanFrame | undefined {
   }
   const fn =
     typeof raw.function === "string" &&
-    frameFunctionText.test(raw.function) &&
-    !looksLikeData(raw.function) &&
-    !holdsPrivateShape(raw.function)
+    (raw.function === unknownFunctionName ||
+      (frameFunctionText.test(raw.function) &&
+        !looksLikeData(raw.function) &&
+        !holdsPrivateShape(raw.function)))
       ? raw.function
       : undefined;
   if (raw.function !== undefined && fn === undefined) {
@@ -224,7 +247,7 @@ function routeFromRequest(request: unknown): string | undefined {
   }
   try {
     const path = cleanRoutePath(new URL(url).pathname);
-    return path === undefined ? undefined : replaceRowIds(path);
+    return path === undefined ? undefined : toKnownRoute(path);
   } catch {
     return undefined;
   }
@@ -234,14 +257,50 @@ function routeFromRequest(request: unknown): string | undefined {
 // (`/portal/manage/accounts/<id>`): the ids are the app's uuid v7 rows
 // (prisma/schema.prisma), and the route is reported with the pattern's
 // placeholder instead, so no report names the row (docs/DECISIONS.md,
-// 073).
+// 073). Any other segment that is not one of the app's own was typed or
+// pasted, and can hold a name or a token: it becomes `[unknown]`.
 const rowIdSegment =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function replaceRowIds(path: string): string {
+// The folder names of src/app, as a route writes them. A test fails when a
+// new folder is missing here.
+export const routeSegments: ReadonlySet<string> = new Set([
+  "[...all]",
+  "[id]",
+  "[key]",
+  "[size]",
+  "accounts",
+  "activate",
+  "api",
+  "auth",
+  "basket",
+  "booking-window",
+  "catalogue",
+  "categories",
+  "colours",
+  "database",
+  "guide",
+  "health",
+  "images",
+  "losses",
+  "manage",
+  "new",
+  "photos",
+  "portal",
+  "reservations",
+  "sign-in",
+  "teams",
+]);
+
+function toKnownRoute(path: string): string {
   return path
     .split("/")
-    .map((segment) => (rowIdSegment.test(segment) ? "[id]" : segment))
+    .map((segment) => {
+      if (segment === "" || routeSegments.has(segment)) {
+        return segment;
+      }
+      return rowIdSegment.test(segment) ? "[id]" : "[unknown]";
+    })
     .join("/");
 }
 
@@ -271,7 +330,7 @@ function routeFromTransaction(transaction: unknown): string | undefined {
   const match = /^[A-Z]+ (\S+)$/.exec(transaction);
   const path =
     match === null ? cleanRoutePath(transaction) : cleanRoutePath(match[1]);
-  return path === undefined ? undefined : replaceRowIds(path);
+  return path === undefined ? undefined : toKnownRoute(path);
 }
 
 // Reduces a Sentry error event to what may be sent. Returns null to drop the
