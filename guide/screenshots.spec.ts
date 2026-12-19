@@ -8,7 +8,7 @@ import type { Locator, Page } from "@playwright/test";
 import { openLink } from "../e2e/support/links.ts";
 import {
   type Accounts,
-  addCostumeToBasket,
+  addArticleToBasket,
   closeToasts,
   expect,
   reservationsLink,
@@ -19,7 +19,7 @@ import {
   toast,
 } from "../e2e/support/test.ts";
 import { startingColourIds } from "../src/lib/catalogue/colors.ts";
-import { seedCostumes, seedTeams } from "../src/lib/seed/seed-data.ts";
+import { seedArticles, seedTeams } from "../src/lib/seed/seed-data.ts";
 import { phone as phoneDevice } from "./phone.ts";
 
 const imagesDir = resolve("src/app/portal/guide/images");
@@ -50,29 +50,29 @@ async function shot(
   });
 }
 
-// The costumes of the development seed, with their colours, all in stock.
+// The articles of the development seed, with their colours, all in stock.
 async function addCatalogue(accounts: Accounts) {
   const { client } = accounts;
-  await client.costumeModel.createMany({
-    data: seedCostumes.map(({ id, name, categoryId }) => ({
+  await client.articleModel.createMany({
+    data: seedArticles.map(({ id, name, categoryId }) => ({
       id,
       name,
       categoryId,
     })),
   });
   await client.variant.createMany({
-    data: seedCostumes.flatMap((model) =>
+    data: seedArticles.flatMap((model) =>
       model.variants.map((variant) => ({
         ...variant,
-        costumeModelId: model.id,
+        articleModelId: model.id,
         availableQty: variant.totalQty,
       })),
     ),
   });
-  await client.costumeModelColour.createMany({
-    data: seedCostumes.flatMap((model) =>
+  await client.articleModelColour.createMany({
+    data: seedArticles.flatMap((model) =>
       model.colours.map((key) => ({
-        costumeModelId: model.id,
+        articleModelId: model.id,
         colourId: startingColourIds[key],
       })),
     ),
@@ -105,16 +105,16 @@ async function addToBasket(
   quantity: number,
 ) {
   await page.goto(`/portal/catalogue/${modelId}`);
-  await addCostumeToBasket(page, label, quantity);
+  await addArticleToBasket(page, label, quantity);
   await expect(
     toast(page, `Ajouté au panier : ${label} × ${quantity}.`).last(),
   ).toBeVisible();
 }
 
 function seedModel(name: string) {
-  const model = seedCostumes.find((costume) => costume.name === name);
+  const model = seedArticles.find((article) => article.name === name);
   if (!model) {
-    throw new Error(`the seed has no costume named ${name}`);
+    throw new Error(`the seed has no article named ${name}`);
   }
   return model;
 }
@@ -156,7 +156,7 @@ test("screenshots of the user guide", async ({ page, accounts, browser }) => {
   await shot(phone, "activate", password);
   await newcomer.close();
 
-  // Coaches, 2: a costume's sizes, after adding one to the basket.
+  // Coaches, 2: an article's sizes, after adding one to the basket.
   const skirts = seedModel("Jupes dorées");
   const tops = seedModel("Crop top rose froufrou");
   await signIn(page, coach);
@@ -178,7 +178,7 @@ test("screenshots of the user guide", async ({ page, accounts, browser }) => {
   await addToBasket(page, skirts.id, "7 ans", 3);
 
   // Coaches, 3: the basket, team chosen, ready to confirm.
-  // The costume's page is a focused screen, without the tab bar.
+  // The article's page is a focused screen, without the tab bar.
   await page.goto("/portal/basket");
   await expect(heading(page, "Panier")).toBeVisible();
   const teamChoice = main(page).getByRole("radio", {

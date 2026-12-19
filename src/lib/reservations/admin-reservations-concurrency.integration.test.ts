@@ -13,7 +13,7 @@ import {
 import {
   createReservation,
   createVariant,
-} from "../../../tests/support/costume-records";
+} from "../../../tests/support/article-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
 beforeEach(() => emptyDatabase(db));

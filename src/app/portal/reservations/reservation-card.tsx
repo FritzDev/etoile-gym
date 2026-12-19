@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { useEffect, useState } from "react";
 import { ReservationStatusBadge } from "@/components/reservation-status-badge";
 import { useHydrated } from "@/components/use-hydrated";
-import { pieceCount } from "@/lib/catalogue/costume-labels";
+import { pieceCount } from "@/lib/catalogue/article-labels";
 import { formatDateTime } from "@/lib/core/dates";
 import type {
   MyReservation,
@@ -204,7 +204,7 @@ function ReservationLines({
                 )}
               >
                 <span className="font-medium break-words">
-                  {line.costumeModelName}
+                  {line.articleModelName}
                 </span>
                 <span className="text-muted-foreground"> · {line.label}</span>
               </span>

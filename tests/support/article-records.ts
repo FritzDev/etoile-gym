@@ -1,4 +1,4 @@
-// Invented records for the tests of the costume data model. They are written
+// Invented records for the tests of the article data model. They are written
 // through Prisma, to set a test up: the writes under test use SQL.
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "../../src/generated/prisma/client.ts";
@@ -42,7 +42,7 @@ export async function createTeam(
   });
 }
 
-export async function createCostumeModel(
+export async function createArticleModel(
   client: PrismaClient,
   {
     name = "Short d'exemple",
@@ -55,7 +55,7 @@ export async function createCostumeModel(
     colours?: StartingColourKey[];
   } = {},
 ) {
-  return client.costumeModel.create({
+  return client.articleModel.create({
     data: {
       name,
       categoryId: startingCategoryIds[category],
@@ -93,14 +93,14 @@ function inferSizeType(sizeValue: string | undefined): SizeType {
 export async function createVariant(
   client: PrismaClient,
   {
-    costumeModelId,
+    articleModelId,
     sizeType,
     sizeValue,
     sortOrder = 0,
     totalQty = 3,
     availableQty = totalQty,
   }: {
-    costumeModelId?: string;
+    articleModelId?: string;
     sizeType?: SizeType;
     sizeValue?: string;
     sortOrder?: number;
@@ -111,7 +111,7 @@ export async function createVariant(
   const type = sizeType ?? inferSizeType(sizeValue);
   return client.variant.create({
     data: {
-      costumeModelId: costumeModelId ?? (await createCostumeModel(client)).id,
+      articleModelId: articleModelId ?? (await createArticleModel(client)).id,
       sizeValue: sizeValue === undefined ? defaultSizeValues[type] : sizeValue,
       sizeType: type,
       sortOrder,

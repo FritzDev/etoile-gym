@@ -17,11 +17,11 @@ import { runAction } from "../run-action";
 type Intent = "archive" | "restore";
 
 export function ModelArchiveButton({
-  costumeModelId,
+  articleModelId,
   name,
   archived,
 }: {
-  costumeModelId: string;
+  articleModelId: string;
   name: string;
   archived: boolean;
 }) {
@@ -57,7 +57,7 @@ export function ModelArchiveButton({
     await runAction(
       () =>
         (intent === "archive" ? archiveModel : restoreModel)({
-          costumeModelId,
+          articleModelId,
         }),
       (result) => {
         finish();

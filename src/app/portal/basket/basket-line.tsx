@@ -45,7 +45,7 @@ export function BasketLineRow({
   const available = known?.availableQty;
   const excessive = available !== undefined && line.quantity > available;
   const unavailable = known !== undefined && !known.bookable;
-  const name = known?.costumeModelName ?? line.costumeModelName;
+  const name = known?.articleModelName ?? line.articleModelName;
   const label = known?.label ?? line.label;
 
   return (

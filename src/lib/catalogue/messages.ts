@@ -8,7 +8,7 @@ import type {
   UpdateVariantResult,
   VariantArchiveResult,
 } from "@/lib/catalogue/action-results";
-import { pieceCount } from "@/lib/catalogue/costume-labels";
+import { pieceCount } from "@/lib/catalogue/article-labels";
 
 // The statuses a result can answer with, success ones included.
 type ResultStatus<T> = T extends { status: infer Status extends string }

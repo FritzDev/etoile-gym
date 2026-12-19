@@ -69,7 +69,7 @@ function cappedQuantityMessage(max: number, held: number) {
 // The prompt when several sizes exist and none has been chosen yet.
 export const chooseSizeMessage = "Choisissez une taille.";
 
-// A costume with one size in stock is ready to add: preselect it so the coach
+// An article with one size in stock is ready to add: preselect it so the coach
 // does not have to tap a size that is already the only choice.
 export function initialSelectedVariantId(
   variants: readonly CatalogueVariant[],
@@ -80,7 +80,7 @@ export function initialSelectedVariantId(
 
 // Several sizes can be chosen and none is chosen yet: a tap on a quantity or
 // add control explains that a size is missing instead of staying silently
-// disabled. Sold out sizes cannot be chosen, so an all-sold-out costume has
+// disabled. Sold out sizes cannot be chosen, so an all-sold-out article has
 // nothing to ask for and keeps its controls disabled.
 export function needsSizeChoice(
   variants: readonly CatalogueVariant[],
@@ -105,13 +105,13 @@ function phoneStorage(): Storage | null {
 // Choosing a size and adding it to the phone's basket. The basket holds no
 // stock: only a confirmation takes it (docs/DECISIONS.md, 005). A sold out size
 // cannot be chosen, so it cannot be added either.
-export function CostumeOrder({
+export function ArticleOrder({
   userId,
-  costumeModelName,
+  articleModelName,
   variants,
 }: {
   userId: string;
-  costumeModelName: string;
+  articleModelName: string;
   variants: CatalogueVariant[];
 }) {
   const hydrated = useHydrated();
@@ -172,7 +172,7 @@ export function CostumeOrder({
     // One id: repeated taps replace the message instead of stacking identical
     // alerts on top of the inline prompt.
     toast.add({
-      id: "costume-size-required",
+      id: "article-size-required",
       title: chooseSizeMessage,
       type: "error",
     });
@@ -276,7 +276,7 @@ export function CostumeOrder({
 
     const parsed = basketLineSchema.safeParse({
       variantId: selected.id,
-      costumeModelName,
+      articleModelName,
       label: selected.label,
       quantity: requested,
     });
@@ -308,12 +308,12 @@ export function CostumeOrder({
     <form onSubmit={add} method="post" noValidate className="grid gap-5">
       <section
         ref={sizesSection}
-        aria-labelledby="costume-sizes"
+        aria-labelledby="article-sizes"
         className="grid gap-2.5"
       >
         <div className="flex items-baseline justify-between gap-3">
           <h2
-            id="costume-sizes"
+            id="article-sizes"
             className="font-heading text-[15px] font-semibold text-primary"
           >
             Taille
@@ -340,7 +340,7 @@ export function CostumeOrder({
                   aria-invalid={showSizePrompt && !soldOut ? true : undefined}
                   aria-describedby={
                     showSizePrompt && !soldOut
-                      ? "costume-sizes-error"
+                      ? "article-sizes-error"
                       : undefined
                   }
                   data-sold-out={soldOut ? "true" : undefined}
@@ -375,7 +375,7 @@ export function CostumeOrder({
         )}
         {showSizePrompt ? (
           <p
-            id="costume-sizes-error"
+            id="article-sizes-error"
             role="alert"
             className="text-sm text-destructive"
           >
@@ -421,11 +421,11 @@ export function CostumeOrder({
           >
             <MinusIcon aria-hidden="true" className="size-5" />
           </button>
-          <label htmlFor="costume-quantity" className="sr-only">
+          <label htmlFor="article-quantity" className="sr-only">
             Quantité
           </label>
           <input
-            id="costume-quantity"
+            id="article-quantity"
             aria-label="Quantité"
             type="number"
             inputMode="numeric"

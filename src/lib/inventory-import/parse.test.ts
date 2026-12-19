@@ -129,7 +129,7 @@ describe("buildDataFile", () => {
     expect(model.colours).toEqual(["Jaune", "Bleu"]);
   });
 
-  test("splits a table of pieces into one costume each", () => {
+  test("splits a table of pieces into one article each", () => {
     const { models } = build([
       ["Vêtement", "Couleur", "Taille", "Caractéristique", "Nombre"],
       ["", "", "", "Jambes", "3"],

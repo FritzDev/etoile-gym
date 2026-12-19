@@ -14,8 +14,8 @@ import {
 import { listActiveCategories } from "@/lib/catalogue/category-list";
 import { db } from "@/lib/core/db";
 import { parsePageNumber } from "@/lib/core/pagination";
+import { ArticleFilters } from "./article-filters";
 import { CatalogueModels } from "./catalogue-model-list";
-import { CostumeFilters } from "./costume-filters";
 
 export const metadata: Metadata = { title: "Articles" };
 
@@ -75,7 +75,7 @@ async function Catalogue({
         </Link>
       </header>
 
-      <CostumeFilters
+      <ArticleFilters
         filters={filters}
         categories={categories}
         active={activeFilters}

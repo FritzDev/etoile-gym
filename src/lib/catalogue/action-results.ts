@@ -10,7 +10,7 @@ export type Refusal = {
 export type CreateModelResult =
   | Refusal
   | { status: "invalid-fields"; errors: CatalogueErrors }
-  | { status: "created"; costumeModelId: string }
+  | { status: "created"; articleModelId: string }
   | { status: "category-unavailable" };
 
 export type UpdateModelResult =

@@ -18,10 +18,10 @@ import {
 } from "@/lib/reservations/admin-reservations";
 import { changeMyReservationLine } from "@/lib/reservations/my-reservations";
 import {
-  createCostumeModel,
+  createArticleModel,
   createReservation,
   createVariant,
-} from "../../../tests/support/costume-records";
+} from "../../../tests/support/article-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
 beforeEach(() => emptyDatabase(db));
@@ -122,7 +122,7 @@ describe("the admin list", () => {
         quantity: 2,
         returnedQty: null,
         removedAt: null,
-        costumeModelName: "Short d'exemple",
+        articleModelName: "Short d'exemple",
         label: "7 ans",
       },
     ]);
@@ -130,11 +130,11 @@ describe("the admin list", () => {
 
   test("orders tied lines by list rank, then label, as the other screens do", async () => {
     const coach = await createUser("Aline Martin");
-    const model = await db.costumeModel.create({
+    const model = await db.articleModel.create({
       data: { name: "Zorro d'exemple", categoryId: startingCategoryIds.BOTTOM },
     });
     const variant = (data: NonNullable<Parameters<typeof createVariant>[1]>) =>
-      createVariant(db, { costumeModelId: model.id, sortOrder: 0, ...data });
+      createVariant(db, { articleModelId: model.id, sortOrder: 0, ...data });
     const seven = await variant({ sizeType: "AGE", sizeValue: "7" });
     const ten = await variant({ sizeType: "AGE", sizeValue: "10" });
     const child = await variant({
@@ -198,17 +198,17 @@ describe("the admin list", () => {
     expect(await idsOf(null)).toHaveLength(2);
   });
 
-  test("searches by coach, team or costume, ignoring case", async () => {
+  test("searches by coach, team or article, ignoring case", async () => {
     const aline = await createUser("Aline Martin");
     const bruno = await createUser("Bruno Petit");
-    const model = await db.costumeModel.create({
+    const model = await db.articleModel.create({
       data: {
         name: "Tutu étoilé",
         categoryId: startingCategoryIds.DRESS_JUMPSUIT,
       },
     });
     const variant = await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "8",
       totalQty: 9,
     });
@@ -220,17 +220,17 @@ describe("the admin list", () => {
       teamName: "Minimes — étoiles",
       lines: [{ variantId: variant.id, quantity: 1 }],
     });
-    // A costume the coach removed: the handout will never ask for it, so a
+    // An article the coach removed: the handout will never ask for it, so a
     // search for its name must not bring the team back.
     const camille = await createUser("Camille Roux");
-    const removedModel = await db.costumeModel.create({
+    const removedModel = await db.articleModel.create({
       data: {
         name: "Tutu rose",
         categoryId: startingCategoryIds.DRESS_JUMPSUIT,
       },
     });
     const removedVariant = await createVariant(db, {
-      costumeModelId: removedModel.id,
+      articleModelId: removedModel.id,
       sizeValue: "6",
       totalQty: 2,
     });
@@ -710,9 +710,9 @@ describe("the admin reservations list pages", () => {
 
   test("searches names without their accents, as the other lists do", async () => {
     const coach = await createUser("Éléonore Dupré");
-    const model = await createCostumeModel(db, { name: "Tutu étoilé" });
+    const model = await createArticleModel(db, { name: "Tutu étoilé" });
     const variant = await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "S",
       totalQty: 2,
     });

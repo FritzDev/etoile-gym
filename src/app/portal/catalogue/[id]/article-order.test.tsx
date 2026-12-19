@@ -2,11 +2,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { CatalogueVariant } from "@/lib/catalogue/catalogue-browse";
 import {
-  CostumeOrder,
+  ArticleOrder,
   chooseSizeMessage,
   initialSelectedVariantId,
   needsSizeChoice,
-} from "./costume-order";
+} from "./article-order";
 
 function variant(
   id: string,
@@ -28,9 +28,9 @@ function variant(
 
 function render(variants: CatalogueVariant[]) {
   return renderToStaticMarkup(
-    <CostumeOrder
+    <ArticleOrder
       userId="user-1"
-      costumeModelName="Tutus d’essai"
+      articleModelName="Tutus d’essai"
       variants={variants}
     />,
   );
@@ -67,7 +67,7 @@ function phoneBarStatus(markup: string) {
   return match?.[1] ?? "";
 }
 
-describe("CostumeOrder", () => {
+describe("ArticleOrder", () => {
   it("preselects the only size when it is in stock, on the server render too", () => {
     const only = variant("size-8", "8 ans", 3);
     const variants = [only];
@@ -139,7 +139,7 @@ describe("CostumeOrder", () => {
     expect(markup).not.toContain('role="alert"');
     expect(buttonWithLabel(markup, "Retirer un")).toContain("disabled");
     expect(buttonWithLabel(markup, "Ajouter un")).toContain("disabled");
-    expect(markup).toMatch(/<input[^>]*id="costume-quantity"[^>]*disabled/);
+    expect(markup).toMatch(/<input[^>]*id="article-quantity"[^>]*disabled/);
     const submits = submitButtons(markup);
     expect(submits.length).toBeGreaterThan(0);
     for (const submit of submits) {
@@ -147,7 +147,7 @@ describe("CostumeOrder", () => {
     }
   });
 
-  it("keeps the empty state when the costume has no size", () => {
+  it("keeps the empty state when the article has no size", () => {
     const markup = render([]);
 
     expect(initialSelectedVariantId([])).toBeNull();

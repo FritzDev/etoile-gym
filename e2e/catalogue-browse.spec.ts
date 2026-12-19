@@ -1,5 +1,5 @@
-// A coach looks for costumes on a phone: photos or placeholders, filters that
-// combine, only in-stock models and sizes, sold-out sizes on a direct costume
+// A coach looks for articles on a phone: photos or placeholders, filters that
+// combine, only in-stock models and sizes, sold-out sizes on a direct article
 // link, archived models, and stock that is read again on every load.
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
@@ -13,7 +13,7 @@ import {
 } from "../src/lib/catalogue/colors.ts";
 import {
   type Accounts,
-  addCostumeToBasket,
+  addArticleToBasket,
   chooseCatalogueCategory,
   closeToasts,
   expect,
@@ -36,7 +36,7 @@ async function createCatalogue(accounts: Accounts, token: string) {
     category: StartingCategoryKey,
     colours: StartingColourKey[] = [],
   ) =>
-    client.costumeModel.create({
+    client.articleModel.create({
       data: {
         name: `${name} ${token}`,
         categoryId: startingCategoryIds[category],
@@ -46,7 +46,7 @@ async function createCatalogue(accounts: Accounts, token: string) {
       },
     });
   const variant = (
-    costumeModelId: string,
+    articleModelId: string,
     sizeValue: string,
     sizeType: "AGE" | "LETTER" | "ONE_SIZE",
     totalQty: number,
@@ -58,7 +58,7 @@ async function createCatalogue(accounts: Accounts, token: string) {
   ) =>
     client.variant.create({
       data: {
-        costumeModelId,
+        articleModelId,
         sizeValue,
         sizeType,
         sortOrder: options.sortOrder ?? 0,
@@ -91,7 +91,7 @@ async function createCatalogue(accounts: Accounts, token: string) {
 
   const archived = await model("Costume archivé", "TOP", ["RED"]);
   await variant(archived.id, "7", "AGE", 5, 5);
-  await client.costumeModel.update({
+  await client.articleModel.update({
     where: { id: archived.id },
     data: { archivedAt: new Date() },
   });
@@ -189,7 +189,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(summer).toBeVisible();
 
   // The filter offers only sizes in stock: the pareo's sold-out « TU enfant »
-  // and the summer costume's archived « 11 ans » are not there. The options
+  // and the summer article's archived « 11 ans » are not there. The options
   // cover the whole catalogue, so the archived size is one no other test uses.
   const filterTrigger = page.getByRole("button", {
     name: "Filtres",
@@ -335,7 +335,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(quantity).toHaveValue("1");
 
   // Adding picks the size and the quantity.
-  await addCostumeToBasket(page, "7 ans", 2);
+  await addArticleToBasket(page, "7 ans", 2);
   await expect(
     toast(page, "Ajouté au panier : 7 ans × 2.").last(),
   ).toBeVisible();

@@ -6,10 +6,10 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { db } from "@/lib/core/db";
 import { readManageOverview } from "@/lib/reservations/manage-overview";
 import {
-  createCostumeModel,
+  createArticleModel,
   createReservation,
   createVariant,
-} from "../../../tests/support/costume-records";
+} from "../../../tests/support/article-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
 beforeEach(() => emptyDatabase(db));
@@ -65,15 +65,15 @@ describe("readManageOverview", () => {
     await openWindow();
     const admin = await createUser("Dominique Exemple", "ADMIN");
     const coach = await createUser("Aline Martin");
-    const firstModel = await createCostumeModel(db, { name: "Tutus rouges" });
-    const secondModel = await createCostumeModel(db, { name: "Jupes kaki" });
+    const firstModel = await createArticleModel(db, { name: "Tutus rouges" });
+    const secondModel = await createArticleModel(db, { name: "Jupes kaki" });
     const firstVariant = await createVariant(db, {
-      costumeModelId: firstModel.id,
+      articleModelId: firstModel.id,
       sizeValue: "7",
       totalQty: 50,
     });
     const secondVariant = await createVariant(db, {
-      costumeModelId: secondModel.id,
+      articleModelId: secondModel.id,
       sizeValue: "10",
       totalQty: 50,
     });

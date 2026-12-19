@@ -179,7 +179,7 @@ function lineSummary(lines: MyReservation["lines"]) {
   }
   const shown = open
     .slice(0, 2)
-    .map((line) => `${line.costumeModelName} ×${line.quantity}`);
+    .map((line) => `${line.articleModelName} ×${line.quantity}`);
   return open.length > shown.length
     ? `${shown.join(" · ")} · …`
     : shown.join(" · ");

@@ -17,7 +17,7 @@ import {
 } from "@/lib/catalogue/colour-list";
 import { db } from "@/lib/core/db";
 import { decodePageCursor } from "@/lib/core/pagination";
-import { createCostumeModel } from "../../../tests/support/costume-records";
+import { createArticleModel } from "../../../tests/support/article-records";
 import { refusalOf } from "../../../tests/support/database-refusal";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 import { readWholeList } from "../../../tests/support/whole-list";
@@ -85,12 +85,12 @@ describe("the database's colour rules", () => {
     );
   });
 
-  test("a colour that a costume model has cannot be deleted", async () => {
+  test("a colour that an article model has cannot be deleted", async () => {
     const red = startingColours.find(({ key }) => key === "RED");
     if (!red) {
       throw new Error("the starting colour RED is missing");
     }
-    await createCostumeModel(db, { colours: ["RED"] });
+    await createArticleModel(db, { colours: ["RED"] });
 
     expect(
       await refusalOf(() => db.colour.delete({ where: { id: red.id } })),
@@ -118,7 +118,7 @@ async function holdName(name: string) {
 }
 
 describe("what an admin does with colours", () => {
-  test("creates a colour and lists it with its costume model count", async () => {
+  test("creates a colour and lists it with its article model count", async () => {
     const name = `Couleur ${randomUUID()}`;
     const result = await createColour(db, {
       name,
@@ -265,12 +265,12 @@ describe("what an admin does with colours", () => {
     ).toEqual({ status: "not-found" });
   });
 
-  test("a rename shows at once where a costume model is shown", async () => {
+  test("a rename shows at once where an article model is shown", async () => {
     const red = startingColours.find(({ key }) => key === "RED");
     if (!red) {
       throw new Error("the starting colour RED is missing");
     }
-    const model = await createCostumeModel(db, { colours: ["RED"] });
+    const model = await createArticleModel(db, { colours: ["RED"] });
 
     expect(
       (await findModel(db, model.id))?.colours.map(({ name }) => name),

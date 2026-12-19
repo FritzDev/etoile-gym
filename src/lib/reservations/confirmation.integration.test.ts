@@ -10,11 +10,11 @@ import {
   confirmBasket,
 } from "@/lib/reservations/confirmation";
 import {
+  createArticleModel,
   createCoach,
-  createCostumeModel,
   createTeam,
   createVariant,
-} from "../../../tests/support/costume-records";
+} from "../../../tests/support/article-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
 beforeEach(() => emptyDatabase(db));
@@ -305,13 +305,13 @@ describe("what a confirmation books", () => {
       where: { id: archived.id },
       data: { archivedAt: new Date() },
     });
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
     const ofArchivedModel = await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "M",
       totalQty: 5,
     });
-    await db.costumeModel.update({
+    await db.articleModel.update({
       where: { id: model.id },
       data: { archivedAt: new Date() },
     });
@@ -374,13 +374,13 @@ describe("what a confirmation books", () => {
       totalQty: 4,
       availableQty: 0,
     });
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
     const ofArchivedModel = await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "M",
       totalQty: 5,
     });
-    await db.costumeModel.update({
+    await db.articleModel.update({
       where: { id: model.id },
       data: { archivedAt: new Date() },
     });
@@ -673,7 +673,7 @@ describe("the locks an admin waits for", () => {
         archiving = db.$executeRaw`
             UPDATE "CostumeModel"
             SET "archivedAt" = ${archivedAt}, "updatedAt" = now()
-            WHERE "id" = ${first.costumeModelId}`
+            WHERE "id" = ${first.articleModelId}`
           // Prisma queries are lazy: without a handler the update would reach
           // the database only once awaited, after the transaction.
           .then((count) => count);
@@ -685,8 +685,8 @@ describe("the locks an admin waits for", () => {
     await archiving;
     expect(
       (
-        await db.costumeModel.findUniqueOrThrow({
-          where: { id: first.costumeModelId },
+        await db.articleModel.findUniqueOrThrow({
+          where: { id: first.articleModelId },
         })
       ).archivedAt,
     ).toEqual(archivedAt);

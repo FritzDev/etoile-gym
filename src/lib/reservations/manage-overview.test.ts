@@ -50,9 +50,9 @@ describe("toManageActionReservation", () => {
       createdAt: new Date("2026-11-01T10:00:00.000Z"),
       coach: { name: "Aline Martin" },
       lines: [
-        { quantity: 2, variant: { costumeModelId: "model-1" } },
-        { quantity: 3, variant: { costumeModelId: "model-1" } },
-        { quantity: 1, variant: { costumeModelId: "model-2" } },
+        { quantity: 2, variant: { articleModelId: "model-1" } },
+        { quantity: 3, variant: { articleModelId: "model-1" } },
+        { quantity: 1, variant: { articleModelId: "model-2" } },
       ],
     };
 

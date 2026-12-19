@@ -9,13 +9,13 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
+import { sizeTypeLabels } from "@/lib/catalogue/article-labels";
 import type { VariantSummary } from "@/lib/catalogue/catalogue";
 import {
   type CatalogueErrors,
   catalogueFieldErrors,
   variantUpdateSchema,
 } from "@/lib/catalogue/catalogue-schemas";
-import { sizeTypeLabels } from "@/lib/catalogue/costume-labels";
 import {
   editLabelTakenMessage,
   notEnoughAvailableMessage,

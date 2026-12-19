@@ -8,7 +8,7 @@ import type { LossPageItem } from "@/lib/reservations/returns";
 
 function line(overrides: {
   id: string;
-  costumeModelName: string;
+  articleModelName: string;
   label?: string;
   missingQty?: number;
   teamName?: string;
@@ -25,8 +25,8 @@ function line(overrides: {
     coachName: "Camille Exemple",
     returnedAt: new Date("2026-06-01T10:00:00.000Z"),
     returnedByName: "Dominique Exemple",
-    costumeModelId: overrides.costumeModelName,
-    costumeModelName: overrides.costumeModelName,
+    articleModelId: overrides.articleModelName,
+    articleModelName: overrides.articleModelName,
     label: overrides.label ?? "S",
     quantity,
     returnedQty: quantity - missingQty,
@@ -56,13 +56,13 @@ describe("the labels", () => {
         lines: [
           line({
             id: "1",
-            costumeModelName: "Tutus rouges",
+            articleModelName: "Tutus rouges",
             label: "8 ans",
             missingQty: 2,
           }),
           line({
             id: "2",
-            costumeModelName: "Jupes dorées",
+            articleModelName: "Jupes dorées",
             label: "XS",
             missingQty: 1,
           }),

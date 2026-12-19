@@ -9,11 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useHydrated } from "@/components/use-hydrated";
 import { useListNavigation } from "@/components/use-list-navigation";
-import { pieceCount } from "@/lib/catalogue/costume-labels";
+import { pieceCount } from "@/lib/catalogue/article-labels";
 import { formatDateTime } from "@/lib/core/dates";
 import { listHref } from "@/lib/core/list-url";
 import {
-  groupLossesByCostume,
+  groupLossesByArticle,
   groupLossesByTeam,
 } from "@/lib/reservations/loss-groups";
 import type { LossFilters, LossPageItem } from "@/lib/reservations/returns";
@@ -27,7 +27,7 @@ import {
 
 const base = "/portal/manage/losses";
 
-type View = "costume" | "team";
+type View = "article" | "team";
 
 export function LossesScreen({
   renderKey,
@@ -47,9 +47,9 @@ export function LossesScreen({
   active: boolean;
 }) {
   // The computer offers both readings of the same lines; the phone keeps the
-  // board's cards by costume. The choice lives here, not in the keyed list: a
+  // board's cards by article. The choice lives here, not in the keyed list: a
   // search must not drop it.
-  const [view, setView] = useState<View>("costume");
+  const [view, setView] = useState<View>("article");
 
   return (
     <div className="grid gap-3 lg:gap-4">
@@ -85,7 +85,7 @@ function ViewSwitch({
     >
       {(
         [
-          ["costume", "Par article"],
+          ["article", "Par article"],
           ["team", "Par équipe"],
         ] as const
       ).map(([value, label]) => (
@@ -147,10 +147,10 @@ function LossesLines({
       ) : (
         <>
           {/* « Par équipe » only exists from lg up: below that the switch is
-              hidden, so the cards by costume must show whatever was chosen
+              hidden, so the cards by article must show whatever was chosen
               (docs/design/redesign/README.md, Losses). */}
           <div className={cn(view === "team" && "lg:hidden")}>
-            <CostumeGroups items={list.items} />
+            <ArticleGroups items={list.items} />
           </div>
           {view === "team" ? (
             <div className="hidden lg:block">
@@ -265,11 +265,11 @@ function EmptyState({ active }: { active: boolean }) {
   );
 }
 
-function CostumeGroups({ items }: { items: LossPageItem[] }) {
+function ArticleGroups({ items }: { items: LossPageItem[] }) {
   return (
     <ul className="grid items-start gap-3 lg:grid-cols-2 lg:gap-4 xl:grid-cols-3">
-      {groupLossesByCostume(items).map((group) => (
-        <li key={group.costumeModelId} data-loss-group={group.costumeModelName}>
+      {groupLossesByArticle(items).map((group) => (
+        <li key={group.articleModelId} data-loss-group={group.articleModelName}>
           <article className="grid gap-3 rounded-2xl border border-border bg-card p-3.5 lg:p-4">
             <div className="flex items-start gap-3">
               <span
@@ -278,7 +278,7 @@ function CostumeGroups({ items }: { items: LossPageItem[] }) {
               />
               <div className="grid min-w-0 flex-1 gap-1">
                 <h2 className="text-[15px] font-semibold break-words text-primary">
-                  {group.costumeModelName}
+                  {group.articleModelName}
                 </h2>
                 <p className="text-xs text-muted-foreground">
                   {sizeListLabel(group.labels)} ·{" "}

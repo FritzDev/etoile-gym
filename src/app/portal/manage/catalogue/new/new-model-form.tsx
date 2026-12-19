@@ -13,16 +13,16 @@ import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
 import type { SizeType } from "@/generated/prisma/enums";
+import { sizeTypeLabels } from "@/lib/catalogue/article-labels";
 import {
+  articleModelSchema,
   type CatalogueErrors,
   catalogueFieldErrors,
   categorySchema,
-  costumeModelSchema,
   newVariantSchema,
 } from "@/lib/catalogue/catalogue-schemas";
 import type { CategoryRef } from "@/lib/catalogue/categories";
 import type { ColourRef } from "@/lib/catalogue/colors";
-import { sizeTypeLabels } from "@/lib/catalogue/costume-labels";
 import { refusalMessage } from "@/lib/catalogue/messages";
 import { variantLabel } from "@/lib/catalogue/sizes";
 import {
@@ -124,12 +124,12 @@ export function NewModelForm({
   // (docs/lessons-learned.md, L62): an answer that arrives after the admin went
   // elsewhere must not move them.
   const departures = useRef(0);
-  // A creation has answered, so the page kept, hidden, with the costume in it
+  // A creation has answered, so the page kept, hidden, with the article in it
   // must start again when it is left. A creation still running keeps the form
   // locked: leaving does not unlock a page the next visit could submit twice.
   const created = useRef(false);
 
-  // Next.js keeps this page, hidden, with its state: a created costume left in
+  // Next.js keeps this page, hidden, with its state: a created article left in
   // it would show its values, its sizes and its photo to the admin adding the
   // next one. The uncontrolled fields are remounted by their keys, never reset
   // through the form ref: React detaches host refs while the page is hidden, so
@@ -149,8 +149,8 @@ export function NewModelForm({
   }
 
   // The form stays locked after a creation until this page is left, so a
-  // second tap while the costume's page loads cannot create it twice; this is
-  // also what starts the kept page again for the next costume. The created
+  // second tap while the article's page loads cannot create it twice; this is
+  // also what starts the kept page again for the next article. The created
   // values stay on screen until the page is actually left, so a slow
   // navigation never shows an empty form with a button stuck on « Création… ».
   useLeaveScreen(() => {
@@ -215,7 +215,7 @@ export function NewModelForm({
       return;
     }
     if (step === 1) {
-      const parsed = costumeModelSchema.safeParse(modelInput(form.current));
+      const parsed = articleModelSchema.safeParse(modelInput(form.current));
       if (!parsed.success) {
         const message = parsed.error.issues[0]?.message ?? "";
         fail(catalogueFieldErrors(parsed.error), message, 1);
@@ -239,7 +239,7 @@ export function NewModelForm({
     }
     const data = new FormData(form.current);
     const parsed = newVariantSchema.safeParse({
-      costumeModelId: draftModelId,
+      articleModelId: draftModelId,
       sizeType: data.get("sizeType"),
       sizeValue: data.get("sizeValue"),
       sortOrder: data.get("sortOrder"),
@@ -285,18 +285,18 @@ export function NewModelForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     // A second Enter can arrive before the creation's answer: the fields are
-    // not disabled, and this guard keeps one costume from being created twice.
+    // not disabled, and this guard keeps one article from being created twice.
     if (pending || !form.current) {
       return;
     }
     // On a phone, Enter on the first steps moves on instead of creating a
-    // partial costume.
+    // partial article.
     if (!desktop && step < 3) {
       next();
       return;
     }
 
-    const parsed = costumeModelSchema.safeParse(modelInput(form.current));
+    const parsed = articleModelSchema.safeParse(modelInput(form.current));
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message ?? "";
       fail(catalogueFieldErrors(parsed.error), message, 1);
@@ -328,11 +328,11 @@ export function NewModelForm({
       return;
     }
 
-    const costumeModelId = result.costumeModelId;
+    const articleModelId = result.articleModelId;
     const notAdded: string[] = [];
     for (const size of sizes) {
       try {
-        const added = await createVariant({ costumeModelId, ...size });
+        const added = await createVariant({ articleModelId, ...size });
         if (leaveWithoutAccess(added.status)) {
           return;
         }
@@ -350,7 +350,7 @@ export function NewModelForm({
         toast.add({ title: photoInvalidMessage, type: "error" });
       } else {
         const body = new FormData();
-        body.set("costumeModelId", costumeModelId);
+        body.set("articleModelId", articleModelId);
         body.set("photo", compressed.file, compressed.file.name);
         try {
           const uploaded = await uploadModelPhoto(body);
@@ -381,15 +381,15 @@ export function NewModelForm({
     }
     toast.add({ title: "Article créé.", type: "success" });
     if (departures.current === shown) {
-      // Ready for the next costume: the page is kept, hidden, with its state,
+      // Ready for the next article: the page is kept, hidden, with its state,
       // so the reset waits for the page to be left (useLeaveScreen) and the
       // created values stay visible until then. `pending` stays set so a second
       // tap cannot resubmit it.
       created.current = true;
-      router.push(`/portal/manage/catalogue/${costumeModelId}`);
+      router.push(`/portal/manage/catalogue/${articleModelId}`);
       return;
     }
-    // The admin left while the costume was created: do not move them, and
+    // The admin left while the article was created: do not move them, and
     // start the hidden page again here, since its own leave has already run.
     startAgain();
     setPending(false);
@@ -455,7 +455,7 @@ export function NewModelForm({
           ) : null}
           <Button
             type="button"
-            data-testid="new-costume-primary"
+            data-testid="new-article-primary"
             className="h-13 flex-1 text-base lg:h-11 lg:flex-none lg:px-5 lg:text-sm"
             disabled={!hydrated || pending}
             onClick={primary}

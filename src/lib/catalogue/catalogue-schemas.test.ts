@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import {
+  articleModelSchema,
+  articleModelUpdateSchema,
   catalogueFieldErrors,
-  costumeModelSchema,
-  costumeModelUpdateSchema,
   newVariantSchema,
   variantUpdateSchema,
 } from "@/lib/catalogue/catalogue-schemas";
@@ -20,10 +20,10 @@ const variant = {
   totalQty: 5,
 };
 
-describe("costumeModelSchema", () => {
+describe("articleModelSchema", () => {
   test("normalizes the name and starts with no colour", () => {
     expect(
-      costumeModelSchema.parse({
+      articleModelSchema.parse({
         name: "  Tutus\u200B\u00A0 rouges ",
         category: startingCategoryIds.BOTTOM,
       }),
@@ -36,7 +36,7 @@ describe("costumeModelSchema", () => {
 
   test("keeps each colour id once", () => {
     expect(
-      costumeModelSchema.parse({
+      articleModelSchema.parse({
         name: "Tutus",
         category: startingCategoryIds.BOTTOM,
         colors: [
@@ -48,8 +48,8 @@ describe("costumeModelSchema", () => {
     ).toEqual([startingColourIds.BLUE, startingColourIds.RED]);
   });
 
-  test("refuses more colours than a costume can hold", () => {
-    const result = costumeModelSchema.safeParse({
+  test("refuses more colours than an article can hold", () => {
+    const result = articleModelSchema.safeParse({
       name: "Tutus",
       category: startingCategoryIds.BOTTOM,
       colors: Array.from({ length: largestColourCount + 1 }, () =>
@@ -63,7 +63,7 @@ describe("costumeModelSchema", () => {
   });
 
   test("refuses an id that is not a colour", () => {
-    const result = costumeModelSchema.safeParse({
+    const result = articleModelSchema.safeParse({
       name: "Tutus",
       category: startingCategoryIds.BOTTOM,
       colors: ["TURQUOISE"],
@@ -77,7 +77,7 @@ describe("costumeModelSchema", () => {
   test.each(["", " ", "\u200B", "\u00A0", "\t\n", "\u0000", "\u0085"])(
     "refuses the blank name %j",
     (name) => {
-      const result = costumeModelSchema.safeParse({
+      const result = articleModelSchema.safeParse({
         name,
         category: startingCategoryIds.TOP,
       });
@@ -89,7 +89,7 @@ describe("costumeModelSchema", () => {
   );
 
   test("refuses a name that is too long and an unknown or old category", () => {
-    const result = costumeModelSchema.safeParse({
+    const result = articleModelSchema.safeParse({
       name: "a".repeat(101),
       category: "HAT",
     });
@@ -101,15 +101,15 @@ describe("costumeModelSchema", () => {
     // A link may still carry the old enum value: no category is chosen from it.
     for (const category of ["TOP", "BOTTOM", "DRESS_JUMPSUIT", ""]) {
       expect(
-        costumeModelSchema.safeParse({ name: "Tutus", category }).success,
+        articleModelSchema.safeParse({ name: "Tutus", category }).success,
       ).toBe(false);
     }
   });
 
-  // A costume cannot be saved without a category
+  // An article cannot be saved without a category
   // (docs/DECISIONS.md, 067).
-  test("refuses a costume without a category", () => {
-    const result = costumeModelSchema.safeParse({ name: "Tutus" });
+  test("refuses an article without a category", () => {
+    const result = articleModelSchema.safeParse({ name: "Tutus" });
 
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -120,29 +120,29 @@ describe("costumeModelSchema", () => {
   });
 
   test("an update names the model and states its colours", () => {
-    const update = costumeModelUpdateSchema.parse({
-      costumeModelId: modelId,
+    const update = articleModelUpdateSchema.parse({
+      articleModelId: modelId,
       name: "Tutus",
       category: startingCategoryIds.TOP,
       colors: [startingColourIds.RED],
     });
 
     expect(update).toEqual({
-      costumeModelId: modelId,
+      articleModelId: modelId,
       name: "Tutus",
       category: startingCategoryIds.TOP,
       colors: [startingColourIds.RED],
     });
     expect(
-      costumeModelUpdateSchema.safeParse({ ...update, costumeModelId: "1" })
+      articleModelUpdateSchema.safeParse({ ...update, articleModelId: "1" })
         .success,
     ).toBe(false);
   });
 
   // An update replaces the colours: a request that names none would delete them.
   test("refuses an update that names no colours at all", () => {
-    const result = costumeModelUpdateSchema.safeParse({
-      costumeModelId: modelId,
+    const result = articleModelUpdateSchema.safeParse({
+      articleModelId: modelId,
       name: "Tutus",
       category: startingCategoryIds.TOP,
     });
@@ -157,8 +157,8 @@ describe("costumeModelSchema", () => {
 
   test("accepts an update with no colours, which clears them", () => {
     expect(
-      costumeModelUpdateSchema.parse({
-        costumeModelId: modelId,
+      articleModelUpdateSchema.parse({
+        articleModelId: modelId,
         name: "Tutus",
         category: startingCategoryIds.TOP,
         colors: [],
@@ -171,14 +171,14 @@ describe("variant schemas", () => {
   test("takes a value of the chosen type and turns form strings into numbers", () => {
     expect(
       newVariantSchema.parse({
-        costumeModelId: modelId,
+        articleModelId: modelId,
         sizeValue: "7",
         sizeType: "AGE",
         sortOrder: "2",
         totalQty: "12",
       }),
     ).toEqual({
-      costumeModelId: modelId,
+      articleModelId: modelId,
       sizeValue: "7",
       sizeType: "AGE",
       sortOrder: 2,
@@ -190,16 +190,16 @@ describe("variant schemas", () => {
     expect(
       newVariantSchema.parse({
         ...variant,
-        costumeModelId: modelId,
+        articleModelId: modelId,
         colors: [startingColourIds.RED],
       }),
-    ).toEqual({ ...variant, costumeModelId: modelId });
+    ).toEqual({ ...variant, articleModelId: modelId });
   });
 
   test("refuses the removed colour type", () => {
     const result = newVariantSchema.safeParse({
       ...variant,
-      costumeModelId: modelId,
+      articleModelId: modelId,
       sizeType: "COLOR",
       sizeValue: null,
     });
@@ -224,7 +224,7 @@ describe("variant schemas", () => {
   ])("refuses %s as an age", (_name, sizeValue, message) => {
     const result = newVariantSchema.safeParse({
       ...variant,
-      costumeModelId: modelId,
+      articleModelId: modelId,
       sizeValue,
     });
 
@@ -244,7 +244,7 @@ describe("variant schemas", () => {
   ])("the %s type accepts %s: %s", (_name, sizeType, sizeValue, accepted) => {
     const result = newVariantSchema.safeParse({
       ...variant,
-      costumeModelId: modelId,
+      articleModelId: modelId,
       sizeType,
       sizeValue,
     });
@@ -276,7 +276,7 @@ describe("variant schemas", () => {
   ])("refuses a %s", (_name, change, message) => {
     const result = newVariantSchema.safeParse({
       ...variant,
-      costumeModelId: modelId,
+      articleModelId: modelId,
       ...change,
     });
 
@@ -304,7 +304,7 @@ describe("variant schemas", () => {
 
 describe("catalogueFieldErrors", () => {
   test("keeps the first message of each form field", () => {
-    const result = costumeModelSchema.safeParse({
+    const result = articleModelSchema.safeParse({
       name: "",
       category: "HAT",
     });
@@ -322,7 +322,7 @@ describe("catalogueFieldErrors", () => {
     expect(
       catalogueFieldErrors({
         issues: [
-          { path: ["costumeModelId"], message: "bad id" },
+          { path: ["articleModelId"], message: "bad id" },
           { path: [0, "sizeValue"], message: "bad value" },
         ],
       }),
@@ -332,13 +332,13 @@ describe("catalogueFieldErrors", () => {
   test("shows a colour message on the colours field", () => {
     const result = newVariantSchema.safeParse({
       ...variant,
-      costumeModelId: modelId,
+      articleModelId: modelId,
       colors: ["not-a-colour"],
     });
     expect(result.success).toBe(true);
 
-    const model = costumeModelUpdateSchema.safeParse({
-      costumeModelId: modelId,
+    const model = articleModelUpdateSchema.safeParse({
+      articleModelId: modelId,
       name: "Tutus",
       category: startingCategoryIds.TOP,
     });
@@ -354,7 +354,7 @@ describe("catalogueFieldErrors", () => {
   test("shows a size message on the size field", () => {
     const result = newVariantSchema.safeParse({
       ...variant,
-      costumeModelId: modelId,
+      articleModelId: modelId,
       sizeValue: "7 ans",
     });
     if (result.success) {

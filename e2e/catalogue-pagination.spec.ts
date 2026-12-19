@@ -16,7 +16,7 @@ async function createModels(
   count: number,
 ) {
   for (let index = 1; index <= count; index += 1) {
-    const model = await accounts.client.costumeModel.create({
+    const model = await accounts.client.articleModel.create({
       data: {
         name: `${prefix} ${String(index).padStart(2, "0")} ${token}`,
         categoryId: startingCategoryIds.TOP,
@@ -24,7 +24,7 @@ async function createModels(
     });
     await accounts.client.variant.create({
       data: {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         sizeType: "AGE",
         sizeValue: "7",
         sortOrder: 0,
@@ -61,12 +61,12 @@ test("the catalogue reads pages and scrolls without a duplicate or a gap", async
   // A row arrives on each side of the cursor: the one before it must not
   // repeat a row nor hide one, the one after it belongs to the next page.
   for (const name of [`Aaa avant ${token}`, `Zzz après ${token}`]) {
-    const model = await accounts.client.costumeModel.create({
+    const model = await accounts.client.articleModel.create({
       data: { name, categoryId: startingCategoryIds.TOP },
     });
     await accounts.client.variant.create({
       data: {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         sizeType: "AGE",
         sizeValue: "7",
         sortOrder: 0,
@@ -149,7 +149,7 @@ test("applying the same filters again reads the first page again", async ({
 
   // A model leaves the catalogue while the coach reads the second page: the
   // same filters must read the stock again, not keep what this screen loaded.
-  await accounts.client.costumeModel.updateMany({
+  await accounts.client.articleModel.updateMany({
     where: { name: `Filtres 01 ${token}` },
     data: { archivedAt: new Date() },
   });

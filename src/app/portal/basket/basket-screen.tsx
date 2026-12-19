@@ -39,7 +39,7 @@ import {
 } from "@/lib/basket/messages";
 import type { BookingWindowStatus } from "@/lib/booking/booking-window";
 import { bookingWindowStatusMessage } from "@/lib/booking/messages";
-import { pieceCount } from "@/lib/catalogue/costume-labels";
+import { pieceCount } from "@/lib/catalogue/article-labels";
 import {
   type ConfirmBasketErrors,
   confirmBasketFieldErrors,
@@ -511,8 +511,8 @@ export function BasketScreen({
       const known = availability.byId[outcome.variantId];
       return {
         outcome,
-        costumeModelName:
-          line?.costumeModelName ?? known?.costumeModelName ?? "",
+        articleModelName:
+          line?.articleModelName ?? known?.articleModelName ?? "",
         label:
           "label" in outcome
             ? outcome.label

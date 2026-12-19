@@ -124,12 +124,12 @@ test("the home shows the open window, the two counts and the coach's own reserva
   await setWindow(accounts, { opensAt: opening, closesAt: closing });
 
   const modelName = `Tutus du gala ${token}`;
-  const model = await accounts.client.costumeModel.create({
+  const model = await accounts.client.articleModel.create({
     data: { name: modelName, categoryId: startingCategoryIds.BOTTOM },
   });
   const variant = await accounts.client.variant.create({
     data: {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "7",
       sizeType: "AGE",
       sortOrder: 0,
@@ -168,8 +168,9 @@ test("the home shows the open window, the two counts and the coach's own reserva
   ]);
 
   await signIn(page, coach);
-  // A basket line lives on the phone: give the coach one, as the catalogue
-  // leaves it, and reload so the tile reads it.
+  // A basket line lives on the phone: give the coach one, as a basket filled
+  // before the article rename left it (its name under the old key, which must
+  // still be read), and reload so the tile reads it.
   await page.evaluate(
     ({ key, variantId, modelName }) => {
       window.localStorage.setItem(
@@ -341,7 +342,7 @@ test("the reservations tile marks the teams the three cards cannot show", async 
     closesAt: new Date(now + day),
   });
 
-  const model = await accounts.client.costumeModel.create({
+  const model = await accounts.client.articleModel.create({
     data: {
       name: `Tutus du défilé ${token}`,
       categoryId: startingCategoryIds.BOTTOM,
@@ -349,7 +350,7 @@ test("the reservations tile marks the teams the three cards cannot show", async 
   });
   const variant = await accounts.client.variant.create({
     data: {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "7",
       sizeType: "AGE",
       sortOrder: 0,

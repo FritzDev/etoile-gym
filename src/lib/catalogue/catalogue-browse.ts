@@ -141,9 +141,9 @@ const modelSelect = {
       availableQty: true,
     },
   },
-} satisfies Prisma.CostumeModelSelect;
+} satisfies Prisma.ArticleModelSelect;
 
-type StoredModel = Prisma.CostumeModelGetPayload<{
+type StoredModel = Prisma.ArticleModelGetPayload<{
   select: typeof modelSelect;
 }>;
 
@@ -179,10 +179,10 @@ function toModel(model: StoredModel): CatalogueModel {
 // An archived model, like an unknown one, has no page.
 export async function readCatalogueModel(
   client: PrismaClient,
-  costumeModelId: string,
+  articleModelId: string,
 ): Promise<CatalogueModel | null> {
-  const model = await client.costumeModel.findUnique({
-    where: { id: costumeModelId },
+  const model = await client.articleModel.findUnique({
+    where: { id: articleModelId },
     select: { ...modelSelect, archivedAt: true },
   });
   if (!model || model.archivedAt !== null) {
@@ -435,7 +435,7 @@ export async function readCatalogueFilterOptions(
         deactivatedAt: null,
         models: {
           some: {
-            costumeModel: {
+            articleModel: {
               archivedAt: null,
               variants: {
                 some: { archivedAt: null, availableQty: { gt: 0 } },

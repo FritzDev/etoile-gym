@@ -194,7 +194,7 @@ async function bookLine(
         id: variantId,
         availableQty: { gte: quantity },
         archivedAt: null,
-        costumeModel: { archivedAt: null },
+        articleModel: { archivedAt: null },
       },
       data: { availableQty: { decrement: quantity } },
     });

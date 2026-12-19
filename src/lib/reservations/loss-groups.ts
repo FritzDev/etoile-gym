@@ -1,36 +1,36 @@
-// How the losses screen groups its lines: once by costume model, once by team.
+// How the losses screen groups its lines: once by article model, once by team.
 // The query already orders the lines by return date, then the way the
-// catalogue orders costumes (src/lib/reservations/returns.ts); these groups
+// catalogue orders articles (src/lib/reservations/returns.ts); these groups
 // keep their lines in that order and only add what a card says. A card groups
 // the loaded lines by identity, not by name: two models can share a name, and
 // only an id tells them apart. The list is paginated, so every figure only
 // counts the lines it was given.
 import type { LossPageItem } from "@/lib/reservations/returns";
 
-export type LossCostumeGroup = {
-  costumeModelId: string;
-  costumeModelName: string;
+export type LossArticleGroup = {
+  articleModelId: string;
+  articleModelName: string;
   // The distinct sizes of the card, in the order the lines came.
   labels: string[];
   missingQty: number;
   lines: LossPageItem[];
 };
 
-export function groupLossesByCostume(
+export function groupLossesByArticle(
   items: LossPageItem[],
-): LossCostumeGroup[] {
-  const groups = new Map<string, LossCostumeGroup>();
+): LossArticleGroup[] {
+  const groups = new Map<string, LossArticleGroup>();
   for (const line of items) {
-    let group = groups.get(line.costumeModelId);
+    let group = groups.get(line.articleModelId);
     if (!group) {
       group = {
-        costumeModelId: line.costumeModelId,
-        costumeModelName: line.costumeModelName,
+        articleModelId: line.articleModelId,
+        articleModelName: line.articleModelName,
         labels: [],
         missingQty: 0,
         lines: [],
       };
-      groups.set(line.costumeModelId, group);
+      groups.set(line.articleModelId, group);
     }
     group.missingQty += line.missingQty;
     if (!group.labels.includes(line.label)) {

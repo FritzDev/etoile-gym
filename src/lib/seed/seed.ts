@@ -5,7 +5,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { type Prisma, PrismaClient } from "../../generated/prisma/client.ts";
 import { startingColourIds } from "../catalogue/colors.ts";
-import { seedCoaches, seedCostumes, seedTeams } from "./seed-data.ts";
+import { seedArticles, seedCoaches, seedTeams } from "./seed-data.ts";
 
 // The comment `pnpm db:up` puts on the local database
 // (scripts/mark-local-database.sh).
@@ -109,23 +109,23 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
     });
     teamLinks += team.coachIds.length;
   }
-  const existingModels = await transaction.costumeModel.findMany({
-    where: { id: { in: seedCostumes.map(({ id }) => id) } },
+  const existingModels = await transaction.articleModel.findMany({
+    where: { id: { in: seedArticles.map(({ id }) => id) } },
     select: { id: true },
   });
   const existingModelIds = new Set(existingModels.map(({ id }) => id));
-  const models = await transaction.costumeModel.createMany({
-    data: seedCostumes.map(({ id, name, categoryId }) => ({
+  const models = await transaction.articleModel.createMany({
+    data: seedArticles.map(({ id, name, categoryId }) => ({
       id,
       name,
       categoryId,
     })),
     skipDuplicates: true,
   });
-  const variantRows = seedCostumes.flatMap((model) =>
+  const variantRows = seedArticles.flatMap((model) =>
     model.variants.map((variant) => ({
       ...variant,
-      costumeModelId: model.id,
+      articleModelId: model.id,
       availableQty: variant.totalQty,
     })),
   );
@@ -138,12 +138,12 @@ async function insertMissingRows(transaction: Prisma.TransactionClient) {
   // a model this run creates gets its colours: zero colours is a state an admin
   // can choose, so a colour removed from a model that is already there stays
   // removed (decision 045).
-  const modelColours = await transaction.costumeModelColour.createMany({
-    data: seedCostumes.flatMap((model) =>
+  const modelColours = await transaction.articleModelColour.createMany({
+    data: seedArticles.flatMap((model) =>
       existingModelIds.has(model.id)
         ? []
         : model.colours.map((key) => ({
-            costumeModelId: model.id,
+            articleModelId: model.id,
             colourId: startingColourIds[key],
           })),
     ),
@@ -211,7 +211,7 @@ export async function runSeed({
     const { coaches, teams, teamLinks, models, variants, modelColours } =
       result.added;
     print(
-      `Added ${coaches} coaches, ${teams} teams with ${teamLinks} team links, ${models} costume models, ${variants} variants and ${modelColours} model colours. Rows already there were left as they are.`,
+      `Added ${coaches} coaches, ${teams} teams with ${teamLinks} team links, ${models} article models, ${variants} variants and ${modelColours} model colours. Rows already there were left as they are.`,
     );
     return true;
   } finally {

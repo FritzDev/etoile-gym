@@ -203,13 +203,13 @@ test("the computer layout lists the reservations that still need an action", asy
     where: { id: coach.id },
     data: { name: coachName },
   });
-  const firstModel = await accounts.client.costumeModel.create({
+  const firstModel = await accounts.client.articleModel.create({
     data: {
       name: `Tutus rouges ${token}`,
       categoryId: startingCategoryIds.BOTTOM,
     },
   });
-  const secondModel = await accounts.client.costumeModel.create({
+  const secondModel = await accounts.client.articleModel.create({
     data: {
       name: `Jupes kaki ${token}`,
       categoryId: startingCategoryIds.BOTTOM,
@@ -217,7 +217,7 @@ test("the computer layout lists the reservations that still need an action", asy
   });
   const firstVariant = await accounts.client.variant.create({
     data: {
-      costumeModelId: firstModel.id,
+      articleModelId: firstModel.id,
       sizeType: "AGE",
       sizeValue: "7",
       sortOrder: 0,
@@ -227,7 +227,7 @@ test("the computer layout lists the reservations that still need an action", asy
   });
   const secondVariant = await accounts.client.variant.create({
     data: {
-      costumeModelId: secondModel.id,
+      articleModelId: secondModel.id,
       sizeType: "AGE",
       sizeValue: "10",
       sortOrder: 0,

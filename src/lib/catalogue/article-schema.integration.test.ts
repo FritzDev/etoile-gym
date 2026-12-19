@@ -1,4 +1,4 @@
-// Every rule the database enforces on costumes, tried with SQL that skips the
+// Every rule the database enforces on articles, tried with SQL that skips the
 // app's validation. Each refusal names the constraint that stopped the write.
 // `prisma migrate diff` does not see check constraints or expression indexes,
 // so these tests are what notices a missing one.
@@ -8,12 +8,12 @@ import { startingColourIds } from "@/lib/catalogue/colors";
 import { sizeValues } from "@/lib/catalogue/sizes";
 import { db } from "@/lib/core/db";
 import {
+  createArticleModel,
   createCoach,
-  createCostumeModel,
   createReservation,
   createTeam,
   createVariant,
-} from "../../../tests/support/costume-records";
+} from "../../../tests/support/article-records";
 import { refusalOf } from "../../../tests/support/database-refusal";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
@@ -27,7 +27,7 @@ const insertModel = (name: string) =>
   );
 
 const insertVariant = (
-  costumeModelId: string,
+  articleModelId: string,
   {
     sizeValue = "CUSTOM",
     sizeType = "CUSTOM",
@@ -44,7 +44,7 @@ const insertVariant = (
     () => db.$executeRaw`
       INSERT INTO "Variant" ("id", "costumeModelId", "sizeValue", "sizeType",
         "sortOrder", "totalQty", "availableQty", "updatedAt")
-      VALUES (${randomUUID()}, ${costumeModelId}, ${sizeValue}::text,
+      VALUES (${randomUUID()}, ${articleModelId}, ${sizeValue}::text,
         ${sizeType}::"SizeType", 0, ${totalQty}, ${availableQty}, now())`,
   );
 
@@ -105,7 +105,7 @@ describe("stock: available stays between 0 and total", () => {
   ])(
     "insert of $availableQty available out of $totalQty: $expected",
     async ({ totalQty, availableQty, expected }) => {
-      const model = await createCostumeModel(db);
+      const model = await createArticleModel(db);
 
       expect(await insertVariant(model.id, { totalQty, availableQty })).toBe(
         expected,
@@ -162,8 +162,8 @@ describe("names are never blank", () => {
     ["an ideographic space", "　"],
   ] as const;
 
-  test.each(blank)("a costume name of %s is refused", async (_, name) => {
-    const { id } = await createCostumeModel(db);
+  test.each(blank)("an article name of %s is refused", async (_, name) => {
+    const { id } = await createArticleModel(db);
     const refused = "23514 CostumeModel_name_check";
 
     expect(await insertModel(name)).toBe(refused);
@@ -207,7 +207,7 @@ describe("a variant size comes from the fixed list of its type", () => {
       sizeValues,
     ) as (keyof typeof sizeValues)[]) {
       for (const sizeValue of sizeValues[sizeType]) {
-        const model = await createCostumeModel(db);
+        const model = await createArticleModel(db);
 
         expect(
           await insertVariant(model.id, { sizeType, sizeValue }),
@@ -236,7 +236,7 @@ describe("a variant size comes from the fixed list of its type", () => {
     ["NONE", "CUSTOM"],
     ["AGE", "9-11"],
   ] as const)("%s with %j is refused", async (sizeType, sizeValue) => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     expect(await insertVariant(model.id, { sizeType, sizeValue })).toBe(
       refused,
@@ -264,7 +264,7 @@ describe("a variant size comes from the fixed list of its type", () => {
   });
 
   test("a variant without a value is refused, whatever its type", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     for (const sizeType of Object.keys(sizeValues)) {
       expect(await insertVariant(model.id, { sizeType, sizeValue: null })).toBe(
@@ -274,7 +274,7 @@ describe("a variant size comes from the fixed list of its type", () => {
   });
 
   test("the removed COLOR type is refused", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     expect(
       await insertVariant(model.id, { sizeType: "COLOR", sizeValue: "7" }),
@@ -286,7 +286,7 @@ describe("one variant size per model", () => {
   const taken = "23505 Variant_costumeModelId_sizeValue_key";
 
   test("the same value twice is refused", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     expect(
       await insertVariant(model.id, { sizeType: "LETTER", sizeValue: "S" }),
@@ -297,8 +297,8 @@ describe("one variant size per model", () => {
   });
 
   test("another model can use the same size", async () => {
-    const first = await createCostumeModel(db);
-    const second = await createCostumeModel(db);
+    const first = await createArticleModel(db);
+    const second = await createArticleModel(db);
 
     expect(
       await insertVariant(first.id, { sizeType: "LETTER", sizeValue: "S" }),
@@ -319,7 +319,7 @@ describe("one variant size per model", () => {
     });
 
     expect(
-      await insertVariant(variant.costumeModelId, {
+      await insertVariant(variant.articleModelId, {
         sizeType: "LETTER",
         sizeValue: "S",
       }),
@@ -332,7 +332,7 @@ describe("one variant size per model", () => {
       sizeValue: "S",
     });
     const second = await createVariant(db, {
-      costumeModelId: first.costumeModelId,
+      articleModelId: first.articleModelId,
       sizeType: "LETTER",
       sizeValue: "M",
     });
@@ -346,16 +346,16 @@ describe("one variant size per model", () => {
   });
 });
 
-describe("a costume model's colours point at the Colour table", () => {
-  const insertColour = (costumeModelId: string, colourId: string) =>
+describe("an article model's colours point at the Colour table", () => {
+  const insertColour = (articleModelId: string, colourId: string) =>
     refusalOf(
       () => db.$executeRaw`
         INSERT INTO "CostumeModelColour" ("costumeModelId", "colourId")
-        VALUES (${costumeModelId}, ${colourId})`,
+        VALUES (${articleModelId}, ${colourId})`,
     );
 
   test("an unknown colour is refused", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     expect(await insertColour(model.id, randomUUID())).toBe(
       "23503 CostumeModelColour_colourId_fkey",
@@ -363,7 +363,7 @@ describe("a costume model's colours point at the Colour table", () => {
   });
 
   test("a colour is stored once per model", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     expect(await insertColour(model.id, startingColourIds.RED)).toBe(
       "accepted",
@@ -374,8 +374,8 @@ describe("a costume model's colours point at the Colour table", () => {
   });
 
   test("the same colour belongs to several models", async () => {
-    const first = await createCostumeModel(db);
-    const second = await createCostumeModel(db);
+    const first = await createArticleModel(db);
+    const second = await createArticleModel(db);
     await insertColour(first.id, startingColourIds.RED);
 
     expect(await insertColour(second.id, startingColourIds.RED)).toBe(
@@ -388,16 +388,16 @@ describe("a costume model's colours point at the Colour table", () => {
       "23503 CostumeModelColour_costumeModelId_fkey",
     );
 
-    const model = await createCostumeModel(db, {
+    const model = await createArticleModel(db, {
       colours: ["RED", "BLUE"],
     });
-    await db.costumeModel.delete({ where: { id: model.id } });
+    await db.articleModel.delete({ where: { id: model.id } });
 
-    expect(await db.costumeModelColour.count()).toBe(0);
+    expect(await db.articleModelColour.count()).toBe(0);
   });
 
-  test("a colour that a costume model has cannot be deleted", async () => {
-    const model = await createCostumeModel(db, { colours: ["RED"] });
+  test("a colour that an article model has cannot be deleted", async () => {
+    const model = await createArticleModel(db, { colours: ["RED"] });
 
     expect(
       await refusalOf(() =>
@@ -796,7 +796,7 @@ describe("deleting never removes history", () => {
   }
 
   const counts = async () => ({
-    models: await db.costumeModel.count(),
+    models: await db.articleModel.count(),
     variants: await db.variant.count(),
     reservations: await db.reservation.count(),
     lines: await db.reservationLine.count(),
@@ -934,7 +934,7 @@ describe("what the database holds", () => {
     );
   });
 
-  test("the costume tables have exactly these indexes", async () => {
+  test("the article tables have exactly these indexes", async () => {
     const rows = await db.$queryRaw<{ index: string }[]>`
       SELECT regexp_replace(indexdef, '^CREATE (UNIQUE )?INDEX .* USING btree ',
           tablename || CASE WHEN indexdef LIKE 'CREATE UNIQUE%'

@@ -1,4 +1,4 @@
-// The database side of a costume photo. The storage module only uploads, reads
+// The database side of an article photo. The storage module only uploads, reads
 // and deletes (docs/DECISIONS.md, 032); this module decides which keys belong
 // to a model and removes the previous ones after a replacement.
 import { randomUUID } from "node:crypto";
@@ -48,19 +48,19 @@ async function putPhoto(
 // keep a key that the other one is about to delete.
 async function swapPhotoKey(
   client: PrismaClient,
-  costumeModelId: string,
+  articleModelId: string,
   photoKey: string | null,
 ) {
   return client.$transaction(async (tx) => {
     const [model] = await tx.$queryRaw<{ photoKey: string | null }[]>`
       SELECT "photoKey" FROM "CostumeModel"
-      WHERE "id" = ${costumeModelId}
+      WHERE "id" = ${articleModelId}
       FOR UPDATE`;
     if (!model) {
       return { status: "not-found" as const };
     }
-    await tx.costumeModel.update({
-      where: { id: costumeModelId },
+    await tx.articleModel.update({
+      where: { id: articleModelId },
       data: { photoKey },
     });
     return { status: "updated" as const, previousKey: model.photoKey };
@@ -73,14 +73,14 @@ async function swapPhotoKey(
 export async function saveModelPhoto(
   client: PrismaClient,
   storage: PhotoStorage,
-  { costumeModelId, photo }: { costumeModelId: string; photo: PreparedPhoto },
+  { articleModelId, photo }: { articleModelId: string; photo: PreparedPhoto },
 ) {
   const photoKey = randomUUID();
 
   let result: Awaited<ReturnType<typeof swapPhotoKey>>;
   try {
     await putPhoto(storage, photoKey, photo);
-    result = await swapPhotoKey(client, costumeModelId, photoKey);
+    result = await swapPhotoKey(client, articleModelId, photoKey);
   } catch (error) {
     await deleteNewPhoto(storage, photoKey);
     throw error;
@@ -105,9 +105,9 @@ export async function saveModelPhoto(
 export async function removeModelPhoto(
   client: PrismaClient,
   storage: PhotoStorage,
-  costumeModelId: string,
+  articleModelId: string,
 ) {
-  const result = await swapPhotoKey(client, costumeModelId, null);
+  const result = await swapPhotoKey(client, articleModelId, null);
   if (result.status === "not-found") {
     return { status: "not-found" as const };
   }

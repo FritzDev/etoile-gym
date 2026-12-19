@@ -84,7 +84,7 @@ test("keeps the models' colours, then removes the COLOR variants and what they h
     await client.query(marked("-- --- reset:start", "-- --- reset:end"));
 
     const colours = await client.query<{
-      costumeModelId: string;
+      articleModelId: string;
       colourId: string;
     }>(
       `SELECT "costumeModelId", "colourId"

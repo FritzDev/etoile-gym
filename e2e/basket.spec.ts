@@ -8,7 +8,7 @@ import type { Page } from "@playwright/test";
 import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import {
   type Accounts,
-  addCostumeToBasket,
+  addArticleToBasket,
   basketLink,
   closeToasts,
   expect,
@@ -51,7 +51,7 @@ async function createModel(
     availableQty: number;
   }[],
 ) {
-  const model = await accounts.client.costumeModel.create({
+  const model = await accounts.client.articleModel.create({
     data: { name, categoryId: startingCategoryIds.BOTTOM },
   });
   const created = [];
@@ -59,7 +59,7 @@ async function createModel(
     created.push(
       await accounts.client.variant.create({
         data: {
-          costumeModelId: model.id,
+          articleModelId: model.id,
           sizeValue: variant.sizeValue,
           sizeType: "AGE",
           sortOrder,
@@ -81,7 +81,7 @@ async function addFromModel(
 ) {
   await page.goto(`/portal/catalogue/${modelId}`);
   await expect(heading(page, modelName)).toBeVisible();
-  await addCostumeToBasket(page, label, quantity);
+  await addArticleToBasket(page, label, quantity);
   await expect(
     toast(page, `Ajouté au panier : ${label} × ${quantity}.`).last(),
   ).toBeVisible();
@@ -96,7 +96,7 @@ async function chooseTeam(page: Page, name: string) {
 }
 
 async function openBasket(page: Page) {
-  // From a costume's focused screen the tab bar is hidden: its own link is the
+  // From an article's focused screen the tab bar is hidden: its own link is the
   // way to the basket (docs/DECISIONS.md, 055). From a tab screen, the tab bar
   // or the top bar's basket button does it.
   const fromModel = page.getByRole("link", { name: "Voir le panier" });
@@ -410,7 +410,7 @@ test("no team is chosen by default, and confirming without one asks for it", asy
   expect(reservations[0]?.teamName).toBe(teamName);
 });
 
-test("the costume and basket screens stop at the stock", async ({
+test("the article and basket screens stop at the stock", async ({
   page,
   accounts,
 }) => {
@@ -1083,13 +1083,13 @@ test("a change saved by another tab while confirming keeps the retry's submissio
         lines: [
           {
             variantId: firstVariant.id,
-            costumeModelName: modelName,
+            articleModelName: modelName,
             label: firstLabel,
             quantity: 1,
           },
           {
             variantId: secondVariant.id,
-            costumeModelName: modelName,
+            articleModelName: modelName,
             label: secondLabel,
             quantity: 2,
           },
@@ -1138,7 +1138,7 @@ test("a change saved by another tab while confirming keeps the retry's submissio
   await otherTab.close();
 });
 
-test("a one-size costume is ready to add and a several-sizes costume asks for a size", async ({
+test("a one-size article is ready to add and a several-sizes article asks for a size", async ({
   page,
   accounts,
 }) => {
@@ -1220,7 +1220,7 @@ test("a one-size costume is ready to add and a several-sizes costume asks for a 
     "1",
   );
 
-  // A costume with several sizes chooses none for the coach: the quantity
+  // An article with several sizes chooses none for the coach: the quantity
   // buttons and the add button explain what is missing instead of sitting
   // disabled, and change neither the quantity nor the basket.
   await page.goto(`/portal/catalogue?q=${token}`);
@@ -1254,7 +1254,7 @@ test("a one-size costume is ready to add and a several-sizes costume asks for a 
     await expect(severalSize).toHaveAttribute("aria-invalid", "true");
     await expect(severalSize).toHaveAttribute(
       "aria-describedby",
-      "costume-sizes-error",
+      "article-sizes-error",
     );
     await expect
       .poll(() =>
@@ -1314,7 +1314,7 @@ test("a one-size costume is ready to add and a several-sizes costume asks for a 
   await expect(severalSize).not.toHaveAttribute("aria-invalid", "true");
   await expect(severalSize).not.toHaveAttribute(
     "aria-describedby",
-    "costume-sizes-error",
+    "article-sizes-error",
   );
   await main(page)
     .getByRole("button", { name: "Ajouter au panier", exact: true })

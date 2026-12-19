@@ -39,7 +39,7 @@ const quantity = (card: Locator, kind: "total" | "available" | "out") =>
   card.locator(`[data-quantity="${kind}"]`);
 // Next.js keeps earlier toasts too: the newest one is the interesting one.
 const shown = (page: Page, text: string) => toast(page, text).last();
-const primary = (page: Page) => page.getByTestId("new-costume-primary");
+const primary = (page: Page) => page.getByTestId("new-article-primary");
 
 // The detail screen is a page on a computer and three tabs on a phone. A tab
 // that is not shown is a no-op, so the same flow runs at both widths.
@@ -87,8 +87,8 @@ async function goOn(page: Page) {
   }
 }
 
-// An invented costume photo: a plain gradient, never a person.
-async function costumeJpeg(colour: { r: number; g: number; b: number }) {
+// An invented article photo: a plain gradient, never a person.
+async function articleJpeg(colour: { r: number; g: number; b: number }) {
   return sharp({
     create: {
       width: 1200,
@@ -121,7 +121,7 @@ async function signedInAdmin(page: Page, accounts: Accounts) {
 
 async function openCatalogue(page: Page) {
   await openManage(page);
-  // The Catalogue section holds the costumes: the hub's heading is not a link.
+  // The Catalogue section holds the articles: the hub's heading is not a link.
   await manageSectionLink(page, "Articles").click();
   await expect(heading(page, "Articles")).toBeVisible();
 }
@@ -161,7 +161,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await field(page, "Taille").selectOption("7");
   await field(page, "Stock total").fill("5");
   // Enter in the size row adds it; it must not send the form (which would
-  // create a costume without the size, or move to the photos on a phone).
+  // create an article without the size, or move to the photos on a phone).
   await field(page, "Stock total").press("Enter");
   await expect(
     main(page)
@@ -256,7 +256,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await edited.getByRole("button", { name: "Modifier la taille" }).click();
   await expect(edited.getByLabel("Stock total")).toBeVisible();
   const variant = await accounts.client.variant.findFirstOrThrow({
-    where: { costumeModelId: modelId, sizeValue: "7" },
+    where: { articleModelId: modelId, sizeValue: "7" },
   });
   await accounts.client.variant.update({
     where: { id: variant.id },
@@ -383,7 +383,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   // The host refuses a request above about 4.5 MB; the browser shrinks this one.
   expect(largePhoto.byteLength).toBeGreaterThan(4 * 1024 * 1024);
   await photoInput.setInputFiles({
-    name: "costume.jpg",
+    name: "article.jpg",
     mimeType: "image/jpeg",
     buffer: largePhoto,
   });
@@ -400,7 +400,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
     )
     .toBeGreaterThan(0);
   const firstPhotoKey = (
-    await accounts.client.costumeModel.findUniqueOrThrow({
+    await accounts.client.articleModel.findUniqueOrThrow({
       where: { id: modelId },
     })
   ).photoKey;
@@ -408,9 +408,9 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await closeToasts(page);
 
   await photoInput.setInputFiles({
-    name: "costume-remplace.jpg",
+    name: "article-remplace.jpg",
     mimeType: "image/jpeg",
-    buffer: await costumeJpeg({ r: 200, g: 120, b: 30 }),
+    buffer: await articleJpeg({ r: 200, g: 120, b: 30 }),
   });
   await button(page, "Enregistrer la photo").click();
   await expect(shown(page, "Photo enregistrée.")).toBeVisible();
@@ -418,7 +418,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
     .poll(() => preview.locator('img[data-photo="full"]').getAttribute("src"))
     .not.toBe(firstSrc);
   const secondPhotoKey = (
-    await accounts.client.costumeModel.findUniqueOrThrow({
+    await accounts.client.articleModel.findUniqueOrThrow({
       where: { id: modelId },
     })
   ).photoKey;
@@ -433,7 +433,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await expect(preview.locator('[data-photo="placeholder"]')).toBeVisible();
   expect(
     (
-      await accounts.client.costumeModel.findUniqueOrThrow({
+      await accounts.client.articleModel.findUniqueOrThrow({
         where: { id: modelId },
       })
     ).photoKey,
@@ -441,7 +441,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await closeToasts(page);
 
   // Archiving a model leaves its sizes alone, and the model can be restored.
-  // Archiving asks first; keeping the costume changes nothing.
+  // Archiving asks first; keeping the article changes nothing.
   await showTab(page, "Archivage");
   const modelDialog = confirmDialog(page);
   await button(page, "Archiver l’article").click();
@@ -454,7 +454,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await expect(modelDialog).toBeHidden();
   expect(
     (
-      await accounts.client.costumeModel.findUniqueOrThrow({
+      await accounts.client.articleModel.findUniqueOrThrow({
         where: { id: modelId },
       })
     ).archivedAt,
@@ -559,7 +559,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   ).toBeVisible({ timeout: 15_000 });
 });
 
-test("the new costume form keeps what was typed and sends its photo", async ({
+test("the new article form keeps what was typed and sends its photo", async ({
   page,
   accounts,
 }) => {
@@ -595,9 +595,9 @@ test("the new costume form keeps what was typed and sends its photo", async ({
     .locator('input[type="file"]')
     .filter({ visible: true });
   await photoInput.setInputFiles({
-    name: "costume.jpg",
+    name: "article.jpg",
     mimeType: "image/jpeg",
-    buffer: await costumeJpeg({ r: 80, g: 130, b: 200 }),
+    buffer: await articleJpeg({ r: 80, g: 130, b: 200 }),
   });
   await closeToasts(page);
   await primary(page).click();
@@ -606,7 +606,7 @@ test("the new costume form keeps what was typed and sends its photo", async ({
   await expect(shown(page, "Photo enregistrée.")).toBeVisible();
   await expect(heading(page, name)).toBeVisible();
   const modelId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
-  const created = await accounts.client.costumeModel.findUniqueOrThrow({
+  const created = await accounts.client.articleModel.findUniqueOrThrow({
     where: { id: modelId },
   });
   expect(created.photoKey).not.toBeNull();
@@ -616,7 +616,7 @@ test("the new costume form keeps what was typed and sends its photo", async ({
   ).toBeVisible();
 });
 
-test("the new costume form starts again after a costume is created", async ({
+test("the new article form starts again after an article is created", async ({
   page,
   accounts,
 }) => {
@@ -640,9 +640,9 @@ test("the new costume form starts again after a costume is created", async ({
     .locator('input[type="file"]')
     .filter({ visible: true });
   await photoInput.setInputFiles({
-    name: "costume.jpg",
+    name: "article.jpg",
     mimeType: "image/jpeg",
-    buffer: await costumeJpeg({ r: 60, g: 110, b: 190 }),
+    buffer: await articleJpeg({ r: 60, g: 110, b: 190 }),
   });
   await closeToasts(page);
   await primary(page).click();
@@ -650,7 +650,7 @@ test("the new costume form starts again after a costume is created", async ({
   await expect(heading(page, name)).toBeVisible();
 
   // Back to the form through the app's own links: Next.js keeps the page left
-  // behind, with its state, so it must not show the costume just created nor
+  // behind, with its state, so it must not show the article just created nor
   // stay locked on « Création… ».
   await main(page).getByRole("link", { name: "Retour aux articles" }).click();
   await expect(heading(page, "Articles")).toBeVisible();
@@ -669,7 +669,7 @@ test("the new costume form starts again after a costume is created", async ({
       .getByRole("checkbox", { name: "Rouge", exact: true })
       .filter({ visible: true }),
   ).not.toBeChecked();
-  // The phone comes back on the first step, as a new costume starts.
+  // The phone comes back on the first step, as a new article starts.
   if ((page.viewportSize()?.width ?? 0) < 1024) {
     await expect(main(page).getByText("Étape 1 sur 3")).toBeVisible();
   }
@@ -705,7 +705,7 @@ test("the new costume form starts again after a costume is created", async ({
   ).toHaveCount(0);
 });
 
-test("a running creation keeps the costume form locked when the admin leaves", async ({
+test("a running creation keeps the article form locked when the admin leaves", async ({
   page,
   accounts,
 }) => {
@@ -759,7 +759,7 @@ test("a running creation keeps the costume form locked when the admin leaves", a
   await expect(primary(page)).toBeEnabled();
   await expect(field(page, "Nom")).toHaveValue("");
   await expect(
-    accounts.client.costumeModel.findFirstOrThrow({ where: { name } }),
+    accounts.client.articleModel.findFirstOrThrow({ where: { name } }),
   ).resolves.toMatchObject({ name });
 
   await page.unroute((url) => url.pathname === "/portal/manage/catalogue/new");
@@ -809,7 +809,7 @@ test("a creation that answers after the admin left starts the form again", async
   await expect(shown(page, "Article créé.")).toBeVisible();
   await expect(page).toHaveURL("/portal");
   await expect(
-    accounts.client.costumeModel.findFirstOrThrow({ where: { name } }),
+    accounts.client.articleModel.findFirstOrThrow({ where: { name } }),
   ).resolves.toMatchObject({ name });
 
   // Back on the kept page, the fields are blank and the form is unlocked. The
@@ -869,7 +869,7 @@ test("an open quantity form keeps the total it showed when it opened", async ({
 
   // Meanwhile the total becomes 7, and a save on another card refreshes the page.
   const variant = await accounts.client.variant.findFirstOrThrow({
-    where: { costumeModelId: modelId, sizeValue: "S" },
+    where: { articleModelId: modelId, sizeValue: "S" },
   });
   await accounts.client.variant.update({
     where: { id: variant.id },
@@ -891,11 +891,11 @@ test("the admin catalogue filters by status and comes back to it", async ({
 }) => {
   const token = randomUUID().slice(0, 8);
   const activeName = `Actif unique ${token}`;
-  await accounts.client.costumeModel.create({
+  await accounts.client.articleModel.create({
     data: { name: activeName, categoryId: startingCategoryIds.TOP },
   });
   for (let index = 1; index <= 25; index += 1) {
-    await accounts.client.costumeModel.create({
+    await accounts.client.articleModel.create({
       data: {
         name: `Pagination archivé ${String(index).padStart(2, "0")} ${token}`,
         categoryId: startingCategoryIds.BOTTOM,
@@ -949,7 +949,7 @@ test("a typed term goes when « Tout effacer » changes another filter", async (
   accounts,
 }) => {
   const token = randomUUID().slice(0, 8);
-  await accounts.client.costumeModel.create({
+  await accounts.client.articleModel.create({
     data: { name: `Haut ${token}`, categoryId: startingCategoryIds.TOP },
   });
   await signIn(page, await accounts.newUser({ role: "ADMIN" }));

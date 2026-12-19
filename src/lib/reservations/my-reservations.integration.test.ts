@@ -20,11 +20,11 @@ import {
   removeMyReservationLine,
 } from "@/lib/reservations/my-reservations";
 import {
+  createArticleModel,
   createCoach,
-  createCostumeModel,
   createReservation,
   createVariant,
-} from "../../../tests/support/costume-records";
+} from "../../../tests/support/article-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
 beforeEach(() => emptyDatabase(db));
@@ -90,7 +90,7 @@ describe("the list of one's own reservations", () => {
         quantity: 2,
         returnedQty: null,
         removedAt: null,
-        costumeModelName: "Short d'exemple",
+        articleModelName: "Short d'exemple",
         label: "7 ans",
       },
     ]);
@@ -133,35 +133,35 @@ describe("the list of one's own reservations", () => {
     // Two models whose names sort the other way than the booking order,
     // with labels whose text order would put « 10 ans » before « 8 ans »
     // and interleave the models.
-    const zorro = await db.costumeModel.create({
+    const zorro = await db.articleModel.create({
       data: { name: "Zorro d'exemple", categoryId: startingCategoryIds.BOTTOM },
     });
-    const abracadabra = await db.costumeModel.create({
+    const abracadabra = await db.articleModel.create({
       data: {
         name: "Abracadabra d'exemple",
         categoryId: startingCategoryIds.TOP,
       },
     });
     const ten = await createVariant(db, {
-      costumeModelId: zorro.id,
+      articleModelId: zorro.id,
       sizeValue: "10",
       sortOrder: 20,
       totalQty: 5,
     });
     const eight = await createVariant(db, {
-      costumeModelId: abracadabra.id,
+      articleModelId: abracadabra.id,
       sizeValue: "8",
       sortOrder: 10,
       totalQty: 5,
     });
     const six = await createVariant(db, {
-      costumeModelId: zorro.id,
+      articleModelId: zorro.id,
       sizeValue: "6",
       sortOrder: 10,
       totalQty: 5,
     });
     const twelve = await createVariant(db, {
-      costumeModelId: abracadabra.id,
+      articleModelId: abracadabra.id,
       sizeValue: "12",
       sortOrder: 30,
       totalQty: 5,
@@ -177,13 +177,13 @@ describe("the list of one's own reservations", () => {
 
     const [listed] = await listMyReservations(db, { coachId: coach.id });
 
-    // The same costume reads the same way here as on the catalogue screen:
+    // The same article reads the same way here as on the catalogue screen:
     // model name first, then the variant's sort order. The label is only
     // the last tiebreaker, because « 10 ans » sorts before « 8 ans » as
     // text.
     expect(
       listed?.lines.map(
-        ({ costumeModelName, label }) => `${costumeModelName} — ${label}`,
+        ({ articleModelName, label }) => `${articleModelName} — ${label}`,
       ),
     ).toEqual([
       "Abracadabra d'exemple — 8 ans",
@@ -770,11 +770,11 @@ describe("changing a line's quantity", () => {
     expect(await statusOf(reservation.id)).toBe("RESERVED");
   });
 
-  test("raising is refused when the costume is archived, model or variant", async () => {
+  test("raising is refused when the article is archived, model or variant", async () => {
     const coach = await createCoach(db);
-    const model = await createCostumeModel(db, { name: "Jupe d'exemple" });
+    const model = await createArticleModel(db, { name: "Jupe d'exemple" });
     const variant = await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "S",
       totalQty: 5,
     });
@@ -794,12 +794,12 @@ describe("changing a line's quantity", () => {
     };
 
     // The model is archived: no variant of it can be booked again.
-    await db.costumeModel.update({
+    await db.articleModel.update({
       where: { id: model.id },
       data: { archivedAt: new Date() },
     });
     const modelArchived = await changeLine(input);
-    await db.costumeModel.update({
+    await db.articleModel.update({
       where: { id: model.id },
       data: { archivedAt: null },
     });
@@ -1243,9 +1243,9 @@ describe("the home screen's reservations", () => {
   test("counts and shows only the coach's reservations in progress, newest first", async () => {
     const coach = await createCoach(db);
     const other = await createCoach(db);
-    const model = await createCostumeModel(db, { name: "Tutu du gala" });
+    const model = await createArticleModel(db, { name: "Tutu du gala" });
     const variant = await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "7",
       totalQty: 10,
     });
@@ -1300,7 +1300,7 @@ describe("the home screen's reservations", () => {
     ]);
     expect(home.items[0]?.lines).toEqual([
       expect.objectContaining({
-        costumeModelName: "Tutu du gala",
+        articleModelName: "Tutu du gala",
         label: "7 ans",
         quantity: 2,
       }),

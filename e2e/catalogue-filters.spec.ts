@@ -19,7 +19,7 @@ const sheet = (page: Page) => page.locator("[data-slot='dialog-content']");
 
 async function createModels(accounts: Accounts, token: string) {
   for (let index = 1; index <= 5; index += 1) {
-    const model = await accounts.client.costumeModel.create({
+    const model = await accounts.client.articleModel.create({
       data: {
         name: `Filtre ${String(index).padStart(2, "0")} ${token}`,
         // Two in-stock models are Hauts, one is Bas; the two sold-out models
@@ -30,7 +30,7 @@ async function createModels(accounts: Accounts, token: string) {
     });
     await accounts.client.variant.create({
       data: {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         sizeType: "AGE",
         sizeValue: "7",
         sortOrder: 0,
@@ -69,7 +69,7 @@ test("the filter sheet counts its result, drops availability and discards a clos
   const filters = page.getByRole("button", { name: "Filtres", exact: true });
   await expect(filters).toBeVisible();
 
-  // The sheet has no availability control; its button names how many costumes
+  // The sheet has no availability control; its button names how many articles
   // the draft would show.
   await filters.click();
   await expect(sheet(page)).toBeVisible();

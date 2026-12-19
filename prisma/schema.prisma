@@ -56,7 +56,7 @@ model Team {
   createdAt     DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
-  coaches      User[]      @relation("CoachTeams")
+  coaches      User[]        @relation("CoachTeams")
   reservations Reservation[]
 
   @@index([deactivatedAt])
@@ -139,11 +139,11 @@ model ActivationToken {
   @@index([userId])
 }
 
-// Costumes. Their rules are in docs/DECISIONS.md, 028. No relation below
+// Articles. Their rules are in docs/DECISIONS.md, 028. No relation below
 // cascades on delete: a record with history stays.
 
 // The category enum of the release before the categories table
-// (docs/DECISIONS.md, 067). Legacy: only "CostumeModel.legacyCategory" still
+// (docs/DECISIONS.md, 067). Legacy: only "ArticleModel.legacyCategory" still
 // uses it, and a later release drops both with the database trigger. Nothing
 // else reads or writes it.
 enum Category {
@@ -161,7 +161,7 @@ enum SizeType {
   NONE
 }
 
-// The colours (« Couleurs ») a costume model can have. Admins keep the list and
+// The colours (« Couleurs ») an article model can have. Admins keep the list and
 // deactivate a colour instead of deleting it, because models keep it
 // (docs/DECISIONS.md, 036 and 045). The French name and the swatch are data; the
 // database enforces their rules in the migration.
@@ -179,7 +179,7 @@ model Colour {
   createdAt     DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
-  models CostumeModelColour[]
+  models ArticleModelColour[]
 
   @@index([deactivatedAt])
 }
@@ -191,13 +191,13 @@ enum ReservationStatus {
   CANCELLED
 }
 
-// The categories (« Catégories ») a costume model belongs to. Admins keep the
+// The categories (« Catégories ») an article model belongs to. Admins keep the
 // list and deactivate a category instead of deleting it, because the models
 // that have it keep it (docs/DECISIONS.md, 067). The French name and the
 // symbol are data; the database enforces their rules in the migration. The
 // table is not called "Category": PostgreSQL keeps the old enum of that name
 // until a later release drops it, and a table cannot share a type's name.
-model CostumeCategory {
+model ArticleCategory {
   id            String    @id @default(uuid(7))
   // Never blank, at most 50 characters, one spelling, unique ignoring case and
   // accents: a database check and a unique index in the migration.
@@ -212,16 +212,17 @@ model CostumeCategory {
   createdAt     DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
-  models CostumeModel[]
+  models ArticleModel[]
 
   @@index([deactivatedAt])
+  @@map("CostumeCategory")
 }
 
-// One kind of costume. Archived, never deleted, once it has history.
-model CostumeModel {
-  id         String    @id @default(uuid(7))
+// One kind of article. Archived, never deleted, once it has history.
+model ArticleModel {
+  id             String    @id @default(uuid(7))
   // Never blank: a database check in the migration enforces it.
-  name       String
+  name           String
   // The category of the release before the categories table. Kept until a
   // later release drops the column, the enum and the migration's trigger: the
   // live deployment keeps serving the previous release while this one
@@ -229,25 +230,26 @@ model CostumeModel {
   // "categoryId". Nothing here reads or writes it.
   legacyCategory Category? @map("category")
   // The model's category, kept by admins (docs/DECISIONS.md, 067).
-  categoryId String
+  categoryId     String
   // Where the photo is stored (T007), never the photo itself.
-  photoKey   String?
-  archivedAt DateTime? @db.Timestamptz(3)
-  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
+  photoKey       String?
+  archivedAt     DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
 
-  colours  CostumeModelColour[]
+  colours  ArticleModelColour[]
   variants Variant[]
-  category CostumeCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  category ArticleCategory      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
 
   @@index([categoryId])
+  @@map("CostumeModel")
 }
 
 // What stock is counted on. A variant is unavailable when it or its model is
 // archived.
 model Variant {
-  id             String   @id @default(uuid(7))
-  costumeModelId String
+  id             String    @id @default(uuid(7))
+  articleModelId String    @map("costumeModelId")
   // The chosen value of the fixed list of its type, unique per model. The
   // French label is derived by src/lib/catalogue/sizes.ts, never stored.
   sizeValue      String
@@ -262,31 +264,32 @@ model Variant {
   createdAt      DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
 
-  costumeModel CostumeModel      @relation(fields: [costumeModelId], references: [id], onDelete: Restrict)
+  articleModel ArticleModel      @relation(fields: [articleModelId], references: [id], onDelete: Restrict)
   lines        ReservationLine[]
 
+  @@unique([articleModelId, sizeValue])
   // Serves the catalogue's join to a model's active variants (docs/DECISIONS.md, 044).
   // The coach catalogue's join to in-stock variants only, the size filter and
   // the size options read the hand-written partial index
   // "Variant_available_idx" of the catalogue available-variant migration
   // (docs/DECISIONS.md, 069), which Prisma cannot declare.
-  @@index([costumeModelId, archivedAt])
-  @@unique([costumeModelId, sizeValue])
+  @@index([articleModelId, archivedAt])
 }
 
-// A costume model's colours. The primary key is what stops a duplicate, and the
+// An article model's colours. The primary key is what stops a duplicate, and the
 // rows belong to their model: they go with it, unlike the records with history,
 // which the other foreign keys make undeletable. A colour cannot be deleted
 // while a model has it (docs/DECISIONS.md, 036 and 045).
-model CostumeModelColour {
-  costumeModelId String
+model ArticleModelColour {
+  articleModelId String @map("costumeModelId")
   colourId       String
 
-  costumeModel CostumeModel @relation(fields: [costumeModelId], references: [id], onDelete: Cascade)
+  articleModel ArticleModel @relation(fields: [articleModelId], references: [id], onDelete: Cascade)
   colour       Colour       @relation(fields: [colourId], references: [id], onDelete: Restrict)
 
-  @@id([costumeModelId, colourId])
+  @@id([articleModelId, colourId])
   @@index([colourId])
+  @@map("CostumeModelColour")
 }
 
 // At most one row, with id 1. No row means booking has never been opened.
@@ -330,6 +333,9 @@ model Reservation {
   checkedOutBy User?             @relation("ReservationCheckedOutBy", fields: [checkedOutById], references: [id], onDelete: Restrict)
   returnedBy   User?             @relation("ReservationReturnedBy", fields: [returnedById], references: [id], onDelete: Restrict)
   lines        ReservationLine[]
+  // The Gestion hub reads the oldest reservations still to handle, over RESERVED
+  // and CHECKED_OUT only. Prisma cannot declare that partial index
+  // (docs/DECISIONS.md, 055), so the migration adds it.
 
   @@unique([coachId, submissionId])
   @@index([status, createdAt])
@@ -340,9 +346,6 @@ model Reservation {
   @@index([status, createdAt(sort: Desc), id(sort: Desc)], map: "Reservation_list_status_created_idx")
   @@index([teamId, createdAt(sort: Desc), id(sort: Desc)], map: "Reservation_list_team_created_idx")
   @@index([coachId, createdAt(sort: Desc), id(sort: Desc)], map: "Reservation_list_coach_created_idx")
-  // The Gestion hub reads the oldest reservations still to handle, over RESERVED
-  // and CHECKED_OUT only. Prisma cannot declare that partial index
-  // (docs/DECISIONS.md, 055), so the migration adds it.
 }
 
 model ReservationLine {

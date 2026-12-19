@@ -1,7 +1,7 @@
 // Shared by the catalogue forms in the browser and their Server Actions. The
 // text rules follow docs/DECISIONS.md, 028: one spelling and no invisibles for
 // a name. A size is a value of the fixed list of its type (decision 035), and
-// colours belong to the costume model (decision 045).
+// colours belong to the article model (decision 045).
 import { z } from "zod";
 import type { SizeType } from "@/generated/prisma/enums";
 import { largestColourCount } from "@/lib/catalogue/colors";
@@ -25,14 +25,14 @@ const sizeTypeSchema = z.enum(
   { error: "Choisissez un type de taille." },
 );
 
-function costumeText(max: number, required: string, tooLong: string) {
+function articleText(max: number, required: string, tooLong: string) {
   return z
     .string({ error: required })
     .transform(normalizeNameText)
     .pipe(z.string().min(1, { error: required }).max(max, { error: tooLong }));
 }
 
-const costumeModelNameSchema = costumeText(
+const articleModelNameSchema = articleText(
   100,
   "Saisissez un nom.",
   "Le nom doit contenir au plus 100 caractères.",
@@ -89,27 +89,27 @@ const colorListSchema = z
   .transform((values) => [...new Set(values)]);
 
 const modelDetailsSchema = z.object({
-  name: costumeModelNameSchema,
+  name: articleModelNameSchema,
   category: categorySchema,
 });
 
-// A new costume may send no colour at all.
-export const costumeModelSchema = modelDetailsSchema.extend({
+// A new article may send no colour at all.
+export const articleModelSchema = modelDetailsSchema.extend({
   colors: colorListSchema.optional().transform((values) => values ?? []),
 });
 
-export const costumeModelIdSchema = z.uuid();
+export const articleModelIdSchema = z.uuid();
 const variantIdSchema = z.uuid();
 
-export const costumeModelTargetSchema = z.object({
-  costumeModelId: costumeModelIdSchema,
+export const articleModelTargetSchema = z.object({
+  articleModelId: articleModelIdSchema,
 });
 
 // An edit replaces the model's colours, so it must state them: a request
 // without this field (`undefined`) is refused instead of deleting every stored
 // colour. An empty array is a model with no colour.
-export const costumeModelUpdateSchema = modelDetailsSchema.extend({
-  costumeModelId: costumeModelIdSchema,
+export const articleModelUpdateSchema = modelDetailsSchema.extend({
+  articleModelId: articleModelIdSchema,
   colors: colorListSchema,
 });
 
@@ -137,7 +137,7 @@ function variantNeeded(
 }
 
 export const newVariantSchema = variantDetailsSchema
-  .extend({ costumeModelId: costumeModelIdSchema })
+  .extend({ articleModelId: articleModelIdSchema })
   .superRefine(variantNeeded);
 
 export const variantUpdateSchema = variantDetailsSchema

@@ -7,7 +7,7 @@ import type { Page } from "@playwright/test";
 import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
 import {
   type Accounts,
-  addCostumeToBasket,
+  addArticleToBasket,
   closeToasts,
   expect,
   expectNoSidewaysScroll,
@@ -153,7 +153,7 @@ async function openTeam(page: Page, name: string) {
   await expect(heading(page, name)).toBeVisible();
 }
 
-// Adding a team has its own page, as accounts and costumes do; creating it
+// Adding a team has its own page, as accounts and articles do; creating it
 // opens the team's own screen (docs/DECISIONS.md, 063).
 async function createTeam(page: Page, name: string) {
   await addTeamLink(page).click();
@@ -219,12 +219,12 @@ async function createVariant(
   name: string,
   sizeValue: string,
 ) {
-  const model = await accounts.client.costumeModel.create({
+  const model = await accounts.client.articleModel.create({
     data: { name, categoryId: startingCategoryIds.BOTTOM },
   });
   const variant = await accounts.client.variant.create({
     data: {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue,
       sizeType: "AGE",
       sortOrder: 0,
@@ -243,7 +243,7 @@ async function addToBasket(
 ) {
   await page.goto(`/portal/catalogue/${modelId}`);
   await expect(heading(page, modelName)).toBeVisible();
-  await addCostumeToBasket(page, label);
+  await addArticleToBasket(page, label);
   await expect(
     toast(page, `Ajouté au panier : ${label} × 1.`).last(),
   ).toBeVisible();
@@ -662,7 +662,7 @@ test("a team screen's back link keeps the teams list it came from", async ({
   const team = await accounts.newTeam({ name: last, coachIds: [coach.id] });
   // The last team gets a second page of reservations: loading it writes the
   // team screen's address, which must keep the list it came from.
-  const model = await accounts.client.costumeModel.create({
+  const model = await accounts.client.articleModel.create({
     data: {
       name: `Tutus équipe ${token}`,
       categoryId: startingCategoryIds.BOTTOM,
@@ -670,7 +670,7 @@ test("a team screen's back link keeps the teams list it came from", async ({
   });
   const variant = await accounts.client.variant.create({
     data: {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "7",
       sizeType: "AGE",
       sortOrder: 0,
@@ -739,7 +739,7 @@ test("a team's reservations are read newest first, by pages, and open the reserv
     name: `Poussines réservations ${token}`,
     coachIds: [coach.id],
   });
-  const model = await accounts.client.costumeModel.create({
+  const model = await accounts.client.articleModel.create({
     data: {
       name: `Tutus équipe ${token}`,
       categoryId: startingCategoryIds.BOTTOM,
@@ -747,7 +747,7 @@ test("a team's reservations are read newest first, by pages, and open the reserv
   });
   const variant = await accounts.client.variant.create({
     data: {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "7",
       sizeType: "AGE",
       sortOrder: 0,

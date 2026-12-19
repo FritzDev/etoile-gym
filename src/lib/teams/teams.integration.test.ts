@@ -23,7 +23,7 @@ import {
   createCoach,
   createReservation,
   createTeam,
-} from "../../../tests/support/costume-records";
+} from "../../../tests/support/article-records";
 import { refusalOf } from "../../../tests/support/database-refusal";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 

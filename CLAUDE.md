@@ -1,7 +1,7 @@
 # etoile-gym
 
 Website and committee portal for **Etoile Gym**, an artistic gymnastics club in Calais, France.
-The first portal app manages the **gala costume inventory and reservations**. The public showroom
+The first portal app manages the **gala article inventory and reservations**. The public showroom
 site comes later. One Next.js 16 app (App Router, TypeScript). Package manager: **pnpm** (never
 npm or yarn).
 
@@ -72,8 +72,11 @@ first commit, and check that `.husky/_` and `src/generated/prisma` exist; the de
 - **Stock**: follow "Stock rules" in `docs/TECHNICAL_PLAN.md`. Never read a quantity and then write
   it back. No optimistic UI for anything that changes stock.
 - **Data**: Prisma for all database access, with indexes for the queries made.
-- **Costume data**: read `docs/DECISIONS.md` → 028 before changing a costume model or the seed. It
-  says which rules the database enforces and which the code must. Checks and the variant label
+- **Article data**: read `docs/DECISIONS.md` → 028 before changing an article model or the seed. It
+  says which rules the database enforces and which the code must. The code says `article`, the
+  database still says `costume` (tables `CostumeModel`, `CostumeCategory`, `CostumeModelColour`,
+  column `costumeModelId`): the Prisma schema maps them, and raw SQL and migrations keep the database
+  names (`docs/DECISIONS.md` → 077). Checks and the variant label
   index are written by hand in migrations, and `prisma migrate diff` does not see them: keep their
   tests.
 - **Dates**: stored in UTC (`timestamptz`), displayed and typed in `Europe/Paris` through one helper

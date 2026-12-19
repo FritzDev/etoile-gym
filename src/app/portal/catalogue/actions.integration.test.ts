@@ -55,7 +55,7 @@ function input(cursor = firstCursor, filters = parseCatalogueFilters({})) {
 
 async function createModels(count: number) {
   for (let index = 1; index <= count; index += 1) {
-    const model = await db.costumeModel.create({
+    const model = await db.articleModel.create({
       data: {
         name: `Costume ${String(index).padStart(2, "0")}`,
         categoryId: startingCategoryIds.TOP,
@@ -63,7 +63,7 @@ async function createModels(count: number) {
     });
     await db.variant.create({
       data: {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         sizeType: "AGE",
         sizeValue: "7",
         sortOrder: 0,

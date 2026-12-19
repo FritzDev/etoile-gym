@@ -10,14 +10,14 @@ import * as actions from "@/app/portal/basket/actions";
 import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { db } from "@/lib/core/db";
 import {
+  createTeam,
+  createVariant,
+} from "../../../../tests/support/article-records";
+import {
   cookieOf,
   createAccount,
   sendSignIn,
 } from "../../../../tests/support/auth-requests";
-import {
-  createTeam,
-  createVariant,
-} from "../../../../tests/support/costume-records";
 import { emptyDatabase } from "../../../../tests/support/empty-database";
 
 const incoming = vi.hoisted(() => ({ cookie: "" }));
@@ -474,23 +474,23 @@ describe("reading the stock of the basket's lines", () => {
 
   test("a coach reads the stock, the labels and what cannot be booked", async () => {
     await signedIn("COACH");
-    const model = await db.costumeModel.create({
+    const model = await db.articleModel.create({
       data: { name: "Tutus d’été", categoryId: startingCategoryIds.BOTTOM },
     });
     const available = await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "7",
       totalQty: 5,
       availableQty: 3,
     });
     const soldOut = await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "8",
       totalQty: 2,
       availableQty: 0,
     });
     const archivedVariant = await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "9",
       totalQty: 2,
       availableQty: 2,
@@ -499,7 +499,7 @@ describe("reading the stock of the basket's lines", () => {
       where: { id: archivedVariant.id },
       data: { archivedAt: new Date() },
     });
-    const archivedModel = await db.costumeModel.create({
+    const archivedModel = await db.articleModel.create({
       data: {
         name: "Costume archivé",
         categoryId: startingCategoryIds.TOP,
@@ -507,7 +507,7 @@ describe("reading the stock of the basket's lines", () => {
       },
     });
     const inArchivedModel = await createVariant(db, {
-      costumeModelId: archivedModel.id,
+      articleModelId: archivedModel.id,
       sizeValue: "M",
       totalQty: 4,
       availableQty: 4,
@@ -531,35 +531,35 @@ describe("reading the stock of the basket's lines", () => {
           variantId: soldOut.id,
           bookable: true,
           availableQty: 0,
-          costumeModelName: "Tutus d’été",
+          articleModelName: "Tutus d’été",
           label: "8 ans",
         },
         {
           variantId: available.id,
           bookable: true,
           availableQty: 3,
-          costumeModelName: "Tutus d’été",
+          articleModelName: "Tutus d’été",
           label: "7 ans",
         },
         {
           variantId: archivedVariant.id,
           bookable: false,
           availableQty: 2,
-          costumeModelName: "Tutus d’été",
+          articleModelName: "Tutus d’été",
           label: "9 ans",
         },
         {
           variantId: inArchivedModel.id,
           bookable: false,
           availableQty: 4,
-          costumeModelName: "Costume archivé",
+          articleModelName: "Costume archivé",
           label: "M",
         },
         {
           variantId: unknown,
           bookable: false,
           availableQty: 0,
-          costumeModelName: null,
+          articleModelName: null,
           label: null,
         },
       ],

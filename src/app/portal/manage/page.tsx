@@ -13,7 +13,7 @@ import {
   bookingWindowShortLabel,
   bookingWindowStatusMessage,
 } from "@/lib/booking/messages";
-import { pieceCount } from "@/lib/catalogue/costume-labels";
+import { pieceCount } from "@/lib/catalogue/article-labels";
 import { db } from "@/lib/core/db";
 import {
   reservationStatusTones,

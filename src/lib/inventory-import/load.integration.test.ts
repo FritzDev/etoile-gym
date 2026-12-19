@@ -65,7 +65,7 @@ async function load(models: DataModel[], apply = true) {
 }
 
 async function stored() {
-  return db.costumeModel.findMany({
+  return db.articleModel.findMany({
     include: {
       variants: { orderBy: { sortOrder: "asc" } },
       colours: { include: { colour: true } },
@@ -83,7 +83,7 @@ describe("runLoad", () => {
     const { done, lines } = await load([cape], false);
     expect(done.status === "done" && done.counts).toEqual({
       colours: 1,
-      costumes: 1,
+      articles: 1,
       sizes: 1,
       photos: 1,
     });
@@ -114,7 +114,7 @@ describe("runLoad", () => {
 
     expect(done.status === "done" && done.counts).toEqual({
       colours: 0,
-      costumes: 0,
+      articles: 0,
       sizes: 0,
       photos: 0,
     });
@@ -129,13 +129,13 @@ describe("runLoad", () => {
     ).toEqual([["M", 2, 1]]);
   });
 
-  test("adds back a missing photo, and leaves an archived costume", async () => {
+  test("adds back a missing photo, and leaves an archived article", async () => {
     await load([cape]);
-    await db.costumeModel.updateMany({ data: { photoKey: null } });
+    await db.articleModel.updateMany({ data: { photoKey: null } });
     const back = await load([cape]);
     expect(back.done.status === "done" && back.done.counts?.photos).toBe(1);
 
-    await db.costumeModel.updateMany({
+    await db.articleModel.updateMany({
       data: { photoKey: null, archivedAt: new Date() },
     });
     const { lines } = await load([cape]);
@@ -145,12 +145,12 @@ describe("runLoad", () => {
     expect((await stored())[0]?.photoKey).toBeNull();
   });
 
-  test("refuses a deactivated category or colour for a new costume", async () => {
+  test("refuses a deactivated category or colour for a new article", async () => {
     await db.colour.updateMany({
       where: { name: "Rouge" },
       data: { deactivatedAt: new Date() },
     });
-    await db.costumeCategory.updateMany({
+    await db.articleCategory.updateMany({
       where: { name: "Hauts" },
       data: { deactivatedAt: new Date() },
     });
@@ -164,7 +164,7 @@ describe("runLoad", () => {
     expect(await stored()).toEqual([]);
   });
 
-  test("leaves a skipped costume out, with the reason", async () => {
+  test("leaves a skipped article out, with the reason", async () => {
     const { lines } = await load([{ ...cape, skip: "Perdu" }]);
     expect(lines).toContain("left out: Cape d'essai (Sample p1): Perdu");
     expect(await stored()).toEqual([]);
