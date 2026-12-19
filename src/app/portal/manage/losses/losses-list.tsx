@@ -85,7 +85,7 @@ function ViewSwitch({
     >
       {(
         [
-          ["costume", "Par costume"],
+          ["costume", "Par article"],
           ["team", "Par équipe"],
         ] as const
       ).map(([value, label]) => (
@@ -212,7 +212,7 @@ function LossSearch({ search, active }: { search: string; active: boolean }) {
             aria-label="Rechercher"
             value={term}
             onChange={(event) => setTerm(event.target.value)}
-            placeholder="Costume, équipe ou coach"
+            placeholder="Article, équipe ou coach"
             autoComplete="off"
             enterKeyHint="search"
             disabled={!hydrated || isPending}
@@ -249,7 +249,7 @@ function EmptyState({ active }: { active: boolean }) {
       <p className="font-medium">
         {active
           ? "Aucun manquant ne correspond à cette recherche."
-          : "Aucun costume manquant ou abîmé."}
+          : "Aucun article manquant ou abîmé."}
       </p>
       {active ? (
         <p>

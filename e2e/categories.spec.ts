@@ -80,6 +80,9 @@ test("an admin keeps the categories, and a new one reaches the screens without a
   await expect(heading(page, "Catégories")).toBeVisible();
   await expect(toast(page, "Catégorie créée.").last()).toBeVisible();
   await expect(categoryRow(page, created)).toContainText("🎭");
+  await expect(categoryRow(page, created)).toContainText(
+    "Aucun article dans cette catégorie.",
+  );
   await closeToasts(page);
 
   // A duplicate name is refused with a French message.
@@ -164,7 +167,7 @@ test("an admin keeps the categories, and a new one reaches the screens without a
     },
   });
   await page.goto("/portal/catalogue");
-  await expect(page.getByLabel("Nom du costume")).toBeVisible();
+  await expect(page.getByLabel("Nom de l’article")).toBeVisible();
   const filterTrigger = page.getByRole("button", { name: /^Filtres/ });
   if (await filterTrigger.isVisible()) {
     await filterTrigger.click();
@@ -189,7 +192,7 @@ test("an admin keeps the categories, and a new one reaches the screens without a
 
   // An old address value is ignored: the list still opens, unfiltered.
   await page.goto("/portal/catalogue?category=TOP");
-  await expect(page.getByLabel("Nom du costume")).toBeVisible();
+  await expect(page.getByLabel("Nom de l’article")).toBeVisible();
   // The chips are a phone's; a computer shows the same choice as a radio.
   const allChips = page.getByRole("link", { name: "Tous", exact: true });
   if (await allChips.isVisible()) {
@@ -211,7 +214,7 @@ test("an admin keeps the categories, and a new one reaches the screens without a
   await expect(
     toast(
       page,
-      "Catégorie désactivée. Elle n’est plus proposée, mais les costumes qui l’ont la gardent.",
+      "Catégorie désactivée. Elle n’est plus proposée, mais les articles qui l’ont la gardent.",
     ).last(),
   ).toBeVisible();
   await expect(categoryRow(page, renamed)).toHaveCount(0);
@@ -223,7 +226,7 @@ test("an admin keeps the categories, and a new one reaches the screens without a
   await expect(
     toast(
       page,
-      "Catégorie réactivée. Elle est de nouveau proposée dans les costumes et les filtres.",
+      "Catégorie réactivée. Elle est de nouveau proposée dans les articles et les filtres.",
     ).last(),
   ).toBeVisible();
   await expect(categoryRow(page, renamed)).toHaveCount(0);
@@ -258,6 +261,10 @@ test("a deactivated category stays on its costume, but no costume can newly take
   });
 
   // Deactivate it: the model keeps it, and can keep it when it is edited.
+  await page.reload();
+  await expect(categoryRow(page, name)).toContainText(
+    "1 article dans cette catégorie.",
+  );
   await categoryMenu(page, name).click();
   await page.getByRole("menuitem", { name: "Désactiver" }).click();
   await dialog(page)
@@ -273,7 +280,7 @@ test("a deactivated category stays on its costume, but no costume can newly take
   });
   await expect(kept).toBeChecked();
   await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
-  await expect(toast(page, "Costume enregistré.").last()).toBeVisible();
+  await expect(toast(page, "Article enregistré.").last()).toBeVisible();
   await expect(
     (
       await accounts.client.costumeModel.findFirstOrThrow({
@@ -288,7 +295,7 @@ test("a deactivated category stays on its costume, but no costume can newly take
   await expect(page.getByRole("radio", { name, exact: true })).toHaveCount(0);
   // The coach catalogue does not offer it either.
   await page.goto("/portal/catalogue");
-  await expect(page.getByLabel("Nom du costume")).toBeVisible();
+  await expect(page.getByLabel("Nom de l’article")).toBeVisible();
   const filterTrigger = page.getByRole("button", { name: /^Filtres/ });
   if (await filterTrigger.isVisible()) {
     await filterTrigger.click();

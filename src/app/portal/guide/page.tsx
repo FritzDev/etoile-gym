@@ -74,14 +74,14 @@ async function Guide() {
         </GuideStep>
         <GuideStep
           number={2}
-          title="Choisir les costumes"
+          title="Choisir les articles"
           image={catalogue}
-          alt="La fiche d’un costume, avec ses tailles et le bouton « Ajouter au panier »."
+          alt="La fiche d’un article, avec ses tailles et le bouton « Ajouter au panier »."
         >
           <p>
-            Dans <Place>Catalogue</Place>, ouvrez un costume. Choisissez la
+            Dans <Place>Catalogue</Place>, ouvrez un article. Choisissez la
             taille et la quantité, puis touchez <Place>Ajouter au panier</Place>
-            . Recommencez pour chaque taille. Un costume épuisé n’apparaît pas
+            . Recommencez pour chaque taille. Un article épuisé n’apparaît pas
             dans la liste.
           </p>
           <p>
@@ -118,7 +118,7 @@ async function Guide() {
             terminées, avec leur statut : Réservé, Sorti, Rendu ou Annulé.
           </p>
           <p>
-            Avant la remise des costumes, <Place>Modifier</Place> change la
+            Avant la remise des articles, <Place>Modifier</Place> change la
             quantité d’une ligne ou la retire, et{" "}
             <Place>Annuler la réservation</Place> annule tout : le stock
             redevient disponible pour les autres équipes.
@@ -165,13 +165,13 @@ async function Guide() {
           </GuideStep>
           <GuideStep
             number={3}
-            title="Remettre les costumes"
+            title="Remettre les articles"
             image={handout}
             alt="La remise d’une réservation, avec ses lignes et le bouton « Marquer sorti »."
           >
             <p>
               Dans les <Place>Réservations</Place> de la gestion, cherchez
-              l’équipe, le coach ou le costume, puis ouvrez la réservation.
+              l’équipe, le coach ou l’article, puis ouvrez la réservation.
             </p>
             <p>
               Donnez les pièces listées, touchez <Place>Marquer sorti</Place> et

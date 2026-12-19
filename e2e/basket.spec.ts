@@ -1180,7 +1180,7 @@ test("a one-size costume is ready to add and a several-sizes costume asks for a 
 
   await page.goto(`/portal/catalogue?q=${token}`);
   await expect(
-    main(page).getByText("2 costumes", { exact: true }),
+    main(page).getByText("2 articles", { exact: true }),
   ).toBeVisible();
   await main(page).getByRole("link").filter({ hasText: oneSizeName }).click();
   await expect(heading(page, oneSizeName)).toBeVisible();
@@ -1225,7 +1225,7 @@ test("a one-size costume is ready to add and a several-sizes costume asks for a 
   // disabled, and change neither the quantity nor the basket.
   await page.goto(`/portal/catalogue?q=${token}`);
   await expect(
-    main(page).getByText("2 costumes", { exact: true }),
+    main(page).getByText("2 articles", { exact: true }),
   ).toBeVisible();
   await main(page).getByRole("link").filter({ hasText: severalName }).click();
   await expect(heading(page, severalName)).toBeVisible();

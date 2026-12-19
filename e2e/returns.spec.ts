@@ -106,7 +106,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   await signIn(page, admin);
   await openManage(page);
   await manageSectionLink(page, "Réservations").click();
-  await page.getByPlaceholder("Coach, équipe ou costume").fill(teamName);
+  await page.getByPlaceholder("Coach, équipe ou article").fill(teamName);
   await page.getByRole("button", { name: "Rechercher" }).click();
   await main(page).getByRole("link", { name: teamName, exact: true }).click();
   await expect(
@@ -282,7 +282,7 @@ test("a booked, checked-out reservation is returned with one piece missing", asy
   ).toBeVisible();
   // The list reads one page at a time: search this test's costume.
   await main(page)
-    .getByPlaceholder("Costume, équipe ou coach")
+    .getByPlaceholder("Article, équipe ou coach")
     .filter({ visible: true })
     .fill(modelName);
   await main(page)

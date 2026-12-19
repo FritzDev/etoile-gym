@@ -17,7 +17,7 @@ import { safeCatalogueHref } from "../catalogue-url";
 import { CostumeOrder } from "./costume-order";
 
 // Without the name: titles stay in the history of a shared phone.
-export const metadata: Metadata = { title: "Costume" };
+export const metadata: Metadata = { title: "Article" };
 
 export default function ModelPage({
   params,
@@ -70,7 +70,7 @@ async function Model({
             <ModelPhoto
               photoKey={model.photoKey}
               size="full"
-              alt={`Photo du costume ${model.name}`}
+              alt={`Photo de l’article ${model.name}`}
               className="size-full rounded-2xl"
             />
           </div>

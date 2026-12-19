@@ -47,7 +47,7 @@ describe("ModelPhoto", () => {
       <ModelPhoto
         photoKey="00000000-0000-4000-8000-000000000000"
         size="full"
-        alt="Photo du costume"
+        alt="Photo de l’article"
       />,
     );
     const image = elements(markup).find((element) => element.name === "img");
@@ -56,7 +56,7 @@ describe("ModelPhoto", () => {
     expect(image?.attrs).toContain(
       'src="/api/photos/00000000-0000-4000-8000-000000000000/full"',
     );
-    expect(image?.attrs).toContain('alt="Photo du costume"');
+    expect(image?.attrs).toContain('alt="Photo de l’article"');
     expect(image?.classes).toContain("object-contain");
   });
 

@@ -85,7 +85,7 @@ describe("labelTakenMessage", () => {
 
   test("rejects an active twin", () => {
     expect(labelTakenMessage({ archived: false, label: "10 ans" })).toBe(
-      "Cette taille existe déjà pour ce costume.",
+      "Cette taille existe déjà pour cet article.",
     );
   });
 });
@@ -113,7 +113,7 @@ describe("editLabelTakenMessage", () => {
 
   test("rejects an active twin", () => {
     expect(editLabelTakenMessage({ archived: false, label: "10 ans" })).toBe(
-      "Cette taille existe déjà pour ce costume.",
+      "Cette taille existe déjà pour cet article.",
     );
   });
 });

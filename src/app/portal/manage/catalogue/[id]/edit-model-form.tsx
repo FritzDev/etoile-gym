@@ -100,7 +100,7 @@ export function EditModelForm({
 
     setPending(false);
     if (result.status === "updated") {
-      toast.add({ title: "Costume enregistré.", type: "success" });
+      toast.add({ title: "Article enregistré.", type: "success" });
     } else if (result.status === "invalid-fields") {
       fail(result.errors, Object.values(result.errors)[0] ?? "");
     } else if (

@@ -100,7 +100,7 @@ test("the admin reservations list loads pages and comes back", async ({
   ).toBeVisible();
   await expect(
     main(page)
-      .getByPlaceholder("Coach, équipe ou costume")
+      .getByPlaceholder("Coach, équipe ou article")
       .filter({ visible: true }),
   ).toHaveValue(token);
 
@@ -136,7 +136,7 @@ test("the admin reservations list loads pages and comes back", async ({
     .click();
   await expect(
     main(page)
-      .getByPlaceholder("Coach, équipe ou costume")
+      .getByPlaceholder("Coach, équipe ou article")
       .filter({ visible: true }),
   ).toHaveValue(token);
   await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");

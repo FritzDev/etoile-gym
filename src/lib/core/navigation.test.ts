@@ -145,7 +145,7 @@ test.each([
     "/portal/manage/catalogue/new",
     [
       { href: "/portal/manage", label: "Gestion" },
-      { href: "/portal/manage/catalogue", label: "Costumes" },
+      { href: "/portal/manage/catalogue", label: "Articles" },
     ],
   ],
   [
@@ -186,7 +186,7 @@ test("a Gestion detail page names itself after its list", () => {
     manageBreadcrumb("/portal/manage/catalogue/123", "Justaucorps"),
   ).toEqual([
     { href: "/portal/manage", label: "Gestion" },
-    { href: "/portal/manage/catalogue", label: "Costumes" },
+    { href: "/portal/manage/catalogue", label: "Articles" },
     { href: "/portal/manage/catalogue/123", label: "Justaucorps" },
   ]);
 });

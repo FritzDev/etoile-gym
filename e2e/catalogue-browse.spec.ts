@@ -116,12 +116,12 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
 
   // The tests share one database, so the journey keeps to this test's models:
   // a page holds only twenty rows now.
-  await page.getByLabel("Nom du costume").fill(token);
+  await page.getByLabel("Nom de l’article").fill(token);
   await page.getByRole("button", { name: "Rechercher", exact: true }).click();
   // Wait for the screen the search brings, not the one the test left: only
   // this test's two in-stock models carry its token.
   await expect(
-    main(page).getByText("2 costumes", { exact: true }),
+    main(page).getByText("2 articles", { exact: true }),
   ).toBeVisible();
 
   const summer = cardFor(page, catalogue.summer.name);
@@ -146,7 +146,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   // A coach cannot reach an archived model by changing the address either.
   await page.goto(`/portal/catalogue?q=${token}&state=all`);
   await expect(
-    main(page).getByText("2 costumes", { exact: true }),
+    main(page).getByText("2 articles", { exact: true }),
   ).toBeVisible();
   await expect(main(page).getByText(catalogue.archived.name)).toHaveCount(0);
   await page.goto(`/portal/catalogue/${catalogue.archived.id}`);
@@ -157,7 +157,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   // error: the list opens whole, with no availability control.
   await page.goto(`/portal/catalogue?q=${token}&availability=sold-out`);
   await expect(
-    main(page).getByText("2 costumes", { exact: true }),
+    main(page).getByText("2 articles", { exact: true }),
   ).toBeVisible();
   await expect(winter).toHaveCount(0);
   await expect(main(page).locator('input[name="availability"]')).toHaveCount(0);
@@ -173,7 +173,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(dress).toBeVisible();
 
   // Search ignores case and accents: « ete » finds « été ».
-  await page.getByLabel("Nom du costume").fill(`tutus d'ete ${token}`);
+  await page.getByLabel("Nom de l’article").fill(`tutus d'ete ${token}`);
   await page.getByRole("button", { name: "Rechercher", exact: true }).click();
   await expect(summer).toBeVisible();
   await expect(winter).toHaveCount(0);
@@ -184,7 +184,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   // The address loses the term; the old page stays in the document meanwhile.
   await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBeNull();
   // The field follows the address too: it never keeps a term the list dropped.
-  await expect(page.getByLabel("Nom du costume")).toHaveValue("");
+  await expect(page.getByLabel("Nom de l’article")).toHaveValue("");
   await page.goto(`/portal/catalogue?q=${token}`);
   await expect(summer).toBeVisible();
 
@@ -228,7 +228,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   // availability.
   await setCatalogueFilters(page, { size: "7 ans" });
   await expect(
-    main(page).getByText("1 costume", { exact: true }),
+    main(page).getByText("1 article", { exact: true }),
   ).toBeVisible();
   // The card says the count is that size's, so it cannot look like the total.
   await expect(summer).toContainText("3 disponibles en 7 ans");
@@ -268,12 +268,12 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await setCatalogueFilters(page, { size: "7 ans" });
   await chooseCatalogueCategory(page, "Hauts");
   await expect(
-    main(page).getByText("Aucun costume ne correspond à ces filtres."),
+    main(page).getByText("Aucun article ne correspond à ces filtres."),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
 
   await main(page).getByRole("link", { name: "Tout effacer" }).first().click();
-  await expect(page.getByLabel("Nom du costume")).toHaveValue("");
+  await expect(page.getByLabel("Nom de l’article")).toHaveValue("");
   if ((page.viewportSize()?.width ?? 0) >= 1024) {
     // On a computer the filter column follows the address too: « Tout effacer »
     // unchecks the radios it was holding, so « Filtrer » cannot re-apply the

@@ -36,7 +36,7 @@ async function BookingWindowSettings() {
             Période de réservation
           </h1>
           <p className="hidden text-sm text-muted-foreground lg:block">
-            Quand les coaches peuvent réserver de nouveaux costumes.
+            Quand les coaches peuvent réserver de nouveaux articles.
           </p>
         </div>
       </header>

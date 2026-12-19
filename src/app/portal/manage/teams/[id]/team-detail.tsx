@@ -268,7 +268,7 @@ function TeamDetailLists({
         </div>
 
         <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-3 border-b border-border pb-2 text-xs font-semibold text-muted-foreground lg:grid">
-          <span>Costume</span>
+          <span>Article</span>
           <span>Coach</span>
           <span>Date</span>
           <span>Statut</span>

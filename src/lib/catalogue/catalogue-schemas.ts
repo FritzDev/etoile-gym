@@ -84,7 +84,7 @@ const quantitySchema = wholeNumber(
 const colorListSchema = z
   .array(colorSchema, { error: "Choisissez une couleur de la liste." })
   .max(largestColourCount, {
-    error: `Un costume ne peut pas porter plus de ${largestColourCount} couleurs.`,
+    error: `Un article ne peut pas porter plus de ${largestColourCount} couleurs.`,
   })
   .transform((values) => [...new Set(values)]);
 

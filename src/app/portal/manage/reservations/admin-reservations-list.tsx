@@ -109,7 +109,7 @@ export function AdminReservationsList({
                 Coach
               </th>
               <th scope="col" className="px-3 py-3 font-semibold">
-                Costumes
+                Articles
               </th>
               <th scope="col" className="px-3 py-3 font-semibold">
                 Date

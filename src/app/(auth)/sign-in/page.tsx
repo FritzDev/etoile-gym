@@ -14,7 +14,7 @@ export default function SignInPage() {
         <RedirectIfSignedIn />
       </Suspense>
       <AuthScreen
-        heroTitle="Les costumes du gala, réservés en quelques gestes."
+        heroTitle="Les articles du gala, réservés en quelques gestes."
         heroText="Parcourez le catalogue, réservez pour vos équipes et suivez les sorties et les retours."
       >
         <SignInForm />

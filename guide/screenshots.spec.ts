@@ -238,7 +238,7 @@ test("screenshots of the user guide", async ({ page, accounts, browser }) => {
 
   // Admins, 3: the handout of the coach's reservation.
   await page.goto("/portal/manage/reservations");
-  await page.getByPlaceholder("Coach, équipe ou costume").fill(coach.name);
+  await page.getByPlaceholder("Coach, équipe ou article").fill(coach.name);
   await page.getByRole("button", { name: "Rechercher" }).click();
   await main(page).getByRole("link", { name: team.name, exact: true }).click();
   await expect(heading(page, team.name)).toBeVisible();

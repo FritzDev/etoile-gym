@@ -122,13 +122,13 @@ async function signedInAdmin(page: Page, accounts: Accounts) {
 async function openCatalogue(page: Page) {
   await openManage(page);
   // The Catalogue section holds the costumes: the hub's heading is not a link.
-  await manageSectionLink(page, "Costumes").click();
-  await expect(heading(page, "Costumes")).toBeVisible();
+  await manageSectionLink(page, "Articles").click();
+  await expect(heading(page, "Articles")).toBeVisible();
 }
 
 async function newModel(page: Page, name: string) {
-  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await main(page).getByRole("link", { name: "Ajouter un article" }).click();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
   await field(page, "Nom").fill(name);
   await page.getByRole("radio", { name: "Hauts" }).check();
 }
@@ -141,8 +141,8 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await openCatalogue(page);
 
   // A blank name is refused before anything is saved, at every width.
-  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await main(page).getByRole("link", { name: "Ajouter un article" }).click();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
   await primary(page).click();
   await expect(shown(page, "Saisissez un nom.")).toBeVisible();
   // The toast covers the colour list on a phone (docs/lessons-learned.md, L29).
@@ -172,7 +172,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await goOn(page);
   await primary(page).click();
 
-  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(shown(page, "Article créé.")).toBeVisible();
   await expect(heading(page, "Tutus d’essai")).toBeVisible();
   const modelId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
   expect(modelId).toMatch(/^[0-9a-f-]{36}$/);
@@ -215,7 +215,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
     .uncheck();
   await page.getByRole("checkbox", { name: "Vert", exact: true }).check();
   await button(page, "Enregistrer").click();
-  await expect(shown(page, "Costume enregistré.")).toBeVisible();
+  await expect(shown(page, "Article enregistré.")).toBeVisible();
   await expect(heading(page, "Tutus d’essai modifiés")).toBeVisible();
   await expect(
     main(page).getByText("Couleurs : Rouge, Vert", { exact: true }),
@@ -363,7 +363,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await field(page, "Stock total").fill("1");
   await button(page, "Ajouter la taille").click();
   await expect(
-    shown(page, "Cette taille existe déjà pour ce costume."),
+    shown(page, "Cette taille existe déjà pour cet article."),
   ).toBeVisible();
 
   // A photo can be added, replaced and removed from a phone. The screen says
@@ -372,7 +372,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await expect(
     main(page)
       .getByText(
-        "Aucune photo ne doit montrer une personne. Cadrez le costume seul.",
+        "Aucune photo ne doit montrer une personne. Cadrez l’article seul.",
       )
       .filter({ visible: true }),
   ).toBeVisible();
@@ -444,9 +444,9 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   // Archiving asks first; keeping the costume changes nothing.
   await showTab(page, "Archivage");
   const modelDialog = confirmDialog(page);
-  await button(page, "Archiver le costume").click();
+  await button(page, "Archiver l’article").click();
   await expect(modelDialog).toBeVisible();
-  await expect(modelDialog).toContainText("Archiver ce costume ?");
+  await expect(modelDialog).toContainText("Archiver cet article ?");
   await expect(modelDialog).toContainText("Tutus d’essai modifiés");
   await modelDialog
     .getByRole("button", { name: "Garder", exact: true })
@@ -459,13 +459,13 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
       })
     ).archivedAt,
   ).toBeNull();
-  await button(page, "Archiver le costume").click();
+  await button(page, "Archiver l’article").click();
   await expect(modelDialog).toBeVisible();
   await closeToasts(page);
   await modelDialog
-    .getByRole("button", { name: "Archiver le costume", exact: true })
+    .getByRole("button", { name: "Archiver l’article", exact: true })
     .click();
-  await expect(shown(page, "Costume archivé.")).toBeVisible();
+  await expect(shown(page, "Article archivé.")).toBeVisible();
   await expect(
     main(page)
       .getByText(/· Archivé/)
@@ -479,8 +479,8 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   // and the screen comes back unarchived.
   await showTab(page, "Archivage");
   await closeToasts(page);
-  await button(page, "Restaurer le costume").click();
-  await expect(shown(page, "Costume restauré.")).toBeVisible({
+  await button(page, "Restaurer l’article").click();
+  await expect(shown(page, "Article restauré.")).toBeVisible({
     timeout: 15_000,
   });
   await expect(confirmDialog(page)).toBeHidden();
@@ -492,21 +492,21 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   // Archive it again through the question, so the list's menu restores it
   // below.
   await closeToasts(page);
-  await button(page, "Archiver le costume").click();
+  await button(page, "Archiver l’article").click();
   await expect(modelDialog).toBeVisible();
   await closeToasts(page);
   await modelDialog
-    .getByRole("button", { name: "Archiver le costume", exact: true })
+    .getByRole("button", { name: "Archiver l’article", exact: true })
     .click();
-  await expect(shown(page, "Costume archivé.")).toBeVisible();
+  await expect(shown(page, "Article archivé.")).toBeVisible();
   await expect(
     main(page)
       .getByText(/· Archivé/)
       .filter({ visible: true }),
   ).toBeVisible();
 
-  await main(page).getByRole("link", { name: "Retour aux costumes" }).click();
-  await expect(heading(page, "Costumes")).toBeVisible();
+  await main(page).getByRole("link", { name: "Retour aux articles" }).click();
+  await expect(heading(page, "Articles")).toBeVisible();
   // The list shows the active models by default: ask for the archived ones.
   await main(page)
     .getByLabel("Statut")
@@ -519,11 +519,11 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
     .poll(() => new URL(page.url()).searchParams.get("state"))
     .toBe("archived");
   await main(page)
-    .getByPlaceholder("Nom du costume")
+    .getByPlaceholder("Nom de l’article")
     .filter({ visible: true })
     .fill("Tutus d’essai modifiés");
   await main(page)
-    .getByPlaceholder("Nom du costume")
+    .getByPlaceholder("Nom de l’article")
     .filter({ visible: true })
     .press("Enter");
   await expect
@@ -538,11 +538,11 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   // without losing the filter.
   await main(page)
     .getByRole("button", {
-      name: "Actions pour le costume Tutus d’essai modifiés",
+      name: "Actions pour l’article Tutus d’essai modifiés",
     })
     .click();
   await page.getByRole("menuitem", { name: "Restaurer" }).click();
-  await expect(shown(page, "Costume restauré.")).toBeVisible();
+  await expect(shown(page, "Article restauré.")).toBeVisible();
   await expect(archivedRow).toHaveCount(0);
   await expect(
     main(page).getByLabel("Statut").filter({ visible: true }),
@@ -568,8 +568,8 @@ test("the new costume form keeps what was typed and sends its photo", async ({
   await signedInAdmin(page, accounts);
   await openCatalogue(page);
 
-  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await main(page).getByRole("link", { name: "Ajouter un article" }).click();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
   await field(page, "Nom").fill(name);
   await page.getByRole("radio", { name: "Hauts" }).check();
   await page.getByRole("checkbox", { name: "Rouge", exact: true }).check();
@@ -602,7 +602,7 @@ test("the new costume form keeps what was typed and sends its photo", async ({
   await closeToasts(page);
   await primary(page).click();
 
-  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(shown(page, "Article créé.")).toBeVisible();
   await expect(shown(page, "Photo enregistrée.")).toBeVisible();
   await expect(heading(page, name)).toBeVisible();
   const modelId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
@@ -625,8 +625,8 @@ test("the new costume form starts again after a costume is created", async ({
   await signedInAdmin(page, accounts);
   await openCatalogue(page);
 
-  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await main(page).getByRole("link", { name: "Ajouter un article" }).click();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
   await field(page, "Nom").fill(name);
   await page.getByRole("radio", { name: "Hauts" }).check();
   await page.getByRole("checkbox", { name: "Rouge", exact: true }).check();
@@ -646,20 +646,20 @@ test("the new costume form starts again after a costume is created", async ({
   });
   await closeToasts(page);
   await primary(page).click();
-  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(shown(page, "Article créé.")).toBeVisible();
   await expect(heading(page, name)).toBeVisible();
 
   // Back to the form through the app's own links: Next.js keeps the page left
   // behind, with its state, so it must not show the costume just created nor
   // stay locked on « Création… ».
-  await main(page).getByRole("link", { name: "Retour aux costumes" }).click();
-  await expect(heading(page, "Costumes")).toBeVisible();
-  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await main(page).getByRole("link", { name: "Retour aux articles" }).click();
+  await expect(heading(page, "Articles")).toBeVisible();
+  await main(page).getByRole("link", { name: "Ajouter un article" }).click();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
 
   const next = primary(page);
   await expect(next).toBeEnabled();
-  await expect(next).toHaveText(/^(Continuer|Créer le costume)$/);
+  await expect(next).toHaveText(/^(Continuer|Créer l’article)$/);
   await expect(field(page, "Nom")).toHaveValue("");
   await expect(
     page.getByRole("radio", { name: "Hauts" }).filter({ visible: true }),
@@ -728,8 +728,8 @@ test("a running creation keeps the costume form locked when the admin leaves", a
     },
   );
 
-  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await main(page).getByRole("link", { name: "Ajouter un article" }).click();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
   await field(page, "Nom").fill(name);
   await page.getByRole("radio", { name: "Hauts" }).check();
   // On a phone the creation is the last step's button.
@@ -748,13 +748,13 @@ test("a running creation keeps the costume form locked when the admin leaves", a
     .click();
   await expect(heading(page, "Accueil")).toBeVisible();
   await page.goBack();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
   await expect(primary(page)).toBeDisabled();
   await expect(primary(page)).toHaveText("Création…");
 
   // The answer starts the page again, and does not move an admin who left.
   release();
-  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(shown(page, "Article créé.")).toBeVisible();
   await expect(page).toHaveURL("/portal/manage/catalogue/new");
   await expect(primary(page)).toBeEnabled();
   await expect(field(page, "Nom")).toHaveValue("");
@@ -789,8 +789,8 @@ test("a creation that answers after the admin left starts the form again", async
     },
   );
 
-  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await main(page).getByRole("link", { name: "Ajouter un article" }).click();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
   await field(page, "Nom").fill(name);
   await page.getByRole("radio", { name: "Hauts" }).check();
   await goOn(page);
@@ -806,7 +806,7 @@ test("a creation that answers after the admin left starts the form again", async
     .click();
   await expect(heading(page, "Accueil")).toBeVisible();
   release();
-  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(shown(page, "Article créé.")).toBeVisible();
   await expect(page).toHaveURL("/portal");
   await expect(
     accounts.client.costumeModel.findFirstOrThrow({ where: { name } }),
@@ -817,7 +817,7 @@ test("a creation that answers after the admin left starts the form again", async
   // form ref (React detaches it while hidden).
   await closeToasts(page);
   await page.goBack();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
   await expect(primary(page)).toBeEnabled();
   await expect(field(page, "Nom")).toHaveValue("");
   await expect(
@@ -843,7 +843,7 @@ test("an open quantity form keeps the total it showed when it opened", async ({
   await goOn(page);
   await goOn(page);
   await primary(page).click();
-  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(shown(page, "Article créé.")).toBeVisible();
   await expect(heading(page, "Costume du formulaire ouvert")).toBeVisible();
   const modelId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
 
@@ -906,7 +906,7 @@ test("the admin catalogue filters by status and comes back to it", async ({
   await signIn(page, await accounts.newUser({ role: "ADMIN" }));
 
   await page.goto(`${cataloguePath}?q=${token}`);
-  await expect(heading(page, "Costumes")).toBeVisible();
+  await expect(heading(page, "Articles")).toBeVisible();
   // Active models only: the archived ones are not in this list.
   await expect(
     main(page).getByRole("link", { name: activeName }),
@@ -931,8 +931,8 @@ test("the admin catalogue filters by status and comes back to it", async ({
     .click();
   await expect(heading(page, `Pagination archivé 25 ${token}`)).toBeVisible();
   // The detail's back link keeps the status and the loaded pages.
-  await main(page).getByRole("link", { name: "Retour aux costumes" }).click();
-  await expect(heading(page, "Costumes")).toBeVisible();
+  await main(page).getByRole("link", { name: "Retour aux articles" }).click();
+  await expect(heading(page, "Articles")).toBeVisible();
   await expect(status()).toHaveValue("archived");
   await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
   await expect(rows()).toHaveCount(25);
@@ -956,7 +956,7 @@ test("a typed term goes when « Tout effacer » changes another filter", async (
 
   await page.goto(`${cataloguePath}?category=${startingCategoryIds.TOP}`);
   const search = main(page)
-    .getByPlaceholder("Nom du costume")
+    .getByPlaceholder("Nom de l’article")
     .filter({ visible: true });
   await expect(search).toHaveValue("");
   // Typed but never applied: the address's search stays empty, so only the
@@ -983,7 +983,7 @@ test("a coach cannot open the catalogue", async ({ page, accounts }) => {
       page.getByRole("heading", { level: 1, name: "Page introuvable" }),
     ).toBeVisible();
     await expect(
-      main(page).getByRole("heading", { level: 1, name: "Costumes" }),
+      main(page).getByRole("heading", { level: 1, name: "Articles" }),
     ).toHaveCount(0);
   }
 });

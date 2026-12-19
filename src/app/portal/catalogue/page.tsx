@@ -131,7 +131,7 @@ function EmptyState({ active }: { active: boolean }) {
     <div className="grid gap-2 rounded-2xl border border-border bg-card p-5 text-center">
       <p className="font-medium">
         {active
-          ? "Aucun costume ne correspond à ces filtres."
+          ? "Aucun article ne correspond à ces filtres."
           : "Le catalogue est vide pour l’instant."}
       </p>
       {active ? (

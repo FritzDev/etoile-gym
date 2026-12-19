@@ -190,7 +190,7 @@ export function CatalogueList({
   return (
     <>
       <p className="px-1 text-sm text-muted-foreground" aria-live="polite">
-        {items.length} costume{items.length > 1 ? "s" : ""}
+        {items.length} article{items.length > 1 ? "s" : ""}
         {nextCursor === null ? "" : " affichés"}
       </p>
 

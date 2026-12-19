@@ -40,17 +40,17 @@ const chipSelected =
 
 function applyLabel(count: number | null) {
   if (count === null) {
-    return "Voir les costumes";
+    return "Voir les articles";
   }
   if (count === 0) {
-    return "Aucun costume";
+    return "Aucun article";
   }
-  return count === 1 ? "Voir le costume" : `Voir les ${count} costumes`;
+  return count === 1 ? "Voir l’article" : `Voir les ${count} articles`;
 }
 
 // The phone's filter button and bottom sheet. The sheet works on a draft:
 // closing it without applying keeps the filters the list already shows, and its
-// button names how many costumes the draft would show.
+// button names how many articles the draft would show.
 export function CatalogueFilterSheet({
   filters,
   sizes,

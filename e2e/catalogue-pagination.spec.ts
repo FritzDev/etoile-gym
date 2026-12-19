@@ -40,7 +40,7 @@ async function openCatalogue(page: Page, token: string) {
   await expect(
     page.getByRole("heading", { level: 1, name: "Catalogue" }),
   ).toBeVisible();
-  await expect(page.getByLabel("Nom du costume")).toHaveValue(token);
+  await expect(page.getByLabel("Nom de l’article")).toHaveValue(token);
 }
 
 test("the catalogue reads pages and scrolls without a duplicate or a gap", async ({
@@ -275,7 +275,7 @@ test("a coach comes back to the same filters, pages and place", async ({
   await page.goBack();
 
   // The address, the filters, the loaded pages and the place are all back.
-  await expect(page.getByLabel("Nom du costume")).toHaveValue(token);
+  await expect(page.getByLabel("Nom de l’article")).toHaveValue(token);
   await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
   await expect(cards(page)).toHaveCount(25);
   await expect(last).toBeInViewport();
@@ -289,7 +289,7 @@ test("a coach comes back to the same filters, pages and place", async ({
     }),
   ).toBeVisible();
   await main(page).getByRole("link", { name: "Catalogue" }).click();
-  await expect(page.getByLabel("Nom du costume")).toHaveValue(token);
+  await expect(page.getByLabel("Nom de l’article")).toHaveValue(token);
   await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
   await expect(cards(page)).toHaveCount(25);
 });

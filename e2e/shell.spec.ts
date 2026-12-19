@@ -386,7 +386,7 @@ test("the admin's account menu is a drop-down that leads to Gestion", async ({
     "Réservations",
     "Période de réservation",
     "Manquants ou abîmés",
-    "Costumes",
+    "Articles",
     "Catégories",
     "Couleurs",
     "Comptes",
@@ -461,7 +461,7 @@ test("the Gestion trail belongs to the admin's chrome", async ({
   const name = `Justaucorps ${token}`;
   const model = await createModel(accounts, name);
   await page.goto(`/portal/manage/catalogue/${model.id}`);
-  await expect(trail.getByRole("link")).toHaveText(["Gestion", "Costumes"]);
+  await expect(trail.getByRole("link")).toHaveText(["Gestion", "Articles"]);
   await expect(trail.locator("[aria-current='page']")).toHaveText(name);
 
   // Every Gestion detail page registers its own name, not only the costume one.

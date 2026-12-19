@@ -61,9 +61,9 @@ const refusals: Record<RefusalStatus, string> = {
   "not-found": "Cet élément est introuvable.",
   "already-archived": "Cet élément est déjà archivé.",
   "already-active": "Cet élément n’est pas archivé.",
-  "model-not-found": "Ce costume est introuvable.",
+  "model-not-found": "Cet article est introuvable.",
   "model-archived":
-    "Ce costume est archivé. Restaurez-le pour ajouter une taille.",
+    "Cet article est archivé. Restaurez-le pour ajouter une taille.",
   "color-unavailable": "Cette couleur n’est plus proposée. Rechargez la page.",
   "category-unavailable":
     "Cette catégorie n’est plus proposée. Rechargez la page.",
@@ -99,10 +99,10 @@ export const colourCreatedMessage = "Couleur créée.";
 export const colourUpdatedMessage = "Couleur enregistrée.";
 
 export const colourDeactivatedMessage =
-  "Couleur désactivée. Elle n’est plus proposée, mais les costumes qui l’ont la gardent.";
+  "Couleur désactivée. Elle n’est plus proposée, mais les articles qui l’ont la gardent.";
 
 export const colourReactivatedMessage =
-  "Couleur réactivée. Elle est de nouveau proposée dans les costumes et le filtre.";
+  "Couleur réactivée. Elle est de nouveau proposée dans les articles et le filtre.";
 
 // The category admin screen. A category is deactivated, never deleted.
 export const categoryRefusals = {
@@ -130,10 +130,10 @@ export const categoryCreatedMessage = "Catégorie créée.";
 export const categoryUpdatedMessage = "Catégorie enregistrée.";
 
 export const categoryDeactivatedMessage =
-  "Catégorie désactivée. Elle n’est plus proposée, mais les costumes qui l’ont la gardent.";
+  "Catégorie désactivée. Elle n’est plus proposée, mais les articles qui l’ont la gardent.";
 
 export const categoryReactivatedMessage =
-  "Catégorie réactivée. Elle est de nouveau proposée dans les costumes et les filtres.";
+  "Catégorie réactivée. Elle est de nouveau proposée dans les articles et les filtres.";
 
 export const categoryMovedMessage = "Catégorie déplacée.";
 
@@ -150,7 +150,7 @@ export function labelTakenMessage({
 }) {
   return archived
     ? `La taille « ${label} » existe déjà mais elle est archivée. Restaurez-la pour la réutiliser.`
-    : "Cette taille existe déjà pour ce costume.";
+    : "Cette taille existe déjà pour cet article.";
 }
 
 // The edit form has no restore button: the archived size is restored from its
@@ -164,5 +164,5 @@ export function editLabelTakenMessage({
 }) {
   return archived
     ? `La taille « ${label} » existe déjà mais elle est archivée. Restaurez-la depuis la liste des tailles en choisissant le statut « Archivées ».`
-    : "Cette taille existe déjà pour ce costume.";
+    : "Cette taille existe déjà pour cet article.";
 }

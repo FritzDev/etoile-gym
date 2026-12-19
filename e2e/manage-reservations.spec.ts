@@ -66,7 +66,7 @@ async function openFromManage(page: Page) {
 }
 
 async function search(page: Page, text: string) {
-  await page.getByPlaceholder("Coach, équipe ou costume").fill(text);
+  await page.getByPlaceholder("Coach, équipe ou article").fill(text);
   await page.getByRole("button", { name: "Rechercher" }).click();
 }
 
@@ -328,7 +328,7 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expect(
     main(page).getByRole("heading", {
       level: 2,
-      name: "Costumes",
+      name: "Articles",
       exact: true,
     }),
   ).toBeVisible();
