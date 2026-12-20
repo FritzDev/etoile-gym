@@ -48,16 +48,19 @@ export async function createArticleModel(
     name = "Short d'exemple",
     category = "BOTTOM",
     colours = [],
+    stockByColour = false,
   }: {
     name?: string;
     category?: "BOTTOM" | "TOP" | "DRESS_JUMPSUIT";
     // The keys of the starting colours, which emptyDatabase restores.
     colours?: StartingColourKey[];
+    stockByColour?: boolean;
   } = {},
 ) {
   return client.articleModel.create({
     data: {
       name,
+      stockByColour,
       categoryId: startingCategoryIds[category],
       colours: {
         create: colours.map((key) => ({ colourId: startingColourIds[key] })),
@@ -99,8 +102,11 @@ export async function createVariant(
     sortOrder = 0,
     totalQty = 3,
     availableQty = totalQty,
+    colour,
   }: {
     articleModelId?: string;
+    // The key of a starting colour: the line counts its stock in it.
+    colour?: StartingColourKey;
     sizeType?: SizeType;
     sizeValue?: string;
     sortOrder?: number;
@@ -114,6 +120,7 @@ export async function createVariant(
       articleModelId: articleModelId ?? (await createArticleModel(client)).id,
       sizeValue: sizeValue === undefined ? defaultSizeValues[type] : sizeValue,
       sizeType: type,
+      colourId: colour === undefined ? null : startingColourIds[colour],
       sortOrder,
       totalQty,
       availableQty,

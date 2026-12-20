@@ -187,6 +187,17 @@ describe("reads of the previous release", () => {
   });
 });
 
+// What the previous release reads of a variant: the view has no colour.
+const oldVariantColumns = {
+  id: true,
+  articleModelId: true,
+  sizeValue: true,
+  sizeType: true,
+  sortOrder: true,
+  totalQty: true,
+  availableQty: true,
+} as const;
+
 describe("writes of the previous release", () => {
   test("an insert through a view lands in the table, defaults included", async () => {
     const categoryId = randomUUID();
@@ -264,7 +275,7 @@ describe("writes of the previous release", () => {
       ),
     ).toBe("23514 ArticleModel_name_check");
     expect(await refusalOf(() => oldVariant(modelId, { sizeValue: "S" }))).toBe(
-      "23505 ArticleVariant_articleModelId_sizeValue_key",
+      "23505 ArticleVariant_articleModelId_sizeValue_colourId_key",
     );
   });
 
@@ -288,29 +299,25 @@ describe("writes of the previous release", () => {
     expect({ colours, variants }).toEqual({ colours: 0, variants: 0 });
   });
 
-  test("ON CONFLICT upserts work on the primary key and on a unique index", async () => {
+  test("ON CONFLICT upserts work on the primary key, and DO NOTHING on the unique index", async () => {
     const modelId = await oldModel();
     const variantId = await oldVariant(modelId, {
       sizeValue: "S",
       totalQty: 2,
       availableQty: 2,
     });
-    const upsert = (id: string, conflict: "id" | "size", totalQty: number) =>
-      conflict === "id"
-        ? db.$executeRaw`
-            INSERT INTO "Variant" ("id", "costumeModelId", "sizeValue", "sizeType",
-              "sortOrder", "totalQty", "availableQty", "updatedAt")
-            VALUES (${id}, ${modelId}, 'S', 'LETTER'::"SizeType", 0, ${totalQty}, 1, now())
-            ON CONFLICT ("id") DO UPDATE SET "totalQty" = EXCLUDED."totalQty"`
-        : db.$executeRaw`
-            INSERT INTO "Variant" ("id", "costumeModelId", "sizeValue", "sizeType",
-              "sortOrder", "totalQty", "availableQty", "updatedAt")
-            VALUES (${id}, ${modelId}, 'S', 'LETTER'::"SizeType", 0, ${totalQty}, 1, now())
-            ON CONFLICT ("costumeModelId", "sizeValue")
-            DO UPDATE SET "totalQty" = EXCLUDED."totalQty"`;
+    // A size is unique per model and colour (docs/DECISIONS.md, 079) and the
+    // view has no colour column, so the previous release cannot name an
+    // ON CONFLICT on the size: none does. Its upsert is on the key.
+    const upsert = (id: string, totalQty: number) =>
+      db.$executeRaw`
+        INSERT INTO "Variant" ("id", "costumeModelId", "sizeValue", "sizeType",
+          "sortOrder", "totalQty", "availableQty", "updatedAt")
+        VALUES (${id}, ${modelId}, 'S', 'LETTER'::"SizeType", 0, ${totalQty}, 1, now())
+        ON CONFLICT ("id") DO UPDATE SET "totalQty" = EXCLUDED."totalQty"`;
 
-    expect(await upsert(variantId, "id", 3)).toBe(1);
-    expect(await upsert(randomUUID(), "size", 4)).toBe(1);
+    expect(await upsert(variantId, 3)).toBe(1);
+    // A new key with a taken size meets the unique index: no row, no error.
     expect(
       await db.$executeRaw`
         INSERT INTO "Variant" ("id", "costumeModelId", "sizeValue", "sizeType",
@@ -321,7 +328,7 @@ describe("writes of the previous release", () => {
 
     const rows = await db.$queryRaw<{ id: string; totalQty: number }[]>`
       SELECT "id", "totalQty" FROM "ArticleVariant"`;
-    expect(rows).toEqual([{ id: variantId, totalQty: 4 }]);
+    expect(rows).toEqual([{ id: variantId, totalQty: 3 }]);
 
     const addColour = () =>
       db.$executeRaw`
@@ -516,7 +523,11 @@ describe("statements Prisma emits, sent under the old names", () => {
       availableQty: 4,
     };
 
-    const created = await recorded((client) => client.variant.create({ data }));
+    const upsertId = randomUUID();
+    // The columns of the previous release: the view has no newer one.
+    const created = await recorded((client) =>
+      client.variant.create({ data, select: oldVariantColumns }),
+    );
     expect(created.some(({ query }) => /RETURNING/i.test(query))).toBe(true);
     await db.$executeRaw`DELETE FROM "ArticleVariant" WHERE "articleModelId" = ${model.id}`;
     const createdRows = (await send(created)) as { costumeModelId: string }[];
@@ -525,14 +536,13 @@ describe("statements Prisma emits, sent under the old names", () => {
 
     const upserted = await recorded((client) =>
       client.variant.upsert({
-        where: {
-          articleModelId_sizeValue: {
-            articleModelId: model.id,
-            sizeValue: "M",
-          },
-        },
-        create: { ...data, sizeValue: "M" },
+        // By the key: a size is unique per model and colour (docs/DECISIONS.md,
+        // 079), and the view has no colour column, so an upsert on the size
+        // names a column the previous release cannot send. No release has one.
+        where: { id: upsertId },
+        create: { ...data, id: upsertId, sizeValue: "M" },
         update: { totalQty: 9 },
+        select: oldVariantColumns,
       }),
     );
     expect(upserted.some(({ query }) => /RETURNING/i.test(query))).toBe(true);
@@ -563,13 +573,14 @@ describe("statements Prisma emits, sent under the old names", () => {
       { costumeModelId: model.id, colourId: green },
     ]);
 
-    const modelStatements = await recorded((client) =>
-      client.articleModel.create({
-        data: { name: "Tutu", categoryId: startingCategoryIds.TOP },
-      }),
-    );
+    // Written as the previous release wrote it: today's client also names the
+    // stock-by-colour flag, which the view does not have (docs/DECISIONS.md, 079).
+    const modelRows = await db.$queryRaw<{ name: string }[]>`
+      INSERT INTO "CostumeModel" ("id", "name", "category", "categoryId", "updatedAt")
+      VALUES (${randomUUID()}, 'Tutu', 'TOP'::"Category",
+        ${startingCategoryIds.TOP}, now())
+      RETURNING "id", "name", "categoryId"`;
     await db.$executeRaw`DELETE FROM "ArticleModel" WHERE "name" = 'Tutu'`;
-    const modelRows = (await send(modelStatements)) as { name: string }[];
     expect(modelRows).toHaveLength(1);
     expect(modelRows[0].name).toBe("Tutu");
   });

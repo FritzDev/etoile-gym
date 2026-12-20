@@ -67,6 +67,13 @@ const refusals: Record<RefusalStatus, string> = {
   "color-unavailable": "Cette couleur n’est plus proposée. Rechargez la page.",
   "category-unavailable":
     "Cette catégorie n’est plus proposée. Rechargez la page.",
+  "colour-required":
+    "Cette taille doit avoir une couleur : l’article compte son stock par couleur.",
+  "colour-not-allowed":
+    "Cet article ne compte pas son stock par couleur : la taille n’a pas de couleur.",
+  "colour-not-of-article": "Cette couleur n’est pas une couleur de l’article.",
+  "colour-in-use":
+    "Une taille compte son stock dans cette couleur : retirez d’abord la taille.",
   "signed-out": "Votre session a pris fin. Reconnectez-vous.",
   forbidden: "Vous n’avez plus accès à cette page.",
 };

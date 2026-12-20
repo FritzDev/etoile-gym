@@ -21,6 +21,7 @@ import {
   setBasketTeamId,
   writeBasket,
 } from "@/lib/basket/basket";
+import { largestVariantLabelLength } from "@/lib/catalogue/sizes";
 
 const first = "01970000-0000-7000-8000-000000000001";
 const second = "01970000-0000-7000-8000-000000000002";
@@ -78,12 +79,17 @@ describe("the basket in memory", () => {
     expect(parseBasket(basket())).toEqual(basket());
   });
 
-  test("bounds the stored label at the longest a size can derive", () => {
-    const longest = { ...line(first), label: "a".repeat(50) };
+  test("bounds the stored label at the longest a size and colour can derive", () => {
+    const longest = {
+      ...line(first),
+      label: "a".repeat(largestVariantLabelLength),
+    };
     expect(basketLineSchema.safeParse(longest).success).toBe(true);
     expect(
-      basketLineSchema.safeParse({ ...line(first), label: "a".repeat(51) })
-        .success,
+      basketLineSchema.safeParse({
+        ...line(first),
+        label: "a".repeat(largestVariantLabelLength + 1),
+      }).success,
     ).toBe(false);
   });
 

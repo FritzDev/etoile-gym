@@ -13,7 +13,8 @@ The first portal app is **gala article inventory and reservation**.
 - **In scope now**: sign-in and coach management, article catalogue, reservations, booking window,
   loan tracking, backups.
 - **Out of scope now**: the public showroom, other portal apps, email sending, payments, offline
-  mode, live push updates of stock.
+  mode, live push updates of stock. Stock per colour is in scope, for the articles that opt in
+  (`docs/DECISIONS.md` → 079).
 
 ## Gala article app
 
@@ -68,6 +69,16 @@ colours of those models. A selected colour lists the models that have it and cou
 variants; with a size too, the model must have the colour and that size in stock, and the count
 follows the variants of that size. The migration starts the list with the 17 colours the
 fixed list held; the seed only links its models to them.
+
+An article can also opt in to **stock per colour** (`ArticleModel.stockByColour`, false by default;
+`docs/DECISIONS.md` → 079, which partly supersedes 045). A size line (`Variant`) then carries one
+of the article's colours (`colourId`), so stock is counted per size and colour: a scrunchie in red
+and in blue are two lines with their own counts. A size is unique per model **and colour**; two
+colourless lines of one size are still refused. The basket, the confirmation, the cancellation and
+the return already work per variant, so their stock rules do not change. A variant's label adds its
+colour on every screen: « 10 ans · Rouge », and only « Rouge » for « Sans taille ». The code, not the
+database, enforces that a line has a colour when and only when its article counts by colour, and that
+it is one of the article's; an archived line may have none.
 
 ### Lists and pagination
 
@@ -141,11 +152,11 @@ Names are indicative; the authentication tables follow Better Auth.
 | --- | --- |
 | `User` | name, email (unique), role (`ADMIN`, `COACH`), deactivation date, teams (coaches and admins) |
 | `Team` | name (unique ignoring case and accents), deactivation date; many-to-many with accounts |
-| `Colour` | French name (unique ignoring case and accents, at most 50 characters), `#rrggbb` swatch, sort order, deactivation date; never deleted while an article model has it |
+| `Colour` | French name (unique ignoring case and accents, at most 50 characters), `#rrggbb` swatch, sort order, deactivation date; never deleted while an article model or a size line has it |
 | `ArticleCategory` | French name (unique ignoring case and accents, at most 50 characters), symbol (one emoji), sort order, deactivation date; never deleted while an article model has it (`docs/DECISIONS.md` → 067) |
 | `ActivationToken` | user, token hash, expiry, date used |
-| `ArticleModel` | name, category (required foreign key to `ArticleCategory`), photo key, archive date, colours (rows of `Colour`); the legacy `category` enum column stays until a later release drops it |
-| `Variant` | model, `sizeValue` (fixed list of its type, required, unique per model), `sizeType`, `sortOrder`, `totalQty`, `availableQty`, archive date |
+| `ArticleModel` | name, category (required foreign key to `ArticleCategory`), photo key, stock-by-colour flag (false by default), archive date, colours (rows of `Colour`); the legacy `category` enum column stays until a later release drops it |
+| `Variant` | model, `sizeValue` (fixed list of its type, required), `sizeType`, optional colour (foreign key to `Colour`, deletes restricted; set when the model counts by colour), `sortOrder`, `totalQty`, `availableQty`, archive date; a size is unique per model and colour, colourless lines included (`NULLS NOT DISTINCT`) |
 | `ArticleModelColour` | model, colour (foreign key, deletes restricted); at most once per model |
 | `BookingWindow` | single row: `opensAt`, `closesAt`, `closedAt` (closed by an admin) |
 | `Reservation` | coach, team (foreign key), team name at booking time (snapshot), status, submission id (unique per coach), confirmation result, status dates, admins who checked out and recorded the return |

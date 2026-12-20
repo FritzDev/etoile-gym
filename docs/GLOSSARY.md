@@ -18,10 +18,12 @@ release running until a later release drops it: new code never uses them.
 | legacy category | `ArticleModel.legacyCategory`, `Category` | — (never shown) | The enum column of the release before the categories table. A database trigger keeps the previous release's writes flowing into the key; a later release drops both |
 | variant | `Variant` (table `ArticleVariant`) | Taille | What stock is counted on: a size value. A model has 1..n variants |
 | a variant's article model | `Variant.articleModel`, `articleModelId` | Article | Not `model`, which Prisma uses for something else |
-| variant label | — (derived by `variantLabel()`) | Taille | The French label shown for a variant, for example « 7 ans » or « TU enfant ». Never stored |
-| colour | `Colour`, `ArticleModelColour.colourId` | Couleur | A colour of an article model, from the list admins keep. French name, swatch, order, deactivated rather than deleted. Zero, one or several |
+| variant label | — (derived by `variantLabel()`) | Taille | The French label shown for a variant, for example « 7 ans » or « TU enfant », with its colour when it has one: « 10 ans · Rouge », and only « Rouge » for « Sans taille ». Never stored |
+| stock by colour | `ArticleModel.stockByColour` | Stock par couleur | An article that counts its stock per size and colour (a scrunchie booked in red or in blue). False by default (`docs/DECISIONS.md` → 079) |
+| variant colour | `Variant.colourId` | Couleur de la taille | The colour a size line counts stock in. Set when and only when its article has stock by colour; one of the article's colours; an archived line may have none |
+| colour | `Colour`, `ArticleModelColour.colourId` | Couleur | A colour of an article model, from the list admins keep. French name, swatch, order, deactivated rather than deleted. Zero, one or several. Never deleted while a model or a size line has it |
 | size type | `Variant.sizeType`, `SizeType` | Type de taille | `AGE` (Âge), `LETTER` (Lettre), `NUMBER` (Numéro), `ONE_SIZE` (Taille unique, TU), `CUSTOM` (Sur mesure), `NONE` (Sans taille) |
-| size value | `Variant.sizeValue` | Taille | The chosen value of the fixed list of its type, in English (`7`, `XL`, `34`, `ADULT`, `CHILD`, `CUSTOM`, `NONE`), or an age range (`10-12`). Required. Unique per model |
+| size value | `Variant.sizeValue` | Taille | The chosen value of the fixed list of its type, in English (`7`, `XL`, `34`, `ADULT`, `CHILD`, `CUSTOM`, `NONE`), or an age range (`10-12`). Required. Unique per model and colour |
 | one size adult/child | `Variant.sizeValue` (`ADULT`, `CHILD`) | TU adulte, TU enfant | The only two one-size values; no other one-size spelling |
 | sort order | `Variant.sortOrder` | Ordre | Order of the variants of a model |
 | photo | `ArticleModel.photoKey` | Photo | The key says where the stored photo is |
@@ -53,6 +55,11 @@ data and can be renamed; the screens always show it next to the swatch. A deacti
 on the models that have it and is never offered for a new one. The migration starts the list with
 the 17 colours of the fixed list 033 held, in the same order: Noir, Blanc, Gris, Argenté, Doré,
 Beige, Marron, Rouge, Rose, Orange, Jaune, Vert, Kaki, Bleu, Bleu marine, Violet, Multicolore.
+
+An article that opts in to **stock par couleur** (`ArticleModel.stockByColour`, 079) counts a size
+per colour: each size line carries one colour (`Variant.colourId`), one of the article's, and its
+label adds the colour (« 10 ans · Rouge »). A colour that a model or a size line has is never
+deleted.
 
 ### Categories
 

@@ -283,7 +283,7 @@ describe("a variant size comes from the fixed list of its type", () => {
 });
 
 describe("one variant size per model", () => {
-  const taken = "23505 ArticleVariant_articleModelId_sizeValue_key";
+  const taken = "23505 ArticleVariant_articleModelId_sizeValue_colourId_key";
 
   test("the same value twice is refused", async () => {
     const model = await createArticleModel(db);
@@ -990,7 +990,11 @@ describe("what the database holds", () => {
         // coach catalogue reads only active variants in stock, for the list,
         // its size filter and its size options (docs/DECISIONS.md, 069).
         'ArticleVariant ("articleModelId", "sizeValue") INCLUDE ("sizeType", "availableQty") WHERE (("archivedAt" IS NULL) AND ("availableQty" > 0))',
-        'ArticleVariant unique ("articleModelId", "sizeValue")',
+        // A size is unique per model and colour, colourless lines included:
+        // written by hand with NULLS NOT DISTINCT (stock by colour migration).
+        'ArticleVariant unique ("articleModelId", "sizeValue", "colourId") NULLS NOT DISTINCT',
+        // The foreign key to the colour (stock by colour migration).
+        'ArticleVariant ("colourId")',
         "ArticleVariant unique (id)",
         'ArticleModelColour ("colourId")',
         'ArticleModelColour unique ("articleModelId", "colourId")',
