@@ -4,6 +4,7 @@ import type {
   CreateVariantResult,
   ModelArchiveResult,
   Refusal,
+  StockByColourResult,
   UpdateModelResult,
   UpdateVariantResult,
   VariantArchiveResult,
@@ -51,7 +52,11 @@ export type RefusalStatus =
       ResultStatus<UpdateVariantResult>,
       "updated" | "invalid-fields" | "size-taken" | "not-enough-available"
     >
-  | Exclude<ResultStatus<VariantArchiveResult>, "archived" | "restored">;
+  | Exclude<ResultStatus<VariantArchiveResult>, "archived" | "restored">
+  | Exclude<
+      ResultStatus<StockByColourResult>,
+      "converted" | "stock-out" | "not-enough-available"
+    >;
 // The refusals of the catalogue actions. The two access ones are normally
 // handled by leaveWithoutAccess, which leaves the page: they are worded here
 // so the Record stays complete anyway.
@@ -74,6 +79,10 @@ const refusals: Record<RefusalStatus, string> = {
   "colour-not-of-article": "Cette couleur n’est pas une couleur de l’article.",
   "colour-in-use":
     "Une taille compte son stock dans cette couleur : retirez d’abord la taille.",
+  "already-set": "Le mode de stock de cet article a changé. Rechargez la page.",
+  "no-colour":
+    "Choisissez d’abord au moins une couleur pour l’article, puis enregistrez-le.",
+  "sizes-changed": "Les tailles de l’article ont changé. Rechargez la page.",
   "signed-out": "Votre session a pris fin. Reconnectez-vous.",
   forbidden: "Vous n’avez plus accès à cette page.",
 };
@@ -147,6 +156,18 @@ export const categoryMovedMessage = "Catégorie déplacée.";
 export function notEnoughAvailableMessage(outQty: number) {
   return `Impossible : ${pieceCount(outQty)} en réservation. Le stock total ne peut pas descendre sous ${outQty}.`;
 }
+
+// Counting by colour, or no longer, needs nothing reserved or checked out
+// (docs/DECISIONS.md, 080).
+export function stockOutMessage(outQty: number) {
+  return `Impossible de changer le mode de stock : ${pieceCount(outQty)} en réservation ou en prêt. Attendez leur retour.`;
+}
+
+export const stockByColourOnMessage =
+  "Le stock est maintenant compté par couleur.";
+
+export const stockByColourOffMessage =
+  "Le stock n’est plus compté par couleur.";
 
 export function labelTakenMessage({
   archived,

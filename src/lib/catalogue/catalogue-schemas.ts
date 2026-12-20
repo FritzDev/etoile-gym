@@ -136,8 +136,19 @@ function variantNeeded(
   }
 }
 
+// The colour of a new variant: the form sends an empty value when the article
+// does not count by colour. Whether it is required depends on the article, so
+// the server decides (docs/DECISIONS.md, 079).
+const variantColourSchema = z.preprocess(
+  (value) => (value === "" || value === undefined ? null : value),
+  colorSchema.nullable(),
+);
+
 export const newVariantSchema = variantDetailsSchema
-  .extend({ articleModelId: articleModelIdSchema })
+  .extend({
+    articleModelId: articleModelIdSchema,
+    colourId: variantColourSchema,
+  })
   .superRefine(variantNeeded);
 
 export const variantUpdateSchema = variantDetailsSchema
@@ -149,12 +160,64 @@ export const variantUpdateSchema = variantDetailsSchema
   })
   .superRefine(variantNeeded);
 
+// The most lines a conversion can carry: every size of every list in every
+// colour of an article.
+const largestLineCount = 40 * largestColourCount;
+
+const stockLineSchema = z.object({
+  sizeType: sizeTypeSchema,
+  sizeValue: variantSizeValueSchema,
+  // A colour when the article starts counting by colour, null when it stops.
+  colourId: colorSchema.nullable(),
+  totalQty: quantitySchema,
+});
+
+// Counting an article's stock by colour, or no longer (docs/DECISIONS.md, 080).
+// One line is the quantity of one size and, when counting by colour, one colour.
+export const stockByColourSchema = z
+  .object({
+    articleModelId: articleModelIdSchema,
+    enabled: z.boolean(),
+    lines: z.array(stockLineSchema).max(largestLineCount),
+  })
+  .superRefine(({ enabled, lines }, context) => {
+    const seen = new Set<string>();
+    lines.forEach((line, index) => {
+      if (!isSizeValue(line.sizeType, line.sizeValue)) {
+        context.addIssue({
+          code: "custom",
+          path: ["lines", index, "sizeValue"],
+          message: "Choisissez une taille de la liste de ce type.",
+        });
+      }
+      if (enabled !== (line.colourId !== null)) {
+        context.addIssue({
+          code: "custom",
+          path: ["lines", index, "colourId"],
+          message: enabled
+            ? "Choisissez une couleur."
+            : "Une taille sans couleur n’a pas de couleur.",
+        });
+      }
+      const key = `${line.sizeType}|${line.sizeValue}|${line.colourId}`;
+      if (seen.has(key)) {
+        context.addIssue({
+          code: "custom",
+          path: ["lines", index],
+          message: "Une taille ne peut être comptée qu’une fois par couleur.",
+        });
+      }
+      seen.add(key);
+    });
+  });
+
 export type CatalogueErrors = {
   name?: string;
   sizeValue?: string;
   category?: string;
   sizeType?: string;
   colors?: string;
+  colourId?: string;
   sortOrder?: string;
   totalQty?: string;
   previousTotal?: string;
@@ -166,6 +229,7 @@ const errorFields = [
   "category",
   "sizeType",
   "colors",
+  "colourId",
   "sortOrder",
   "totalQty",
   "previousTotal",

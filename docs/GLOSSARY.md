@@ -19,7 +19,7 @@ release running until a later release drops it: new code never uses them.
 | variant | `Variant` (table `ArticleVariant`) | Taille | What stock is counted on: a size value. A model has 1..n variants |
 | a variant's article model | `Variant.articleModel`, `articleModelId` | Article | Not `model`, which Prisma uses for something else |
 | variant label | — (derived by `variantLabel()`) | Taille | The French label shown for a variant, for example « 7 ans » or « TU enfant », with its colour when it has one: « 10 ans · Rouge », and only « Rouge » for « Sans taille ». Never stored |
-| stock by colour | `ArticleModel.stockByColour` | Stock par couleur | An article that counts its stock per size and colour (a scrunchie booked in red or in blue). False by default (`docs/DECISIONS.md` → 079) |
+| stock by colour | `ArticleModel.stockByColour` | Stock par couleur | An article that counts its stock per size and colour (a scrunchie booked in red or in blue). False by default. An admin changes it from the article, only while nothing is reserved or checked out (`docs/DECISIONS.md` → 079 and 080) |
 | variant colour | `Variant.colourId` | Couleur de la taille | The colour a variant counts stock in. Set when and only when its article has stock by colour; one of the article's colours; an archived variant may have none |
 | colour | `Colour`, `ArticleModelColour.colourId` | Couleur | A colour of an article model, from the list admins keep. French name, swatch, order, deactivated rather than deleted. Zero, one or several. Never deleted while a model or a variant has it |
 | size type | `Variant.sizeType`, `SizeType` | Type de taille | `AGE` (Âge), `LETTER` (Lettre), `NUMBER` (Numéro), `ONE_SIZE` (Taille unique, TU), `CUSTOM` (Sur mesure), `NONE` (Sans taille) |

@@ -5,6 +5,7 @@ import {
   articleModelUpdateSchema,
   catalogueFieldErrors,
   newVariantSchema,
+  stockByColourSchema,
   variantUpdateSchema,
 } from "@/lib/catalogue/catalogue-schemas";
 import { startingCategoryIds } from "@/lib/catalogue/categories";
@@ -183,17 +184,18 @@ describe("variant schemas", () => {
       sizeType: "AGE",
       sortOrder: 2,
       totalQty: 12,
+      colourId: null,
     });
   });
 
-  test("a variant carries no colour", () => {
+  test("an article's colour list is not a variant's colour", () => {
     expect(
       newVariantSchema.parse({
         ...variant,
         articleModelId: modelId,
         colors: [startingColourIds.RED],
       }),
-    ).toEqual({ ...variant, articleModelId: modelId });
+    ).toEqual({ ...variant, articleModelId: modelId, colourId: null });
   });
 
   test("refuses the removed colour type", () => {
@@ -364,5 +366,108 @@ describe("catalogueFieldErrors", () => {
     expect(catalogueFieldErrors(result.error)).toEqual({
       sizeValue: "Choisissez une taille de la liste de ce type.",
     });
+  });
+});
+
+describe("the colour of a new variant", () => {
+  const base = { ...variant, articleModelId: modelId };
+
+  test("is none when the form sends nothing or an empty value", () => {
+    expect(newVariantSchema.parse(base).colourId).toBeNull();
+    expect(
+      newVariantSchema.parse({ ...base, colourId: "" }).colourId,
+    ).toBeNull();
+  });
+
+  test("is the id of a colour row, never a name", () => {
+    expect(
+      newVariantSchema.parse({ ...base, colourId: startingColourIds.RED })
+        .colourId,
+    ).toBe(startingColourIds.RED);
+    expect(
+      catalogueFieldErrors(
+        newVariantSchema.safeParse({ ...base, colourId: "Rouge" }).error ?? {
+          issues: [],
+        },
+      ),
+    ).toEqual({ colourId: "Choisissez une couleur de la liste." });
+  });
+});
+
+describe("stockByColourSchema", () => {
+  const line = {
+    sizeType: "LETTER",
+    sizeValue: "S",
+    colourId: startingColourIds.RED,
+    totalQty: "3",
+  };
+  const messages = (input: unknown) =>
+    stockByColourSchema
+      .safeParse(input)
+      .error?.issues.map(({ message }) => message);
+
+  test("reads the quantities typed in the form", () => {
+    expect(
+      stockByColourSchema
+        .parse({
+          articleModelId: modelId,
+          enabled: true,
+          lines: [
+            line,
+            { ...line, colourId: startingColourIds.BLUE, totalQty: " 0 " },
+          ],
+        })
+        .lines.map(({ totalQty }) => totalQty),
+    ).toEqual([3, 0]);
+  });
+
+  test("asks a colour on each line when it turns on, and none when it turns off", () => {
+    expect(
+      messages({
+        articleModelId: modelId,
+        enabled: true,
+        lines: [{ ...line, colourId: null }],
+      }),
+    ).toEqual(["Choisissez une couleur."]);
+    expect(
+      messages({ articleModelId: modelId, enabled: false, lines: [line] }),
+    ).toEqual(["Une taille sans couleur n’a pas de couleur."]);
+  });
+
+  test("refuses a size outside its list, a repeated line and a bad quantity", () => {
+    expect(
+      messages({
+        articleModelId: modelId,
+        enabled: true,
+        lines: [{ ...line, sizeValue: "Z" }],
+      }),
+    ).toEqual(["Choisissez une taille de la liste de ce type."]);
+    expect(
+      messages({ articleModelId: modelId, enabled: true, lines: [line, line] }),
+    ).toEqual(["Une taille ne peut être comptée qu’une fois par couleur."]);
+    expect(
+      messages({
+        articleModelId: modelId,
+        enabled: true,
+        lines: [{ ...line, totalQty: "-1" }],
+      }),
+    ).toEqual(["La quantité ne peut pas être négative."]);
+    expect(
+      messages({
+        articleModelId: modelId,
+        enabled: true,
+        lines: [{ ...line, totalQty: "" }],
+      }),
+    ).toEqual(["Saisissez une quantité."]);
+  });
+
+  test("accepts no line at all: an article without a size", () => {
+    expect(
+      stockByColourSchema.safeParse({
+        articleModelId: modelId,
+        enabled: true,
+        lines: [],
+      }).success,
+    ).toBe(true);
   });
 });

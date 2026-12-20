@@ -56,6 +56,7 @@ export async function runLoad({
       id: true,
       photoKey: true,
       archivedAt: true,
+      stockByColour: true,
       variants: { select: { sizeValue: true } },
     },
   });
@@ -148,7 +149,14 @@ export async function runLoad({
     if (existing) {
       const present = new Set(existing.variants.map((v) => v.sizeValue));
       for (const { sizeType, sizeValue } of variants) {
-        if (!present.has(sizeValue)) {
+        if (existing.stockByColour) {
+          // An article that counts by colour never gets a colourless size, from
+          // the import or anywhere else (docs/DECISIONS.md, 079): every size is
+          // reported, the count per colour is done in the app.
+          print(
+            `not added, counts stock by colour, check in the app: ${sizeValueLabel(sizeType, sizeValue)} of ${model.name} (${model.source})`,
+          );
+        } else if (!present.has(sizeValue)) {
           print(
             `not added, check in the app: ${sizeValueLabel(sizeType, sizeValue)} of ${model.name} (${model.source})`,
           );

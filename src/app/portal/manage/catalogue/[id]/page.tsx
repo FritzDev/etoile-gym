@@ -17,6 +17,7 @@ import { sortCategories } from "@/lib/catalogue/categories";
 import { listActiveCategories } from "@/lib/catalogue/category-list";
 import { sortColours } from "@/lib/catalogue/colors";
 import { listActiveColours } from "@/lib/catalogue/colour-list";
+import { readStockSizes } from "@/lib/catalogue/stock-by-colour";
 import { db } from "@/lib/core/db";
 import { safeListHref } from "@/lib/core/list-url";
 import { AddVariantForm } from "./add-variant-form";
@@ -24,6 +25,7 @@ import { ArticleDetail } from "./article-detail";
 import { EditModelForm } from "./edit-model-form";
 import { ModelArchiveButton } from "./model-archive-button";
 import { ModelPhotoForm } from "./photo-form";
+import { StockByColourPanel } from "./stock-by-colour-panel";
 import { VariantCard } from "./variant-card";
 
 // Without the name: titles stay in the history of a shared phone.
@@ -60,15 +62,24 @@ async function Model({
   // The forms offer active colours and categories only; a deactivated one
   // already on the model stays offered so it can be kept or removed, never
   // newly added (docs/DECISIONS.md, 036 and 067).
-  const [activeColours, activeCategories, nextSortOrder, activeVariantCount] =
-    await Promise.all([
-      listActiveColours(db),
-      listActiveCategories(db),
-      nextVariantSortOrder(db, model.id),
-      db.variant.count({
-        where: { articleModelId: model.id, archivedAt: null },
-      }),
-    ]);
+  const [
+    activeColours,
+    activeCategories,
+    nextSortOrder,
+    activeVariantCount,
+    stockSizes,
+  ] = await Promise.all([
+    listActiveColours(db),
+    listActiveCategories(db),
+    nextVariantSortOrder(db, model.id),
+    db.variant.count({
+      where: { articleModelId: model.id, archivedAt: null },
+    }),
+    readStockSizes(db, model.id),
+  ]);
+  // The colours a variant of this article can newly take: the article's own
+  // active ones. A deactivated colour stays on the variants that have it.
+  const variantColours = model.colours.filter(({ active }) => active);
   const modelColours = sortColours([
     ...activeColours,
     ...model.colours.filter(({ active }) => !active),
@@ -128,6 +139,13 @@ async function Model({
         }
         tailles={
           <Section title="Tailles et stock">
+            <StockByColourPanel
+              articleModelId={model.id}
+              stockByColour={model.stockByColour}
+              archived={model.archived}
+              colours={variantColours}
+              sizes={stockSizes}
+            />
             <ListFilterForm
               key={variantState}
               action={`/portal/manage/catalogue/${model.id}`}
@@ -169,6 +187,7 @@ async function Model({
               <AddVariantForm
                 articleModelId={model.id}
                 nextSortOrder={nextSortOrder}
+                colours={model.stockByColour ? variantColours : undefined}
               />
             )}
           </Section>

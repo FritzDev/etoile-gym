@@ -140,6 +140,19 @@ const requests: Record<
       previousTotal: 3,
     }),
   archiveVariant: ({ variantId }) => actions.archiveVariant({ variantId }),
+  changeStockByColour: ({ modelId }) =>
+    actions.changeStockByColour({
+      articleModelId: modelId,
+      enabled: true,
+      lines: [
+        {
+          sizeType: "AGE",
+          sizeValue: "7",
+          colourId: startingColourIds.RED,
+          totalQty: 3,
+        },
+      ],
+    }),
   restoreVariant: ({ archivedVariantId }) =>
     actions.restoreVariant({ variantId: archivedVariantId }),
 };
@@ -281,6 +294,59 @@ describe("admin actions", () => {
         totalQty: 1,
       }),
     ).toEqual({ status: "invalid" });
+  });
+
+  test("an admin counts an article's stock by colour, and no longer", async () => {
+    await signedIn("ADMIN");
+    const model = await createArticleModel(db, { colours: ["RED", "BLUE"] });
+    await createVariant(db, {
+      articleModelId: model.id,
+      sizeValue: "7",
+      totalQty: 4,
+    });
+    const line = (colourId: string | null, totalQty: number | string) => ({
+      sizeType: "AGE",
+      sizeValue: "7",
+      colourId,
+      totalQty,
+    });
+
+    expect(
+      await actions.changeStockByColour({
+        articleModelId: model.id,
+        enabled: true,
+        lines: [
+          line(startingColourIds.RED, "3"),
+          line(startingColourIds.BLUE, 1),
+        ],
+      }),
+    ).toEqual({ status: "converted", stockByColour: true });
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(
+      await db.variant.count({
+        where: { articleModelId: model.id, archivedAt: null },
+      }),
+    ).toBe(2);
+
+    // A colourless line cannot start a count by colour, and a colour cannot
+    // stay in a count without one: the shared schema refuses both.
+    expect(
+      await actions.changeStockByColour({
+        articleModelId: model.id,
+        enabled: false,
+        lines: [line(startingColourIds.RED, 4)],
+      }),
+    ).toEqual({ status: "invalid" });
+    expect(
+      await actions.changeStockByColour({
+        articleModelId: model.id,
+        enabled: false,
+        lines: [line(null, 4)],
+      }),
+    ).toEqual({ status: "converted", stockByColour: false });
+    expect(
+      await db.articleModel.findUniqueOrThrow({ where: { id: model.id } }),
+    ).toMatchObject({ stockByColour: false });
   });
 
   test("a new size on an archived article is refused", async () => {
