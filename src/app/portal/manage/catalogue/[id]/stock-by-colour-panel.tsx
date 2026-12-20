@@ -26,6 +26,17 @@ import { runAction } from "../run-action";
 const lineKey = (size: StockSize, colourId: string | null) =>
   `${size.sizeType}|${size.sizeValue}|${colourId ?? ""}`;
 
+// The refusals after which the action refreshed the screen.
+const refreshingRefusals: ReadonlySet<string> = new Set([
+  "already-set",
+  "sizes-changed",
+  "no-colour",
+  "model-archived",
+  "not-found",
+  "colour-not-of-article",
+  "color-unavailable",
+]);
+
 // The « Stock par couleur » switch of an article (docs/DECISIONS.md, 080).
 // Changing it asks the quantity of every size, per colour when it turns on, and
 // is refused while anything is reserved or checked out. The switch shows what
@@ -96,6 +107,17 @@ export function StockByColourPanel({
     toast.add({ title: message, type: "error" });
   }
 
+  // The action refreshed the screen: the article is not what the form was drawn
+  // from (the switch, the sizes or the stock changed), so the form is closed
+  // rather than kept with quantities that no longer fit.
+  function refuse(message: string) {
+    setPending(false);
+    setConverting(false);
+    setQuantities({});
+    setError(undefined);
+    toast.add({ title: message, type: "error" });
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsed = stockByColourSchema.safeParse({
@@ -130,9 +152,11 @@ export function StockByColourPanel({
             type: "success",
           });
         } else if (result.status === "stock-out") {
-          fail(stockOutMessage(result.outQty));
+          refuse(stockOutMessage(result.outQty));
         } else if (result.status === "not-enough-available") {
-          fail(notEnoughAvailableMessage(result.outQty));
+          refuse(notEnoughAvailableMessage(result.outQty));
+        } else if (refreshingRefusals.has(result.status)) {
+          refuse(refusalMessage(result.status));
         } else {
           fail(refusalMessage(result.status));
         }

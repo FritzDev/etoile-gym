@@ -5,7 +5,7 @@
 import { z } from "zod";
 import type { SizeType } from "@/generated/prisma/enums";
 import { largestColourCount } from "@/lib/catalogue/colors";
-import { isSizeValue } from "@/lib/catalogue/sizes";
+import { isSizeValue, sizeValues } from "@/lib/catalogue/sizes";
 import { normalizeNameText } from "@/lib/core/name-text";
 
 // A form sends the stable id of a category row, never its name
@@ -162,7 +162,8 @@ export const variantUpdateSchema = variantDetailsSchema
 
 // The most lines a conversion can carry: every size of every list in every
 // colour of an article.
-const largestLineCount = 40 * largestColourCount;
+const largestLineCount =
+  Object.values(sizeValues).flat().length * largestColourCount;
 
 const stockLineSchema = z.object({
   sizeType: sizeTypeSchema,
@@ -196,7 +197,7 @@ export const stockByColourSchema = z
           path: ["lines", index, "colourId"],
           message: enabled
             ? "Choisissez une couleur."
-            : "Une taille sans couleur n’a pas de couleur.",
+            : "Une taille comptée sans couleur ne peut pas avoir de couleur.",
         });
       }
       const key = `${line.sizeType}|${line.sizeValue}|${line.colourId}`;

@@ -170,6 +170,28 @@ test("an admin counts an article by colour and then no longer", async ({
   await expect(card(page, "7 ans · Rouge")).toHaveCount(0);
 });
 
+test("a form left open is closed when another admin switched first", async ({
+  page,
+  accounts,
+}) => {
+  const { model } = await scrunchie(accounts, "Chouchou doublé");
+  await openArticle(page, accounts, model.id);
+
+  await stockSwitch(page).click();
+  await field(page, "7 ans, Rouge : quantité").fill("3");
+  // Another admin turns the switch on while this form is open.
+  await accounts.client.articleModel.update({
+    where: { id: model.id },
+    data: { stockByColour: true },
+  });
+  await button(page, "Compter par couleur").click();
+
+  // The form closes, so submitting again cannot undo the other admin's change.
+  await expect(button(page, "Compter par couleur")).toHaveCount(0);
+  await expect(button(page, "Ne plus compter par couleur")).toHaveCount(0);
+  await expect(stockSwitch(page)).toHaveAttribute("aria-checked", "true");
+});
+
 test("the switch is refused while something is reserved, in French", async ({
   page,
   accounts,

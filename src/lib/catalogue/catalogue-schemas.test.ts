@@ -431,7 +431,9 @@ describe("stockByColourSchema", () => {
     ).toEqual(["Choisissez une couleur."]);
     expect(
       messages({ articleModelId: modelId, enabled: false, lines: [line] }),
-    ).toEqual(["Une taille sans couleur n’a pas de couleur."]);
+    ).toEqual([
+      "Une taille comptée sans couleur ne peut pas avoir de couleur.",
+    ]);
   });
 
   test("refuses a size outside its list, a repeated line and a bad quantity", () => {

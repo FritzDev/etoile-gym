@@ -181,8 +181,12 @@ export async function setStockByColour(
           WHERE "id" IN (${Prisma.join(active.map(({ id }) => id))})
             AND "archivedAt" IS NULL
             AND "availableQty" = "totalQty"`;
+        // The article row is locked, so no booking can have changed a quantity
+        // since the read above: a variant archived meanwhile is the only way
+        // for the count to differ (archiving one variant does not take the
+        // lock).
         if (archived !== active.length) {
-          throw new ConversionRefused({ status: "failed" });
+          throw new ConversionRefused({ status: "sizes-changed" });
         }
       }
 
