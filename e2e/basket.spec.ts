@@ -1381,7 +1381,16 @@ test("an article counted by colour is booked in one colour, and the label names 
   }
 
   await signIn(page, coach);
-  await addFromModel(page, model.id, modelName, "10 ans · Rouge", 2);
+  // The colour is chosen first, then the size, which names only the size.
+  await page.goto(`/portal/catalogue/${model.id}`);
+  await expect(heading(page, modelName)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Couleur Rouge", exact: true })
+    .click();
+  await addArticleToBasket(page, "10 ans", 2);
+  await expect(
+    toast(page, "Ajouté au panier : 10 ans · Rouge × 2.").last(),
+  ).toBeVisible();
   await openBasket(page);
   await expect(basketLines(page)).toHaveCount(1);
   await expect(basketLines(page).first()).toContainText("10 ans · Rouge");

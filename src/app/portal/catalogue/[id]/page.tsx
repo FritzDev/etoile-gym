@@ -104,6 +104,8 @@ async function Model({
             userId={user.id}
             articleModelName={model.name}
             variants={model.variants}
+            stockByColour={model.stockByColour}
+            colours={model.colours}
           />
         </div>
       </div>

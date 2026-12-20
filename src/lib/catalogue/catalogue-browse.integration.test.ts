@@ -689,3 +689,152 @@ describe("the detail of a model", () => {
     expect(await readCatalogueModel(db, randomUUID())).toBeNull();
   });
 });
+
+// An article that counts its stock per colour (docs/DECISIONS.md, 079 and 081):
+// the colour filter needs stock in that colour, not just in the article.
+describe("an article that counts its stock per colour", () => {
+  // Rouge: size 7 sold out, size 9 in stock. Bleu: sold out. Vert: size 7 in
+  // stock. A plain article in Rouge and Bleu with one in-stock size shows the
+  // rule of 045 is unchanged for it.
+  async function scrunchies() {
+    const found = await createArticleModel(db, {
+      name: "Chouchous",
+      colours: ["RED", "BLUE", "GREEN"],
+      stockByColour: true,
+    });
+    for (const [colour, sizeValue, availableQty] of [
+      ["RED", "7", 0],
+      ["RED", "9", 2],
+      ["BLUE", "7", 0],
+      ["GREEN", "7", 4],
+    ] as const) {
+      await createVariant(db, {
+        articleModelId: found.id,
+        colour,
+        sizeValue,
+        totalQty: 5,
+        availableQty,
+      });
+    }
+    return found;
+  }
+
+  async function plain() {
+    const found = await createArticleModel(db, {
+      name: "Tutus",
+      colours: ["RED", "BLUE"],
+    });
+    await createVariant(db, {
+      articleModelId: found.id,
+      sizeValue: "7",
+      totalQty: 5,
+      availableQty: 3,
+    });
+    return found;
+  }
+
+  const listed = async (filters: { size?: string; color?: string }) =>
+    (await readCataloguePage(db, parseCatalogueFilters(filters))).items;
+
+  test("a colour lists the article only when that colour has stock, and counts its stock", async () => {
+    const chouchous = await scrunchies();
+
+    const red = await listed({ color: startingColourIds.RED });
+    const green = await listed({ color: startingColourIds.GREEN });
+
+    expect(red.map(({ id }) => id)).toEqual([chouchous.id]);
+    expect(red[0]?.availableQty).toBe(2);
+    expect(green[0]?.availableQty).toBe(4);
+    // Blue has no stock, though other colours of the article do.
+    expect(await listed({ color: startingColourIds.BLUE })).toEqual([]);
+  });
+
+  test("with no colour, the article counts every colour's stock", async () => {
+    await scrunchies();
+
+    expect((await listed({}))[0]?.availableQty).toBe(6);
+  });
+
+  test("a size and a colour need stock in both together", async () => {
+    await scrunchies();
+
+    // Red has size 9 in stock, and size 7 in stock only in green.
+    expect(await listed({ size: "7", color: startingColourIds.RED })).toEqual(
+      [],
+    );
+    expect(
+      (await listed({ size: "9", color: startingColourIds.RED }))[0]
+        ?.availableQty,
+    ).toBe(2);
+    expect(
+      (await listed({ size: "7", color: startingColourIds.GREEN }))[0]
+        ?.availableQty,
+    ).toBe(4);
+    expect(await listed({ size: "9", color: startingColourIds.GREEN })).toEqual(
+      [],
+    );
+  });
+
+  test("the counts match the list, and an article that does not count by colour is unchanged", async () => {
+    await scrunchies();
+    const tutus = await plain();
+
+    for (const filters of [
+      {},
+      { color: startingColourIds.RED },
+      { color: startingColourIds.BLUE },
+      { color: startingColourIds.GREEN },
+      { size: "7", color: startingColourIds.RED },
+      { size: "9", color: startingColourIds.RED },
+      { size: "7", color: startingColourIds.GREEN },
+    ]) {
+      expect(
+        await countCatalogueModels(db, parseCatalogueFilters(filters)),
+      ).toBe((await listed(filters)).length);
+    }
+    // The plain article keeps the rule of 045: it only needs the colour.
+    expect(
+      (await listed({ color: startingColourIds.BLUE })).map(({ id }) => id),
+    ).toEqual([tutus.id]);
+    expect(
+      (await listed({ color: startingColourIds.RED })).map(({ id }) => id),
+    ).toHaveLength(2);
+  });
+
+  test("the colour options keep only colours with stock for such an article", async () => {
+    await scrunchies();
+
+    const options = await readCatalogueFilterOptions(db);
+
+    expect(options.colours.map(({ name }) => name)).toEqual(["Rouge", "Vert"]);
+
+    await plain();
+    expect(
+      (await readCatalogueFilterOptions(db)).colours.map(({ name }) => name),
+    ).toEqual(["Rouge", "Vert", "Bleu"]);
+  });
+
+  test("the detail comes with the setting, each size's colour and its label", async () => {
+    const chouchous = await scrunchies();
+
+    const detail = await readCatalogueModel(db, chouchous.id);
+
+    expect(detail?.stockByColour).toBe(true);
+    expect(
+      detail?.variants.map(({ label, sizeLabel, colour }) => [
+        label,
+        sizeLabel,
+        colour?.name,
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        ["7 ans · Rouge", "7 ans", "Rouge"],
+        ["9 ans · Rouge", "9 ans", "Rouge"],
+        ["7 ans · Vert", "7 ans", "Vert"],
+      ]),
+    );
+    expect(
+      (await readCatalogueModel(db, (await plain()).id))?.variants[0]?.colour,
+    ).toBeNull();
+  });
+});

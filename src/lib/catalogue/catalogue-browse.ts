@@ -46,7 +46,13 @@ export type CatalogueVariant = {
   // The stored value of the fixed list.
   sizeValue: string;
   sizeType: SizeType;
-  // The French label derived from the value.
+  // The size alone, « 10 ans » or « Sans taille ».
+  sizeLabel: string;
+  // The colour the variant counts stock in: set only on an article that counts
+  // by colour (docs/DECISIONS.md, 079).
+  colour: { id: string; name: string; hex: string } | null;
+  // What every screen calls the variant: its size, then its colour when it has
+  // one. « 10 ans · Rouge », and only « Rouge » when the size is « Sans taille ».
   label: string;
   sortOrder: number;
   totalQty: number;
@@ -65,6 +71,9 @@ export type CatalogueModel = {
   photoKey: string | null;
   // The model's colours in the list's order, deactivated ones included.
   colours: ColourRef[];
+  // The article counts its stock per colour (docs/DECISIONS.md, 079): a coach
+  // chooses a colour, then a size.
+  stockByColour: boolean;
   variants: CatalogueVariant[];
 };
 
@@ -79,8 +88,10 @@ export type CatalogueListItem = {
   // The model's active colour names, in the list's order.
   colours: string[];
   // The available quantity of the matching in-stock variants: those of the
-  // chosen size, or every in-stock variant when no size is selected; a
-  // selected colour only requires the model to have it.
+  // chosen size, or every in-stock variant when no size is selected. A selected
+  // colour requires the model to have it, and on an article that counts by
+  // colour it also keeps only the variants of that colour (docs/DECISIONS.md,
+  // 081).
   availableQty: number;
 };
 
@@ -130,12 +141,14 @@ const modelSelect = {
   name: true,
   category: { select: categoryFields },
   photoKey: true,
+  stockByColour: true,
   colours: { select: { colour: { select: colourFields } } },
   variants: {
     where: { archivedAt: null },
     select: {
       id: true,
       ...variantLabelSelect,
+      colour: { select: { id: true, name: true, hex: true } },
       sortOrder: true,
       totalQty: true,
       availableQty: true,
@@ -157,6 +170,8 @@ function toModel(model: StoredModel): CatalogueModel {
       id: variant.id,
       sizeValue: variant.sizeValue,
       sizeType: variant.sizeType,
+      sizeLabel: sizeValueLabel(variant.sizeType, variant.sizeValue),
+      colour,
       label: toVariantLabelFromRow({ ...variant, colour }),
       sortOrder: variant.sortOrder,
       totalQty: variant.totalQty,
@@ -170,6 +185,7 @@ function toModel(model: StoredModel): CatalogueModel {
     category: toCategoryRef(model.category),
     photoKey: model.photoKey,
     colours: toColourRefs(model.colours),
+    stockByColour: model.stockByColour,
     variants,
   };
 }
@@ -194,6 +210,7 @@ export async function readCatalogueModel(
     category: model.category,
     photoKey: model.photoKey,
     colours: model.colours,
+    stockByColour: model.stockByColour,
     variants: model.variants,
   });
 }
@@ -273,7 +290,12 @@ function listingConditions(
   if (filters.color !== null) {
     // A colour belongs to the model, whatever its sizes: the model must have
     // it, and the stock counts the in-stock variants that match the size
-    // filter, if any (docs/DECISIONS.md, 045).
+    // filter, if any (docs/DECISIONS.md, 045). An article that counts its stock
+    // by colour needs stock in that colour, and in that colour and size when
+    // both are chosen (docs/DECISIONS.md, 081).
+    variantConditions.push(
+      PrismaModule.sql`(NOT m."stockByColour" OR v."colourId" = ${filters.color})`,
+    );
     conditions.push(
       PrismaModule.sql`EXISTS (
         SELECT 1 FROM "ArticleModelColour" cmc
@@ -429,24 +451,29 @@ export async function readCatalogueFilterOptions(
       `,
     ),
     // Colours belong to the model: the active ones of the models the list can
-    // show, which have at least one active size in stock.
-    client.colour.findMany({
-      where: {
-        deactivatedAt: null,
-        models: {
-          some: {
-            articleModel: {
-              archivedAt: null,
-              variants: {
-                some: { archivedAt: null, availableQty: { gt: 0 } },
-              },
-            },
-          },
-        },
-      },
-      select: { id: true, name: true, hex: true, sortOrder: true },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }, { id: "asc" }],
-    }),
+    // show. A model that counts by colour shows a colour only while a variant
+    // in that colour has stock (docs/DECISIONS.md, 081); any other model, while
+    // one of its sizes has.
+    client.$queryRaw<ColourOption[]>(PrismaModule.sql`
+      SELECT c."id", c."name", c."hex", c."sortOrder"
+      FROM "Colour" c
+      WHERE c."deactivatedAt" IS NULL
+        AND EXISTS (
+          SELECT 1
+          FROM "ArticleModelColour" mc
+          JOIN "ArticleModel" m ON m."id" = mc."articleModelId"
+          WHERE mc."colourId" = c."id"
+            AND m."archivedAt" IS NULL
+            AND EXISTS (
+              SELECT 1 FROM "ArticleVariant" v
+              WHERE v."articleModelId" = m."id"
+                AND v."archivedAt" IS NULL
+                AND v."availableQty" > 0
+                AND (NOT m."stockByColour" OR v."colourId" = c."id")
+            )
+        )
+      ORDER BY c."sortOrder", c."name", c."id"
+    `),
     // The categories are a list admins keep: every active one is offered, in
     // its order, whatever the catalogue holds (docs/DECISIONS.md, 067).
     listActiveCategories(client),
