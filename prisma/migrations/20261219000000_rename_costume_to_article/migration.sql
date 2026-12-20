@@ -18,8 +18,15 @@
 -- unique and partial indexes and the legacy category trigger, which a later
 -- release drops with the "category" column. `prisma migrate diff` does not see
 -- the hand-written ones, so their names are listed one by one.
+--
+-- Each RENAME waits for an ACCESS EXCLUSIVE lock on a table the previous
+-- release is using, and every new query of that release queues behind the
+-- wait. The lock timeout makes a deploy that cannot get the lock fail at once
+-- and leave the previous release live; the deploy can be retried.
 
 -- --- rename:start
+SET LOCAL lock_timeout = '5s';
+
 -- RenameTable
 ALTER TABLE "CostumeCategory" RENAME TO "ArticleCategory";
 ALTER TABLE "CostumeModel" RENAME TO "ArticleModel";

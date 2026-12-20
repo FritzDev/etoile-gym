@@ -269,7 +269,7 @@ model Variant {
   // Serves the catalogue's join to a model's active variants (docs/DECISIONS.md, 044).
   // The coach catalogue's join to in-stock variants only, the size filter and
   // the size options read the hand-written partial index
-  // "Variant_available_idx" of the catalogue available-variant migration
+  // "ArticleVariant_available_idx" of the catalogue available-variant migration
   // (docs/DECISIONS.md, 069), which Prisma cannot declare.
   @@index([articleModelId, archivedAt])
   // The model is called "Variant", the table "ArticleVariant": the compatibility
