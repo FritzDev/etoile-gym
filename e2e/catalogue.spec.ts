@@ -277,8 +277,13 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await expect(quantity(await sizeCard(page, "7 ans"), "out")).toHaveText("2");
 
   // The total cannot drop under what is reserved, and the message says why.
+  // Settle the previous save's refresh and clear its toast first, as before
+  // the last reopening: a click during the refresh is lost (docs/lessons-learned.md, L29).
+  await closeToasts(page);
+  await page.waitForLoadState("networkidle");
   const tooLow = await sizeCard(page, "7 ans");
   await tooLow.getByRole("button", { name: "Modifier la taille" }).click();
+  await expect(tooLow.getByLabel("Stock total")).toBeVisible();
   await tooLow.getByLabel("Stock total").fill("1");
   // The earlier saves left a stack of toasts over the form on a phone; clear
   // it so the refusal's own toast is the one on screen

@@ -1,7 +1,9 @@
 // The results the catalogue Server Actions answer with. They live in src/lib,
 // not in the actions module, so the message map can read them without src/lib
 // importing from src/app (CLAUDE.md, "Layout").
+
 import type { CatalogueErrors } from "@/lib/catalogue/catalogue-schemas";
+import type { VariantColourProblem } from "@/lib/catalogue/variant-colour";
 
 export type Refusal = {
   status: "signed-out" | "forbidden" | "invalid" | "failed";
@@ -17,7 +19,9 @@ export type UpdateModelResult =
   | Refusal
   | { status: "invalid-fields"; errors: CatalogueErrors }
   | { status: "updated" | "not-found" }
-  | { status: "category-unavailable" };
+  | { status: "category-unavailable" }
+  // A variant counts stock in a colour the form removed.
+  | { status: "colour-in-use" };
 
 export type ModelArchiveResult =
   | Refusal
@@ -38,7 +42,8 @@ export type CreateVariantResult =
       label: string;
     }
   | { status: "model-not-found" }
-  | { status: "model-archived" };
+  | { status: "model-archived" }
+  | { status: VariantColourProblem };
 
 export type UpdateVariantResult =
   | Refusal
@@ -55,4 +60,6 @@ export type UpdateVariantResult =
 export type VariantArchiveResult =
   | Refusal
   | { status: "not-found" }
-  | { status: "archived" | "restored" | "already-archived" | "already-active" };
+  | { status: "archived" | "restored" | "already-archived" | "already-active" }
+  // Restoring a variant the article's colour setting no longer allows.
+  | { status: VariantColourProblem };

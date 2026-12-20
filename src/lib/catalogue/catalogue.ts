@@ -12,9 +12,11 @@ import {
   colourFields,
   compareVariantOrder,
   toColourRefs,
+  toVariantLabelFromRow,
   variantLabel,
   variantLabelSelect,
 } from "@/lib/catalogue/sizes";
+import { variantColourProblem } from "@/lib/catalogue/variant-colour";
 import { normalizeNameText } from "@/lib/core/name-text";
 import {
   defaultPageSize,
@@ -115,7 +117,7 @@ function toVariant(variant: StoredVariant): VariantSummary {
     id,
     sizeValue,
     sizeType,
-    label: variantLabel({ sizeType, sizeValue }),
+    label: toVariantLabelFromRow(variant),
     sortOrder,
     totalQty,
     availableQty,
@@ -442,6 +444,16 @@ export async function editModel(
     if ((await unavailableColourIds(tx, colors, articleModelId)).length > 0) {
       return { status: "color-unavailable" as const };
     }
+    // A colour a variant counts stock in stays one of the article's
+    // (docs/DECISIONS.md, 079), archived variants included: they keep their
+    // history.
+    const inUse = await tx.variant.findFirst({
+      where: { articleModelId, colourId: { not: null, notIn: colors } },
+      select: { id: true },
+    });
+    if (inUse) {
+      return { status: "colour-in-use" as const };
+    }
     await tx.articleModel.update({
       where: { id: articleModelId },
       data: {
@@ -492,20 +504,24 @@ type SizeHolder = {
   id: string;
   sizeValue: string;
   sizeType: SizeType;
+  colour: { name: string } | null;
   archivedAt: Date | null;
 };
 
-// The unique index is on the exact stored value: no case folding is needed.
+// The unique index is on the exact stored value: no case folding is needed. A
+// size is taken per colour: a colourless variant only meets a colourless one.
 async function variantWithSizeValue(
   client: Client,
   articleModelId: string,
   sizeValue: string,
+  colourId: string | null,
   exceptId?: string,
 ): Promise<SizeHolder | null> {
   const row = await client.variant.findFirst({
     where: {
       articleModelId,
       sizeValue,
+      colourId,
       ...(exceptId ? { id: { not: exceptId } } : {}),
     },
     select: {
@@ -522,7 +538,31 @@ function sizeTaken(holder: SizeHolder) {
     status: "size-taken" as const,
     archived: holder.archivedAt !== null,
     variantId: holder.id,
-    label: variantLabel(holder),
+    label: toVariantLabelFromRow(holder),
+  };
+}
+
+// The size is taken but its holder cannot be read again (it was deleted since):
+// the label is still derived, with the colour's name, as on every other path.
+async function sizeTakenUnread(
+  client: Client,
+  {
+    sizeType,
+    sizeValue,
+    colourId,
+  }: { sizeType: SizeType; sizeValue: string; colourId: string | null },
+) {
+  const colour = colourId
+    ? await client.colour.findUnique({
+        where: { id: colourId },
+        select: { name: true },
+      })
+    : null;
+  return {
+    status: "size-taken" as const,
+    archived: false,
+    variantId: null,
+    label: variantLabel({ sizeType, sizeValue, colourName: colour?.name }),
   };
 }
 
@@ -541,12 +581,24 @@ function hasCode(error: unknown, code: string) {
 async function lockModel(
   client: Client,
   articleModelId: string,
-): Promise<{ archivedAt: Date | null } | null> {
-  const [model] = await client.$queryRaw<{ archivedAt: Date | null }[]>`
-    SELECT "archivedAt" FROM "ArticleModel"
+): Promise<{ archivedAt: Date | null; stockByColour: boolean } | null> {
+  const [model] = await client.$queryRaw<
+    { archivedAt: Date | null; stockByColour: boolean }[]
+  >`
+    SELECT "archivedAt", "stockByColour" FROM "ArticleModel"
     WHERE "id" = ${articleModelId}
     FOR UPDATE`;
   return model ?? null;
+}
+
+// What a variant's colour is checked against (docs/DECISIONS.md, 079): read
+// after lockModel, so the colours cannot change before the write.
+async function modelColourIds(client: Client, articleModelId: string) {
+  const rows = await client.articleModelColour.findMany({
+    where: { articleModelId },
+    select: { colourId: true },
+  });
+  return rows.map(({ colourId }) => colourId);
 }
 
 export async function addVariant(
@@ -557,12 +609,15 @@ export async function addVariant(
     sizeType,
     sortOrder,
     totalQty,
+    colourId = null,
   }: {
     articleModelId: string;
     sizeValue: string;
     sizeType: SizeType;
     sortOrder: number;
     totalQty: number;
+    // Required when the article counts stock by colour, refused otherwise.
+    colourId?: string | null;
   },
 ) {
   try {
@@ -574,13 +629,28 @@ export async function addVariant(
       if (model.archivedAt !== null) {
         return { status: "model-archived" as const };
       }
-      const holder = await variantWithSizeValue(tx, articleModelId, sizeValue);
+      const problem = variantColourProblem({
+        stockByColour: model.stockByColour,
+        colourId,
+        articleColourIds: await modelColourIds(tx, articleModelId),
+        archived: false,
+      });
+      if (problem) {
+        return { status: problem };
+      }
+      const holder = await variantWithSizeValue(
+        tx,
+        articleModelId,
+        sizeValue,
+        colourId,
+      );
       if (holder) {
         return sizeTaken(holder);
       }
       const variant = await tx.variant.create({
         data: {
           articleModelId,
+          colourId,
           sizeValue,
           sizeType,
           sortOrder,
@@ -598,15 +668,11 @@ export async function addVariant(
         client,
         articleModelId,
         sizeValue,
+        colourId,
       );
       return raced
         ? sizeTaken(raced)
-        : {
-            status: "size-taken" as const,
-            archived: false,
-            variantId: null,
-            label: sizeValue,
-          };
+        : sizeTakenUnread(client, { sizeType, sizeValue, colourId });
     }
     if (hasCode(error, "P2003")) {
       return { status: "model-not-found" as const };
@@ -639,12 +705,13 @@ export async function updateVariant(
   const difference = totalQty - previousTotal;
   const variant = await client.variant.findUnique({
     where: { id: variantId },
-    select: { articleModelId: true },
+    select: { articleModelId: true, colourId: true },
   });
   if (!variant) {
     return { status: "not-found" as const };
   }
-  const { articleModelId } = variant;
+  // A size change keeps the variant's colour.
+  const { articleModelId, colourId } = variant;
 
   try {
     return await client.$transaction(async (tx) => {
@@ -656,6 +723,7 @@ export async function updateVariant(
         tx,
         articleModelId,
         sizeValue,
+        colourId,
         variantId,
       );
       if (holder) {
@@ -699,22 +767,55 @@ export async function updateVariant(
         client,
         articleModelId,
         sizeValue,
+        colourId,
         variantId,
       );
       return holder
         ? sizeTaken(holder)
-        : {
-            status: "size-taken" as const,
-            archived: false,
-            variantId: null,
-            label: sizeValue,
-          };
+        : sizeTakenUnread(client, {
+            sizeType,
+            sizeValue,
+            colourId,
+          });
     }
     throw error;
   }
 }
 
 export async function setVariantArchived(
+  client: PrismaClient,
+  { variantId, archived }: { variantId: string; archived: boolean },
+) {
+  if (archived) {
+    return changeVariantArchived(client, { variantId, archived });
+  }
+  // Restoring makes the variant active again, so it must have the colour its
+  // article now asks for: an archived variant may have none (docs/DECISIONS.md,
+  // 079). The model is locked, so its settings cannot change meanwhile.
+  return client.$transaction(async (tx) => {
+    const variant = await tx.variant.findUnique({
+      where: { id: variantId },
+      select: { articleModelId: true, colourId: true, archivedAt: true },
+    });
+    if (variant && variant.archivedAt !== null) {
+      const model = await lockModel(tx, variant.articleModelId);
+      const problem =
+        model &&
+        variantColourProblem({
+          stockByColour: model.stockByColour,
+          colourId: variant.colourId,
+          articleColourIds: await modelColourIds(tx, variant.articleModelId),
+          archived: false,
+        });
+      if (problem) {
+        return { status: problem };
+      }
+    }
+    return changeVariantArchived(tx, { variantId, archived });
+  });
+}
+
+async function changeVariantArchived(
   client: Client,
   { variantId, archived }: { variantId: string; archived: boolean },
 ) {

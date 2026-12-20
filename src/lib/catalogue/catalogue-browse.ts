@@ -27,7 +27,7 @@ import {
   sizeValueLabel,
   sizeValueRank,
   toColourRefs,
-  variantLabel,
+  toVariantLabelFromRow,
   variantLabelSelect,
 } from "@/lib/catalogue/sizes";
 import { normalizeNameText } from "@/lib/core/name-text";
@@ -153,15 +153,15 @@ function byVariantOrder(a: CatalogueVariant, b: CatalogueVariant) {
 
 function toModel(model: StoredModel): CatalogueModel {
   const variants = model.variants
-    .map(({ id, sizeValue, sizeType, sortOrder, totalQty, availableQty }) => ({
-      id,
-      sizeValue,
-      sizeType,
-      label: variantLabel({ sizeType, sizeValue }),
-      sortOrder,
-      totalQty,
-      availableQty,
-      outQty: totalQty - availableQty,
+    .map(({ colour, ...variant }) => ({
+      id: variant.id,
+      sizeValue: variant.sizeValue,
+      sizeType: variant.sizeType,
+      label: toVariantLabelFromRow({ ...variant, colour }),
+      sortOrder: variant.sortOrder,
+      totalQty: variant.totalQty,
+      availableQty: variant.availableQty,
+      outQty: variant.totalQty - variant.availableQty,
     }))
     .sort(byVariantOrder);
   return {

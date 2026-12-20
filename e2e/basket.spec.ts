@@ -1332,3 +1332,77 @@ test("a one-size article is ready to add and a several-sizes article asks for a 
     "1",
   );
 });
+
+test("an article counted by colour is booked in one colour, and the label names it", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const modelName = `Chouchous ${token}`;
+  const teamName = `Poussines — chouchous ${token}`;
+  const coach = await accounts.newUser({ role: "COACH" });
+  await accounts.newTeam({ name: teamName, coachIds: [coach.id] });
+  await openBookingWindow(accounts);
+  const model = await accounts.client.articleModel.create({
+    data: {
+      name: modelName,
+      categoryId: startingCategoryIds.BOTTOM,
+      stockByColour: true,
+    },
+  });
+  const colours = await accounts.client.colour.findMany({
+    where: { name: { in: ["Rouge", "Bleu"] } },
+  });
+  await accounts.client.articleModelColour.createMany({
+    data: colours.map(({ id }) => ({ articleModelId: model.id, colourId: id })),
+  });
+  const [red, blue] = ["Rouge", "Bleu"].map((name) => {
+    const found = colours.find((colour) => colour.name === name);
+    if (!found) {
+      throw new Error(`the colour ${name} is missing`);
+    }
+    return found.id;
+  });
+  const lines = [];
+  for (const [sortOrder, colourId] of [red, blue].entries()) {
+    lines.push(
+      await accounts.client.variant.create({
+        data: {
+          articleModelId: model.id,
+          colourId,
+          sizeValue: "10",
+          sizeType: "AGE",
+          sortOrder,
+          totalQty: 3,
+          availableQty: 3,
+        },
+      }),
+    );
+  }
+
+  await signIn(page, coach);
+  await addFromModel(page, model.id, modelName, "10 ans · Rouge", 2);
+  await openBasket(page);
+  await expect(basketLines(page)).toHaveCount(1);
+  await expect(basketLines(page).first()).toContainText("10 ans · Rouge");
+  await expect(basketLines(page).first()).not.toContainText("Bleu");
+
+  await chooseTeam(page, teamName);
+  await page.getByRole("button", { name: "Confirmer la réservation" }).click();
+  const result = main(page).locator('[data-result="booked"]');
+  await expect(result.locator('[data-outcome="booked"]')).toContainText(
+    "10 ans · Rouge",
+  );
+
+  // Only the red line lost stock.
+  const [redLine, blueLine] = await Promise.all(
+    lines.map(({ id }) =>
+      accounts.client.variant.findUniqueOrThrow({ where: { id } }),
+    ),
+  );
+  expect(redLine?.availableQty).toBe(1);
+  expect(blueLine?.availableQty).toBe(3);
+
+  await page.goto("/portal/reservations");
+  await expect(main(page)).toContainText("10 ans · Rouge");
+});

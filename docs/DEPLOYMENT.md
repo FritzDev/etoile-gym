@@ -196,6 +196,10 @@ rules.
 - « Sans taille » sizes break it too (`docs/DECISIONS.md` → 072): once one is written, for example by
   loading the inventory, the release before cannot read it. Restore the database branch (above)
   instead, taken before the first one was written.
+- Stock per colour breaks it too (`docs/DECISIONS.md` → 079): once an article counts its stock by
+  colour and has a variant with a colour, the release before cannot see the colour, so it shows
+  several variants of one size without telling them apart. Restore the database branch (above) instead,
+  taken before the first colour variant was written.
 - Beyond the restore window, use the nightly backup on the NAS (`docs/TECHNICAL_PLAN.md` → Hosting
   and operations).
 

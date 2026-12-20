@@ -179,7 +179,11 @@ model Colour {
   createdAt     DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
-  models ArticleModelColour[]
+  models   ArticleModelColour[]
+  // The variants that count their stock in this colour
+  // (docs/DECISIONS.md, 079). Restrict: a colour a variant uses is never
+  // deleted.
+  variants Variant[]
 
   @@index([deactivatedAt])
 }
@@ -232,6 +236,10 @@ model ArticleModel {
   categoryId     String
   // Where the photo is stored (T007), never the photo itself.
   photoKey       String?
+  // Stock is counted per size and colour: every active variant then carries
+  // one of the model's colours (docs/DECISIONS.md, 079). False for a model that
+  // counts per size only, whatever colours it has.
+  stockByColour  Boolean   @default(false)
   archivedAt     DateTime? @db.Timestamptz(3)
   createdAt      DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
@@ -252,6 +260,11 @@ model Variant {
   // French label is derived by src/lib/catalogue/sizes.ts, never stored.
   sizeValue      String
   sizeType       SizeType
+  // The colour this variant counts stock in: set when and only when the model has
+  // stockByColour, except on an archived variant, which may have none (history).
+  // The code enforces that and that the colour is one of the model's
+  // (docs/DECISIONS.md, 079). The label adds its name, never stored.
+  colourId       String?
   // Order of the variants of a model.
   sortOrder      Int
   // What the club owns, and what can still be booked. The migration keeps
@@ -263,9 +276,15 @@ model Variant {
   updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
 
   articleModel ArticleModel      @relation(fields: [articleModelId], references: [id], onDelete: Restrict)
+  colour       Colour?           @relation(fields: [colourId], references: [id], onDelete: Restrict)
   lines        ReservationLine[]
 
-  @@unique([articleModelId, sizeValue])
+  // A size is unique per model and colour. The migration writes this index by
+  // hand with NULLS NOT DISTINCT, so two colourless variants of one size are
+  // still refused; Prisma cannot declare that, and `prisma migrate diff` does
+  // not see it (docs/DECISIONS.md, 079).
+  @@unique([articleModelId, sizeValue, colourId])
+  @@index([colourId])
   // Serves the catalogue's join to a model's active variants (docs/DECISIONS.md, 044).
   // The coach catalogue's join to in-stock variants only, the size filter and
   // the size options read the hand-written partial index

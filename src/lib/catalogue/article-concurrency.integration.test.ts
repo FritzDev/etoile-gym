@@ -267,7 +267,7 @@ describe("one variant size per model", () => {
 
     expect(tally(outcomes)).toEqual({
       accepted: 1,
-      "23505 ArticleVariant_articleModelId_sizeValue_key": 3,
+      "23505 ArticleVariant_articleModelId_sizeValue_colourId_key": 3,
     });
     expect(await db.variant.count()).toBe(1);
   });

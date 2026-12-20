@@ -15,6 +15,7 @@ function row(overrides: {
   name: string;
   sizeValue?: string;
   sizeType?: SizeType;
+  colourName?: string;
   sortOrder?: number;
   team?: string;
   admin?: string;
@@ -27,6 +28,7 @@ function row(overrides: {
     variant: {
       sizeValue: overrides.sizeValue === undefined ? "S" : overrides.sizeValue,
       sizeType: overrides.sizeType ?? "LETTER",
+      colour: overrides.colourName ? { name: overrides.colourName } : null,
       sortOrder: overrides.sortOrder ?? 0,
       articleModel: { id: `model-${overrides.name}`, name: overrides.name },
     },

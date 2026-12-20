@@ -61,6 +61,10 @@ describe("refusalMessage", () => {
       "model-archived": true,
       "color-unavailable": true,
       "category-unavailable": true,
+      "colour-required": true,
+      "colour-not-allowed": true,
+      "colour-not-of-article": true,
+      "colour-in-use": true,
     };
     for (const status of Object.keys(statuses) as RefusalStatus[]) {
       expect(refusalMessage(status).trim()).not.toBe("");
