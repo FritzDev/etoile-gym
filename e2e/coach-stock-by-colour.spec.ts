@@ -212,8 +212,11 @@ test("the colour filter needs stock in that colour, and in that colour and size"
   await page.goto(`${list}&color=${startingColourIds.BLUE}&size=7`);
   await expect(listed).toBeVisible();
 
-  // The filter sheet applies the same rule.
+  // The filter sheet applies the same rule: red in size 7 has no stock, though
+  // the article has red and has size 7 (the old rule would list it).
   await page.goto(list);
+  await setCatalogueFilters(page, { size: "7 ans", color: "Rouge" });
+  await expect(listed).toHaveCount(0);
   await setCatalogueFilters(page, { color: "Bleu" });
   await expect(listed).toBeVisible();
 });
