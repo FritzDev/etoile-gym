@@ -210,7 +210,7 @@ async function readModelIdRows(
   }
   return client.$queryRaw<ModelIdRow[]>(Prisma.sql`
     SELECT m."id", public."catalogue_name_key"(m."name") AS "sortKey"
-    FROM "CostumeModel" m
+    FROM "ArticleModel" m
     ${conditions.length === 0 ? Prisma.empty : Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`}
     ORDER BY public."catalogue_name_key"(m."name"), m."id"
     LIMIT ${take}
@@ -351,8 +351,8 @@ async function unavailableColourIds(
           AND (
             "c"."deactivatedAt" IS NULL
             OR EXISTS (
-              SELECT 1 FROM "CostumeModelColour" "mc"
-              WHERE "mc"."costumeModelId" = ${articleModelId}
+              SELECT 1 FROM "ArticleModelColour" "mc"
+              WHERE "mc"."articleModelId" = ${articleModelId}
                 AND "mc"."colourId" = "c"."id"
             )
           )
@@ -373,16 +373,16 @@ async function categoryUnavailable(
 ) {
   const allowed = await (articleModelId === undefined
     ? client.$queryRaw<{ id: string }[]>`
-        SELECT "id" FROM "CostumeCategory"
+        SELECT "id" FROM "ArticleCategory"
         WHERE "id" = ${categoryId} AND "deactivatedAt" IS NULL
         FOR SHARE`
     : client.$queryRaw<{ id: string }[]>`
-        SELECT "c"."id" AS "id" FROM "CostumeCategory" "c"
+        SELECT "c"."id" AS "id" FROM "ArticleCategory" "c"
         WHERE "c"."id" = ${categoryId}
           AND (
             "c"."deactivatedAt" IS NULL
             OR "c"."id" = (
-              SELECT "m"."categoryId" FROM "CostumeModel" "m"
+              SELECT "m"."categoryId" FROM "ArticleModel" "m"
               WHERE "m"."id" = ${articleModelId}
             )
           )
@@ -543,7 +543,7 @@ async function lockModel(
   articleModelId: string,
 ): Promise<{ archivedAt: Date | null } | null> {
   const [model] = await client.$queryRaw<{ archivedAt: Date | null }[]>`
-    SELECT "archivedAt" FROM "CostumeModel"
+    SELECT "archivedAt" FROM "ArticleModel"
     WHERE "id" = ${articleModelId}
     FOR UPDATE`;
   return model ?? null;
@@ -665,7 +665,7 @@ export async function updateVariant(
       // Stock rules 2 and 9: one relative update, with its condition in the
       // WHERE clause. Nothing is read and written back.
       const changed = await tx.$executeRaw`
-        UPDATE "Variant"
+        UPDATE "ArticleVariant"
         SET "totalQty" = "totalQty" + ${difference},
             "availableQty" = "availableQty" + ${difference},
             "updatedAt" = now()

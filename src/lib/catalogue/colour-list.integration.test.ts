@@ -94,7 +94,7 @@ describe("the database's colour rules", () => {
 
     expect(
       await refusalOf(() => db.colour.delete({ where: { id: red.id } })),
-    ).toBe("23001 CostumeModelColour_colourId_fkey");
+    ).toBe("23001 ArticleModelColour_colourId_fkey");
   });
 });
 

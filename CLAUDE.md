@@ -73,10 +73,11 @@ first commit, and check that `.husky/_` and `src/generated/prisma` exist; the de
   it back. No optimistic UI for anything that changes stock.
 - **Data**: Prisma for all database access, with indexes for the queries made.
 - **Article data**: read `docs/DECISIONS.md` → 028 before changing an article model or the seed. It
-  says which rules the database enforces and which the code must. The code says `article`, the
-  database still says `costume` (tables `CostumeModel`, `CostumeCategory`, `CostumeModelColour`,
-  column `costumeModelId`): the Prisma schema maps them, and raw SQL and migrations keep the database
-  names (`docs/DECISIONS.md` → 077). Checks and the variant label
+  says which rules the database enforces and which the code must. The code and the database say
+  `article` (tables `ArticleModel`, `ArticleCategory`, `ArticleModelColour`, `ArticleVariant`, column
+  `articleModelId`). Views under the old `Costume…` names and `Variant` keep the previous release
+  running until a later release drops them: never write new code against them
+  (`docs/DECISIONS.md` → 078). Checks and the variant label
   index are written by hand in migrations, and `prisma migrate diff` does not see them: keep their
   tests.
 - **Dates**: stored in UTC (`timestamptz`), displayed and typed in `Europe/Paris` through one helper

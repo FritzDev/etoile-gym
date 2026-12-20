@@ -217,9 +217,9 @@ type ListingRow = {
 // the name, so a card never needs a query of its own.
 const listingColours = PrismaModule.sql`COALESCE((
   SELECT json_agg(c."name" ORDER BY c."sortOrder", c."name", c."id")
-  FROM "CostumeModelColour" cmc
+  FROM "ArticleModelColour" cmc
   JOIN "Colour" c ON c."id" = cmc."colourId"
-  WHERE cmc."costumeModelId" = m."id" AND c."deactivatedAt" IS NULL
+  WHERE cmc."articleModelId" = m."id" AND c."deactivatedAt" IS NULL
 ), '[]'::json) AS "colours"`;
 
 function toListItem({
@@ -259,7 +259,7 @@ function listingConditions(
   // Sold-out sizes are never read for the list: only active variants with
   // stock left join a model, so a model with no such variant is not listed.
   const variantConditions: PrismaModule.Sql[] = [
-    PrismaModule.sql`v."costumeModelId" = m."id"`,
+    PrismaModule.sql`v."articleModelId" = m."id"`,
     PrismaModule.sql`v."archivedAt" IS NULL`,
     PrismaModule.sql`v."availableQty" > 0`,
   ];
@@ -276,8 +276,8 @@ function listingConditions(
     // filter, if any (docs/DECISIONS.md, 045).
     conditions.push(
       PrismaModule.sql`EXISTS (
-        SELECT 1 FROM "CostumeModelColour" cmc
-        WHERE cmc."costumeModelId" = m."id" AND cmc."colourId" = ${filters.color}
+        SELECT 1 FROM "ArticleModelColour" cmc
+        WHERE cmc."articleModelId" = m."id" AND cmc."colourId" = ${filters.color}
       )`,
     );
   }
@@ -334,9 +334,9 @@ async function readListingRows(
       ${listingColours},
       public.catalogue_name_key(m."name") AS "sortKey",
       SUM(v."availableQty")::int AS "availableQty"
-    FROM "CostumeModel" m
-    JOIN "CostumeCategory" c ON c."id" = m."categoryId"
-    JOIN "Variant" v ON ${PrismaModule.join(variantConditions, " AND ")}
+    FROM "ArticleModel" m
+    JOIN "ArticleCategory" c ON c."id" = m."categoryId"
+    JOIN "ArticleVariant" v ON ${PrismaModule.join(variantConditions, " AND ")}
     WHERE ${PrismaModule.join(conditions, " AND ")}
     GROUP BY m."id", c."id"
     ORDER BY public.catalogue_name_key(m."name"), m."id"
@@ -356,8 +356,8 @@ export async function countCatalogueModels(
     SELECT COUNT(*)::int AS "count"
     FROM (
       SELECT m."id"
-      FROM "CostumeModel" m
-      JOIN "Variant" v ON ${PrismaModule.join(variantConditions, " AND ")}
+      FROM "ArticleModel" m
+      JOIN "ArticleVariant" v ON ${PrismaModule.join(variantConditions, " AND ")}
       WHERE ${PrismaModule.join(conditions, " AND ")}
       GROUP BY m."id"
     ) matched
@@ -421,8 +421,8 @@ export async function readCatalogueFilterOptions(
     client.$queryRaw<{ sizeType: SizeType; sizeValue: string }[]>(
       PrismaModule.sql`
         SELECT DISTINCT v."sizeType", v."sizeValue"
-        FROM "Variant" v
-        JOIN "CostumeModel" m ON m."id" = v."costumeModelId"
+        FROM "ArticleVariant" v
+        JOIN "ArticleModel" m ON m."id" = v."articleModelId"
         WHERE v."archivedAt" IS NULL
           AND m."archivedAt" IS NULL
           AND v."availableQty" > 0

@@ -98,7 +98,7 @@ const takeBlindly = (
   quantity: number,
 ) =>
   client.$executeRaw`
-    UPDATE "Variant" SET "availableQty" = "availableQty" - ${quantity}
+    UPDATE "ArticleVariant" SET "availableQty" = "availableQty" - ${quantity}
     WHERE "id" = ${variantId}`;
 
 describe("stock never goes below zero", () => {
@@ -129,7 +129,7 @@ describe("stock never goes below zero", () => {
 
     expect(tally(outcomes)).toEqual({
       accepted: 5,
-      "23514 Variant_stock_check": 15,
+      "23514 ArticleVariant_stock_check": 15,
     });
     expect(await availableOf(id)).toBe(0);
   });
@@ -167,7 +167,7 @@ describe("stock never goes below zero", () => {
       () => refusalOf(() => takeBlindly(db, id, 1)),
     );
 
-    expect(second).toBe("23514 Variant_stock_check");
+    expect(second).toBe("23514 ArticleVariant_stock_check");
     expect(await availableOf(id)).toBe(0);
   });
 });
@@ -267,7 +267,7 @@ describe("one variant size per model", () => {
 
     expect(tally(outcomes)).toEqual({
       accepted: 1,
-      "23505 Variant_costumeModelId_sizeValue_key": 3,
+      "23505 ArticleVariant_articleModelId_sizeValue_key": 3,
     });
     expect(await db.variant.count()).toBe(1);
   });

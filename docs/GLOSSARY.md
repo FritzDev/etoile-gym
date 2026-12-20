@@ -6,17 +6,17 @@ is the single mapping between the two. Read it before naming anything; never int
 
 ## Domain
 
-The code says `article`; the database still says `costume` until a later task renames it
-(`docs/DECISIONS.md` → 077): `ArticleModel` is the table `CostumeModel`, `ArticleCategory` is
-`CostumeCategory`, `ArticleModelColour` is `CostumeModelColour`, and `articleModelId` is the column
-`costumeModelId`. Raw SQL and migrations keep the table and column names.
+The code and the database both say `article` (`docs/DECISIONS.md` → 078). The one exception is the
+table of `Variant`, which is `ArticleVariant`. A view under each old name (`CostumeModel`,
+`CostumeCategory`, `CostumeModelColour`, `Variant`, with the column `costumeModelId`) keeps the previous
+release running until a later release drops it: new code never uses them.
 
 | Code (English) | Table / type | UI (French) | Meaning |
 | --- | --- | --- | --- |
-| article model | `ArticleModel` (table `CostumeModel` until the database is renamed) | Article, modèle | One kind of article (a costume, an accessory…), with a name, a category and a photo, for example red tutus |
+| article model | `ArticleModel` | Article, modèle | One kind of article (a costume, an accessory…), with a name, a category and a photo, for example red tutus |
 | category | `ArticleCategory`, `ArticleModel.categoryId` | Catégorie | The list an article model belongs to, kept by admins: a French name, a symbol (one emoji), an order, deactivated rather than deleted. Every model has exactly one (`docs/DECISIONS.md` → 067) |
 | legacy category | `ArticleModel.legacyCategory`, `Category` | — (never shown) | The enum column of the release before the categories table. A database trigger keeps the previous release's writes flowing into the key; a later release drops both |
-| variant | `Variant` | Taille | What stock is counted on: a size value. A model has 1..n variants |
+| variant | `Variant` (table `ArticleVariant`) | Taille | What stock is counted on: a size value. A model has 1..n variants |
 | a variant's article model | `Variant.articleModel`, `articleModelId` | Article | Not `model`, which Prisma uses for something else |
 | variant label | — (derived by `variantLabel()`) | Taille | The French label shown for a variant, for example « 7 ans » or « TU enfant ». Never stored |
 | colour | `Colour`, `ArticleModelColour.colourId` | Couleur | A colour of an article model, from the list admins keep. French name, swatch, order, deactivated rather than deleted. Zero, one or several |

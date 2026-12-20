@@ -151,9 +151,9 @@ Names are indicative; the authentication tables follow Better Auth.
 | `Reservation` | coach, team (foreign key), team name at booking time (snapshot), status, submission id (unique per coach), confirmation result, status dates, admins who checked out and recorded the return |
 | `ReservationLine` | reservation, variant, quantity, returned quantity, removal date |
 
-The code names `ArticleCategory`, `ArticleModel` and `ArticleModelColour`; their tables are still
-`CostumeCategory`, `CostumeModel` and `CostumeModelColour` until a later task renames the database
-(decision 077).
+The tables are `ArticleCategory`, `ArticleModel`, `ArticleModelColour` and `ArticleVariant` (the model
+`Variant`). Views under the old `Costume…` names and `Variant` keep the previous release running until
+a later release drops them (decisions 077 and 078).
 
 The database enforces the stock, quantity, status, booking window and uniqueness rules. No record
 with history is removed by a cascade: only a variant's sign-in data and a model's colour links go
