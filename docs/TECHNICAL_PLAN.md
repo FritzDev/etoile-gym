@@ -76,7 +76,7 @@ of the article's colours (`colourId`), so stock is counted per size and colour: 
 and in blue are two variants with their own counts. A size is unique per model **and colour**; two
 colourless variants of one size are still refused. The basket, the confirmation, the cancellation and
 the return already work per variant, so their stock rules do not change. A variant's label adds its
-colour on every screen: « 10 ans · Rouge », and only « Rouge » for « Sans taille ». The code, not the
+colour on every screen: « 10 ans · Rouge », and only « Rouge » for « Sans taille ». A coach chooses a colour, then a size (`docs/DECISIONS.md` → 081); the catalogue's colour filter needs stock in that colour. The code, not the
 database, enforces that a variant has a colour when and only when its article counts by colour, and that
 it is one of the article's; an archived variant may have none. An admin turns the switch on or off from
 the article (`docs/DECISIONS.md` → 080): one transaction that locks the article row, refused while
