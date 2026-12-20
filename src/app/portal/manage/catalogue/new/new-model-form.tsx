@@ -120,6 +120,7 @@ export function NewModelForm({
     colourNames: [],
   });
   const form = useRef<HTMLFormElement>(null);
+  const photoField = useRef<HTMLInputElement>(null);
   // How many times this screen has been left since the creation started
   // (docs/lessons-learned.md, L62): an answer that arrives after the admin went
   // elsewhere must not move them.
@@ -418,7 +419,8 @@ export function NewModelForm({
       method="post"
       noValidate
       onSubmit={submit}
-      onInput={refreshPreview}
+      // Never onInput too: a select fires `input` before `change`, and a render
+      // between them puts its old value back. onChange also follows typing.
       onChange={refreshPreview}
       className="grid gap-5 pb-24 lg:pb-0"
     >
@@ -662,6 +664,7 @@ export function NewModelForm({
               </label>
               <input
                 key={modelKey}
+                ref={photoField}
                 id={photoId}
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/avif,image/*"
@@ -676,7 +679,14 @@ export function NewModelForm({
                   type="button"
                   variant="outline"
                   className="h-11 w-full"
-                  onClick={() => setPhoto(null)}
+                  onClick={() => {
+                    // Emptied too, or picking the same file again would not
+                    // count as a change.
+                    if (photoField.current) {
+                      photoField.current.value = "";
+                    }
+                    setPhoto(null);
+                  }}
                 >
                   Retirer la photo choisie
                 </Button>

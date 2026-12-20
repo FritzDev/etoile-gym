@@ -574,6 +574,11 @@ test("the new article form keeps what was typed and sends its photo", async ({
   await page.getByRole("radio", { name: "Hauts" }).check();
   await page.getByRole("checkbox", { name: "Rouge", exact: true }).check();
 
+  // The catalogue preview, on a computer only, follows what is typed.
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
+    await expect(main(page).getByText(name, { exact: true })).toBeVisible();
+  }
+
   // Going on then back keeps the information typed on the first step.
   await goOn(page);
   const back = page.getByRole("button", { name: "Retour", exact: true });
@@ -594,12 +599,18 @@ test("the new article form keeps what was typed and sends its photo", async ({
   const photoInput = main(page)
     .locator('input[type="file"]')
     .filter({ visible: true });
-  await photoInput.setInputFiles({
+  const photo = {
     name: "article.jpg",
     mimeType: "image/jpeg",
     buffer: await articleJpeg({ r: 80, g: 130, b: 200 }),
-  });
+  };
+  await photoInput.setInputFiles(photo);
   await closeToasts(page);
+  // Removing the photo empties the field too: a browser reports no change when
+  // the file it still holds is picked again.
+  await button(page, "Retirer la photo choisie").click();
+  await expect(photoInput).toHaveValue("");
+  await photoInput.setInputFiles(photo);
   await primary(page).click();
 
   await expect(shown(page, "Article créé.")).toBeVisible();
@@ -614,6 +625,23 @@ test("the new article form keeps what was typed and sends its photo", async ({
   await expect(
     main(page).getByTestId("photo-preview").locator('img[data-photo="full"]'),
   ).toBeVisible();
+});
+
+// selectOption() sends `input` and `change` in one go. A real choice lets the
+// page render between them, which once undid it, so this one uses the keyboard.
+test("a size chosen by hand in the new article form stays chosen", async ({
+  page,
+  accounts,
+}) => {
+  await signedInAdmin(page, accounts);
+  await openCatalogue(page);
+  await newModel(page, "Essai des tailles");
+  await goOn(page);
+
+  await field(page, "Type de taille").press("l");
+  await expect(field(page, "Type de taille")).toHaveValue("LETTER");
+  await field(page, "Taille").press("m");
+  await expect(field(page, "Taille")).toHaveValue("M");
 });
 
 test("the new article form starts again after an article is created", async ({
