@@ -1,5 +1,5 @@
-// A coach looks for costumes on a phone: photos or placeholders, filters that
-// combine, only in-stock models and sizes, sold-out sizes on a direct costume
+// A coach looks for articles on a phone: photos or placeholders, filters that
+// combine, only in-stock models and sizes, sold-out sizes on a direct article
 // link, archived models, and stock that is read again on every load.
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
@@ -13,7 +13,7 @@ import {
 } from "../src/lib/catalogue/colors.ts";
 import {
   type Accounts,
-  addCostumeToBasket,
+  addArticleToBasket,
   chooseCatalogueCategory,
   closeToasts,
   expect,
@@ -36,7 +36,7 @@ async function createCatalogue(accounts: Accounts, token: string) {
     category: StartingCategoryKey,
     colours: StartingColourKey[] = [],
   ) =>
-    client.costumeModel.create({
+    client.articleModel.create({
       data: {
         name: `${name} ${token}`,
         categoryId: startingCategoryIds[category],
@@ -46,7 +46,7 @@ async function createCatalogue(accounts: Accounts, token: string) {
       },
     });
   const variant = (
-    costumeModelId: string,
+    articleModelId: string,
     sizeValue: string,
     sizeType: "AGE" | "LETTER" | "ONE_SIZE",
     totalQty: number,
@@ -58,7 +58,7 @@ async function createCatalogue(accounts: Accounts, token: string) {
   ) =>
     client.variant.create({
       data: {
-        costumeModelId,
+        articleModelId,
         sizeValue,
         sizeType,
         sortOrder: options.sortOrder ?? 0,
@@ -91,7 +91,7 @@ async function createCatalogue(accounts: Accounts, token: string) {
 
   const archived = await model("Costume archivé", "TOP", ["RED"]);
   await variant(archived.id, "7", "AGE", 5, 5);
-  await client.costumeModel.update({
+  await client.articleModel.update({
     where: { id: archived.id },
     data: { archivedAt: new Date() },
   });
@@ -116,12 +116,12 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
 
   // The tests share one database, so the journey keeps to this test's models:
   // a page holds only twenty rows now.
-  await page.getByLabel("Nom du costume").fill(token);
+  await page.getByLabel("Nom de l’article").fill(token);
   await page.getByRole("button", { name: "Rechercher", exact: true }).click();
   // Wait for the screen the search brings, not the one the test left: only
   // this test's two in-stock models carry its token.
   await expect(
-    main(page).getByText("2 costumes", { exact: true }),
+    main(page).getByText("2 articles", { exact: true }),
   ).toBeVisible();
 
   const summer = cardFor(page, catalogue.summer.name);
@@ -146,7 +146,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   // A coach cannot reach an archived model by changing the address either.
   await page.goto(`/portal/catalogue?q=${token}&state=all`);
   await expect(
-    main(page).getByText("2 costumes", { exact: true }),
+    main(page).getByText("2 articles", { exact: true }),
   ).toBeVisible();
   await expect(main(page).getByText(catalogue.archived.name)).toHaveCount(0);
   await page.goto(`/portal/catalogue/${catalogue.archived.id}`);
@@ -157,7 +157,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   // error: the list opens whole, with no availability control.
   await page.goto(`/portal/catalogue?q=${token}&availability=sold-out`);
   await expect(
-    main(page).getByText("2 costumes", { exact: true }),
+    main(page).getByText("2 articles", { exact: true }),
   ).toBeVisible();
   await expect(winter).toHaveCount(0);
   await expect(main(page).locator('input[name="availability"]')).toHaveCount(0);
@@ -173,7 +173,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(dress).toBeVisible();
 
   // Search ignores case and accents: « ete » finds « été ».
-  await page.getByLabel("Nom du costume").fill(`tutus d'ete ${token}`);
+  await page.getByLabel("Nom de l’article").fill(`tutus d'ete ${token}`);
   await page.getByRole("button", { name: "Rechercher", exact: true }).click();
   await expect(summer).toBeVisible();
   await expect(winter).toHaveCount(0);
@@ -184,12 +184,12 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   // The address loses the term; the old page stays in the document meanwhile.
   await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBeNull();
   // The field follows the address too: it never keeps a term the list dropped.
-  await expect(page.getByLabel("Nom du costume")).toHaveValue("");
+  await expect(page.getByLabel("Nom de l’article")).toHaveValue("");
   await page.goto(`/portal/catalogue?q=${token}`);
   await expect(summer).toBeVisible();
 
   // The filter offers only sizes in stock: the pareo's sold-out « TU enfant »
-  // and the summer costume's archived « 11 ans » are not there. The options
+  // and the summer article's archived « 11 ans » are not there. The options
   // cover the whole catalogue, so the archived size is one no other test uses.
   const filterTrigger = page.getByRole("button", {
     name: "Filtres",
@@ -228,7 +228,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   // availability.
   await setCatalogueFilters(page, { size: "7 ans" });
   await expect(
-    main(page).getByText("1 costume", { exact: true }),
+    main(page).getByText("1 article", { exact: true }),
   ).toBeVisible();
   // The card says the count is that size's, so it cannot look like the total.
   await expect(summer).toContainText("3 disponibles en 7 ans");
@@ -268,12 +268,12 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await setCatalogueFilters(page, { size: "7 ans" });
   await chooseCatalogueCategory(page, "Hauts");
   await expect(
-    main(page).getByText("Aucun costume ne correspond à ces filtres."),
+    main(page).getByText("Aucun article ne correspond à ces filtres."),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
 
   await main(page).getByRole("link", { name: "Tout effacer" }).first().click();
-  await expect(page.getByLabel("Nom du costume")).toHaveValue("");
+  await expect(page.getByLabel("Nom de l’article")).toHaveValue("");
   if ((page.viewportSize()?.width ?? 0) >= 1024) {
     // On a computer the filter column follows the address too: « Tout effacer »
     // unchecks the radios it was holding, so « Filtrer » cannot re-apply the
@@ -335,7 +335,7 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(quantity).toHaveValue("1");
 
   // Adding picks the size and the quantity.
-  await addCostumeToBasket(page, "7 ans", 2);
+  await addArticleToBasket(page, "7 ans", 2);
   await expect(
     toast(page, "Ajouté au panier : 7 ans × 2.").last(),
   ).toBeVisible();

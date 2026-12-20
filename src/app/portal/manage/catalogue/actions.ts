@@ -9,21 +9,24 @@ import type {
   CreateModelResult,
   CreateVariantResult,
   ModelArchiveResult,
+  StockByColourResult,
   UpdateModelResult,
   UpdateVariantResult,
   VariantArchiveResult,
 } from "@/lib/catalogue/action-results";
 import * as catalogue from "@/lib/catalogue/catalogue";
 import {
+  articleModelSchema,
+  articleModelTargetSchema,
+  articleModelUpdateSchema,
   catalogueFieldErrors,
-  costumeModelSchema,
-  costumeModelTargetSchema,
-  costumeModelUpdateSchema,
   newVariantSchema,
+  stockByColourSchema,
   variantTargetSchema,
   variantUpdateSchema,
 } from "@/lib/catalogue/catalogue-schemas";
 import { refusalMessage } from "@/lib/catalogue/messages";
+import { setStockByColour } from "@/lib/catalogue/stock-by-colour";
 import { attempt } from "@/lib/core/attempt";
 import { db } from "@/lib/core/db";
 
@@ -32,6 +35,7 @@ export type {
   CreateVariantResult,
   ModelArchiveResult,
   Refusal,
+  StockByColourResult,
   UpdateModelResult,
   UpdateVariantResult,
   VariantArchiveResult,
@@ -42,7 +46,7 @@ export async function createModel(input: unknown): Promise<CreateModelResult> {
   if (!access.allowed) {
     return { status: access.reason };
   }
-  const parsed = costumeModelSchema.safeParse(input);
+  const parsed = articleModelSchema.safeParse(input);
   if (!parsed.success) {
     const errors = catalogueFieldErrors(parsed.error);
     return Object.keys(errors).length > 0
@@ -50,7 +54,7 @@ export async function createModel(input: unknown): Promise<CreateModelResult> {
       : { status: "invalid" };
   }
 
-  return attempt("Costume creation failed", async () => {
+  return attempt("Article creation failed", async () => {
     const result = await catalogue.addModel(db, parsed.data);
     if (result.status === "category-unavailable") {
       // The form offers a category the database no longer does: reload it.
@@ -78,7 +82,7 @@ export async function updateModel(input: unknown): Promise<UpdateModelResult> {
   if (!access.allowed) {
     return { status: access.reason };
   }
-  const parsed = costumeModelUpdateSchema.safeParse(input);
+  const parsed = articleModelUpdateSchema.safeParse(input);
   if (!parsed.success) {
     const errors = catalogueFieldErrors(parsed.error);
     return Object.keys(errors).length > 0
@@ -86,7 +90,7 @@ export async function updateModel(input: unknown): Promise<UpdateModelResult> {
       : { status: "invalid" };
   }
 
-  return attempt("Costume update failed", async () => {
+  return attempt("Article update failed", async () => {
     const result = await catalogue.editModel(db, parsed.data);
     if (result.status === "category-unavailable") {
       // The form offers a category the database no longer does: reload it.
@@ -134,22 +138,45 @@ async function changeModelArchive(
   input: unknown,
   archived: boolean,
 ): Promise<ModelArchiveResult> {
-  const parsed = costumeModelTargetSchema.safeParse(input);
+  const parsed = articleModelTargetSchema.safeParse(input);
   if (!parsed.success) {
     return { status: "invalid" };
   }
 
   return attempt(
-    archived ? "Costume archiving failed" : "Costume restoration failed",
+    archived ? "Article archiving failed" : "Article restoration failed",
     async () => {
       const result = await catalogue.setModelArchived(db, {
-        costumeModelId: parsed.data.costumeModelId,
+        articleModelId: parsed.data.articleModelId,
         archived,
       });
       refresh();
       return result;
     },
   );
+}
+
+// Counts the article's stock per colour, or no longer. The quantities come from
+// the admin, one per size and colour: nothing is converted from what is stored.
+export async function changeStockByColour(
+  input: unknown,
+): Promise<StockByColourResult> {
+  const access = await checkAccess("ADMIN");
+  if (!access.allowed) {
+    return { status: access.reason };
+  }
+  const parsed = stockByColourSchema.safeParse(input);
+  if (!parsed.success) {
+    return { status: "invalid" };
+  }
+
+  return attempt("Stock by colour change failed", async () => {
+    const result = await setStockByColour(db, parsed.data);
+    // The screen was out of date in every refusal but a failure: send it the
+    // article as it is now.
+    refresh();
+    return result;
+  });
 }
 
 export async function createVariant(

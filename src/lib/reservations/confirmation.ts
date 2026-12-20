@@ -170,13 +170,15 @@ async function bookLine(
     {
       sizeValue: string;
       sizeType: SizeType;
+      colourName: string | null;
       modelArchivedAt: Date | null;
     }[]
   >`
     SELECT "v"."sizeValue" AS "sizeValue", "v"."sizeType" AS "sizeType",
-      "m"."archivedAt" AS "modelArchivedAt"
-    FROM "Variant" "v"
-    JOIN "CostumeModel" "m" ON "m"."id" = "v"."costumeModelId"
+      "c"."name" AS "colourName", "m"."archivedAt" AS "modelArchivedAt"
+    FROM "ArticleVariant" "v"
+    JOIN "ArticleModel" "m" ON "m"."id" = "v"."articleModelId"
+    LEFT JOIN "Colour" "c" ON "c"."id" = "v"."colourId"
     WHERE "v"."id" = ${variantId}
     FOR SHARE OF "m"`;
   if (!row) {
@@ -184,7 +186,10 @@ async function bookLine(
   }
   // The screens' label, never the database's collation: the label here must
   // read as it does on the other screens (L25).
-  const label = toVariantLabelFromRow(row);
+  const label = toVariantLabelFromRow({
+    ...row,
+    colour: row.colourName === null ? null : { name: row.colourName },
+  });
 
   // Each pass is one decision: the update is authoritative, re-checking stock
   // and archive under its own lock, whatever the read above saw.
@@ -194,7 +199,7 @@ async function bookLine(
         id: variantId,
         availableQty: { gte: quantity },
         archivedAt: null,
-        costumeModel: { archivedAt: null },
+        articleModel: { archivedAt: null },
       },
       data: { availableQty: { decrement: quantity } },
     });
@@ -206,7 +211,7 @@ async function bookLine(
     const [left] = await client.$queryRaw<
       { availableQty: number; archivedAt: Date | null }[]
     >`
-      SELECT "availableQty", "archivedAt" FROM "Variant" WHERE "id" = ${variantId}`;
+      SELECT "availableQty", "archivedAt" FROM "ArticleVariant" WHERE "id" = ${variantId}`;
     if (!left) {
       return { status: "not-found", variantId };
     }

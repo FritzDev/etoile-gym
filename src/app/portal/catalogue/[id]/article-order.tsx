@@ -3,6 +3,7 @@
 import { cn } from "cn";
 import { MinusIcon, PlusIcon } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { ColourSwatch } from "@/components/colour-swatch";
 import { Hint } from "@/components/hint";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,17 @@ import {
   basketHoldsNoStockMessage,
 } from "@/lib/basket/messages";
 import type { CatalogueVariant } from "@/lib/catalogue/catalogue-browse";
+import type { ColourRef } from "@/lib/catalogue/colors";
 import { stockTone } from "@/lib/catalogue/stock-tone";
+import {
+  asksForSize,
+  type ColourChoice,
+  colourChoices,
+  initialColourId,
+  missingChoice,
+  variantAfterColour,
+  variantsOfColour,
+} from "./colour-choice";
 
 // The typed quantity, or null until it is a whole number the basket accepts.
 function validQuantity(value: string, max: number) {
@@ -54,9 +65,13 @@ function clampQuantity(value: string, max: number) {
 }
 
 // Why adding stops when the basket already holds every available piece of the
-// chosen size, and what the coach may still add when it holds some.
-const nothingMoreMessage =
-  "Tout le stock disponible de cette taille est déjà dans le panier.";
+// chosen size (or size and colour), and what the coach may still add when it
+// holds some.
+function nothingMoreMessage(byColour: boolean) {
+  return byColour
+    ? "Tout le stock disponible de ce choix est déjà dans le panier."
+    : "Tout le stock disponible de cette taille est déjà dans le panier.";
+}
 
 // Why a typed quantity above what may still be added was lowered: what is left
 // to add and, when it counts, what the basket already holds.
@@ -69,7 +84,10 @@ function cappedQuantityMessage(max: number, held: number) {
 // The prompt when several sizes exist and none has been chosen yet.
 export const chooseSizeMessage = "Choisissez une taille.";
 
-// A costume with one size in stock is ready to add: preselect it so the coach
+// The prompt when an article counts by colour and no colour has been chosen yet.
+export const chooseColourMessage = "Choisissez une couleur.";
+
+// An article with one size in stock is ready to add: preselect it so the coach
 // does not have to tap a size that is already the only choice.
 export function initialSelectedVariantId(
   variants: readonly CatalogueVariant[],
@@ -80,7 +98,7 @@ export function initialSelectedVariantId(
 
 // Several sizes can be chosen and none is chosen yet: a tap on a quantity or
 // add control explains that a size is missing instead of staying silently
-// disabled. Sold out sizes cannot be chosen, so an all-sold-out costume has
+// disabled. Sold out sizes cannot be chosen, so an all-sold-out article has
 // nothing to ask for and keeps its controls disabled.
 export function needsSizeChoice(
   variants: readonly CatalogueVariant[],
@@ -102,27 +120,39 @@ function phoneStorage(): Storage | null {
   }
 }
 
-// Choosing a size and adding it to the phone's basket. The basket holds no
-// stock: only a confirmation takes it (docs/DECISIONS.md, 005). A sold out size
-// cannot be chosen, so it cannot be added either.
-export function CostumeOrder({
+// Choosing a size, or a colour then a size when the article counts its stock per
+// colour (docs/DECISIONS.md, 081), and adding it to the phone's basket. The
+// basket holds no stock: only a confirmation takes it (docs/DECISIONS.md, 005).
+// A sold out choice cannot be chosen, so it cannot be added either.
+export function ArticleOrder({
   userId,
-  costumeModelName,
+  articleModelName,
   variants,
+  stockByColour = false,
+  colours = [],
 }: {
   userId: string;
-  costumeModelName: string;
+  articleModelName: string;
   variants: CatalogueVariant[];
+  stockByColour?: boolean;
+  colours?: ColourRef[];
 }) {
   const hydrated = useHydrated();
-  const [selectedId, setSelectedId] = useState<string | null>(() =>
-    initialSelectedVariantId(variants),
+  const choices = stockByColour ? colourChoices(variants, colours) : [];
+  const [colourId, setColourId] = useState<string | null>(() =>
+    stockByColour ? initialColourId(choices) : null,
+  );
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () =>
+      initialSelectedVariantId(variants) ??
+      (colourId === null ? null : variantAfterColour(variants, colourId, null)),
   );
   // The field keeps what is typed, as text: clearing it must stay empty while
   // the coach types the next digit, so no clamp can turn « 5 » into « 15 ».
   const [quantity, setQuantity] = useState("1");
-  const [sizePromptRequested, setSizePromptRequested] = useState(false);
+  const [promptRequested, setPromptRequested] = useState(false);
   const sizesSection = useRef<HTMLElement>(null);
+  const coloursSection = useRef<HTMLElement>(null);
   // The phone's basket, so the cap counts what it already holds for the size.
   // It is not known while the server renders, and is read once the browser can
   // store it (docs/DECISIONS.md, 005).
@@ -160,23 +190,42 @@ export function CostumeOrder({
   const quantityNumber = validQuantity(quantity, maxQuantity);
   const typedNumber = typedQuantity(quantity);
   const selectedSoldOut = selected !== null && selected.availableQty === 0;
-  const askForSize = needsSizeChoice(variants, selected?.id ?? null);
-  const showSizePrompt = askForSize && sizePromptRequested;
+  const missing = stockByColour
+    ? missingChoice({ variants, stockByColour, colourId, selectedId })
+    : needsSizeChoice(variants, selected?.id ?? null)
+      ? "size"
+      : null;
+  const askForChoice = missing !== null;
+  const showSizePrompt = missing === "size" && promptRequested;
+  const showColourPrompt = missing === "colour" && promptRequested;
+  const showSizes = !stockByColour || asksForSize(variants);
+  // The sizes of the chosen colour; none are offered before a colour is chosen.
+  const sizeVariants = stockByColour
+    ? colourId === null
+      ? []
+      : variantsOfColour(variants, colourId)
+    : variants;
+  const choiceWord = !stockByColour
+    ? "Taille"
+    : showSizes
+      ? "Choix"
+      : "Couleur";
   // Typed above the cap: the field still says what was typed, and the screen
   // explains the cap instead of asking for a quantity.
   const overCap =
     typedNumber !== null && maxQuantity >= 1 && typedNumber > maxQuantity;
 
-  function promptForSize() {
-    setSizePromptRequested(true);
+  function promptForChoice() {
+    setPromptRequested(true);
+    const colourFirst = missing === "colour";
     // One id: repeated taps replace the message instead of stacking identical
     // alerts on top of the inline prompt.
     toast.add({
-      id: "costume-size-required",
-      title: chooseSizeMessage,
+      id: colourFirst ? "article-colour-required" : "article-size-required",
+      title: colourFirst ? chooseColourMessage : chooseSizeMessage,
       type: "error",
     });
-    const section = sizesSection.current;
+    const section = colourFirst ? coloursSection.current : sizesSection.current;
     if (!section || typeof window === "undefined") {
       return;
     }
@@ -203,13 +252,25 @@ export function CostumeOrder({
     }
     setSelectedId(variant.id);
     setQuantity("1");
-    setSizePromptRequested(false);
+    setPromptRequested(false);
+  }
+
+  function chooseColour(choice: ColourChoice) {
+    if (choice.availableQty === 0) {
+      return;
+    }
+    setColourId(choice.id);
+    setSelectedId(
+      variantAfterColour(variants, choice.id, selected?.sizeValue ?? null),
+    );
+    setQuantity("1");
+    setPromptRequested(false);
   }
 
   function removeOne() {
     if (!selected) {
-      if (askForSize) {
-        promptForSize();
+      if (askForChoice) {
+        promptForChoice();
       }
       return;
     }
@@ -218,8 +279,8 @@ export function CostumeOrder({
 
   function addOne() {
     if (!selected) {
-      if (askForSize) {
-        promptForSize();
+      if (askForChoice) {
+        promptForChoice();
       }
       return;
     }
@@ -229,8 +290,8 @@ export function CostumeOrder({
   function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selected) {
-      if (askForSize) {
-        promptForSize();
+      if (askForChoice) {
+        promptForChoice();
       }
       return;
     }
@@ -259,7 +320,7 @@ export function CostumeOrder({
     );
     if (remaining < 1) {
       setQuantity("1");
-      toast.add({ title: nothingMoreMessage, type: "error" });
+      toast.add({ title: nothingMoreMessage(stockByColour), type: "error" });
       return;
     }
     const requested = Math.min(typedNumber, remaining);
@@ -276,7 +337,7 @@ export function CostumeOrder({
 
     const parsed = basketLineSchema.safeParse({
       variantId: selected.id,
-      costumeModelName,
+      articleModelName,
       label: selected.label,
       quantity: requested,
     });
@@ -304,107 +365,216 @@ export function CostumeOrder({
 
   const selectedLabel = selected?.label ?? null;
 
+  // What the chosen variant has left, and why it cannot be added when it cannot.
+  const status = (
+    <>
+      {selected ? (
+        <p className="text-xs text-muted-foreground" aria-live="polite">
+          <StatusBadge
+            tone={stockTone(selected.availableQty)}
+            className="mr-1.5 px-2 py-0.5 text-[11px]"
+          >
+            {selected.availableQty} disponible
+            {selected.availableQty > 1 ? "s" : ""}
+          </StatusBadge>
+          en {selected.label}
+          {heldQuantity > 0 ? ` · ${heldQuantity} dans le panier` : ""}
+        </p>
+      ) : null}
+      {selected && selectedSoldOut ? (
+        <p className="text-sm text-status-danger-foreground" role="status">
+          {stockByColour
+            ? "Ce choix n’est plus disponible."
+            : "Cette taille n’est plus disponible."}
+        </p>
+      ) : selected && maxQuantity === 0 && heldQuantity > 0 ? (
+        <p className="text-sm text-status-danger-foreground" role="status">
+          {nothingMoreMessage(stockByColour)}
+        </p>
+      ) : null}
+    </>
+  );
+
   return (
     <form onSubmit={add} method="post" noValidate className="grid gap-5">
-      <section
-        ref={sizesSection}
-        aria-labelledby="costume-sizes"
-        className="grid gap-2.5"
-      >
-        <div className="flex items-baseline justify-between gap-3">
-          <h2
-            id="costume-sizes"
-            className="font-heading text-[15px] font-semibold text-primary"
-          >
-            Taille
-          </h2>
-          <span className="text-xs text-muted-foreground">Restant / total</span>
-        </div>
-        {variants.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Aucune taille disponible pour l’instant.
-          </p>
-        ) : (
-          <div className="grid grid-cols-4 gap-2">
-            {variants.map((variant) => {
-              const soldOut = variant.availableQty === 0;
-              const current = variant.id === selectedId;
-              return (
-                <button
-                  key={variant.id}
-                  type="button"
-                  onClick={() => choose(variant)}
-                  disabled={!hydrated || soldOut}
-                  aria-pressed={current}
-                  aria-label={`Taille ${variant.label}`}
-                  aria-invalid={showSizePrompt && !soldOut ? true : undefined}
-                  aria-describedby={
-                    showSizePrompt && !soldOut
-                      ? "costume-sizes-error"
-                      : undefined
-                  }
-                  data-sold-out={soldOut ? "true" : undefined}
-                  className={cn(
-                    "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 text-primary outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
-                    current
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-background hover:bg-muted",
-                    soldOut &&
-                      "cursor-not-allowed border-dashed border-input bg-muted text-muted-foreground hover:bg-muted",
-                    showSizePrompt &&
-                      !soldOut &&
-                      "border-destructive ring-2 ring-destructive",
-                  )}
-                >
-                  <span className="text-[15px] font-semibold">
-                    {variant.label}
-                  </span>
-                  {soldOut ? (
-                    <span className="rounded-full border border-status-danger-border bg-status-danger px-1.5 text-[10px] font-semibold text-status-danger-foreground">
-                      Épuisé
-                    </span>
-                  ) : (
-                    <span className="text-[11px] font-medium">
-                      {variant.availableQty}/{variant.totalQty}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
-        {showSizePrompt ? (
-          <p
-            id="costume-sizes-error"
-            role="alert"
-            className="text-sm text-destructive"
-          >
-            {chooseSizeMessage}
-          </p>
-        ) : null}
-        {selected ? (
-          <p className="text-xs text-muted-foreground" aria-live="polite">
-            <StatusBadge
-              tone={stockTone(selected.availableQty)}
-              className="mr-1.5 px-2 py-0.5 text-[11px]"
+      {stockByColour ? (
+        <section
+          ref={coloursSection}
+          aria-labelledby="article-colours"
+          className="grid gap-2.5"
+        >
+          <div className="flex items-baseline justify-between gap-3">
+            <h2
+              id="article-colours"
+              className="font-heading text-[15px] font-semibold text-primary"
             >
-              {selected.availableQty} disponible
-              {selected.availableQty > 1 ? "s" : ""}
-            </StatusBadge>
-            en {selected.label}
-            {heldQuantity > 0 ? ` · ${heldQuantity} dans le panier` : ""}
-          </p>
-        ) : null}
-        {selected && selectedSoldOut ? (
-          <p className="text-sm text-status-danger-foreground" role="status">
-            Cette taille n’est plus disponible.
-          </p>
-        ) : selected && maxQuantity === 0 && heldQuantity > 0 ? (
-          <p className="text-sm text-status-danger-foreground" role="status">
-            {nothingMoreMessage}
-          </p>
-        ) : null}
-      </section>
+              Couleur
+            </h2>
+            <span className="text-xs text-muted-foreground">
+              Restant / total
+            </span>
+          </div>
+          {choices.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Aucune couleur disponible pour l’instant.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {choices.map((choice) => {
+                const soldOut = choice.availableQty === 0;
+                const current = choice.id === colourId;
+                return (
+                  <button
+                    key={choice.id}
+                    type="button"
+                    onClick={() => chooseColour(choice)}
+                    disabled={!hydrated || soldOut}
+                    aria-pressed={current}
+                    aria-label={`Couleur ${choice.name}`}
+                    aria-invalid={
+                      showColourPrompt && !soldOut ? true : undefined
+                    }
+                    aria-describedby={
+                      showColourPrompt && !soldOut
+                        ? "article-colours-error"
+                        : undefined
+                    }
+                    data-sold-out={soldOut ? "true" : undefined}
+                    className={cn(
+                      "flex min-h-14 items-center gap-2 rounded-xl border px-3 text-left text-primary outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                      current
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background hover:bg-muted",
+                      soldOut &&
+                        "cursor-not-allowed border-dashed border-input bg-muted text-muted-foreground hover:bg-muted",
+                      showColourPrompt &&
+                        !soldOut &&
+                        "border-destructive ring-2 ring-destructive",
+                    )}
+                  >
+                    <ColourSwatch
+                      hex={choice.hex}
+                      className="size-5 shrink-0"
+                    />
+                    <span className="grid min-w-0 gap-0.5">
+                      <span className="truncate text-[15px] font-semibold">
+                        {choice.name}
+                      </span>
+                      {soldOut ? (
+                        <span className="w-fit rounded-full border border-status-danger-border bg-status-danger px-1.5 text-[10px] font-semibold text-status-danger-foreground">
+                          Épuisé
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-medium">
+                          {choice.availableQty}/{choice.totalQty}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {showColourPrompt ? (
+            <p
+              id="article-colours-error"
+              role="alert"
+              className="text-sm text-destructive"
+            >
+              {chooseColourMessage}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
+      {showSizes ? (
+        <section
+          ref={sizesSection}
+          aria-labelledby="article-sizes"
+          className="grid gap-2.5"
+        >
+          <div className="flex items-baseline justify-between gap-3">
+            <h2
+              id="article-sizes"
+              className="font-heading text-[15px] font-semibold text-primary"
+            >
+              Taille
+            </h2>
+            <span className="text-xs text-muted-foreground">
+              Restant / total
+            </span>
+          </div>
+          {variants.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Aucune taille disponible pour l’instant.
+            </p>
+          ) : stockByColour && colourId === null ? (
+            <p className="text-sm text-muted-foreground">
+              Choisissez d’abord une couleur pour voir ses tailles.
+            </p>
+          ) : (
+            <div className="grid grid-cols-4 gap-2">
+              {sizeVariants.map((variant) => {
+                const soldOut = variant.availableQty === 0;
+                const current = variant.id === selectedId;
+                return (
+                  <button
+                    key={variant.id}
+                    type="button"
+                    onClick={() => choose(variant)}
+                    disabled={!hydrated || soldOut}
+                    aria-pressed={current}
+                    aria-label={`Taille ${variant.sizeLabel}`}
+                    aria-invalid={showSizePrompt && !soldOut ? true : undefined}
+                    aria-describedby={
+                      showSizePrompt && !soldOut
+                        ? "article-sizes-error"
+                        : undefined
+                    }
+                    data-sold-out={soldOut ? "true" : undefined}
+                    className={cn(
+                      "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 text-primary outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                      current
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background hover:bg-muted",
+                      soldOut &&
+                        "cursor-not-allowed border-dashed border-input bg-muted text-muted-foreground hover:bg-muted",
+                      showSizePrompt &&
+                        !soldOut &&
+                        "border-destructive ring-2 ring-destructive",
+                    )}
+                  >
+                    <span className="text-[15px] font-semibold">
+                      {variant.sizeLabel}
+                    </span>
+                    {soldOut ? (
+                      <span className="rounded-full border border-status-danger-border bg-status-danger px-1.5 text-[10px] font-semibold text-status-danger-foreground">
+                        Épuisé
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-medium">
+                        {variant.availableQty}/{variant.totalQty}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {showSizePrompt ? (
+            <p
+              id="article-sizes-error"
+              role="alert"
+              className="text-sm text-destructive"
+            >
+              {chooseSizeMessage}
+            </p>
+          ) : null}
+          {status}
+        </section>
+      ) : null}
+
+      {showSizes ? null : <div className="grid gap-2.5">{status}</div>}
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-1 rounded-xl border border-border bg-card p-1">
@@ -414,18 +584,18 @@ export function CostumeOrder({
             onClick={removeOne}
             disabled={
               !hydrated ||
-              (!askForSize &&
+              (!askForChoice &&
                 (!selected || quantityNumber === null || quantityNumber <= 1))
             }
             className="flex size-11 items-center justify-center rounded-lg bg-muted text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-40"
           >
             <MinusIcon aria-hidden="true" className="size-5" />
           </button>
-          <label htmlFor="costume-quantity" className="sr-only">
+          <label htmlFor="article-quantity" className="sr-only">
             Quantité
           </label>
           <input
-            id="costume-quantity"
+            id="article-quantity"
             aria-label="Quantité"
             type="number"
             inputMode="numeric"
@@ -456,7 +626,7 @@ export function CostumeOrder({
             onClick={addOne}
             disabled={
               !hydrated ||
-              (!askForSize &&
+              (!askForChoice &&
                 (!selected ||
                   maxQuantity < 1 ||
                   quantityNumber === null ||
@@ -471,7 +641,7 @@ export function CostumeOrder({
           type="submit"
           disabled={
             !hydrated ||
-            (!askForSize &&
+            (!askForChoice &&
               (!selected || maxQuantity < 1 || typedNumber === null))
           }
           className="hidden h-[54px] flex-1 text-[15px] font-semibold lg:inline-flex"
@@ -488,30 +658,34 @@ export function CostumeOrder({
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:hidden">
         <div className="flex items-center gap-3">
           <div className="grid min-w-0 flex-1">
-            <span className="text-xs text-muted-foreground">
-              Taille {selectedLabel ?? "—"}
+            <span className="truncate text-xs text-muted-foreground">
+              {choiceWord} {selectedLabel ?? "—"}
             </span>
             <span className="truncate text-sm font-semibold">
               {selectedLabel === null
-                ? askForSize
-                  ? "Choisissez une taille"
-                  : "Épuisé"
+                ? missing === "colour"
+                  ? "Choisissez une couleur"
+                  : missing === "size"
+                    ? "Choisissez une taille"
+                    : "Épuisé"
                 : selectedSoldOut
-                  ? "Taille épuisée"
+                  ? stockByColour
+                    ? "Choix épuisé"
+                    : "Taille épuisée"
                   : maxQuantity === 0
                     ? "Déjà au panier"
                     : overCap
                       ? `Maximum ${maxQuantity}`
                       : typedNumber === null
                         ? "Saisissez une quantité"
-                        : `${typedNumber} costume${typedNumber > 1 ? "s" : ""}`}
+                        : `${typedNumber} article${typedNumber > 1 ? "s" : ""}`}
             </span>
           </div>
           <Button
             type="submit"
             disabled={
               !hydrated ||
-              (!askForSize &&
+              (!askForChoice &&
                 (!selected || maxQuantity < 1 || typedNumber === null))
             }
             className="h-13 min-w-40 flex-1 text-[15px] font-semibold"

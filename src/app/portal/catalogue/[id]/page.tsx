@@ -9,15 +9,15 @@ import { StatusBadge } from "@/components/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
 import { readCatalogueModel } from "@/lib/catalogue/catalogue-browse";
-import { costumeModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
+import { articleModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
 import { availableCountLabel } from "@/lib/catalogue/messages";
 import { stockTone } from "@/lib/catalogue/stock-tone";
 import { db } from "@/lib/core/db";
 import { safeCatalogueHref } from "../catalogue-url";
-import { CostumeOrder } from "./costume-order";
+import { ArticleOrder } from "./article-order";
 
 // Without the name: titles stay in the history of a shared phone.
-export const metadata: Metadata = { title: "Costume" };
+export const metadata: Metadata = { title: "Article" };
 
 export default function ModelPage({
   params,
@@ -38,7 +38,7 @@ async function Model({
   searchParams: PageProps<"/portal/catalogue/[id]">["searchParams"];
 }) {
   const user = await requireAccess("COACH");
-  const id = costumeModelIdSchema.safeParse((await params).id);
+  const id = articleModelIdSchema.safeParse((await params).id);
   // The list the card came from, so its « Catalogue » link keeps the filters
   // and the loaded pages (docs/DECISIONS.md, 044).
   const from = safeCatalogueHref((await searchParams).from);
@@ -70,7 +70,7 @@ async function Model({
             <ModelPhoto
               photoKey={model.photoKey}
               size="full"
-              alt={`Photo du costume ${model.name}`}
+              alt={`Photo de l’article ${model.name}`}
               className="size-full rounded-2xl"
             />
           </div>
@@ -100,10 +100,12 @@ async function Model({
             </div>
           </div>
 
-          <CostumeOrder
+          <ArticleOrder
             userId={user.id}
-            costumeModelName={model.name}
+            articleModelName={model.name}
             variants={model.variants}
+            stockByColour={model.stockByColour}
+            colours={model.colours}
           />
         </div>
       </div>

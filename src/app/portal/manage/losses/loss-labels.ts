@@ -1,6 +1,6 @@
 // The words the losses screen writes for one line and its groups. Only that
 // screen shows them, so they stay in its folder (CLAUDE.md, Layout).
-import { pieceCount } from "@/lib/catalogue/costume-labels";
+import { pieceCount } from "@/lib/catalogue/article-labels";
 import type { LossTeamGroup } from "@/lib/reservations/loss-groups";
 
 // « Taille S » for one size, « Tailles 6 ans, 8 ans » for several.
@@ -22,7 +22,7 @@ export function missingPiecesLabel(quantity: number) {
 export function teamLossDetail(group: LossTeamGroup) {
   return group.lines
     .map(
-      (line) => `${line.costumeModelName} · ${line.label} (${line.missingQty})`,
+      (line) => `${line.articleModelName} · ${line.label} (${line.missingQty})`,
     )
     .join(", ");
 }

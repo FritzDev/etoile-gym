@@ -3,7 +3,7 @@ import { planFirstAdmin } from "@/lib/accounts/first-admin";
 import { startingColourIds } from "@/lib/catalogue/colors";
 import { db } from "@/lib/core/db";
 import { LOCAL_DATABASE_MARKER, runSeed, seedDatabase } from "@/lib/seed/seed";
-import { seedCoaches, seedCostumes, seedTeams } from "@/lib/seed/seed-data";
+import { seedArticles, seedCoaches, seedTeams } from "@/lib/seed/seed-data";
 import { testDatabaseUrl } from "../../../tests/integration/test-database-url";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
@@ -50,9 +50,9 @@ async function counts() {
     coaches: await db.user.count(),
     teams: await db.team.count(),
     teamLinks: teamLinks?.count ?? 0,
-    models: await db.costumeModel.count(),
+    models: await db.articleModel.count(),
     variants: await db.variant.count(),
-    modelColours: await db.costumeModelColour.count(),
+    modelColours: await db.articleModelColour.count(),
   };
 }
 
@@ -65,10 +65,10 @@ async function snapshot() {
       orderBy,
       include: { coaches: { select: { id: true }, orderBy } },
     }),
-    models: await db.costumeModel.findMany({ orderBy }),
+    models: await db.articleModel.findMany({ orderBy }),
     variants: await db.variant.findMany({ orderBy }),
-    modelColours: await db.costumeModelColour.findMany({
-      orderBy: [{ costumeModelId: "asc" }, { colourId: "asc" }],
+    modelColours: await db.articleModelColour.findMany({
+      orderBy: [{ articleModelId: "asc" }, { colourId: "asc" }],
     }),
   };
 }
@@ -76,26 +76,26 @@ async function snapshot() {
 const seeded = (added: typeof everything) => ({ status: "seeded", added });
 
 describe("a first run", () => {
-  test("adds the coaches and the costumes, all stock available", async () => {
+  test("adds the coaches and the articles, all stock available", async () => {
     expect(await seedDatabase(db)).toEqual(seeded(everything));
 
-    const stored = await db.costumeModel.findMany({
+    const stored = await db.articleModel.findMany({
       orderBy: { id: "asc" },
       include: { variants: { orderBy: { sortOrder: "asc" } } },
     });
     expect(stored).toMatchObject(
-      seedCostumes.map(({ colours: _colours, ...costume }) => ({
-        ...costume,
+      seedArticles.map(({ colours: _colours, ...article }) => ({
+        ...article,
         archivedAt: null,
         photoKey: null,
-        variants: costume.variants.map((variant) => ({
+        variants: article.variants.map((variant) => ({
           ...variant,
           availableQty: variant.totalQty,
           archivedAt: null,
         })),
       })),
     );
-    expect(await db.costumeModelColour.count()).toBe(19);
+    expect(await db.articleModelColour.count()).toBe(19);
     expect(
       await db.variant.aggregate({
         _sum: { totalQty: true, availableQty: true },
@@ -140,7 +140,7 @@ describe("a second run", () => {
 
   test("leaves booked stock and edited rows as they are", async () => {
     await seedDatabase(db);
-    const [first, second] = seedCostumes;
+    const [first, second] = seedArticles;
     const [coach] = seedCoaches;
     await db.variant.update({
       where: { id: first?.variants[0]?.id },
@@ -155,7 +155,7 @@ describe("a second run", () => {
         archivedAt: new Date(),
       },
     });
-    await db.costumeModel.update({
+    await db.articleModel.update({
       where: { id: first?.id },
       data: { name: "Nom changé", archivedAt: new Date() },
     });
@@ -185,7 +185,7 @@ describe("a second run", () => {
 
   test("brings back only what was deleted", async () => {
     await seedDatabase(db);
-    const id = seedCostumes[0]?.variants[0]?.id;
+    const id = seedArticles[0]?.variants[0]?.id;
     await db.variant.delete({ where: { id } });
 
     // The colours belong to the model, so they did not go with the variant.
@@ -195,9 +195,9 @@ describe("a second run", () => {
 
   test("leaves a model whose colours were all removed without colours", async () => {
     await seedDatabase(db);
-    const model = seedCostumes[0];
-    await db.costumeModelColour.deleteMany({
-      where: { costumeModelId: model?.id },
+    const model = seedArticles[0];
+    await db.articleModelColour.deleteMany({
+      where: { articleModelId: model?.id },
     });
     const before = await snapshot();
 
@@ -208,14 +208,14 @@ describe("a second run", () => {
 
   test("leaves a colour an admin changed as it is", async () => {
     await seedDatabase(db);
-    const model = seedCostumes[0];
+    const model = seedArticles[0];
     const replaced = model?.colours.includes("PINK") ? "RED" : "PINK";
-    await db.costumeModelColour.deleteMany({
-      where: { costumeModelId: model?.id },
+    await db.articleModelColour.deleteMany({
+      where: { articleModelId: model?.id },
     });
-    await db.costumeModelColour.create({
+    await db.articleModelColour.create({
       data: {
-        costumeModelId: model?.id ?? "",
+        articleModelId: model?.id ?? "",
         colourId: startingColourIds[replaced],
       },
     });
@@ -229,13 +229,13 @@ describe("a second run", () => {
 
   test("adds no twin of a size or an email already there", async () => {
     await seedDatabase(db);
-    const [costume] = seedCostumes;
+    const [article] = seedArticles;
     const [coach] = seedCoaches;
-    const variant = costume?.variants[0];
+    const variant = article?.variants[0];
     await db.variant.delete({ where: { id: variant?.id } });
     await db.variant.create({
       data: {
-        costumeModelId: costume?.id ?? "",
+        articleModelId: article?.id ?? "",
         sizeValue: "CHILD",
         sizeType: "ONE_SIZE",
         sortOrder: 0,
@@ -324,7 +324,7 @@ describe("the whole command", () => {
 
     expect(done).toBe(true);
     expect(lines).toEqual([
-      "Added 3 coaches, 3 teams with 4 team links, 15 costume models, 31 variants and 19 model colours. Rows already there were left as they are.",
+      "Added 3 coaches, 3 teams with 4 team links, 15 article models, 31 variants and 19 model colours. Rows already there were left as they are.",
     ]);
     expect(await counts()).toEqual(everything);
   });

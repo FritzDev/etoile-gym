@@ -1,6 +1,6 @@
 "use server";
 
-// Managing a costume's photo. Each action is a public endpoint: it checks for
+// Managing an article's photo. Each action is a public endpoint: it checks for
 // an admin before it looks at its input (docs/DECISIONS.md, 024). Only actions
 // are exported.
 import { refresh } from "next/cache";
@@ -49,7 +49,7 @@ export async function uploadModelPhoto(
     return { status: "invalid" };
   }
   const parsed = photoTargetSchema.safeParse({
-    costumeModelId: input.get("costumeModelId"),
+    articleModelId: input.get("articleModelId"),
   });
   if (!parsed.success) {
     return { status: "invalid" };
@@ -76,7 +76,7 @@ export async function uploadModelPhoto(
 
   return attempt("Photo upload failed", async () => {
     const result = await saveModelPhoto(db, getPhotoStorage(), {
-      costumeModelId: parsed.data.costumeModelId,
+      articleModelId: parsed.data.articleModelId,
       photo: prepared.photo,
     });
     if (result.status === "updated") {
@@ -102,7 +102,7 @@ export async function deleteModelPhoto(
     const result = await removeModelPhoto(
       db,
       getPhotoStorage(),
-      parsed.data.costumeModelId,
+      parsed.data.articleModelId,
     );
     if (result.status === "removed") {
       refresh();

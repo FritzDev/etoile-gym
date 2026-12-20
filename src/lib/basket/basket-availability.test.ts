@@ -9,7 +9,7 @@ function fakeClient(
     sizeType: "AGE" | "ONE_SIZE";
     availableQty: number;
     archivedAt: Date | null;
-    costumeModel: { name: string; archivedAt: Date | null };
+    articleModel: { name: string; archivedAt: Date | null };
   }[],
 ) {
   return {
@@ -26,7 +26,7 @@ describe("readBasketAvailability", () => {
         sizeType: "AGE",
         availableQty: 3,
         archivedAt: null,
-        costumeModel: { name: "Tutus", archivedAt: null },
+        articleModel: { name: "Tutus", archivedAt: null },
       },
       {
         id: "two",
@@ -34,7 +34,7 @@ describe("readBasketAvailability", () => {
         sizeType: "ONE_SIZE",
         availableQty: 0,
         archivedAt: new Date(),
-        costumeModel: { name: "Paréos", archivedAt: null },
+        articleModel: { name: "Paréos", archivedAt: null },
       },
     ]);
 
@@ -45,21 +45,21 @@ describe("readBasketAvailability", () => {
         variantId: "one",
         bookable: true,
         availableQty: 3,
-        costumeModelName: "Tutus",
+        articleModelName: "Tutus",
         label: "7 ans",
       },
       {
         variantId: "two",
         bookable: false,
         availableQty: 0,
-        costumeModelName: "Paréos",
+        articleModelName: "Paréos",
         label: "TU enfant",
       },
       {
         variantId: "gone",
         bookable: false,
         availableQty: 0,
-        costumeModelName: null,
+        articleModelName: null,
         label: null,
       },
     ]);

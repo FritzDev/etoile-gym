@@ -14,7 +14,7 @@ export function NotFoundScreen({
 }: {
   homeHref: string;
   catalogueHref?: string;
-  // What may have happened, for the screen that knows: a costume can be
+  // What may have happened, for the screen that knows: an article can be
   // archived, an unknown public address cannot.
   message?: string;
   logo?: boolean;

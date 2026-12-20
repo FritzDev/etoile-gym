@@ -1,7 +1,7 @@
-// Works out costumes from the table cells and photos that
+// Works out articles from the table cells and photos that
 // scripts/inventory-read-pdf.swift reads off each page. It never guesses in
 // silence: whatever it could not read with certainty is written in the
-// costume's `review` notes. Also loaded by scripts run with Node.
+// article's `review` notes. Also loaded by scripts run with Node.
 import { normalizeNameText } from "@/lib/core/name-text";
 import {
   type DataFile,
@@ -17,7 +17,7 @@ export type Source = {
   pages: RawPage[];
 };
 
-// The size given to a costume whose table has no size column.
+// The size given to an article whose table has no size column.
 export const unsizedLabel = "Sans taille";
 
 const spellings: readonly [RegExp, string][] = [
@@ -243,7 +243,7 @@ function buildModel({
 }
 
 // A table with « Caractéristique » lists different pieces under one name: each
-// piece becomes its own costume.
+// piece becomes its own article.
 function splitPieces(table: { lines: Line[]; sized: boolean }) {
   if (!table.lines.some((line) => line.piece)) {
     return [table];

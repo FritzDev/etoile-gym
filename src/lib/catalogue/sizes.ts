@@ -2,12 +2,13 @@
 // 035). The code and the database store the English value; the screens show the
 // French label, which is derived here and never stored. The order of a list is
 // the order the filter and the screens show its values in. Every variant has a
-// size: colours belong to the costume model (decision 045).
+// size, and a variant of an article that counts stock by colour has a colour
+// too (docs/DECISIONS.md, 045 and 079).
 import type { Prisma } from "@/generated/prisma/client";
 import type { SizeType } from "@/generated/prisma/enums";
 import { type ColourRef, sortColours } from "@/lib/catalogue/colors";
 
-// Single years, and the ranges the club's costumes are labelled with, each
+// Single years, and the ranges the club's articles are labelled with, each
 // placed after its lower age (docs/DECISIONS.md, 072).
 export const ageValues = [
   "2",
@@ -97,20 +98,41 @@ export function sizeValueLabel(sizeType: SizeType, value: string): string {
   return value;
 }
 
-// The one label every screen shows for a variant.
+// The separator between a size and a colour in a label.
+const labelSeparator = " · ";
+
+// The longest colour name (docs/DECISIONS.md, 036) and the longest size label
+// ("10-12 ans", "TU adulte"), which bound the longest label a variant can
+// derive.
+const longestColourName = 50;
+const longestSizeLabel = 11;
+
+// The one label every screen shows for a variant: its size, then its colour
+// when it counts stock by colour (docs/DECISIONS.md, 079). « 10 ans · Rouge »,
+// and only « Rouge » when the size is « Sans taille ». Derived on every read,
+// never stored, so a renamed colour shows at once.
 export function variantLabel({
   sizeType,
   sizeValue,
+  colourName,
 }: {
   sizeType: SizeType;
   sizeValue: string;
+  colourName?: string | null;
 }): string {
-  return sizeValueLabel(sizeType, sizeValue);
+  const size = sizeValueLabel(sizeType, sizeValue);
+  if (colourName === undefined || colourName === null) {
+    return size;
+  }
+  return sizeType === "NONE"
+    ? colourName
+    : `${size}${labelSeparator}${colourName}`;
 }
 
 // The longest label a list can derive. The basket stores the label on the
 // phone, so a hand-edited entry is bounded.
-export const largestVariantLabelLength = 50;
+export const largestVariantLabelLength =
+  longestSizeLabel + labelSeparator.length + longestColourName;
 
 // The columns of a colour every screen reads. Query them with this select, so
 // no screen builds a label from half of its inputs.
@@ -125,6 +147,7 @@ export const colourFields = {
 export const variantLabelSelect = {
   sizeValue: true,
   sizeType: true,
+  colour: { select: { name: true } },
 } satisfies Prisma.VariantSelect;
 
 export type StoredColour = Prisma.ColourGetPayload<{
@@ -137,11 +160,16 @@ export function toColourRef(row: StoredColour): ColourRef {
 }
 
 // The label of a variant read with variantLabelSelect.
-export function toVariantLabelFromRow(row: {
+export function toVariantLabelFromRow({
+  sizeType,
+  sizeValue,
+  colour,
+}: {
   sizeType: SizeType;
   sizeValue: string;
+  colour?: { name: string } | null;
 }): string {
-  return variantLabel(row);
+  return variantLabel({ sizeType, sizeValue, colourName: colour?.name });
 }
 
 // What a model's colours read as rows carry.

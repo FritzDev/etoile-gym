@@ -3,7 +3,7 @@ import {
   pieceCount,
   sizeTypeLabels,
   sizeTypes,
-} from "@/lib/catalogue/costume-labels";
+} from "@/lib/catalogue/article-labels";
 
 // A category's French name and symbol are data of its row, never a label in
 // the code (docs/DECISIONS.md, 067), so this file no longer names them.

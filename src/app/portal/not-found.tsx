@@ -12,7 +12,7 @@ export default function PortalNotFound() {
     <NotFoundScreen
       homeHref="/portal"
       catalogueHref="/portal/catalogue"
-      message="Cette page n’existe pas. Le lien est peut-être ancien, ou le costume a été archivé. Si vous pensez que c’est une erreur, prévenez un gestionnaire."
+      message="Cette page n’existe pas. Le lien est peut-être ancien, ou l’article a été archivé. Si vous pensez que c’est une erreur, prévenez un gestionnaire."
     />
   );
 }

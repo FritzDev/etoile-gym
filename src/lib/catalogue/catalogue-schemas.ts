@@ -1,11 +1,11 @@
 // Shared by the catalogue forms in the browser and their Server Actions. The
 // text rules follow docs/DECISIONS.md, 028: one spelling and no invisibles for
 // a name. A size is a value of the fixed list of its type (decision 035), and
-// colours belong to the costume model (decision 045).
+// colours belong to the article model (decision 045).
 import { z } from "zod";
 import type { SizeType } from "@/generated/prisma/enums";
 import { largestColourCount } from "@/lib/catalogue/colors";
-import { isSizeValue } from "@/lib/catalogue/sizes";
+import { isSizeValue, sizeValues } from "@/lib/catalogue/sizes";
 import { normalizeNameText } from "@/lib/core/name-text";
 
 // A form sends the stable id of a category row, never its name
@@ -25,14 +25,14 @@ const sizeTypeSchema = z.enum(
   { error: "Choisissez un type de taille." },
 );
 
-function costumeText(max: number, required: string, tooLong: string) {
+function articleText(max: number, required: string, tooLong: string) {
   return z
     .string({ error: required })
     .transform(normalizeNameText)
     .pipe(z.string().min(1, { error: required }).max(max, { error: tooLong }));
 }
 
-const costumeModelNameSchema = costumeText(
+const articleModelNameSchema = articleText(
   100,
   "Saisissez un nom.",
   "Le nom doit contenir au plus 100 caractères.",
@@ -84,32 +84,32 @@ const quantitySchema = wholeNumber(
 const colorListSchema = z
   .array(colorSchema, { error: "Choisissez une couleur de la liste." })
   .max(largestColourCount, {
-    error: `Un costume ne peut pas porter plus de ${largestColourCount} couleurs.`,
+    error: `Un article ne peut pas porter plus de ${largestColourCount} couleurs.`,
   })
   .transform((values) => [...new Set(values)]);
 
 const modelDetailsSchema = z.object({
-  name: costumeModelNameSchema,
+  name: articleModelNameSchema,
   category: categorySchema,
 });
 
-// A new costume may send no colour at all.
-export const costumeModelSchema = modelDetailsSchema.extend({
+// A new article may send no colour at all.
+export const articleModelSchema = modelDetailsSchema.extend({
   colors: colorListSchema.optional().transform((values) => values ?? []),
 });
 
-export const costumeModelIdSchema = z.uuid();
+export const articleModelIdSchema = z.uuid();
 const variantIdSchema = z.uuid();
 
-export const costumeModelTargetSchema = z.object({
-  costumeModelId: costumeModelIdSchema,
+export const articleModelTargetSchema = z.object({
+  articleModelId: articleModelIdSchema,
 });
 
 // An edit replaces the model's colours, so it must state them: a request
 // without this field (`undefined`) is refused instead of deleting every stored
 // colour. An empty array is a model with no colour.
-export const costumeModelUpdateSchema = modelDetailsSchema.extend({
-  costumeModelId: costumeModelIdSchema,
+export const articleModelUpdateSchema = modelDetailsSchema.extend({
+  articleModelId: articleModelIdSchema,
   colors: colorListSchema,
 });
 
@@ -136,8 +136,19 @@ function variantNeeded(
   }
 }
 
+// The colour of a new variant: the form sends an empty value when the article
+// does not count by colour. Whether it is required depends on the article, so
+// the server decides (docs/DECISIONS.md, 079).
+const variantColourSchema = z.preprocess(
+  (value) => (value === "" || value === undefined ? null : value),
+  colorSchema.nullable(),
+);
+
 export const newVariantSchema = variantDetailsSchema
-  .extend({ costumeModelId: costumeModelIdSchema })
+  .extend({
+    articleModelId: articleModelIdSchema,
+    colourId: variantColourSchema,
+  })
   .superRefine(variantNeeded);
 
 export const variantUpdateSchema = variantDetailsSchema
@@ -149,12 +160,65 @@ export const variantUpdateSchema = variantDetailsSchema
   })
   .superRefine(variantNeeded);
 
+// The most lines a conversion can carry: every size of every list in every
+// colour of an article.
+const largestLineCount =
+  Object.values(sizeValues).flat().length * largestColourCount;
+
+const stockLineSchema = z.object({
+  sizeType: sizeTypeSchema,
+  sizeValue: variantSizeValueSchema,
+  // A colour when the article starts counting by colour, null when it stops.
+  colourId: colorSchema.nullable(),
+  totalQty: quantitySchema,
+});
+
+// Counting an article's stock by colour, or no longer (docs/DECISIONS.md, 080).
+// One line is the quantity of one size and, when counting by colour, one colour.
+export const stockByColourSchema = z
+  .object({
+    articleModelId: articleModelIdSchema,
+    enabled: z.boolean(),
+    lines: z.array(stockLineSchema).max(largestLineCount),
+  })
+  .superRefine(({ enabled, lines }, context) => {
+    const seen = new Set<string>();
+    lines.forEach((line, index) => {
+      if (!isSizeValue(line.sizeType, line.sizeValue)) {
+        context.addIssue({
+          code: "custom",
+          path: ["lines", index, "sizeValue"],
+          message: "Choisissez une taille de la liste de ce type.",
+        });
+      }
+      if (enabled !== (line.colourId !== null)) {
+        context.addIssue({
+          code: "custom",
+          path: ["lines", index, "colourId"],
+          message: enabled
+            ? "Choisissez une couleur."
+            : "Une taille comptée sans couleur ne peut pas avoir de couleur.",
+        });
+      }
+      const key = `${line.sizeType}|${line.sizeValue}|${line.colourId}`;
+      if (seen.has(key)) {
+        context.addIssue({
+          code: "custom",
+          path: ["lines", index],
+          message: "Une taille ne peut être comptée qu’une fois par couleur.",
+        });
+      }
+      seen.add(key);
+    });
+  });
+
 export type CatalogueErrors = {
   name?: string;
   sizeValue?: string;
   category?: string;
   sizeType?: string;
   colors?: string;
+  colourId?: string;
   sortOrder?: string;
   totalQty?: string;
   previousTotal?: string;
@@ -166,6 +230,7 @@ const errorFields = [
   "category",
   "sizeType",
   "colors",
+  "colourId",
   "sortOrder",
   "totalQty",
   "previousTotal",

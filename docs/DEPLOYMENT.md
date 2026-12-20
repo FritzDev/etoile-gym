@@ -115,6 +115,8 @@ The prompts are zsh's. Close the terminal afterwards. Keep `import/inventory.jso
 
 1. Check that `dev`'s latest CI run is green, and choose a moment when the club is not using the app
    heavily (not during a gala weekend).
+   The release pull request skips its own jobs and takes its checks from that run
+   (`docs/DECISIONS.md` → 075).
 2. Open a pull request from `dev` to `main`, titled `release: vYYYY.MM.N` (for example
    `release: v2026.12.1`). Its description lists the issues it ships and the migrations it applies,
    counted from where the branches split, so a hotfix on `main` is not shown as removed:
@@ -165,6 +167,10 @@ rules.
   a later **release**, not just a later task. A release bundles every task merged into `dev`, so a
   task that removes a column, table or value checks that the change it depends on is already on
   `main` (`git log origin/main -- prisma/migrations`); if it is not, it waits for the next release.
+- A table or column is renamed in place, with a view under the old name for the release before
+  (`docs/DECISIONS.md` → 078): the views `CostumeModel`, `CostumeCategory`, `CostumeModelColour` and
+  `Variant` stay until a later release drops them, and that release is merged only once `main`
+  already serves the code of this one. Never merge a bare `RENAME`.
 - A failed migration fails the deployment. Read the build log, then fix with a new migration. If a
   migration failed halfway, Prisma refuses the next ones until it is resolved:
   `prisma migrate resolve --rolled-back <name>` (or `--applied`) with the direct connection, as for
@@ -190,6 +196,10 @@ rules.
 - « Sans taille » sizes break it too (`docs/DECISIONS.md` → 072): once one is written, for example by
   loading the inventory, the release before cannot read it. Restore the database branch (above)
   instead, taken before the first one was written.
+- Stock per colour breaks it too (`docs/DECISIONS.md` → 079): once an article counts its stock by
+  colour and has a variant with a colour, the release before cannot see the colour, so it shows
+  several variants of one size without telling them apart. Restore the database branch (above) instead,
+  taken before the first colour variant was written.
 - Beyond the restore window, use the nightly backup on the NAS (`docs/TECHNICAL_PLAN.md` → Hosting
   and operations).
 
@@ -259,6 +269,36 @@ organisation → the project → **Issues**.
 (for example a page whose Server Action fails) and one browser error, and check that each produces
 one clean report in **Issues**, with no message and no address in it. Keep the check's results in
 the task's issue (#237).
+
+## Uptime alerts
+
+UptimeRobot watches the site from outside (`docs/DECISIONS.md` → 074). In its dashboard, two HTTP
+monitors on the production address:
+
+| Path                   | Interval |
+| ---------------------- | -------- |
+| `/api/health`          | 5 minutes |
+| `/api/health/database` | 12 hours  |
+
+Never shorten the second one: each call wakes the Neon database (see "Checks on the deployment").
+
+**Who is alerted**: two people, by email: the holder of the UptimeRobot account and a second person
+the club names. Their addresses are set in UptimeRobot only, never in this repository. Sentry's
+alerts go to the same two.
+
+**After changing the monitors or recipients**, force a failure: point a monitor at a path that does
+not exist, check that both people get the email, then restore it.
+
+**When an alert arrives**, check in this order:
+
+1. Vercel: its status page, then the latest production deployment and the function logs (kept 1
+   hour).
+2. Neon, especially for `/api/health/database`: its status page, then the project's usage
+   (compute hours and transfer; using up either suspends the database) and `DATABASE_URL`.
+3. If the latest release caused it, roll back (see "Rolling back").
+
+The database monitor runs twice a day, so a database outage can take up to 12 hours to be noticed
+this way.
 
 ## Checks on the deployment
 

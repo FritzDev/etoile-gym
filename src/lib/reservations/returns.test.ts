@@ -15,6 +15,7 @@ function row(overrides: {
   name: string;
   sizeValue?: string;
   sizeType?: SizeType;
+  colourName?: string;
   sortOrder?: number;
   team?: string;
   admin?: string;
@@ -27,8 +28,9 @@ function row(overrides: {
     variant: {
       sizeValue: overrides.sizeValue === undefined ? "S" : overrides.sizeValue,
       sizeType: overrides.sizeType ?? "LETTER",
+      colour: overrides.colourName ? { name: overrides.colourName } : null,
       sortOrder: overrides.sortOrder ?? 0,
-      costumeModel: { id: `model-${overrides.name}`, name: overrides.name },
+      articleModel: { id: `model-${overrides.name}`, name: overrides.name },
     },
     reservation: {
       teamId: `team-${overrides.team ?? "poussines"}`,
@@ -61,7 +63,7 @@ describe("lossesOf", () => {
 
     expect(losses).toHaveLength(1);
     expect(losses[0]).toMatchObject({
-      costumeModelName: "Tutus rouges",
+      articleModelName: "Tutus rouges",
       label: "7 ans",
       quantity: 3,
       returnedQty: 2,
@@ -101,7 +103,7 @@ describe("lossesOf", () => {
     ]);
 
     expect(
-      losses.map(({ costumeModelName, label }) => [costumeModelName, label]),
+      losses.map(({ articleModelName, label }) => [articleModelName, label]),
     ).toEqual([
       ["Abracadabra", "S"],
       ["Zorro", "8 ans"],
@@ -195,7 +197,7 @@ describe("lossesOf", () => {
     expect(losses).toHaveLength(2);
     // « Jupes bleues » sorts before « Tutus rouges » within one return.
     expect(losses[0]).toMatchObject({
-      costumeModelName: "Jupes bleues",
+      articleModelName: "Jupes bleues",
       returnedQty: 0,
       missingQty: 2,
       returnedByName: "Admin Exemple",

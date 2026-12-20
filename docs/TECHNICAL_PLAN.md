@@ -8,28 +8,29 @@ in one Next.js app:
 1. A **committee portal**: private tools for the people who run the club. **This is built first.**
 2. A **public showroom**: a presentation site for the club. **Later.**
 
-The first portal app is **gala costume inventory and reservation**.
+The first portal app is **gala article inventory and reservation**.
 
-- **In scope now**: sign-in and coach management, costume catalogue, reservations, booking window,
+- **In scope now**: sign-in and coach management, article catalogue, reservations, booking window,
   loan tracking, backups.
 - **Out of scope now**: the public showroom, other portal apps, email sending, payments, offline
-  mode, live push updates of stock.
+  mode, live push updates of stock. Stock per colour is in scope, for the articles that opt in
+  (`docs/DECISIONS.md` → 079).
 
-## Gala costume app
+## Gala article app
 
 ### The problem
 
-Over the years the club has collected about 60 costume models (bottoms, tops, dresses and
+Over the years the club has collected about 60 article models (bottoms, tops, dresses and
 jumpsuits). Each model comes in several sizes and quantities, for example red tutus, one size
 (4–5 years), 29 items. The inventory lives in static PDFs, one page per model with a photo. Before
-the end-of-year gala, about 30 coaches try to reserve costumes for their teams at the same time.
+the end-of-year gala, about 30 coaches try to reserve articles for their teams at the same time.
 The rule is first come, first served, but nothing prevents double booking, and nobody tracks what
 was handed out or what came back.
 
 ### Users
 
 - About 30 **coaches**, mostly on phones, not technical.
-- 1 or 2 **admins** (costume managers). An admin may also coach, so can be linked to teams and book like a coach (decision 049).
+- 1 or 2 **admins** (article managers). An admin may also coach, so can be linked to teams and book like a coach (decision 049).
 - Use is seasonal: heavy for a few weeks around the gala, almost idle the rest of the year.
 
 ### Features
@@ -57,8 +58,8 @@ is unique per model. The forms pick the type, then a value of that type's list; 
 resets the value. A new variant's default order is the value's position in the list, and an admin
 can still change it.
 
-A **colour** belongs to the costume model, whatever its sizes (`docs/DECISIONS.md` → 045): a model
-has zero, one or several, through `CostumeModelColour`. Colours are rows of a list admins keep
+A **colour** belongs to the article model, whatever its sizes (`docs/DECISIONS.md` → 045): a model
+has zero, one or several, through `ArticleModelColour`. Colours are rows of a list admins keep
 (`docs/DECISIONS.md` → 036): a French name, a `#rrggbb` swatch, a sort order and a deactivation
 date; a colour is never deleted while a model has it. The model forms and the filter read the
 active colours from the database, in their sort order; a deactivated colour stays on the models
@@ -68,6 +69,19 @@ colours of those models. A selected colour lists the models that have it and cou
 variants; with a size too, the model must have the colour and that size in stock, and the count
 follows the variants of that size. The migration starts the list with the 17 colours the
 fixed list held; the seed only links its models to them.
+
+An article can also opt in to **stock per colour** (`ArticleModel.stockByColour`, false by default;
+`docs/DECISIONS.md` → 079, which partly supersedes 045). A variant (`Variant`) then carries one
+of the article's colours (`colourId`), so stock is counted per size and colour: a scrunchie in red
+and in blue are two variants with their own counts. A size is unique per model **and colour**; two
+colourless variants of one size are still refused. The basket, the confirmation, the cancellation and
+the return already work per variant, so their stock rules do not change. A variant's label adds its
+colour on every screen: « 10 ans · Rouge », and only « Rouge » for « Sans taille ». A coach chooses a colour, then a size (`docs/DECISIONS.md` → 081); the catalogue's colour filter needs stock in that colour. The code, not the
+database, enforces that a variant has a colour when and only when its article counts by colour, and that
+it is one of the article's; an archived variant may have none. An admin turns the switch on or off from
+the article (`docs/DECISIONS.md` → 080): one transaction that locks the article row, refused while
+anything is reserved or checked out, that archives the old variants and creates the new ones with the
+quantities the admin gives.
 
 ### Lists and pagination
 
@@ -141,15 +155,19 @@ Names are indicative; the authentication tables follow Better Auth.
 | --- | --- |
 | `User` | name, email (unique), role (`ADMIN`, `COACH`), deactivation date, teams (coaches and admins) |
 | `Team` | name (unique ignoring case and accents), deactivation date; many-to-many with accounts |
-| `Colour` | French name (unique ignoring case and accents, at most 50 characters), `#rrggbb` swatch, sort order, deactivation date; never deleted while a costume model has it |
-| `CostumeCategory` | French name (unique ignoring case and accents, at most 50 characters), symbol (one emoji), sort order, deactivation date; never deleted while a costume model has it (`docs/DECISIONS.md` → 067) |
+| `Colour` | French name (unique ignoring case and accents, at most 50 characters), `#rrggbb` swatch, sort order, deactivation date; never deleted while an article model or a variant has it |
+| `ArticleCategory` | French name (unique ignoring case and accents, at most 50 characters), symbol (one emoji), sort order, deactivation date; never deleted while an article model has it (`docs/DECISIONS.md` → 067) |
 | `ActivationToken` | user, token hash, expiry, date used |
-| `CostumeModel` | name, category (required foreign key to `CostumeCategory`), photo key, archive date, colours (rows of `Colour`); the legacy `category` enum column stays until a later release drops it |
-| `Variant` | model, `sizeValue` (fixed list of its type, required, unique per model), `sizeType`, `sortOrder`, `totalQty`, `availableQty`, archive date |
-| `CostumeModelColour` | model, colour (foreign key, deletes restricted); at most once per model |
+| `ArticleModel` | name, category (required foreign key to `ArticleCategory`), photo key, stock-by-colour flag (false by default), archive date, colours (rows of `Colour`); the legacy `category` enum column stays until a later release drops it |
+| `Variant` | model, `sizeValue` (fixed list of its type, required), `sizeType`, optional colour (foreign key to `Colour`, deletes restricted; set when the model counts by colour), `sortOrder`, `totalQty`, `availableQty`, archive date; a size is unique per model and colour, colourless variants included (`NULLS NOT DISTINCT`) |
+| `ArticleModelColour` | model, colour (foreign key, deletes restricted); at most once per model |
 | `BookingWindow` | single row: `opensAt`, `closesAt`, `closedAt` (closed by an admin) |
 | `Reservation` | coach, team (foreign key), team name at booking time (snapshot), status, submission id (unique per coach), confirmation result, status dates, admins who checked out and recorded the return |
 | `ReservationLine` | reservation, variant, quantity, returned quantity, removal date |
+
+The tables are `ArticleCategory`, `ArticleModel`, `ArticleModelColour` and `ArticleVariant` (the model
+`Variant`). Views under the old `Costume…` names and `Variant` keep the previous release running until
+a later release drops them (decisions 077 and 078).
 
 The database enforces the stock, quantity, status, booking window and uniqueness rules. No record
 with history is removed by a cascade: only a variant's sign-in data and a model's colour links go
@@ -198,9 +216,13 @@ reserved or checked out.
 11. **Change a reserved line's quantity** (docs/DECISIONS.md → 062): one transaction that locks the
     reservation first, then a relative update. Lowering puts the difference back, whatever the booking
     window says. Raising books the difference under the same checks a confirmation makes: booking
-    open, the team still the coach's and active, the costume not archived, within the stock — each
+    open, the team still the coach's and active, the article not archived, within the stock — each
     check inside the transaction, each refusal naming the one that failed. The minimum is 1;
     removing the line is the separate action for 0.
+12. **Change how an article counts its stock** (docs/DECISIONS.md → 080): one transaction that locks
+    the model row `FOR UPDATE`, like the confirmation's `FOR SHARE` that it waits for or is waited for
+    by. Every active variant must have `availableQty = totalQty`. The old variants are archived, the new
+    ones created with the quantities the admin gives; nothing is read and written back.
 
 ## Users and permissions
 

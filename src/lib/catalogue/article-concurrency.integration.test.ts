@@ -11,11 +11,11 @@ import { startingColourIds } from "@/lib/catalogue/colors";
 import { setColourDeactivated } from "@/lib/catalogue/colour-list";
 import { db } from "@/lib/core/db";
 import {
+  createArticleModel,
   createCoach,
-  createCostumeModel,
   createTeam,
   createVariant,
-} from "../../../tests/support/costume-records";
+} from "../../../tests/support/article-records";
 import { refusalOf } from "../../../tests/support/database-refusal";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
@@ -86,7 +86,7 @@ const book = (
       id: variantId,
       availableQty: { gte: quantity },
       archivedAt: null,
-      costumeModel: { archivedAt: null },
+      articleModel: { archivedAt: null },
     },
     data: { availableQty: { decrement: quantity } },
   });
@@ -98,7 +98,7 @@ const takeBlindly = (
   quantity: number,
 ) =>
   client.$executeRaw`
-    UPDATE "Variant" SET "availableQty" = "availableQty" - ${quantity}
+    UPDATE "ArticleVariant" SET "availableQty" = "availableQty" - ${quantity}
     WHERE "id" = ${variantId}`;
 
 describe("stock never goes below zero", () => {
@@ -129,7 +129,7 @@ describe("stock never goes below zero", () => {
 
     expect(tally(outcomes)).toEqual({
       accepted: 5,
-      "23514 Variant_stock_check": 15,
+      "23514 ArticleVariant_stock_check": 15,
     });
     expect(await availableOf(id)).toBe(0);
   });
@@ -167,7 +167,7 @@ describe("stock never goes below zero", () => {
       () => refusalOf(() => takeBlindly(db, id, 1)),
     );
 
-    expect(second).toBe("23514 Variant_stock_check");
+    expect(second).toBe("23514 ArticleVariant_stock_check");
     expect(await availableOf(id)).toBe(0);
   });
 });
@@ -253,12 +253,12 @@ describe("one booking window", () => {
 
 describe("one variant size per model", () => {
   test("the same stored value makes one variant", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     const outcomes = await atOnce(4, () =>
       refusalOf(() =>
         createVariant(db, {
-          costumeModelId: model.id,
+          articleModelId: model.id,
           sizeType: "LETTER",
           sizeValue: "XS",
         }),
@@ -267,7 +267,7 @@ describe("one variant size per model", () => {
 
     expect(tally(outcomes)).toEqual({
       accepted: 1,
-      "23505 Variant_costumeModelId_sizeValue_key": 3,
+      "23505 ArticleVariant_articleModelId_sizeValue_colourId_key": 3,
     });
     expect(await db.variant.count()).toBe(1);
   });
@@ -275,7 +275,7 @@ describe("one variant size per model", () => {
 
 describe("a deactivated colour is never newly added", () => {
   test("a model write waits for a deactivation in flight, then refuses the colour", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     const second = await overlapping(
       (transaction) =>
@@ -285,7 +285,7 @@ describe("a deactivated colour is never newly added", () => {
         }),
       () =>
         editModel(db, {
-          costumeModelId: model.id,
+          articleModelId: model.id,
           name: "Short d'exemple",
           category: startingCategoryIds.BOTTOM,
           colors: [startingColourIds.RED],
@@ -293,6 +293,6 @@ describe("a deactivated colour is never newly added", () => {
     );
 
     expect(second).toEqual({ status: "color-unavailable" });
-    expect(await db.costumeModelColour.count()).toBe(0);
+    expect(await db.articleModelColour.count()).toBe(0);
   });
 });

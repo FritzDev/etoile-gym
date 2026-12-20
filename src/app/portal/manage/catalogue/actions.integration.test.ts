@@ -10,15 +10,15 @@ import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { largestColourCount, startingColourIds } from "@/lib/catalogue/colors";
 import { db } from "@/lib/core/db";
 import {
+  createArticleModel,
+  createVariant,
+} from "../../../../../tests/support/article-records";
+import {
   cookieOf,
   createAccount,
   deactivate,
   sendSignIn,
 } from "../../../../../tests/support/auth-requests";
-import {
-  createCostumeModel,
-  createVariant,
-} from "../../../../../tests/support/costume-records";
 import { emptyDatabase } from "../../../../../tests/support/empty-database";
 
 const incoming = vi.hoisted(() => ({ cookie: "" }));
@@ -56,27 +56,27 @@ async function signedIn(role: "ADMIN" | "COACH") {
 
 async function catalogueState() {
   return {
-    models: await db.costumeModel.findMany({ orderBy: { id: "asc" } }),
+    models: await db.articleModel.findMany({ orderBy: { id: "asc" } }),
     variants: await db.variant.findMany({ orderBy: { id: "asc" } }),
-    modelColours: await db.costumeModelColour.findMany({
-      orderBy: [{ costumeModelId: "asc" }, { colourId: "asc" }],
+    modelColours: await db.articleModelColour.findMany({
+      orderBy: [{ articleModelId: "asc" }, { colourId: "asc" }],
     }),
   };
 }
 
 async function targets() {
-  const model = await createCostumeModel(db);
+  const model = await createArticleModel(db);
   const variant = await createVariant(db, {
-    costumeModelId: model.id,
+    articleModelId: model.id,
     totalQty: 3,
   });
-  const archivedModel = await createCostumeModel(db);
-  await db.costumeModel.update({
+  const archivedModel = await createArticleModel(db);
+  await db.articleModel.update({
     where: { id: archivedModel.id },
     data: { archivedAt: new Date() },
   });
   const archivedVariant = await createVariant(db, {
-    costumeModelId: model.id,
+    articleModelId: model.id,
     sizeType: "LETTER",
     sizeValue: "S",
     totalQty: 1,
@@ -113,18 +113,18 @@ const requests: Record<
     }),
   updateModel: ({ modelId }) =>
     actions.updateModel({
-      costumeModelId: modelId,
+      articleModelId: modelId,
       name: "Nom modifié",
       category: startingCategoryIds.TOP,
       colors: [startingColourIds.BLUE],
     }),
   archiveModel: ({ modelId }) =>
-    actions.archiveModel({ costumeModelId: modelId }),
+    actions.archiveModel({ articleModelId: modelId }),
   restoreModel: ({ archivedModelId }) =>
-    actions.restoreModel({ costumeModelId: archivedModelId }),
+    actions.restoreModel({ articleModelId: archivedModelId }),
   createVariant: ({ modelId }) =>
     actions.createVariant({
-      costumeModelId: modelId,
+      articleModelId: modelId,
       sizeValue: "M",
       sizeType: "LETTER",
       sortOrder: 9,
@@ -140,6 +140,19 @@ const requests: Record<
       previousTotal: 3,
     }),
   archiveVariant: ({ variantId }) => actions.archiveVariant({ variantId }),
+  changeStockByColour: ({ modelId }) =>
+    actions.changeStockByColour({
+      articleModelId: modelId,
+      enabled: true,
+      lines: [
+        {
+          sizeType: "AGE",
+          sizeValue: "7",
+          colourId: startingColourIds.RED,
+          totalQty: 3,
+        },
+      ],
+    }),
   restoreVariant: ({ archivedVariantId }) =>
     actions.restoreVariant({ variantId: archivedVariantId }),
 };
@@ -232,7 +245,7 @@ describe("invalid input from an admin", () => {
     });
     expect(
       await actions.createVariant({
-        costumeModelId: randomUUID(),
+        articleModelId: randomUUID(),
         sizeValue: " ",
         sizeType: "HAT",
         sortOrder: "",
@@ -274,7 +287,7 @@ describe("admin actions", () => {
     expect(await actions.createModel(undefined)).toEqual({ status: "invalid" });
     expect(
       await actions.createVariant({
-        costumeModelId: "not-a-uuid",
+        articleModelId: "not-a-uuid",
         sizeValue: "S",
         sizeType: "LETTER",
         sortOrder: 0,
@@ -283,17 +296,70 @@ describe("admin actions", () => {
     ).toEqual({ status: "invalid" });
   });
 
-  test("a new size on an archived costume is refused", async () => {
+  test("an admin counts an article's stock by colour, and no longer", async () => {
     await signedIn("ADMIN");
-    const model = await createCostumeModel(db);
-    await db.costumeModel.update({
+    const model = await createArticleModel(db, { colours: ["RED", "BLUE"] });
+    await createVariant(db, {
+      articleModelId: model.id,
+      sizeValue: "7",
+      totalQty: 4,
+    });
+    const line = (colourId: string | null, totalQty: number | string) => ({
+      sizeType: "AGE",
+      sizeValue: "7",
+      colourId,
+      totalQty,
+    });
+
+    expect(
+      await actions.changeStockByColour({
+        articleModelId: model.id,
+        enabled: true,
+        lines: [
+          line(startingColourIds.RED, "3"),
+          line(startingColourIds.BLUE, 1),
+        ],
+      }),
+    ).toEqual({ status: "converted", stockByColour: true });
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(
+      await db.variant.count({
+        where: { articleModelId: model.id, archivedAt: null },
+      }),
+    ).toBe(2);
+
+    // A colourless line cannot start a count by colour, and a colour cannot
+    // stay in a count without one: the shared schema refuses both.
+    expect(
+      await actions.changeStockByColour({
+        articleModelId: model.id,
+        enabled: false,
+        lines: [line(startingColourIds.RED, 4)],
+      }),
+    ).toEqual({ status: "invalid" });
+    expect(
+      await actions.changeStockByColour({
+        articleModelId: model.id,
+        enabled: false,
+        lines: [line(null, 4)],
+      }),
+    ).toEqual({ status: "converted", stockByColour: false });
+    expect(
+      await db.articleModel.findUniqueOrThrow({ where: { id: model.id } }),
+    ).toMatchObject({ stockByColour: false });
+  });
+
+  test("a new size on an archived article is refused", async () => {
+    await signedIn("ADMIN");
+    const model = await createArticleModel(db);
+    await db.articleModel.update({
       where: { id: model.id },
       data: { archivedAt: new Date() },
     });
 
     expect(
       await actions.createVariant({
-        costumeModelId: model.id,
+        articleModelId: model.id,
         sizeValue: "M",
         sizeType: "LETTER",
         sortOrder: 0,
@@ -301,12 +367,12 @@ describe("admin actions", () => {
       }),
     ).toEqual({ status: "model-archived" });
     expect(
-      await db.variant.count({ where: { costumeModelId: model.id } }),
+      await db.variant.count({ where: { articleModelId: model.id } }),
     ).toBe(0);
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  test("a new costume and a new size take the lists' values", async () => {
+  test("a new article and a new size take the lists' values", async () => {
     await signedIn("ADMIN");
 
     const model = await actions.createModel({
@@ -318,7 +384,7 @@ describe("admin actions", () => {
       throw new Error(model.status);
     }
     const variant = await actions.createVariant({
-      costumeModelId: model.costumeModelId,
+      articleModelId: model.articleModelId,
       sizeValue: "7",
       sizeType: "AGE",
       sortOrder: "0",
@@ -329,8 +395,8 @@ describe("admin actions", () => {
       throw new Error(variant.status);
     }
     expect(
-      await db.costumeModel.findUniqueOrThrow({
-        where: { id: model.costumeModelId },
+      await db.articleModel.findUniqueOrThrow({
+        where: { id: model.articleModelId },
       }),
     ).toMatchObject({ name: "Tutus rouges" });
     expect(
@@ -338,13 +404,13 @@ describe("admin actions", () => {
     ).toMatchObject({ sizeValue: "7", totalQty: 5, availableQty: 5 });
   });
 
-  test("a costume model keeps its colours, and a deactivated one can only be kept or removed", async () => {
+  test("an article model keeps its colours, and a deactivated one can only be kept or removed", async () => {
     await signedIn("ADMIN");
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     expect(
       await actions.updateModel({
-        costumeModelId: model.id,
+        articleModelId: model.id,
         name: "Short d'exemple",
         category: startingCategoryIds.BOTTOM,
         colors: [
@@ -355,8 +421,8 @@ describe("admin actions", () => {
       }),
     ).toEqual({ status: "updated" });
     expect(
-      await db.costumeModelColour.findMany({
-        where: { costumeModelId: model.id },
+      await db.articleModelColour.findMany({
+        where: { articleModelId: model.id },
       }),
     ).toHaveLength(2);
 
@@ -364,7 +430,7 @@ describe("admin actions", () => {
     const before = await catalogueState();
     expect(
       await actions.updateModel({
-        costumeModelId: model.id,
+        articleModelId: model.id,
         name: "Short d'exemple",
         category: startingCategoryIds.BOTTOM,
         colors: [randomUUID()],
@@ -384,7 +450,7 @@ describe("admin actions", () => {
     });
     expect(
       await actions.updateModel({
-        costumeModelId: model.id,
+        articleModelId: model.id,
         name: "Short d'exemple",
         category: startingCategoryIds.BOTTOM,
         colors: [startingColourIds.RED],
@@ -393,7 +459,7 @@ describe("admin actions", () => {
     // A deactivated colour the model does not have cannot be added.
     expect(
       await actions.updateModel({
-        costumeModelId: model.id,
+        articleModelId: model.id,
         name: "Short d'exemple",
         category: startingCategoryIds.BOTTOM,
         colors: [startingColourIds.RED, startingColourIds.BLUE],
@@ -407,22 +473,22 @@ describe("admin actions", () => {
     // Removing it is allowed.
     expect(
       await actions.updateModel({
-        costumeModelId: model.id,
+        articleModelId: model.id,
         name: "Short d'exemple",
         category: startingCategoryIds.BOTTOM,
         colors: [],
       }),
     ).toEqual({ status: "updated" });
     expect(
-      await db.costumeModelColour.count({
-        where: { costumeModelId: model.id },
+      await db.articleModelColour.count({
+        where: { articleModelId: model.id },
       }),
     ).toBe(0);
   });
 
   test("a colour refused as unavailable reloads the form that offered it", async () => {
     await signedIn("ADMIN");
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     expect(
       await actions.createModel({
@@ -441,7 +507,7 @@ describe("admin actions", () => {
     vi.mocked(refresh).mockClear();
     expect(
       await actions.updateModel({
-        costumeModelId: model.id,
+        articleModelId: model.id,
         name: "Costume",
         category: startingCategoryIds.BOTTOM,
         colors: [randomUUID()],
@@ -455,7 +521,7 @@ describe("admin actions", () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
-  test("refuses more colours than a costume can hold", async () => {
+  test("refuses more colours than an article can hold", async () => {
     await signedIn("ADMIN");
 
     expect(
@@ -469,19 +535,19 @@ describe("admin actions", () => {
     ).toEqual({
       status: "invalid-fields",
       errors: {
-        colors: `Un costume ne peut pas porter plus de ${largestColourCount} couleurs.`,
+        colors: `Un article ne peut pas porter plus de ${largestColourCount} couleurs.`,
       },
     });
-    expect(await db.costumeModel.count()).toBe(0);
+    expect(await db.articleModel.count()).toBe(0);
   });
 
   test("refuses the removed colour size type", async () => {
     await signedIn("ADMIN");
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     expect(
       await actions.createVariant({
-        costumeModelId: model.id,
+        articleModelId: model.id,
         sizeValue: null,
         sizeType: "COLOR",
         sortOrder: 0,
@@ -495,7 +561,7 @@ describe("admin actions", () => {
       },
     });
     expect(
-      await db.variant.count({ where: { costumeModelId: model.id } }),
+      await db.variant.count({ where: { articleModelId: model.id } }),
     ).toBe(0);
   });
 
@@ -546,9 +612,9 @@ describe("admin actions", () => {
 
   test("an archived size is answered with the variant to restore", async () => {
     await signedIn("ADMIN");
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
     const archived = await createVariant(db, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeType: "LETTER",
       sizeValue: "S",
     });
@@ -559,7 +625,7 @@ describe("admin actions", () => {
 
     expect(
       await actions.createVariant({
-        costumeModelId: model.id,
+        articleModelId: model.id,
         sizeValue: "S",
         sizeType: "LETTER",
         sortOrder: 0,
@@ -576,19 +642,19 @@ describe("admin actions", () => {
 
   test("archiving twice and restoring twice answer what is true", async () => {
     await signedIn("ADMIN");
-    const model = await createCostumeModel(db);
-    const variant = await createVariant(db, { costumeModelId: model.id });
+    const model = await createArticleModel(db);
+    const variant = await createVariant(db, { articleModelId: model.id });
 
-    expect(await actions.archiveModel({ costumeModelId: model.id })).toEqual({
+    expect(await actions.archiveModel({ articleModelId: model.id })).toEqual({
       status: "archived",
     });
-    expect(await actions.archiveModel({ costumeModelId: model.id })).toEqual({
+    expect(await actions.archiveModel({ articleModelId: model.id })).toEqual({
       status: "already-archived",
     });
-    expect(await actions.restoreModel({ costumeModelId: model.id })).toEqual({
+    expect(await actions.restoreModel({ articleModelId: model.id })).toEqual({
       status: "restored",
     });
-    expect(await actions.restoreModel({ costumeModelId: model.id })).toEqual({
+    expect(await actions.restoreModel({ articleModelId: model.id })).toEqual({
       status: "already-active",
     });
     expect(await actions.archiveVariant({ variantId: variant.id })).toEqual({
@@ -606,12 +672,12 @@ describe("admin actions", () => {
     expect(refresh).toHaveBeenCalledTimes(8);
   });
 
-  test("an unknown costume or size is reported", async () => {
+  test("an unknown article or size is reported", async () => {
     await signedIn("ADMIN");
 
     expect(
       await actions.updateModel({
-        costumeModelId: randomUUID(),
+        articleModelId: randomUUID(),
         name: "Inconnu",
         category: startingCategoryIds.TOP,
         colors: [],
@@ -629,7 +695,7 @@ describe("admin actions", () => {
     ).toEqual({ status: "not-found" });
     expect(
       await actions.createVariant({
-        costumeModelId: randomUUID(),
+        articleModelId: randomUUID(),
         sizeValue: "CUSTOM",
         sizeType: "CUSTOM",
         sortOrder: 0,

@@ -7,7 +7,7 @@ import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
-import { pieceCount } from "@/lib/catalogue/costume-labels";
+import { pieceCount } from "@/lib/catalogue/article-labels";
 import { recordReturnSchema } from "@/lib/reservations/admin-reservation-schemas";
 import { refusalMessage } from "@/lib/reservations/messages";
 import { type RecordReturnActionResult, recordReturn } from "../actions";
@@ -15,7 +15,7 @@ import { type RecordReturnActionResult, recordReturn } from "../actions";
 // One open line as the return form shows it.
 export type ReturnFormLine = {
   lineId: string;
-  costumeModelName: string;
+  articleModelName: string;
   label: string;
   quantity: number;
 };
@@ -171,8 +171,8 @@ export function ReturnForm({
         missing.length > 1 ? "passent" : "passe"
       } en « Manquant ou abîmé » (${pieceCount(pieces)}).`,
       ...missing.map(
-        ({ costumeModelName, label, quantity, returnedQty }) =>
-          `${costumeModelName} — taille ${label} : ${quantity - returnedQty} sur ${quantity}.`,
+        ({ articleModelName, label, quantity, returnedQty }) =>
+          `${articleModelName} — taille ${label} : ${quantity - returnedQty} sur ${quantity}.`,
       ),
       "Ces pièces quitteront le stock et la réservation sera fermée.",
     ].join(" ");
@@ -278,7 +278,7 @@ export function ReturnForm({
               >
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="text-sm font-medium break-words">
-                    {line.costumeModelName}
+                    {line.articleModelName}
                   </span>
                   <span className="text-xs text-muted-foreground">
                     Taille {line.label} · {pieceCount(line.quantity)} sortie
@@ -289,7 +289,7 @@ export function ReturnForm({
                   <Button
                     type="button"
                     variant="outline"
-                    aria-label={`Une pièce rendue de moins — ${line.costumeModelName} — taille ${line.label}`}
+                    aria-label={`Une pièce rendue de moins — ${line.articleModelName} — taille ${line.label}`}
                     className="size-11 text-lg font-semibold"
                     disabled={pending || (quantity ?? 0) <= 0}
                     onClick={() =>
@@ -304,7 +304,7 @@ export function ReturnForm({
                     min={0}
                     max={line.quantity}
                     value={values[line.lineId] ?? ""}
-                    aria-label={`Quantité rendue pour ${line.costumeModelName} — taille ${line.label}`}
+                    aria-label={`Quantité rendue pour ${line.articleModelName} — taille ${line.label}`}
                     onChange={(event) => {
                       // Kept now: React clears currentTarget once this handler
                       // returns, and the updater below runs during the next
@@ -321,7 +321,7 @@ export function ReturnForm({
                   <Button
                     type="button"
                     variant="outline"
-                    aria-label={`Une pièce rendue de plus — ${line.costumeModelName} — taille ${line.label}`}
+                    aria-label={`Une pièce rendue de plus — ${line.articleModelName} — taille ${line.label}`}
                     className="size-11 text-lg font-semibold"
                     disabled={
                       pending || quantity === null || quantity >= line.quantity

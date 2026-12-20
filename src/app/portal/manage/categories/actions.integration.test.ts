@@ -92,7 +92,7 @@ describe("who may call the category actions", () => {
     expect(
       await actions.moveCategory({ categoryId: randomUUID(), direction: "up" }),
     ).toEqual({ status });
-    expect(await db.costumeCategory.count()).toBe(startingCategories.length);
+    expect(await db.articleCategory.count()).toBe(startingCategories.length);
   });
 });
 
@@ -107,13 +107,13 @@ describe("an admin creates, renames, reorders, deactivates and reactivates", () 
 
     expect(result).toMatchObject({ status: "created" });
     expect(
-      await db.costumeCategory.findFirstOrThrow({
+      await db.articleCategory.findFirstOrThrow({
         where: { name: "Chapeaux fleuris" },
       }),
     ).toMatchObject({ symbol: "🎩" });
     // A new category goes last (docs/DECISIONS.md, 067).
     expect(
-      await db.costumeCategory.findFirstOrThrow({
+      await db.articleCategory.findFirstOrThrow({
         where: { name: "Chapeaux fleuris" },
       }),
     ).toMatchObject({ sortOrder: startingCategories.length });
@@ -135,14 +135,14 @@ describe("an admin creates, renames, reorders, deactivates and reactivates", () 
     // rows after an answer.
     expect(refresh).toHaveBeenCalledTimes(2);
     expect(
-      await db.costumeCategory.findFirstOrThrow({ where: { id: categoryId } }),
+      await db.articleCategory.findFirstOrThrow({ where: { id: categoryId } }),
     ).toMatchObject({ name: "Chapeaux fleuris", symbol: "👒" });
 
     expect(await actions.deactivateCategory({ categoryId })).toEqual({
       status: "deactivated",
     });
     expect(
-      await db.costumeCategory.findFirstOrThrow({ where: { id: categoryId } }),
+      await db.articleCategory.findFirstOrThrow({ where: { id: categoryId } }),
     ).toMatchObject({ deactivatedAt: expect.any(Date) });
 
     expect(await actions.deactivateCategory({ categoryId })).toEqual({
@@ -176,7 +176,7 @@ describe("an admin creates, renames, reorders, deactivates and reactivates", () 
     ).toMatchObject({ status: "name-taken", deactivated: false });
     // The row keeps its name.
     expect(
-      await db.costumeCategory.findFirstOrThrow({ where: { id: categoryId } }),
+      await db.articleCategory.findFirstOrThrow({ where: { id: categoryId } }),
     ).toMatchObject({ name: second });
   });
 
@@ -219,7 +219,7 @@ describe("an admin creates, renames, reorders, deactivates and reactivates", () 
         expect(message).not.toBe("");
       }
     }
-    expect(await db.costumeCategory.count()).toBe(startingCategories.length);
+    expect(await db.articleCategory.count()).toBe(startingCategories.length);
   });
 
   test("refuses a creation that is not an object", async () => {
@@ -228,7 +228,7 @@ describe("an admin creates, renames, reorders, deactivates and reactivates", () 
     // No field can be named, so the form must not be told one is: the request
     // itself was invalid.
     expect(await actions.createCategory(null)).toEqual({ status: "invalid" });
-    expect(await db.costumeCategory.count()).toBe(startingCategories.length);
+    expect(await db.articleCategory.count()).toBe(startingCategories.length);
   });
 
   test("refuses an update of an unknown category", async () => {

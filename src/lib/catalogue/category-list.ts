@@ -1,6 +1,6 @@
 // The categories (« Catégories ») admins keep: create, rename, change the
 // symbol, reorder, deactivate and reactivate. A category is never deleted,
-// because the costume models that have it keep it (docs/DECISIONS.md, 067).
+// because the article models that have it keep it (docs/DECISIONS.md, 067).
 // Server only. The Server Actions check the session and the role and validate
 // the input before calling these.
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
@@ -25,9 +25,9 @@ export const categoryFields = {
   symbol: true,
   sortOrder: true,
   deactivatedAt: true,
-} satisfies Prisma.CostumeCategorySelect;
+} satisfies Prisma.ArticleCategorySelect;
 
-export type StoredCategory = Prisma.CostumeCategoryGetPayload<{
+export type StoredCategory = Prisma.ArticleCategoryGetPayload<{
   select: typeof categoryFields;
 }>;
 
@@ -42,7 +42,7 @@ export type CategorySummary = {
   symbol: string;
   sortOrder: number;
   deactivated: boolean;
-  // How many costume models, archived or not, carry the category.
+  // How many article models, archived or not, carry the category.
   modelCount: number;
 };
 
@@ -51,7 +51,7 @@ export type CategorySummary = {
 // creation's transaction, or two admins creating at once read the same highest
 // and build two rows that share an order a move then swaps with itself.
 async function nextCategorySortOrder(client: Client) {
-  const highest = await client.costumeCategory.aggregate({
+  const highest = await client.articleCategory.aggregate({
     _max: { sortOrder: true },
   });
   return (highest._max.sortOrder ?? -1) + 1;
@@ -126,7 +126,7 @@ async function readCategoryIdRows(
   return client.$queryRaw<CategoryIdRow[]>(Prisma.sql`
     SELECT c."id", c."sortOrder",
       "category_name_key"(c."name") AS "nameKey"
-    FROM "CostumeCategory" c
+    FROM "ArticleCategory" c
     ${where}
     ORDER BY c."sortOrder", "category_name_key"(c."name"), c."id"
     LIMIT ${take}
@@ -148,7 +148,7 @@ export async function readCategoryPages(
     cursor,
     readLimit(take),
   );
-  const rows = await client.costumeCategory.findMany({
+  const rows = await client.articleCategory.findMany({
     where: { id: { in: ids.map(({ id }) => id) } },
     select: {
       id: true,
@@ -185,13 +185,13 @@ export async function readCategoryPages(
   };
 }
 
-// What the costume model forms and the catalogue filters offer: the active
+// What the article model forms and the catalogue filters offer: the active
 // categories only, in the list's order. A deactivated category is still shown
 // where it is history, never as a choice.
 export async function listActiveCategories(
   client: Client,
 ): Promise<CategoryRef[]> {
-  const categories = await client.costumeCategory.findMany({
+  const categories = await client.articleCategory.findMany({
     where: { deactivatedAt: null },
     select: { id: true, name: true, symbol: true, sortOrder: true },
   });
@@ -205,7 +205,7 @@ async function findByName(client: Client, name: string) {
   const [category] = await client.$queryRaw<
     { id: string; deactivatedAt: Date | null }[]
   >`
-    SELECT "id", "deactivatedAt" FROM "CostumeCategory"
+    SELECT "id", "deactivatedAt" FROM "ArticleCategory"
     WHERE "category_name_key"("name") = "category_name_key"(${name})
     LIMIT 1`;
   return category ?? null;
@@ -275,7 +275,7 @@ export async function createCategory(
           categoryId: existing.id,
         };
       }
-      const category = await tx.costumeCategory.create({
+      const category = await tx.articleCategory.create({
         data: { name, symbol, sortOrder: await nextCategorySortOrder(tx) },
         select: { id: true },
       });
@@ -306,7 +306,7 @@ export async function updateCategory(
 ): Promise<UpdateCategoryResult> {
   try {
     return await client.$transaction(async (tx) => {
-      const category = await tx.costumeCategory.findUnique({
+      const category = await tx.articleCategory.findUnique({
         where: { id: categoryId },
         select: { id: true },
       });
@@ -322,7 +322,7 @@ export async function updateCategory(
           categoryId: existing.id,
         };
       }
-      const changed = await tx.costumeCategory.updateMany({
+      const changed = await tx.articleCategory.updateMany({
         where: { id: categoryId },
         data: { name, symbol },
       });
@@ -348,7 +348,7 @@ export async function setCategoryDeactivated(
   client: Client,
   { categoryId, deactivated }: { categoryId: string; deactivated: boolean },
 ): Promise<CategoryStateResult> {
-  const changed = await client.costumeCategory.updateMany({
+  const changed = await client.articleCategory.updateMany({
     where: deactivated
       ? { id: categoryId, deactivatedAt: null }
       : { id: categoryId, deactivatedAt: { not: null } },
@@ -357,7 +357,7 @@ export async function setCategoryDeactivated(
   if (changed.count === 1) {
     return { status: deactivated ? "deactivated" : "reactivated" };
   }
-  const category = await client.costumeCategory.findUnique({
+  const category = await client.articleCategory.findUnique({
     where: { id: categoryId },
     select: { deactivatedAt: true },
   });
@@ -400,7 +400,7 @@ export async function moveCategory(
     const [category] = await tx.$queryRaw<
       { id: string; name: string; sortOrder: number }[]
     >`
-      SELECT "id", "name", "sortOrder" FROM "CostumeCategory"
+      SELECT "id", "name", "sortOrder" FROM "ArticleCategory"
       WHERE "id" = ${categoryId}
       FOR UPDATE`;
     if (!category) {
@@ -423,7 +423,7 @@ export async function moveCategory(
       "id"
     ) > (${category.sortOrder}::int, "category_name_key"(${category.name}), ${category.id})`;
     const [neighbour] = await tx.$queryRaw<{ id: string; sortOrder: number }[]>`
-      SELECT "id", "sortOrder" FROM "CostumeCategory"
+      SELECT "id", "sortOrder" FROM "ArticleCategory"
       WHERE ${direction === "up" ? before : after} ${stateCondition}
       ORDER BY "sortOrder" ${direction === "up" ? Prisma.sql`DESC` : Prisma.sql`ASC`},
         "category_name_key"("name") ${direction === "up" ? Prisma.sql`DESC` : Prisma.sql`ASC`},
@@ -435,11 +435,11 @@ export async function moveCategory(
         status: direction === "up" ? "first-category" : "last-category",
       } as const;
     }
-    await tx.costumeCategory.update({
+    await tx.articleCategory.update({
       where: { id: category.id },
       data: { sortOrder: neighbour.sortOrder },
     });
-    await tx.costumeCategory.update({
+    await tx.articleCategory.update({
       where: { id: neighbour.id },
       data: { sortOrder: category.sortOrder },
     });

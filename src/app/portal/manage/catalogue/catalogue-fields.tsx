@@ -7,17 +7,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useHydrated } from "@/components/use-hydrated";
 import type { SizeType } from "@/generated/prisma/enums";
+import { sizeTypeLabels, sizeTypes } from "@/lib/catalogue/article-labels";
 import type { CatalogueErrors } from "@/lib/catalogue/catalogue-schemas";
 import type { CategoryRef } from "@/lib/catalogue/categories";
 import type { ColourRef } from "@/lib/catalogue/colors";
-import { sizeTypeLabels, sizeTypes } from "@/lib/catalogue/costume-labels";
 import {
   sizeValueLabel,
   sizeValueRank,
   sizeValuesFor,
 } from "@/lib/catalogue/sizes";
 
-// The fields of the forms that create and edit a costume model. A model
+// The fields of the forms that create and edit an article model. A model
 // carries zero, one or several colours (docs/DECISIONS.md, 045) and exactly one
 // category (docs/DECISIONS.md, 067). No category is checked by default: an
 // admin chooses one, so nothing is hardcoded.
@@ -135,6 +135,7 @@ export function VariantFields({
   previousTotal,
   followListOrder = false,
   showOrder = true,
+  colours,
 }: {
   defaults: {
     sizeValue: string | null;
@@ -150,6 +151,10 @@ export function VariantFields({
   followListOrder?: boolean;
   // A quick-add form proposes no order: the value's place in its list is sent.
   showOrder?: boolean;
+  // The colours a new variant can take, given when the article counts its
+  // stock by colour: the field then asks for one. Deactivated colours are never
+  // offered (docs/DECISIONS.md, 036).
+  colours?: readonly ColourRef[];
 }) {
   // The selects and the order are React-controlled: a change made before React
   // handles events is reverted when it takes over, so they stay disabled until
@@ -158,6 +163,7 @@ export function VariantFields({
   const id = useId();
   const sizeTypeId = `${id}size-type`;
   const sizeValueId = `${id}size-value`;
+  const colourId = `${id}colour`;
   const sortOrderId = `${id}sort-order`;
   const totalId = `${id}total`;
   const [sizeType, setSizeType] = useState<SizeType>(defaults.sizeType);
@@ -229,6 +235,27 @@ export function VariantFields({
         </select>
         <FieldError id={`${sizeValueId}-error`} message={errors.sizeValue} />
       </div>
+      {colours === undefined ? null : (
+        <div className="grid gap-2">
+          <Label htmlFor={colourId}>Couleur</Label>
+          <select
+            id={colourId}
+            name="colourId"
+            defaultValue=""
+            className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
+            aria-invalid={errors.colourId ? true : undefined}
+            aria-describedby={errors.colourId ? `${colourId}-error` : undefined}
+          >
+            <option value="">Choisissez une couleur</option>
+            {colours.map((colour) => (
+              <option key={colour.id} value={colour.id}>
+                {colour.name}
+              </option>
+            ))}
+          </select>
+          <FieldError id={`${colourId}-error`} message={errors.colourId} />
+        </div>
+      )}
       <div className={showOrder ? "grid grid-cols-2 gap-3" : "grid gap-3"}>
         {showOrder ? (
           <div className="grid gap-2">

@@ -9,15 +9,15 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as actions from "@/app/portal/reservations/actions";
 import { db } from "@/lib/core/db";
 import {
+  createCoach,
+  createReservation,
+  createVariant,
+} from "../../../../tests/support/article-records";
+import {
   cookieOf,
   createAccount,
   sendSignIn,
 } from "../../../../tests/support/auth-requests";
-import {
-  createCoach,
-  createReservation,
-  createVariant,
-} from "../../../../tests/support/costume-records";
 import { emptyDatabase } from "../../../../tests/support/empty-database";
 
 const incoming = vi.hoisted(() => ({ cookie: "" }));

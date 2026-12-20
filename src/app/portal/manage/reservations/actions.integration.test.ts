@@ -11,14 +11,14 @@ import * as actions from "@/app/portal/manage/reservations/actions";
 import { db } from "@/lib/core/db";
 import { changeMyReservationLine } from "@/lib/reservations/my-reservations";
 import {
+  createReservation,
+  createVariant,
+} from "../../../../../tests/support/article-records";
+import {
   cookieOf,
   createAccount,
   sendSignIn,
 } from "../../../../../tests/support/auth-requests";
-import {
-  createReservation,
-  createVariant,
-} from "../../../../../tests/support/costume-records";
 import { emptyDatabase } from "../../../../../tests/support/empty-database";
 
 const incoming = vi.hoisted(() => ({ cookie: "" }));

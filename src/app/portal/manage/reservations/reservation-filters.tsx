@@ -128,7 +128,7 @@ export function ReservationFilters({
                 type="search"
                 aria-label="Rechercher"
                 defaultValue={filters.search}
-                placeholder="Coach, équipe ou costume"
+                placeholder="Coach, équipe ou article"
                 autoComplete="off"
                 enterKeyHint="search"
                 disabled={isPending}

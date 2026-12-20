@@ -1,4 +1,4 @@
-// Every rule the database enforces on costumes, tried with SQL that skips the
+// Every rule the database enforces on articles, tried with SQL that skips the
 // app's validation. Each refusal names the constraint that stopped the write.
 // `prisma migrate diff` does not see check constraints or expression indexes,
 // so these tests are what notices a missing one.
@@ -8,12 +8,12 @@ import { startingColourIds } from "@/lib/catalogue/colors";
 import { sizeValues } from "@/lib/catalogue/sizes";
 import { db } from "@/lib/core/db";
 import {
+  createArticleModel,
   createCoach,
-  createCostumeModel,
   createReservation,
   createTeam,
   createVariant,
-} from "../../../tests/support/costume-records";
+} from "../../../tests/support/article-records";
 import { refusalOf } from "../../../tests/support/database-refusal";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
@@ -22,12 +22,12 @@ beforeEach(() => emptyDatabase(db));
 const insertModel = (name: string) =>
   refusalOf(
     () => db.$executeRaw`
-      INSERT INTO "CostumeModel" ("id", "name", "category", "updatedAt")
+      INSERT INTO "ArticleModel" ("id", "name", "category", "updatedAt")
       VALUES (${randomUUID()}, ${name}, 'TOP', now())`,
   );
 
 const insertVariant = (
-  costumeModelId: string,
+  articleModelId: string,
   {
     sizeValue = "CUSTOM",
     sizeType = "CUSTOM",
@@ -42,9 +42,9 @@ const insertVariant = (
 ) =>
   refusalOf(
     () => db.$executeRaw`
-      INSERT INTO "Variant" ("id", "costumeModelId", "sizeValue", "sizeType",
+      INSERT INTO "ArticleVariant" ("id", "articleModelId", "sizeValue", "sizeType",
         "sortOrder", "totalQty", "availableQty", "updatedAt")
-      VALUES (${randomUUID()}, ${costumeModelId}, ${sizeValue}::text,
+      VALUES (${randomUUID()}, ${articleModelId}, ${sizeValue}::text,
         ${sizeType}::"SizeType", 0, ${totalQty}, ${availableQty}, now())`,
   );
 
@@ -92,7 +92,7 @@ async function booking() {
 }
 
 describe("stock: available stays between 0 and total", () => {
-  const refused = "23514 Variant_stock_check";
+  const refused = "23514 ArticleVariant_stock_check";
 
   test.each([
     { totalQty: 3, availableQty: -1, expected: refused },
@@ -105,7 +105,7 @@ describe("stock: available stays between 0 and total", () => {
   ])(
     "insert of $availableQty available out of $totalQty: $expected",
     async ({ totalQty, availableQty, expected }) => {
-      const model = await createCostumeModel(db);
+      const model = await createArticleModel(db);
 
       expect(await insertVariant(model.id, { totalQty, availableQty })).toBe(
         expected,
@@ -128,7 +128,7 @@ describe("stock: available stays between 0 and total", () => {
       expect(
         await refusalOf(
           () => db.$executeRaw`
-            UPDATE "Variant"
+            UPDATE "ArticleVariant"
             SET "totalQty" = ${totalQty}, "availableQty" = ${availableQty}
             WHERE "id" = ${id}`,
         ),
@@ -141,7 +141,7 @@ describe("stock: available stays between 0 and total", () => {
 
     await refusalOf(
       () => db.$executeRaw`
-        UPDATE "Variant" SET "availableQty" = "availableQty" - 4
+        UPDATE "ArticleVariant" SET "availableQty" = "availableQty" - 4
         WHERE "id" = ${id}`,
     );
 
@@ -162,15 +162,15 @@ describe("names are never blank", () => {
     ["an ideographic space", "　"],
   ] as const;
 
-  test.each(blank)("a costume name of %s is refused", async (_, name) => {
-    const { id } = await createCostumeModel(db);
-    const refused = "23514 CostumeModel_name_check";
+  test.each(blank)("an article name of %s is refused", async (_, name) => {
+    const { id } = await createArticleModel(db);
+    const refused = "23514 ArticleModel_name_check";
 
     expect(await insertModel(name)).toBe(refused);
     expect(
       await refusalOf(
         () => db.$executeRaw`
-          UPDATE "CostumeModel" SET "name" = ${name} WHERE "id" = ${id}`,
+          UPDATE "ArticleModel" SET "name" = ${name} WHERE "id" = ${id}`,
       ),
     ).toBe(refused);
   });
@@ -200,14 +200,14 @@ describe("names are never blank", () => {
 });
 
 describe("a variant size comes from the fixed list of its type", () => {
-  const refused = "23514 Variant_size_check";
+  const refused = "23514 ArticleVariant_size_check";
 
   test("every value of every list is accepted", async () => {
     for (const sizeType of Object.keys(
       sizeValues,
     ) as (keyof typeof sizeValues)[]) {
       for (const sizeValue of sizeValues[sizeType]) {
-        const model = await createCostumeModel(db);
+        const model = await createArticleModel(db);
 
         expect(
           await insertVariant(model.id, { sizeType, sizeValue }),
@@ -236,7 +236,7 @@ describe("a variant size comes from the fixed list of its type", () => {
     ["NONE", "CUSTOM"],
     ["AGE", "9-11"],
   ] as const)("%s with %j is refused", async (sizeType, sizeValue) => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     expect(await insertVariant(model.id, { sizeType, sizeValue })).toBe(
       refused,
@@ -252,19 +252,19 @@ describe("a variant size comes from the fixed list of its type", () => {
     expect(
       await refusalOf(
         () => db.$executeRaw`
-          UPDATE "Variant" SET "sizeValue" = ${"7 ans"} WHERE "id" = ${variant.id}`,
+          UPDATE "ArticleVariant" SET "sizeValue" = ${"7 ans"} WHERE "id" = ${variant.id}`,
       ),
     ).toBe(refused);
     expect(
       await refusalOf(
         () => db.$executeRaw`
-          UPDATE "Variant" SET "sizeType" = 'LETTER' WHERE "id" = ${variant.id}`,
+          UPDATE "ArticleVariant" SET "sizeType" = 'LETTER' WHERE "id" = ${variant.id}`,
       ),
     ).toBe(refused);
   });
 
   test("a variant without a value is refused, whatever its type", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     for (const sizeType of Object.keys(sizeValues)) {
       expect(await insertVariant(model.id, { sizeType, sizeValue: null })).toBe(
@@ -274,7 +274,7 @@ describe("a variant size comes from the fixed list of its type", () => {
   });
 
   test("the removed COLOR type is refused", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     expect(
       await insertVariant(model.id, { sizeType: "COLOR", sizeValue: "7" }),
@@ -283,10 +283,10 @@ describe("a variant size comes from the fixed list of its type", () => {
 });
 
 describe("one variant size per model", () => {
-  const taken = "23505 Variant_costumeModelId_sizeValue_key";
+  const taken = "23505 ArticleVariant_articleModelId_sizeValue_colourId_key";
 
   test("the same value twice is refused", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     expect(
       await insertVariant(model.id, { sizeType: "LETTER", sizeValue: "S" }),
@@ -297,8 +297,8 @@ describe("one variant size per model", () => {
   });
 
   test("another model can use the same size", async () => {
-    const first = await createCostumeModel(db);
-    const second = await createCostumeModel(db);
+    const first = await createArticleModel(db);
+    const second = await createArticleModel(db);
 
     expect(
       await insertVariant(first.id, { sizeType: "LETTER", sizeValue: "S" }),
@@ -319,7 +319,7 @@ describe("one variant size per model", () => {
     });
 
     expect(
-      await insertVariant(variant.costumeModelId, {
+      await insertVariant(variant.articleModelId, {
         sizeType: "LETTER",
         sizeValue: "S",
       }),
@@ -332,7 +332,7 @@ describe("one variant size per model", () => {
       sizeValue: "S",
     });
     const second = await createVariant(db, {
-      costumeModelId: first.costumeModelId,
+      articleModelId: first.articleModelId,
       sizeType: "LETTER",
       sizeValue: "M",
     });
@@ -340,42 +340,42 @@ describe("one variant size per model", () => {
     expect(
       await refusalOf(
         () => db.$executeRaw`
-          UPDATE "Variant" SET "sizeValue" = 'S' WHERE "id" = ${second.id}`,
+          UPDATE "ArticleVariant" SET "sizeValue" = 'S' WHERE "id" = ${second.id}`,
       ),
     ).toBe(taken);
   });
 });
 
-describe("a costume model's colours point at the Colour table", () => {
-  const insertColour = (costumeModelId: string, colourId: string) =>
+describe("an article model's colours point at the Colour table", () => {
+  const insertColour = (articleModelId: string, colourId: string) =>
     refusalOf(
       () => db.$executeRaw`
-        INSERT INTO "CostumeModelColour" ("costumeModelId", "colourId")
-        VALUES (${costumeModelId}, ${colourId})`,
+        INSERT INTO "ArticleModelColour" ("articleModelId", "colourId")
+        VALUES (${articleModelId}, ${colourId})`,
     );
 
   test("an unknown colour is refused", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     expect(await insertColour(model.id, randomUUID())).toBe(
-      "23503 CostumeModelColour_colourId_fkey",
+      "23503 ArticleModelColour_colourId_fkey",
     );
   });
 
   test("a colour is stored once per model", async () => {
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     expect(await insertColour(model.id, startingColourIds.RED)).toBe(
       "accepted",
     );
     expect(await insertColour(model.id, startingColourIds.RED)).toBe(
-      "23505 CostumeModelColour_pkey",
+      "23505 ArticleModelColour_pkey",
     );
   });
 
   test("the same colour belongs to several models", async () => {
-    const first = await createCostumeModel(db);
-    const second = await createCostumeModel(db);
+    const first = await createArticleModel(db);
+    const second = await createArticleModel(db);
     await insertColour(first.id, startingColourIds.RED);
 
     expect(await insertColour(second.id, startingColourIds.RED)).toBe(
@@ -385,25 +385,25 @@ describe("a costume model's colours point at the Colour table", () => {
 
   test("a colour needs its model, and goes with it", async () => {
     expect(await insertColour(randomUUID(), startingColourIds.RED)).toBe(
-      "23503 CostumeModelColour_costumeModelId_fkey",
+      "23503 ArticleModelColour_articleModelId_fkey",
     );
 
-    const model = await createCostumeModel(db, {
+    const model = await createArticleModel(db, {
       colours: ["RED", "BLUE"],
     });
-    await db.costumeModel.delete({ where: { id: model.id } });
+    await db.articleModel.delete({ where: { id: model.id } });
 
-    expect(await db.costumeModelColour.count()).toBe(0);
+    expect(await db.articleModelColour.count()).toBe(0);
   });
 
-  test("a colour that a costume model has cannot be deleted", async () => {
-    const model = await createCostumeModel(db, { colours: ["RED"] });
+  test("a colour that an article model has cannot be deleted", async () => {
+    const model = await createArticleModel(db, { colours: ["RED"] });
 
     expect(
       await refusalOf(() =>
         db.colour.delete({ where: { id: startingColourIds.RED } }),
       ),
-    ).toBe("23001 CostumeModelColour_colourId_fkey");
+    ).toBe("23001 ArticleModelColour_colourId_fkey");
     expect(
       await db.colour.count({ where: { id: startingColourIds.RED } }),
     ).toBe(1);
@@ -741,7 +741,7 @@ describe("a record always points at one that exists", () => {
 
   test("a variant needs its model", async () => {
     expect(await insertVariant(missing, {})).toBe(
-      "23503 Variant_costumeModelId_fkey",
+      "23503 ArticleVariant_articleModelId_fkey",
     );
   });
 
@@ -786,8 +786,9 @@ describe("deleting never removes history", () => {
   // PostgreSQL 18 reports a refused delete as 23001 (restrict_violation).
   const kept = (constraint: string) => `23001 ${constraint}`;
 
-  const remove = (table: "CostumeModel" | "Variant" | "Reservation" | "User") =>
-    refusalOf(() => db.$executeRawUnsafe(`DELETE FROM "${table}"`));
+  const remove = (
+    table: "ArticleModel" | "ArticleVariant" | "Reservation" | "User",
+  ) => refusalOf(() => db.$executeRawUnsafe(`DELETE FROM "${table}"`));
 
   async function history() {
     const records = await booking();
@@ -796,7 +797,7 @@ describe("deleting never removes history", () => {
   }
 
   const counts = async () => ({
-    models: await db.costumeModel.count(),
+    models: await db.articleModel.count(),
     variants: await db.variant.count(),
     reservations: await db.reservation.count(),
     lines: await db.reservationLine.count(),
@@ -804,8 +805,8 @@ describe("deleting never removes history", () => {
   });
 
   test.each([
-    ["CostumeModel", "Variant_costumeModelId_fkey"],
-    ["Variant", "ReservationLine_variantId_fkey"],
+    ["ArticleModel", "ArticleVariant_articleModelId_fkey"],
+    ["ArticleVariant", "ReservationLine_variantId_fkey"],
     ["Reservation", "ReservationLine_reservationId_fkey"],
     ["User", "Reservation_coachId_fkey"],
   ] as const)("a %s with history stays", async (table, constraint) => {
@@ -874,8 +875,8 @@ describe("deleting never removes history", () => {
   test("records without history can be deleted", async () => {
     await createVariant(db);
 
-    expect(await remove("Variant")).toBe("accepted");
-    expect(await remove("CostumeModel")).toBe("accepted");
+    expect(await remove("ArticleVariant")).toBe("accepted");
+    expect(await remove("ArticleModel")).toBe("accepted");
   });
 });
 
@@ -894,7 +895,7 @@ describe("what the database holds", () => {
       // A model's colours describe the model, not a record of the past: they
       // go with it instead of keeping it undeletable (decision 045). The colour
       // they point at restricts its deletion.
-      "CostumeModelColour_costumeModelId_fkey",
+      "ArticleModelColour_articleModelId_fkey",
       "Session_userId_fkey",
       // A coach's teams describe the account, not a record of the past: the
       // links go with it, while reservations and the team itself stay
@@ -917,9 +918,9 @@ describe("what the database holds", () => {
         "BookingWindow_single_row_check",
         "Colour_hex_check",
         "Colour_name_check",
-        "CostumeCategory_name_check",
-        "CostumeCategory_symbol_check",
-        "CostumeModel_name_check",
+        "ArticleCategory_name_check",
+        "ArticleCategory_symbol_check",
+        "ArticleModel_name_check",
         "Reservation_confirmationResult_check",
         "Reservation_status_dates_check",
         "Reservation_teamName_check",
@@ -928,20 +929,20 @@ describe("what the database holds", () => {
         "ReservationLine_returnedQty_check",
         "Team_name_check",
         "User_email_lowercase_check",
-        "Variant_size_check",
-        "Variant_stock_check",
+        "ArticleVariant_size_check",
+        "ArticleVariant_stock_check",
       ].sort(),
     );
   });
 
-  test("the costume tables have exactly these indexes", async () => {
+  test("the article tables have exactly these indexes", async () => {
     const rows = await db.$queryRaw<{ index: string }[]>`
       SELECT regexp_replace(indexdef, '^CREATE (UNIQUE )?INDEX .* USING btree ',
           tablename || CASE WHEN indexdef LIKE 'CREATE UNIQUE%'
             THEN ' unique ' ELSE ' ' END) AS index
       FROM pg_indexes
-      WHERE schemaname = current_schema() AND tablename IN ('CostumeModel',
-        'Variant', 'CostumeModelColour', 'BookingWindow', 'Reservation',
+      WHERE schemaname = current_schema() AND tablename IN ('ArticleModel',
+        'ArticleVariant', 'ArticleModelColour', 'BookingWindow', 'Reservation',
         'ReservationLine')`;
 
     expect(rows.map(({ index }) => index).sort()).toEqual(
@@ -949,16 +950,16 @@ describe("what the database holds", () => {
         "BookingWindow unique (id)",
         // Written by hand in the pagination migration: the catalogue's order
         // and cursor, on the name without case or accents.
-        'CostumeModel (catalogue_name_key(name), id) WHERE ("archivedAt" IS NULL)',
+        'ArticleModel (catalogue_name_key(name), id) WHERE ("archivedAt" IS NULL)',
         // The admin catalogue's archived section (list pagination migration).
-        'CostumeModel (catalogue_name_key(name), id) WHERE ("archivedAt" IS NOT NULL)',
+        'ArticleModel (catalogue_name_key(name), id) WHERE ("archivedAt" IS NOT NULL)',
         // The admin catalogue's « Tous » state, which has no predicate: the
         // partial indexes above cannot serve its order (050 migration).
-        "CostumeModel (catalogue_name_key(name), id)",
-        "CostumeModel unique (id)",
+        "ArticleModel (catalogue_name_key(name), id)",
+        "ArticleModel unique (id)",
         // The category filter of the admin catalogue and of the coach
         // catalogue (categories migration).
-        'CostumeModel ("categoryId")',
+        'ArticleModel ("categoryId")',
         'Reservation unique ("coachId", "submissionId")',
         "Reservation unique (id)",
         'Reservation (status, "createdAt")',
@@ -984,15 +985,19 @@ describe("what the database holds", () => {
         "ReservationLine unique (id)",
         // The join from a model to its active variants, for the list and its
         // size options (pagination migration).
-        'Variant ("costumeModelId", "archivedAt")',
+        'ArticleVariant ("articleModelId", "archivedAt")',
         // Written by hand in the catalogue available-variant migration: the
         // coach catalogue reads only active variants in stock, for the list,
         // its size filter and its size options (docs/DECISIONS.md, 069).
-        'Variant ("costumeModelId", "sizeValue") INCLUDE ("sizeType", "availableQty") WHERE (("archivedAt" IS NULL) AND ("availableQty" > 0))',
-        'Variant unique ("costumeModelId", "sizeValue")',
-        "Variant unique (id)",
-        'CostumeModelColour ("colourId")',
-        'CostumeModelColour unique ("costumeModelId", "colourId")',
+        'ArticleVariant ("articleModelId", "sizeValue") INCLUDE ("sizeType", "availableQty") WHERE (("archivedAt" IS NULL) AND ("availableQty" > 0))',
+        // A size is unique per model and colour, colourless variants included:
+        // written by hand with NULLS NOT DISTINCT (stock by colour migration).
+        'ArticleVariant unique ("articleModelId", "sizeValue", "colourId") NULLS NOT DISTINCT',
+        // The foreign key to the colour (stock by colour migration).
+        'ArticleVariant ("colourId")',
+        "ArticleVariant unique (id)",
+        'ArticleModelColour ("colourId")',
+        'ArticleModelColour unique ("articleModelId", "colourId")',
       ].sort(),
     );
   });

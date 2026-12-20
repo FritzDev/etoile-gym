@@ -8,21 +8,21 @@ import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
 import { useLeaveScreen } from "@/components/use-leave-screen";
 import {
+  articleModelUpdateSchema,
   type CatalogueErrors,
   catalogueFieldErrors,
-  costumeModelUpdateSchema,
 } from "@/lib/catalogue/catalogue-schemas";
 import type { CategoryRef } from "@/lib/catalogue/categories";
 import type { ColourRef } from "@/lib/catalogue/colors";
 import { refusalMessage } from "@/lib/catalogue/messages";
 import { type UpdateModelResult, updateModel } from "../actions";
 import { ModelFields } from "../catalogue-fields";
-import { useSaveControls } from "./costume-detail";
+import { useSaveControls } from "./article-detail";
 
 type Errors = CatalogueErrors & { form?: string };
 
 export function EditModelForm({
-  costumeModelId,
+  articleModelId,
   name,
   category,
   defaultColors,
@@ -31,7 +31,7 @@ export function EditModelForm({
   formId,
   showSubmit = true,
 }: {
-  costumeModelId: string;
+  articleModelId: string;
   name: string;
   // The id of the model's category.
   category: string;
@@ -73,10 +73,10 @@ export function EditModelForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const parsed = costumeModelUpdateSchema.safeParse({
+    const parsed = articleModelUpdateSchema.safeParse({
       ...Object.fromEntries(data),
       colors: data.getAll("colors"),
-      costumeModelId,
+      articleModelId,
     });
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message ?? "";
@@ -100,7 +100,7 @@ export function EditModelForm({
 
     setPending(false);
     if (result.status === "updated") {
-      toast.add({ title: "Costume enregistré.", type: "success" });
+      toast.add({ title: "Article enregistré.", type: "success" });
     } else if (result.status === "invalid-fields") {
       fail(result.errors, Object.values(result.errors)[0] ?? "");
     } else if (

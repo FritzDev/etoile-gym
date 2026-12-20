@@ -11,7 +11,7 @@ import {
   type PhotoStorage,
   type StorageConfig,
 } from "@/lib/photos/storage";
-import { createCostumeModel } from "../../../tests/support/costume-records";
+import { createArticleModel } from "../../../tests/support/article-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
 function config(): StorageConfig {
@@ -45,10 +45,10 @@ afterEach(() => vi.restoreAllMocks());
 describe("model photos", () => {
   test("stores both sizes, and a replacement removes the old ones", async () => {
     const storage = createPhotoStorage(config());
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
 
     const first = await saveModelPhoto(db, storage, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       photo,
     });
     expect(first.status).toBe("updated");
@@ -58,14 +58,14 @@ describe("model photos", () => {
     const firstKeys = await both(storage, first.photoKey);
     expect(firstKeys.map((object) => object !== null)).toEqual([true, true]);
     expect(
-      await db.costumeModel.findUniqueOrThrow({ where: { id: model.id } }),
+      await db.articleModel.findUniqueOrThrow({ where: { id: model.id } }),
     ).toMatchObject({ photoKey: first.photoKey });
     expect(
       firstKeys.every((object) => object?.contentType === "image/webp"),
     ).toBe(true);
 
     const second = await saveModelPhoto(db, storage, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       photo,
     });
     if (second.status !== "updated") {
@@ -78,15 +78,15 @@ describe("model photos", () => {
       (await both(storage, second.photoKey)).map((object) => object !== null),
     ).toEqual([true, true]);
     expect(
-      await db.costumeModel.findUniqueOrThrow({ where: { id: model.id } }),
+      await db.articleModel.findUniqueOrThrow({ where: { id: model.id } }),
     ).toMatchObject({ photoKey: second.photoKey });
   });
 
   test("removes both sizes and the row's key", async () => {
     const storage = createPhotoStorage(config());
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
     const saved = await saveModelPhoto(db, storage, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       photo,
     });
     if (saved.status !== "updated") {
@@ -98,7 +98,7 @@ describe("model photos", () => {
     });
     expect(await both(storage, saved.photoKey)).toEqual([null, null]);
     expect(
-      await db.costumeModel.findUniqueOrThrow({ where: { id: model.id } }),
+      await db.articleModel.findUniqueOrThrow({ where: { id: model.id } }),
     ).toMatchObject({ photoKey: null });
     expect(await removeModelPhoto(db, storage, model.id)).toEqual({
       status: "no-photo",
@@ -110,7 +110,7 @@ describe("model photos", () => {
 
     expect(
       await saveModelPhoto(db, storage, {
-        costumeModelId: randomUUID(),
+        articleModelId: randomUUID(),
         photo,
       }),
     ).toEqual({ status: "not-found" });
@@ -121,9 +121,9 @@ describe("model photos", () => {
 
   test("keeps the new photo when the old one cannot be deleted", async () => {
     const real = createPhotoStorage(config());
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
     const first = await saveModelPhoto(db, real, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       photo,
     });
     if (first.status !== "updated") {
@@ -138,7 +138,7 @@ describe("model photos", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
 
     const second = await saveModelPhoto(db, failing, {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       photo,
     });
     expect(second.status).toBe("updated");
@@ -146,7 +146,7 @@ describe("model photos", () => {
       return;
     }
     expect(
-      await db.costumeModel.findUniqueOrThrow({ where: { id: model.id } }),
+      await db.articleModel.findUniqueOrThrow({ where: { id: model.id } }),
     ).toMatchObject({ photoKey: second.photoKey });
     // The failed deletion left the old objects behind, but the new photo is
     // still the row's key and can be removed.
@@ -176,7 +176,7 @@ describe("model photos", () => {
 
     await expect(
       saveModelPhoto(broken, storage, {
-        costumeModelId: randomUUID(),
+        articleModelId: randomUUID(),
         photo,
       }),
     ).rejects.toThrow("database unavailable");
@@ -190,7 +190,7 @@ describe("model photos", () => {
 
   test("removes the size that did upload when the other one fails", async () => {
     const real = createPhotoStorage(config());
-    const model = await createCostumeModel(db);
+    const model = await createArticleModel(db);
     const stored: string[] = [];
     const storage: PhotoStorage = {
       put: async (key, body, contentType) => {
@@ -208,7 +208,7 @@ describe("model photos", () => {
 
     await expect(
       saveModelPhoto(db, storage, {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         photo,
       }),
     ).rejects.toThrow("storage unavailable");
@@ -220,7 +220,7 @@ describe("model photos", () => {
     }
     expect(await real.get(thumbnailKey)).toBeNull();
     expect(
-      await db.costumeModel.findUniqueOrThrow({ where: { id: model.id } }),
+      await db.articleModel.findUniqueOrThrow({ where: { id: model.id } }),
     ).toMatchObject({ photoKey: null });
   });
 });

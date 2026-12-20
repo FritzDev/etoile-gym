@@ -1,6 +1,6 @@
 // Categories (« Catégories ») end to end: an admin keeps the list from a
-// phone, the costume forms and both catalogue filters offer only active
-// categories, and a deactivated category stays on the costume that has it
+// phone, the article forms and both catalogue filters offer only active
+// categories, and a deactivated category stays on the article that has it
 // (docs/DECISIONS.md, 067).
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
@@ -80,6 +80,9 @@ test("an admin keeps the categories, and a new one reaches the screens without a
   await expect(heading(page, "Catégories")).toBeVisible();
   await expect(toast(page, "Catégorie créée.").last()).toBeVisible();
   await expect(categoryRow(page, created)).toContainText("🎭");
+  await expect(categoryRow(page, created)).toContainText(
+    "Aucun article dans cette catégorie.",
+  );
   await closeToasts(page);
 
   // A duplicate name is refused with a French message.
@@ -141,13 +144,13 @@ test("an admin keeps the categories, and a new one reaches the screens without a
   await expect(row).toContainText("👑");
   await closeToasts(page);
 
-  // A costume model of the new category appears in the coach catalogue and its
+  // An article model of the new category appears in the coach catalogue and its
   // filters find it, with the current symbol and name.
-  const model = await accounts.client.costumeModel.create({
+  const model = await accounts.client.articleModel.create({
     data: {
       name: `Couronnes scène ${token}`,
       categoryId: (
-        await accounts.client.costumeCategory.findFirstOrThrow({
+        await accounts.client.articleCategory.findFirstOrThrow({
           where: { name: renamed },
         })
       ).id,
@@ -155,7 +158,7 @@ test("an admin keeps the categories, and a new one reaches the screens without a
   });
   await accounts.client.variant.create({
     data: {
-      costumeModelId: model.id,
+      articleModelId: model.id,
       sizeValue: "ADULT",
       sizeType: "ONE_SIZE",
       sortOrder: 0,
@@ -164,7 +167,7 @@ test("an admin keeps the categories, and a new one reaches the screens without a
     },
   });
   await page.goto("/portal/catalogue");
-  await expect(page.getByLabel("Nom du costume")).toBeVisible();
+  await expect(page.getByLabel("Nom de l’article")).toBeVisible();
   const filterTrigger = page.getByRole("button", { name: /^Filtres/ });
   if (await filterTrigger.isVisible()) {
     await filterTrigger.click();
@@ -181,7 +184,7 @@ test("an admin keeps the categories, and a new one reaches the screens without a
       page.getByRole("radio", { name: `${renamed}`, exact: true }),
     ).toBeVisible();
   }
-  // The new costume form offers the category an admin just created.
+  // The new article form offers the category an admin just created.
   await page.goto("/portal/manage/catalogue/new");
   await expect(
     page.getByRole("radio", { name: `${renamed}`, exact: true }),
@@ -189,7 +192,7 @@ test("an admin keeps the categories, and a new one reaches the screens without a
 
   // An old address value is ignored: the list still opens, unfiltered.
   await page.goto("/portal/catalogue?category=TOP");
-  await expect(page.getByLabel("Nom du costume")).toBeVisible();
+  await expect(page.getByLabel("Nom de l’article")).toBeVisible();
   // The chips are a phone's; a computer shows the same choice as a radio.
   const allChips = page.getByRole("link", { name: "Tous", exact: true });
   if (await allChips.isVisible()) {
@@ -200,7 +203,7 @@ test("an admin keeps the categories, and a new one reaches the screens without a
     ).toBeChecked();
   }
 
-  // Deactivating the category keeps it on its costume, and takes it out of
+  // Deactivating the category keeps it on its article, and takes it out of
   // every offer.
   await openCategories(page);
   await categoryMenu(page, renamed).click();
@@ -211,7 +214,7 @@ test("an admin keeps the categories, and a new one reaches the screens without a
   await expect(
     toast(
       page,
-      "Catégorie désactivée. Elle n’est plus proposée, mais les costumes qui l’ont la gardent.",
+      "Catégorie désactivée. Elle n’est plus proposée, mais les articles qui l’ont la gardent.",
     ).last(),
   ).toBeVisible();
   await expect(categoryRow(page, renamed)).toHaveCount(0);
@@ -223,14 +226,14 @@ test("an admin keeps the categories, and a new one reaches the screens without a
   await expect(
     toast(
       page,
-      "Catégorie réactivée. Elle est de nouveau proposée dans les costumes et les filtres.",
+      "Catégorie réactivée. Elle est de nouveau proposée dans les articles et les filtres.",
     ).last(),
   ).toBeVisible();
   await expect(categoryRow(page, renamed)).toHaveCount(0);
   await closeToasts(page);
 });
 
-test("a deactivated category stays on its costume, but no costume can newly take it", async ({
+test("a deactivated category stays on its article, but no article can newly take it", async ({
   page,
   accounts,
 }) => {
@@ -240,17 +243,17 @@ test("a deactivated category stays on its costume, but no costume can newly take
   await signIn(page, admin);
   await openCategories(page);
 
-  // A category with a costume on it.
+  // A category with an article on it.
   await main(page).getByRole("link", { name: "Ajouter une catégorie" }).click();
   await main(page).getByLabel("Nom de la catégorie").fill(name);
   await main(page).getByLabel("Symbole").fill("🧥");
   await main(page).getByRole("button", { name: "Créer la catégorie" }).click();
   await expect(heading(page, "Catégories")).toBeVisible();
   await closeToasts(page);
-  const category = await accounts.client.costumeCategory.findFirstOrThrow({
+  const category = await accounts.client.articleCategory.findFirstOrThrow({
     where: { name },
   });
-  const model = await accounts.client.costumeModel.create({
+  const model = await accounts.client.articleModel.create({
     data: {
       name: `Capes de scène ${token}`,
       categoryId: category.id,
@@ -258,6 +261,10 @@ test("a deactivated category stays on its costume, but no costume can newly take
   });
 
   // Deactivate it: the model keeps it, and can keep it when it is edited.
+  await page.reload();
+  await expect(categoryRow(page, name)).toContainText(
+    "1 article dans cette catégorie.",
+  );
   await categoryMenu(page, name).click();
   await page.getByRole("menuitem", { name: "Désactiver" }).click();
   await dialog(page)
@@ -273,22 +280,22 @@ test("a deactivated category stays on its costume, but no costume can newly take
   });
   await expect(kept).toBeChecked();
   await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
-  await expect(toast(page, "Costume enregistré.").last()).toBeVisible();
+  await expect(toast(page, "Article enregistré.").last()).toBeVisible();
   await expect(
     (
-      await accounts.client.costumeModel.findFirstOrThrow({
+      await accounts.client.articleModel.findFirstOrThrow({
         where: { id: model.id },
       })
     ).categoryId,
   ).toBe(category.id);
   await closeToasts(page);
 
-  // A new costume cannot take it.
+  // A new article cannot take it.
   await page.goto("/portal/manage/catalogue/new");
   await expect(page.getByRole("radio", { name, exact: true })).toHaveCount(0);
   // The coach catalogue does not offer it either.
   await page.goto("/portal/catalogue");
-  await expect(page.getByLabel("Nom du costume")).toBeVisible();
+  await expect(page.getByLabel("Nom de l’article")).toBeVisible();
   const filterTrigger = page.getByRole("button", { name: /^Filtres/ });
   if (await filterTrigger.isVisible()) {
     await filterTrigger.click();
@@ -301,7 +308,7 @@ test("a deactivated category stays on its costume, but no costume can newly take
       page.getByRole("radio", { name: `${name}`, exact: true }),
     ).toHaveCount(0);
   }
-  // The costume itself still names its category, symbol included.
+  // The article itself still names its category, symbol included.
   await page.goto(`/portal/catalogue/${model.id}`);
   await expect(
     main(page).getByText(`🧥 ${name}`, { exact: true }),
@@ -361,7 +368,7 @@ test("a running creation keeps the category form locked when the admin leaves", 
   await expect(submit).toBeEnabled();
   await expect(main(page).getByLabel("Nom de la catégorie")).toHaveValue("");
   await expect(
-    accounts.client.costumeCategory.findFirstOrThrow({ where: { name } }),
+    accounts.client.articleCategory.findFirstOrThrow({ where: { name } }),
   ).resolves.toMatchObject({ name });
 
   await page.unroute((url) => url.pathname === "/portal/manage/categories/new");
@@ -422,7 +429,7 @@ test("the starting categories are still active before the next spec", async ({
   accounts,
 }) => {
   expect(
-    await accounts.client.costumeCategory.count({
+    await accounts.client.articleCategory.count({
       where: {
         id: { in: Object.values(startingCategoryIds) },
         deactivatedAt: null,

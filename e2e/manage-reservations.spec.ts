@@ -1,6 +1,6 @@
 // An admin finds what a team booked at the handout, checks it out after a
 // confirmation and cancels another reservation, restoring its stock. Search by
-// coach, team and costume, filter by status, and a coach cannot open the admin
+// coach, team and article, filter by status, and a coach cannot open the admin
 // screen (docs/TECHNICAL_PLAN.md, "Stock rules"; docs/DECISIONS.md, 010, 028
 // and 065).
 import { randomUUID } from "node:crypto";
@@ -66,7 +66,7 @@ async function openFromManage(page: Page) {
 }
 
 async function search(page: Page, text: string) {
-  await page.getByPlaceholder("Coach, équipe ou costume").fill(text);
+  await page.getByPlaceholder("Coach, équipe ou article").fill(text);
   await page.getByRole("button", { name: "Rechercher" }).click();
 }
 
@@ -95,15 +95,15 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   });
   const admin = await accounts.newUser({ role: "ADMIN" });
 
-  const modelA = await accounts.client.costumeModel.create({
+  const modelA = await accounts.client.articleModel.create({
     data: { name: modelOne, categoryId: startingCategoryIds.BOTTOM },
   });
-  const modelB = await accounts.client.costumeModel.create({
+  const modelB = await accounts.client.articleModel.create({
     data: { name: modelTwo, categoryId: startingCategoryIds.BOTTOM },
   });
   const smallVariant = await accounts.client.variant.create({
     data: {
-      costumeModelId: modelA.id,
+      articleModelId: modelA.id,
       sizeValue: "5",
       sizeType: "AGE",
       sortOrder: 0,
@@ -113,7 +113,7 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   });
   const largeVariant = await accounts.client.variant.create({
     data: {
-      costumeModelId: modelA.id,
+      articleModelId: modelA.id,
       sizeValue: "10",
       sizeType: "AGE",
       sortOrder: 1,
@@ -123,7 +123,7 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   });
   const uniqueVariant = await accounts.client.variant.create({
     data: {
-      costumeModelId: modelB.id,
+      articleModelId: modelB.id,
       sizeValue: "7",
       sizeType: "AGE",
       sortOrder: 0,
@@ -152,7 +152,7 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expect(rowOf(page, teamOne)).toHaveCount(1);
   await expect(rowOf(page, teamTwo)).toHaveCount(0);
 
-  // Searching by the costume finds every reservation that has it.
+  // Searching by the article finds every reservation that has it.
   await search(page, modelOne);
   await expect(rowOf(page, teamOne)).toHaveCount(1);
   await expect(rowOf(page, teamTwo)).toHaveCount(0);
@@ -254,7 +254,7 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expect(page.getByText(/^Sortie le/)).toBeVisible();
   await expect(page.getByText(`par ${admin.name}`)).toBeVisible();
   // What was to hand out is now out: the section says so, and no total invites
-  // the admin to give the costumes a second time.
+  // the admin to give the articles a second time.
   await expect(
     main(page).getByRole("heading", {
       level: 2,
@@ -328,7 +328,7 @@ test("an admin finds a team's reservation, checks it out and cancels another", a
   await expect(
     main(page).getByRole("heading", {
       level: 2,
-      name: "Costumes",
+      name: "Articles",
       exact: true,
     }),
   ).toBeVisible();

@@ -84,7 +84,7 @@ test("keeps the models' colours, then removes the COLOR variants and what they h
     await client.query(marked("-- --- reset:start", "-- --- reset:end"));
 
     const colours = await client.query<{
-      costumeModelId: string;
+      articleModelId: string;
       colourId: string;
     }>(
       `SELECT "costumeModelId", "colourId"
@@ -104,7 +104,7 @@ test("keeps the models' colours, then removes the COLOR variants and what they h
       `SELECT "id" FROM "${schema}"."Reservation" ORDER BY "id"`,
     );
     // The reservation that held only a colour line is gone; the one that kept
-    // its size line stays.
+    // its variant stays.
     expect(reservations.rows).toEqual([{ id: "mixed" }]);
 
     const lines = await client.query<{ id: string }>(

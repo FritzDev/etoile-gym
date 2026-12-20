@@ -1,6 +1,6 @@
 // The colours (« Couleurs ») admins keep: create, rename, change the swatch
 // and order, deactivate and reactivate. A colour is never deleted, because the
-// costume models that have it keep it (docs/DECISIONS.md, 036 and 045). Server
+// article models that have it keep it (docs/DECISIONS.md, 036 and 045). Server
 // only. The Server Actions check the session and the role and validate the
 // input before calling these.
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
@@ -23,7 +23,7 @@ type Client = PrismaClient | Prisma.TransactionClient;
 
 export type ColourSummary = ColourOption & {
   deactivated: boolean;
-  // How many costume models, archived or not, carry the colour.
+  // How many article models, archived or not, carry the colour.
   modelCount: number;
 };
 
@@ -160,7 +160,7 @@ export async function readColoursPages(
   };
 }
 
-// What the costume model forms and the catalogue filter offer: the active
+// What the article model forms and the catalogue filter offer: the active
 // colours only, in the list's order. A deactivated colour is still shown where
 // it is history, never as a choice.
 export async function listActiveColours(client: Client): Promise<ColourRef[]> {

@@ -10,6 +10,7 @@ import {
   notEnoughAvailableMessage,
   type RefusalStatus,
   refusalMessage,
+  stockOutMessage,
 } from "@/lib/catalogue/messages";
 
 describe("availableCountLabel", () => {
@@ -61,10 +62,26 @@ describe("refusalMessage", () => {
       "model-archived": true,
       "color-unavailable": true,
       "category-unavailable": true,
+      "colour-required": true,
+      "colour-not-allowed": true,
+      "colour-not-of-article": true,
+      "colour-in-use": true,
+      "already-set": true,
+      "no-colour": true,
+      "sizes-changed": true,
     };
     for (const status of Object.keys(statuses) as RefusalStatus[]) {
       expect(refusalMessage(status).trim()).not.toBe("");
     }
+  });
+});
+
+describe("stockOutMessage", () => {
+  test("says how much is out", () => {
+    expect(stockOutMessage(1)).toBe(
+      "Impossible de changer le mode de stock : 1 pièce en réservation ou en prêt. Attendez leur retour.",
+    );
+    expect(stockOutMessage(4)).toContain("4 pièces");
   });
 });
 
@@ -85,7 +102,7 @@ describe("labelTakenMessage", () => {
 
   test("rejects an active twin", () => {
     expect(labelTakenMessage({ archived: false, label: "10 ans" })).toBe(
-      "Cette taille existe déjà pour ce costume.",
+      "Cette taille existe déjà pour cet article.",
     );
   });
 });
@@ -113,7 +130,7 @@ describe("editLabelTakenMessage", () => {
 
   test("rejects an active twin", () => {
     expect(editLabelTakenMessage({ archived: false, label: "10 ans" })).toBe(
-      "Cette taille existe déjà pour ce costume.",
+      "Cette taille existe déjà pour cet article.",
     );
   });
 });

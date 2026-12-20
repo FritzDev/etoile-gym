@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import type { SizeType } from "@/generated/prisma/enums";
 import {
   ageValues,
   compareVariantOrder,
@@ -90,21 +91,59 @@ describe("the French labels", () => {
     expect(sizeValueLabel("CUSTOM", "CUSTOM")).toBe("Sur mesure");
   });
 
-  test("names a variant by its size, never by a colour", () => {
+  test("names a variant by its size when it has no colour", () => {
     expect(variantLabel({ sizeType: "AGE", sizeValue: "7" })).toBe("7 ans");
     expect(variantLabel({ sizeType: "LETTER", sizeValue: "S" })).toBe("S");
+    expect(
+      variantLabel({ sizeType: "AGE", sizeValue: "7", colourName: null }),
+    ).toBe("7 ans");
+  });
+
+  test("adds the colour after the size", () => {
+    expect(
+      variantLabel({ sizeType: "AGE", sizeValue: "10", colourName: "Rouge" }),
+    ).toBe("10 ans · Rouge");
+  });
+
+  test("names only the colour when the size is « Sans taille »", () => {
+    expect(
+      variantLabel({
+        sizeType: "NONE",
+        sizeValue: "NONE",
+        colourName: "Rouge",
+      }),
+    ).toBe("Rouge");
+    expect(variantLabel({ sizeType: "NONE", sizeValue: "NONE" })).toBe(
+      "Sans taille",
+    );
   });
 
   test("derives it from a row read with the label select", () => {
     expect(
       toVariantLabelFromRow({ sizeType: "ONE_SIZE", sizeValue: "CHILD" }),
     ).toBe("TU enfant");
+    expect(
+      toVariantLabelFromRow({
+        sizeType: "ONE_SIZE",
+        sizeValue: "CHILD",
+        colour: { name: "Bleu marine" },
+      }),
+    ).toBe("TU enfant · Bleu marine");
   });
 
   test("caps a stored label at the longest one a list derives", () => {
-    expect(largestVariantLabelLength).toBeGreaterThanOrEqual(
-      "TU adulte".length,
-    );
+    const longestColour = "é".repeat(50);
+    for (const [sizeType, values] of Object.entries(sizeValues)) {
+      for (const sizeValue of values) {
+        expect(
+          variantLabel({
+            sizeType: sizeType as SizeType,
+            sizeValue,
+            colourName: longestColour,
+          }).length,
+        ).toBeLessThanOrEqual(largestVariantLabelLength);
+      }
+    }
   });
 });
 

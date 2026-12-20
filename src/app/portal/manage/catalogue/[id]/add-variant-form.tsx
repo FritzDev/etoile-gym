@@ -13,6 +13,7 @@ import {
   catalogueFieldErrors,
   newVariantSchema,
 } from "@/lib/catalogue/catalogue-schemas";
+import type { ColourRef } from "@/lib/catalogue/colors";
 import { labelTakenMessage, refusalMessage } from "@/lib/catalogue/messages";
 import { createVariant, restoreVariant } from "../actions";
 import { VariantFields } from "../catalogue-fields";
@@ -21,11 +22,15 @@ import { runAction } from "../run-action";
 type Errors = CatalogueErrors & { form?: string };
 
 export function AddVariantForm({
-  costumeModelId,
+  articleModelId,
   nextSortOrder,
+  colours,
 }: {
-  costumeModelId: string;
+  articleModelId: string;
   nextSortOrder: number;
+  // The colours to choose from when the article counts its stock by colour:
+  // the form then requires one. Undefined for an article that does not.
+  colours?: readonly ColourRef[];
 }) {
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
@@ -59,11 +64,17 @@ export function AddVariantForm({
     const data = new FormData(current);
     const parsed = newVariantSchema.safeParse({
       ...Object.fromEntries(data),
-      costumeModelId,
+      articleModelId,
     });
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message ?? "";
       fail(catalogueFieldErrors(parsed.error), message);
+      return;
+    }
+    // The server decides again; this saves the trip.
+    if (colours !== undefined && parsed.data.colourId === null) {
+      const message = refusalMessage("colour-required");
+      fail({ colourId: message }, message);
       return;
     }
 
@@ -154,6 +165,7 @@ export function AddVariantForm({
         }}
         errors={errors}
         followListOrder
+        colours={colours}
       />
       {archivedOffer ? (
         <Button

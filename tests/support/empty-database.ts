@@ -32,7 +32,7 @@ export async function emptyDatabase(client: PrismaClient) {
     })),
     skipDuplicates: true,
   });
-  await client.costumeCategory.createMany({
+  await client.articleCategory.createMany({
     data: startingCategories.map(({ id, name, symbol, sortOrder }) => ({
       id,
       name,

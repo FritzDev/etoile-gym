@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, expect, test } from "vitest";
 import { ageValues, sizeValueRank } from "@/lib/catalogue/sizes";
 import { db } from "@/lib/core/db";
-import { createVariant } from "../../../tests/support/costume-records";
+import { createVariant } from "../../../tests/support/article-records";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 
 const migration = readFileSync(

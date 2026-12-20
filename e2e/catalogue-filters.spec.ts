@@ -19,7 +19,7 @@ const sheet = (page: Page) => page.locator("[data-slot='dialog-content']");
 
 async function createModels(accounts: Accounts, token: string) {
   for (let index = 1; index <= 5; index += 1) {
-    const model = await accounts.client.costumeModel.create({
+    const model = await accounts.client.articleModel.create({
       data: {
         name: `Filtre ${String(index).padStart(2, "0")} ${token}`,
         // Two in-stock models are Hauts, one is Bas; the two sold-out models
@@ -30,7 +30,7 @@ async function createModels(accounts: Accounts, token: string) {
     });
     await accounts.client.variant.create({
       data: {
-        costumeModelId: model.id,
+        articleModelId: model.id,
         sizeType: "AGE",
         sizeValue: "7",
         sortOrder: 0,
@@ -53,13 +53,13 @@ test("the filter sheet counts its result, drops availability and discards a clos
 
   await page.goto(`/portal/catalogue?q=${token}`);
   await expect(
-    main(page).getByText("3 costumes", { exact: true }),
+    main(page).getByText("3 articles", { exact: true }),
   ).toBeVisible();
   // An old address that carries `availability` is ignored without an error:
   // the list and its count are unchanged, with no active filter.
   await page.goto(`/portal/catalogue?q=${token}&availability=sold-out`);
   await expect(
-    main(page).getByText("3 costumes", { exact: true }),
+    main(page).getByText("3 articles", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Filtres", exact: true }),
@@ -69,7 +69,7 @@ test("the filter sheet counts its result, drops availability and discards a clos
   const filters = page.getByRole("button", { name: "Filtres", exact: true });
   await expect(filters).toBeVisible();
 
-  // The sheet has no availability control; its button names how many costumes
+  // The sheet has no availability control; its button names how many articles
   // the draft would show.
   await filters.click();
   await expect(sheet(page)).toBeVisible();
@@ -84,7 +84,7 @@ test("the filter sheet counts its result, drops availability and discards a clos
   ).toHaveCount(0);
   await expect(
     sheet(page).getByRole("button", {
-      name: "Voir les 3 costumes",
+      name: "Voir les 3 articles",
       exact: true,
     }),
   ).toBeVisible();
@@ -95,7 +95,7 @@ test("the filter sheet counts its result, drops availability and discards a clos
   await sheet(page).getByRole("button", { name: "Hauts", exact: true }).click();
   await expect(
     sheet(page).getByRole("button", {
-      name: "Voir les 2 costumes",
+      name: "Voir les 2 articles",
       exact: true,
     }),
   ).toBeVisible();
@@ -118,7 +118,7 @@ test("the filter sheet counts its result, drops availability and discards a clos
   ).toHaveAttribute("aria-pressed", "true");
   await expect(
     sheet(page).getByRole("button", {
-      name: "Voir les 3 costumes",
+      name: "Voir les 3 articles",
       exact: true,
     }),
   ).toBeVisible();
@@ -130,7 +130,7 @@ test("the filter sheet counts its result, drops availability and discards a clos
   await expect(sheet(page)).toBeHidden();
   expect(new URL(page.url()).searchParams.get("size")).toBeNull();
   await expect(
-    main(page).getByText("3 costumes", { exact: true }),
+    main(page).getByText("3 articles", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Filtres", exact: true }),
@@ -146,12 +146,12 @@ test("the filter sheet counts its result, drops availability and discards a clos
   await sheet(page).getByRole("button", { name: "7 ans", exact: true }).click();
   await expect(
     sheet(page).getByRole("button", {
-      name: "Voir les 3 costumes",
+      name: "Voir les 3 articles",
       exact: true,
     }),
   ).toBeVisible();
   await sheet(page)
-    .getByRole("button", { name: "Voir les 3 costumes", exact: true })
+    .getByRole("button", { name: "Voir les 3 articles", exact: true })
     .click();
   await expect(sheet(page)).toBeHidden();
   await expect
@@ -169,12 +169,12 @@ test("the filter sheet counts its result, drops availability and discards a clos
   await sheet(page).getByRole("button", { name: "Bas", exact: true }).click();
   await expect(
     sheet(page).getByRole("button", {
-      name: "Voir le costume",
+      name: "Voir l’article",
       exact: true,
     }),
   ).toBeVisible();
   await sheet(page)
-    .getByRole("button", { name: "Voir le costume", exact: true })
+    .getByRole("button", { name: "Voir l’article", exact: true })
     .click();
   await expect(sheet(page)).toBeHidden();
   await expect
@@ -182,7 +182,7 @@ test("the filter sheet counts its result, drops availability and discards a clos
     .toBe(startingCategoryIds.BOTTOM);
   expect(new URL(page.url()).searchParams.get("availability")).toBeNull();
   await expect(
-    main(page).getByText("1 costume", { exact: true }),
+    main(page).getByText("1 article", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Filtres, 2 actifs", exact: true }),

@@ -36,7 +36,7 @@ export type AdminReservationLine = {
   // Set when the coach removed the line before checkout. It stays in the
   // history (docs/DECISIONS.md, 010).
   removedAt: Date | null;
-  costumeModelName: string;
+  articleModelName: string;
   label: string;
 };
 
@@ -158,7 +158,7 @@ const lineSelect = {
     select: {
       ...variantLabelSelect,
       sortOrder: true,
-      costumeModel: { select: { name: true } },
+      articleModel: { select: { name: true } },
     },
   },
 } satisfies Prisma.ReservationLineSelect;
@@ -189,7 +189,7 @@ const reservationSelect = {
   returnedBy: { select: { name: true } },
   lines: {
     orderBy: [
-      { variant: { costumeModel: { name: "asc" } } },
+      { variant: { articleModel: { name: "asc" } } },
       { variant: { sortOrder: "asc" } },
     ],
     select: lineSelect,
@@ -208,8 +208,8 @@ function toAdminReservation(row: StoredReservation): AdminReservation {
   }));
   labelled.sort(
     (a, b) =>
-      a.line.variant.costumeModel.name.localeCompare(
-        b.line.variant.costumeModel.name,
+      a.line.variant.articleModel.name.localeCompare(
+        b.line.variant.articleModel.name,
         "fr",
       ) ||
       a.line.variant.sortOrder - b.line.variant.sortOrder ||
@@ -234,7 +234,7 @@ function toAdminReservation(row: StoredReservation): AdminReservation {
     returnedByName: returnedBy?.name ?? null,
     lines: labelled.map(({ line: { variant, ...line }, label }) => ({
       ...line,
-      costumeModelName: variant.costumeModel.name,
+      articleModelName: variant.articleModel.name,
       label,
     })),
   };
@@ -268,8 +268,8 @@ function adminReservationConditions(
       OR EXISTS (
         SELECT 1
         FROM "ReservationLine" sl
-        JOIN "Variant" sv ON sv."id" = sl."variantId"
-        JOIN "CostumeModel" sm ON sm."id" = sv."costumeModelId"
+        JOIN "ArticleVariant" sv ON sv."id" = sl."variantId"
+        JOIN "ArticleModel" sm ON sm."id" = sv."articleModelId"
         WHERE sl."reservationId" = r."id" AND sl."removedAt" IS NULL
           AND strpos(
             public."catalogue_name_key"(sm."name"),

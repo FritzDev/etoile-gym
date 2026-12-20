@@ -13,7 +13,7 @@ import {
   bookingWindowShortLabel,
   bookingWindowStatusMessage,
 } from "@/lib/booking/messages";
-import { pieceCount } from "@/lib/catalogue/costume-labels";
+import { pieceCount } from "@/lib/catalogue/article-labels";
 import { db } from "@/lib/core/db";
 import {
   reservationStatusTones,
@@ -193,7 +193,7 @@ function ManageSections({
         <ManageLink href="/portal/manage/losses" label="Manquants ou abîmés" />
       </ManageSection>
       <ManageSection title="Catalogue">
-        <ManageLink href="/portal/manage/catalogue" label="Costumes" />
+        <ManageLink href="/portal/manage/catalogue" label="Articles" />
         <ManageLink href="/portal/manage/categories" label="Catégories" />
         <ManageLink href="/portal/manage/colours" label="Couleurs" />
       </ManageSection>
@@ -281,7 +281,7 @@ function ReservationsToHandle({ items }: { items: ManageActionReservation[] }) {
                 <tr className="text-left text-xs text-muted-foreground">
                   <th className="px-4 py-2 font-semibold">Équipe</th>
                   <th className="px-3 py-2 font-semibold">Coach</th>
-                  <th className="px-3 py-2 font-semibold">Costumes</th>
+                  <th className="px-3 py-2 font-semibold">Articles</th>
                   <th className="px-3 py-2 font-semibold">Statut</th>
                   <th className="px-4 py-2 text-right font-semibold">Action</th>
                 </tr>

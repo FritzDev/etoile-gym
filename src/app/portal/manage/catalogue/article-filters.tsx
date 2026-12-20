@@ -26,7 +26,7 @@ function queryOf(filters: ModelFilters) {
 // keep or share a selection (docs/DECISIONS.md, 044). A change starts again at
 // the first page; applying the same filters asks for a refresh, because it is
 // no navigation for the router (docs/lessons-learned.md, L36).
-export function CostumeFilters({
+export function ArticleFilters({
   filters,
   categories,
   active,
@@ -117,7 +117,7 @@ export function CostumeFilters({
             type="search"
             value={term}
             onChange={(event) => setTerm(event.currentTarget.value)}
-            placeholder="Nom du costume"
+            placeholder="Nom de l’article"
             autoComplete="off"
             enterKeyHint="search"
             disabled={!hydrated}

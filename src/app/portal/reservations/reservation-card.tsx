@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { useEffect, useState } from "react";
 import { ReservationStatusBadge } from "@/components/reservation-status-badge";
 import { useHydrated } from "@/components/use-hydrated";
-import { pieceCount } from "@/lib/catalogue/costume-labels";
+import { pieceCount } from "@/lib/catalogue/article-labels";
 import { formatDateTime } from "@/lib/core/dates";
 import type {
   MyReservation,
@@ -161,7 +161,7 @@ export function ReservationDetail({
       {editable ? (
         <div className="grid gap-3 border-t border-border pt-4">
           <p className="text-[13px] leading-relaxed text-muted-foreground">
-            Vous pouvez modifier ou annuler tant que les costumes ne sont pas
+            Vous pouvez modifier ou annuler tant que les articles ne sont pas
             sortis.
           </p>
           <CancelReservationButton
@@ -204,7 +204,7 @@ function ReservationLines({
                 )}
               >
                 <span className="font-medium break-words">
-                  {line.costumeModelName}
+                  {line.articleModelName}
                 </span>
                 <span className="text-muted-foreground"> · {line.label}</span>
               </span>

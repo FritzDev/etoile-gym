@@ -39,7 +39,7 @@ const quantity = (card: Locator, kind: "total" | "available" | "out") =>
   card.locator(`[data-quantity="${kind}"]`);
 // Next.js keeps earlier toasts too: the newest one is the interesting one.
 const shown = (page: Page, text: string) => toast(page, text).last();
-const primary = (page: Page) => page.getByTestId("new-costume-primary");
+const primary = (page: Page) => page.getByTestId("new-article-primary");
 
 // The detail screen is a page on a computer and three tabs on a phone. A tab
 // that is not shown is a no-op, so the same flow runs at both widths.
@@ -87,8 +87,8 @@ async function goOn(page: Page) {
   }
 }
 
-// An invented costume photo: a plain gradient, never a person.
-async function costumeJpeg(colour: { r: number; g: number; b: number }) {
+// An invented article photo: a plain gradient, never a person.
+async function articleJpeg(colour: { r: number; g: number; b: number }) {
   return sharp({
     create: {
       width: 1200,
@@ -121,14 +121,14 @@ async function signedInAdmin(page: Page, accounts: Accounts) {
 
 async function openCatalogue(page: Page) {
   await openManage(page);
-  // The Catalogue section holds the costumes: the hub's heading is not a link.
-  await manageSectionLink(page, "Costumes").click();
-  await expect(heading(page, "Costumes")).toBeVisible();
+  // The Catalogue section holds the articles: the hub's heading is not a link.
+  await manageSectionLink(page, "Articles").click();
+  await expect(heading(page, "Articles")).toBeVisible();
 }
 
 async function newModel(page: Page, name: string) {
-  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await main(page).getByRole("link", { name: "Ajouter un article" }).click();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
   await field(page, "Nom").fill(name);
   await page.getByRole("radio", { name: "Hauts" }).check();
 }
@@ -141,8 +141,8 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await openCatalogue(page);
 
   // A blank name is refused before anything is saved, at every width.
-  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await main(page).getByRole("link", { name: "Ajouter un article" }).click();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
   await primary(page).click();
   await expect(shown(page, "Saisissez un nom.")).toBeVisible();
   // The toast covers the colour list on a phone (docs/lessons-learned.md, L29).
@@ -161,7 +161,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await field(page, "Taille").selectOption("7");
   await field(page, "Stock total").fill("5");
   // Enter in the size row adds it; it must not send the form (which would
-  // create a costume without the size, or move to the photos on a phone).
+  // create an article without the size, or move to the photos on a phone).
   await field(page, "Stock total").press("Enter");
   await expect(
     main(page)
@@ -172,7 +172,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await goOn(page);
   await primary(page).click();
 
-  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(shown(page, "Article créé.")).toBeVisible();
   await expect(heading(page, "Tutus d’essai")).toBeVisible();
   const modelId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
   expect(modelId).toMatch(/^[0-9a-f-]{36}$/);
@@ -215,7 +215,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
     .uncheck();
   await page.getByRole("checkbox", { name: "Vert", exact: true }).check();
   await button(page, "Enregistrer").click();
-  await expect(shown(page, "Costume enregistré.")).toBeVisible();
+  await expect(shown(page, "Article enregistré.")).toBeVisible();
   await expect(heading(page, "Tutus d’essai modifiés")).toBeVisible();
   await expect(
     main(page).getByText("Couleurs : Rouge, Vert", { exact: true }),
@@ -256,7 +256,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await edited.getByRole("button", { name: "Modifier la taille" }).click();
   await expect(edited.getByLabel("Stock total")).toBeVisible();
   const variant = await accounts.client.variant.findFirstOrThrow({
-    where: { costumeModelId: modelId, sizeValue: "7" },
+    where: { articleModelId: modelId, sizeValue: "7" },
   });
   await accounts.client.variant.update({
     where: { id: variant.id },
@@ -277,8 +277,13 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await expect(quantity(await sizeCard(page, "7 ans"), "out")).toHaveText("2");
 
   // The total cannot drop under what is reserved, and the message says why.
+  // Settle the previous save's refresh and clear its toast first, as before
+  // the last reopening: a click during the refresh is lost (docs/lessons-learned.md, L29).
+  await closeToasts(page);
+  await page.waitForLoadState("networkidle");
   const tooLow = await sizeCard(page, "7 ans");
   await tooLow.getByRole("button", { name: "Modifier la taille" }).click();
+  await expect(tooLow.getByLabel("Stock total")).toBeVisible();
   await tooLow.getByLabel("Stock total").fill("1");
   // The earlier saves left a stack of toasts over the form on a phone; clear
   // it so the refusal's own toast is the one on screen
@@ -363,7 +368,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await field(page, "Stock total").fill("1");
   await button(page, "Ajouter la taille").click();
   await expect(
-    shown(page, "Cette taille existe déjà pour ce costume."),
+    shown(page, "Cette taille existe déjà pour cet article."),
   ).toBeVisible();
 
   // A photo can be added, replaced and removed from a phone. The screen says
@@ -372,7 +377,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await expect(
     main(page)
       .getByText(
-        "Aucune photo ne doit montrer une personne. Cadrez le costume seul.",
+        "Aucune photo ne doit montrer une personne. Cadrez l’article seul.",
       )
       .filter({ visible: true }),
   ).toBeVisible();
@@ -383,7 +388,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   // The host refuses a request above about 4.5 MB; the browser shrinks this one.
   expect(largePhoto.byteLength).toBeGreaterThan(4 * 1024 * 1024);
   await photoInput.setInputFiles({
-    name: "costume.jpg",
+    name: "article.jpg",
     mimeType: "image/jpeg",
     buffer: largePhoto,
   });
@@ -400,7 +405,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
     )
     .toBeGreaterThan(0);
   const firstPhotoKey = (
-    await accounts.client.costumeModel.findUniqueOrThrow({
+    await accounts.client.articleModel.findUniqueOrThrow({
       where: { id: modelId },
     })
   ).photoKey;
@@ -408,9 +413,9 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await closeToasts(page);
 
   await photoInput.setInputFiles({
-    name: "costume-remplace.jpg",
+    name: "article-remplace.jpg",
     mimeType: "image/jpeg",
-    buffer: await costumeJpeg({ r: 200, g: 120, b: 30 }),
+    buffer: await articleJpeg({ r: 200, g: 120, b: 30 }),
   });
   await button(page, "Enregistrer la photo").click();
   await expect(shown(page, "Photo enregistrée.")).toBeVisible();
@@ -418,7 +423,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
     .poll(() => preview.locator('img[data-photo="full"]').getAttribute("src"))
     .not.toBe(firstSrc);
   const secondPhotoKey = (
-    await accounts.client.costumeModel.findUniqueOrThrow({
+    await accounts.client.articleModel.findUniqueOrThrow({
       where: { id: modelId },
     })
   ).photoKey;
@@ -433,7 +438,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await expect(preview.locator('[data-photo="placeholder"]')).toBeVisible();
   expect(
     (
-      await accounts.client.costumeModel.findUniqueOrThrow({
+      await accounts.client.articleModel.findUniqueOrThrow({
         where: { id: modelId },
       })
     ).photoKey,
@@ -441,12 +446,12 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await closeToasts(page);
 
   // Archiving a model leaves its sizes alone, and the model can be restored.
-  // Archiving asks first; keeping the costume changes nothing.
+  // Archiving asks first; keeping the article changes nothing.
   await showTab(page, "Archivage");
   const modelDialog = confirmDialog(page);
-  await button(page, "Archiver le costume").click();
+  await button(page, "Archiver l’article").click();
   await expect(modelDialog).toBeVisible();
-  await expect(modelDialog).toContainText("Archiver ce costume ?");
+  await expect(modelDialog).toContainText("Archiver cet article ?");
   await expect(modelDialog).toContainText("Tutus d’essai modifiés");
   await modelDialog
     .getByRole("button", { name: "Garder", exact: true })
@@ -454,18 +459,18 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await expect(modelDialog).toBeHidden();
   expect(
     (
-      await accounts.client.costumeModel.findUniqueOrThrow({
+      await accounts.client.articleModel.findUniqueOrThrow({
         where: { id: modelId },
       })
     ).archivedAt,
   ).toBeNull();
-  await button(page, "Archiver le costume").click();
+  await button(page, "Archiver l’article").click();
   await expect(modelDialog).toBeVisible();
   await closeToasts(page);
   await modelDialog
-    .getByRole("button", { name: "Archiver le costume", exact: true })
+    .getByRole("button", { name: "Archiver l’article", exact: true })
     .click();
-  await expect(shown(page, "Costume archivé.")).toBeVisible();
+  await expect(shown(page, "Article archivé.")).toBeVisible();
   await expect(
     main(page)
       .getByText(/· Archivé/)
@@ -479,8 +484,8 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   // and the screen comes back unarchived.
   await showTab(page, "Archivage");
   await closeToasts(page);
-  await button(page, "Restaurer le costume").click();
-  await expect(shown(page, "Costume restauré.")).toBeVisible({
+  await button(page, "Restaurer l’article").click();
+  await expect(shown(page, "Article restauré.")).toBeVisible({
     timeout: 15_000,
   });
   await expect(confirmDialog(page)).toBeHidden();
@@ -492,21 +497,21 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   // Archive it again through the question, so the list's menu restores it
   // below.
   await closeToasts(page);
-  await button(page, "Archiver le costume").click();
+  await button(page, "Archiver l’article").click();
   await expect(modelDialog).toBeVisible();
   await closeToasts(page);
   await modelDialog
-    .getByRole("button", { name: "Archiver le costume", exact: true })
+    .getByRole("button", { name: "Archiver l’article", exact: true })
     .click();
-  await expect(shown(page, "Costume archivé.")).toBeVisible();
+  await expect(shown(page, "Article archivé.")).toBeVisible();
   await expect(
     main(page)
       .getByText(/· Archivé/)
       .filter({ visible: true }),
   ).toBeVisible();
 
-  await main(page).getByRole("link", { name: "Retour aux costumes" }).click();
-  await expect(heading(page, "Costumes")).toBeVisible();
+  await main(page).getByRole("link", { name: "Retour aux articles" }).click();
+  await expect(heading(page, "Articles")).toBeVisible();
   // The list shows the active models by default: ask for the archived ones.
   await main(page)
     .getByLabel("Statut")
@@ -519,11 +524,11 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
     .poll(() => new URL(page.url()).searchParams.get("state"))
     .toBe("archived");
   await main(page)
-    .getByPlaceholder("Nom du costume")
+    .getByPlaceholder("Nom de l’article")
     .filter({ visible: true })
     .fill("Tutus d’essai modifiés");
   await main(page)
-    .getByPlaceholder("Nom du costume")
+    .getByPlaceholder("Nom de l’article")
     .filter({ visible: true })
     .press("Enter");
   await expect
@@ -538,11 +543,11 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   // without losing the filter.
   await main(page)
     .getByRole("button", {
-      name: "Actions pour le costume Tutus d’essai modifiés",
+      name: "Actions pour l’article Tutus d’essai modifiés",
     })
     .click();
   await page.getByRole("menuitem", { name: "Restaurer" }).click();
-  await expect(shown(page, "Costume restauré.")).toBeVisible();
+  await expect(shown(page, "Article restauré.")).toBeVisible();
   await expect(archivedRow).toHaveCount(0);
   await expect(
     main(page).getByLabel("Statut").filter({ visible: true }),
@@ -559,7 +564,7 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   ).toBeVisible({ timeout: 15_000 });
 });
 
-test("the new costume form keeps what was typed and sends its photo", async ({
+test("the new article form keeps what was typed and sends its photo", async ({
   page,
   accounts,
 }) => {
@@ -568,11 +573,16 @@ test("the new costume form keeps what was typed and sends its photo", async ({
   await signedInAdmin(page, accounts);
   await openCatalogue(page);
 
-  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await main(page).getByRole("link", { name: "Ajouter un article" }).click();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
   await field(page, "Nom").fill(name);
   await page.getByRole("radio", { name: "Hauts" }).check();
   await page.getByRole("checkbox", { name: "Rouge", exact: true }).check();
+
+  // The catalogue preview, on a computer only, follows what is typed.
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
+    await expect(main(page).getByText(name, { exact: true })).toBeVisible();
+  }
 
   // Going on then back keeps the information typed on the first step.
   await goOn(page);
@@ -594,19 +604,25 @@ test("the new costume form keeps what was typed and sends its photo", async ({
   const photoInput = main(page)
     .locator('input[type="file"]')
     .filter({ visible: true });
-  await photoInput.setInputFiles({
-    name: "costume.jpg",
+  const photo = {
+    name: "article.jpg",
     mimeType: "image/jpeg",
-    buffer: await costumeJpeg({ r: 80, g: 130, b: 200 }),
-  });
+    buffer: await articleJpeg({ r: 80, g: 130, b: 200 }),
+  };
+  await photoInput.setInputFiles(photo);
   await closeToasts(page);
+  // Removing the photo empties the field too: a browser reports no change when
+  // the file it still holds is picked again.
+  await button(page, "Retirer la photo choisie").click();
+  await expect(photoInput).toHaveValue("");
+  await photoInput.setInputFiles(photo);
   await primary(page).click();
 
-  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(shown(page, "Article créé.")).toBeVisible();
   await expect(shown(page, "Photo enregistrée.")).toBeVisible();
   await expect(heading(page, name)).toBeVisible();
   const modelId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
-  const created = await accounts.client.costumeModel.findUniqueOrThrow({
+  const created = await accounts.client.articleModel.findUniqueOrThrow({
     where: { id: modelId },
   });
   expect(created.photoKey).not.toBeNull();
@@ -616,7 +632,24 @@ test("the new costume form keeps what was typed and sends its photo", async ({
   ).toBeVisible();
 });
 
-test("the new costume form starts again after a costume is created", async ({
+// selectOption() sends `input` and `change` in one go. A real choice lets the
+// page render between them, which once undid it, so this one uses the keyboard.
+test("a size chosen by hand in the new article form stays chosen", async ({
+  page,
+  accounts,
+}) => {
+  await signedInAdmin(page, accounts);
+  await openCatalogue(page);
+  await newModel(page, "Essai des tailles");
+  await goOn(page);
+
+  await field(page, "Type de taille").press("l");
+  await expect(field(page, "Type de taille")).toHaveValue("LETTER");
+  await field(page, "Taille").press("m");
+  await expect(field(page, "Taille")).toHaveValue("M");
+});
+
+test("the new article form starts again after an article is created", async ({
   page,
   accounts,
 }) => {
@@ -625,8 +658,8 @@ test("the new costume form starts again after a costume is created", async ({
   await signedInAdmin(page, accounts);
   await openCatalogue(page);
 
-  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await main(page).getByRole("link", { name: "Ajouter un article" }).click();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
   await field(page, "Nom").fill(name);
   await page.getByRole("radio", { name: "Hauts" }).check();
   await page.getByRole("checkbox", { name: "Rouge", exact: true }).check();
@@ -640,26 +673,26 @@ test("the new costume form starts again after a costume is created", async ({
     .locator('input[type="file"]')
     .filter({ visible: true });
   await photoInput.setInputFiles({
-    name: "costume.jpg",
+    name: "article.jpg",
     mimeType: "image/jpeg",
-    buffer: await costumeJpeg({ r: 60, g: 110, b: 190 }),
+    buffer: await articleJpeg({ r: 60, g: 110, b: 190 }),
   });
   await closeToasts(page);
   await primary(page).click();
-  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(shown(page, "Article créé.")).toBeVisible();
   await expect(heading(page, name)).toBeVisible();
 
   // Back to the form through the app's own links: Next.js keeps the page left
-  // behind, with its state, so it must not show the costume just created nor
+  // behind, with its state, so it must not show the article just created nor
   // stay locked on « Création… ».
-  await main(page).getByRole("link", { name: "Retour aux costumes" }).click();
-  await expect(heading(page, "Costumes")).toBeVisible();
-  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await main(page).getByRole("link", { name: "Retour aux articles" }).click();
+  await expect(heading(page, "Articles")).toBeVisible();
+  await main(page).getByRole("link", { name: "Ajouter un article" }).click();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
 
   const next = primary(page);
   await expect(next).toBeEnabled();
-  await expect(next).toHaveText(/^(Continuer|Créer le costume)$/);
+  await expect(next).toHaveText(/^(Continuer|Créer l’article)$/);
   await expect(field(page, "Nom")).toHaveValue("");
   await expect(
     page.getByRole("radio", { name: "Hauts" }).filter({ visible: true }),
@@ -669,7 +702,7 @@ test("the new costume form starts again after a costume is created", async ({
       .getByRole("checkbox", { name: "Rouge", exact: true })
       .filter({ visible: true }),
   ).not.toBeChecked();
-  // The phone comes back on the first step, as a new costume starts.
+  // The phone comes back on the first step, as a new article starts.
   if ((page.viewportSize()?.width ?? 0) < 1024) {
     await expect(main(page).getByText("Étape 1 sur 3")).toBeVisible();
   }
@@ -705,7 +738,7 @@ test("the new costume form starts again after a costume is created", async ({
   ).toHaveCount(0);
 });
 
-test("a running creation keeps the costume form locked when the admin leaves", async ({
+test("a running creation keeps the article form locked when the admin leaves", async ({
   page,
   accounts,
 }) => {
@@ -728,8 +761,8 @@ test("a running creation keeps the costume form locked when the admin leaves", a
     },
   );
 
-  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await main(page).getByRole("link", { name: "Ajouter un article" }).click();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
   await field(page, "Nom").fill(name);
   await page.getByRole("radio", { name: "Hauts" }).check();
   // On a phone the creation is the last step's button.
@@ -748,18 +781,18 @@ test("a running creation keeps the costume form locked when the admin leaves", a
     .click();
   await expect(heading(page, "Accueil")).toBeVisible();
   await page.goBack();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
   await expect(primary(page)).toBeDisabled();
   await expect(primary(page)).toHaveText("Création…");
 
   // The answer starts the page again, and does not move an admin who left.
   release();
-  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(shown(page, "Article créé.")).toBeVisible();
   await expect(page).toHaveURL("/portal/manage/catalogue/new");
   await expect(primary(page)).toBeEnabled();
   await expect(field(page, "Nom")).toHaveValue("");
   await expect(
-    accounts.client.costumeModel.findFirstOrThrow({ where: { name } }),
+    accounts.client.articleModel.findFirstOrThrow({ where: { name } }),
   ).resolves.toMatchObject({ name });
 
   await page.unroute((url) => url.pathname === "/portal/manage/catalogue/new");
@@ -789,8 +822,8 @@ test("a creation that answers after the admin left starts the form again", async
     },
   );
 
-  await main(page).getByRole("link", { name: "Ajouter un costume" }).click();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await main(page).getByRole("link", { name: "Ajouter un article" }).click();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
   await field(page, "Nom").fill(name);
   await page.getByRole("radio", { name: "Hauts" }).check();
   await goOn(page);
@@ -806,10 +839,10 @@ test("a creation that answers after the admin left starts the form again", async
     .click();
   await expect(heading(page, "Accueil")).toBeVisible();
   release();
-  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(shown(page, "Article créé.")).toBeVisible();
   await expect(page).toHaveURL("/portal");
   await expect(
-    accounts.client.costumeModel.findFirstOrThrow({ where: { name } }),
+    accounts.client.articleModel.findFirstOrThrow({ where: { name } }),
   ).resolves.toMatchObject({ name });
 
   // Back on the kept page, the fields are blank and the form is unlocked. The
@@ -817,7 +850,7 @@ test("a creation that answers after the admin left starts the form again", async
   // form ref (React detaches it while hidden).
   await closeToasts(page);
   await page.goBack();
-  await expect(heading(page, "Nouveau costume")).toBeVisible();
+  await expect(heading(page, "Nouvel article")).toBeVisible();
   await expect(primary(page)).toBeEnabled();
   await expect(field(page, "Nom")).toHaveValue("");
   await expect(
@@ -843,7 +876,7 @@ test("an open quantity form keeps the total it showed when it opened", async ({
   await goOn(page);
   await goOn(page);
   await primary(page).click();
-  await expect(shown(page, "Costume créé.")).toBeVisible();
+  await expect(shown(page, "Article créé.")).toBeVisible();
   await expect(heading(page, "Costume du formulaire ouvert")).toBeVisible();
   const modelId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
 
@@ -869,7 +902,7 @@ test("an open quantity form keeps the total it showed when it opened", async ({
 
   // Meanwhile the total becomes 7, and a save on another card refreshes the page.
   const variant = await accounts.client.variant.findFirstOrThrow({
-    where: { costumeModelId: modelId, sizeValue: "S" },
+    where: { articleModelId: modelId, sizeValue: "S" },
   });
   await accounts.client.variant.update({
     where: { id: variant.id },
@@ -891,11 +924,11 @@ test("the admin catalogue filters by status and comes back to it", async ({
 }) => {
   const token = randomUUID().slice(0, 8);
   const activeName = `Actif unique ${token}`;
-  await accounts.client.costumeModel.create({
+  await accounts.client.articleModel.create({
     data: { name: activeName, categoryId: startingCategoryIds.TOP },
   });
   for (let index = 1; index <= 25; index += 1) {
-    await accounts.client.costumeModel.create({
+    await accounts.client.articleModel.create({
       data: {
         name: `Pagination archivé ${String(index).padStart(2, "0")} ${token}`,
         categoryId: startingCategoryIds.BOTTOM,
@@ -906,7 +939,7 @@ test("the admin catalogue filters by status and comes back to it", async ({
   await signIn(page, await accounts.newUser({ role: "ADMIN" }));
 
   await page.goto(`${cataloguePath}?q=${token}`);
-  await expect(heading(page, "Costumes")).toBeVisible();
+  await expect(heading(page, "Articles")).toBeVisible();
   // Active models only: the archived ones are not in this list.
   await expect(
     main(page).getByRole("link", { name: activeName }),
@@ -931,8 +964,8 @@ test("the admin catalogue filters by status and comes back to it", async ({
     .click();
   await expect(heading(page, `Pagination archivé 25 ${token}`)).toBeVisible();
   // The detail's back link keeps the status and the loaded pages.
-  await main(page).getByRole("link", { name: "Retour aux costumes" }).click();
-  await expect(heading(page, "Costumes")).toBeVisible();
+  await main(page).getByRole("link", { name: "Retour aux articles" }).click();
+  await expect(heading(page, "Articles")).toBeVisible();
   await expect(status()).toHaveValue("archived");
   await expect.poll(() => new URL(page.url()).searchParams.get("p")).toBe("2");
   await expect(rows()).toHaveCount(25);
@@ -949,14 +982,14 @@ test("a typed term goes when « Tout effacer » changes another filter", async (
   accounts,
 }) => {
   const token = randomUUID().slice(0, 8);
-  await accounts.client.costumeModel.create({
+  await accounts.client.articleModel.create({
     data: { name: `Haut ${token}`, categoryId: startingCategoryIds.TOP },
   });
   await signIn(page, await accounts.newUser({ role: "ADMIN" }));
 
   await page.goto(`${cataloguePath}?category=${startingCategoryIds.TOP}`);
   const search = main(page)
-    .getByPlaceholder("Nom du costume")
+    .getByPlaceholder("Nom de l’article")
     .filter({ visible: true });
   await expect(search).toHaveValue("");
   // Typed but never applied: the address's search stays empty, so only the
@@ -983,7 +1016,7 @@ test("a coach cannot open the catalogue", async ({ page, accounts }) => {
       page.getByRole("heading", { level: 1, name: "Page introuvable" }),
     ).toBeVisible();
     await expect(
-      main(page).getByRole("heading", { level: 1, name: "Costumes" }),
+      main(page).getByRole("heading", { level: 1, name: "Articles" }),
     ).toHaveCount(0);
   }
 });

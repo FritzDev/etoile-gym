@@ -12,22 +12,24 @@ import {
   nextVariantSortOrder,
   parseVariantState,
 } from "@/lib/catalogue/catalogue";
-import { costumeModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
+import { articleModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
 import { sortCategories } from "@/lib/catalogue/categories";
 import { listActiveCategories } from "@/lib/catalogue/category-list";
 import { sortColours } from "@/lib/catalogue/colors";
 import { listActiveColours } from "@/lib/catalogue/colour-list";
+import { readStockSizes } from "@/lib/catalogue/stock-by-colour";
 import { db } from "@/lib/core/db";
 import { safeListHref } from "@/lib/core/list-url";
 import { AddVariantForm } from "./add-variant-form";
-import { CostumeDetail } from "./costume-detail";
+import { ArticleDetail } from "./article-detail";
 import { EditModelForm } from "./edit-model-form";
 import { ModelArchiveButton } from "./model-archive-button";
 import { ModelPhotoForm } from "./photo-form";
+import { StockByColourPanel } from "./stock-by-colour-panel";
 import { VariantCard } from "./variant-card";
 
 // Without the name: titles stay in the history of a shared phone.
-export const metadata: Metadata = { title: "Costume" };
+export const metadata: Metadata = { title: "Article" };
 
 export default function ModelPage({
   params,
@@ -48,7 +50,7 @@ async function Model({
   "params" | "searchParams"
 >) {
   await requireAccess("ADMIN");
-  const id = costumeModelIdSchema.safeParse((await params).id);
+  const id = articleModelIdSchema.safeParse((await params).id);
   const search = (await searchParams) ?? {};
   const variantState = parseVariantState(search.state);
   const model = id.success ? await findModel(db, id.data, variantState) : null;
@@ -60,15 +62,24 @@ async function Model({
   // The forms offer active colours and categories only; a deactivated one
   // already on the model stays offered so it can be kept or removed, never
   // newly added (docs/DECISIONS.md, 036 and 067).
-  const [activeColours, activeCategories, nextSortOrder, activeVariantCount] =
-    await Promise.all([
-      listActiveColours(db),
-      listActiveCategories(db),
-      nextVariantSortOrder(db, model.id),
-      db.variant.count({
-        where: { costumeModelId: model.id, archivedAt: null },
-      }),
-    ]);
+  const [
+    activeColours,
+    activeCategories,
+    nextSortOrder,
+    activeVariantCount,
+    stockSizes,
+  ] = await Promise.all([
+    listActiveColours(db),
+    listActiveCategories(db),
+    nextVariantSortOrder(db, model.id),
+    db.variant.count({
+      where: { articleModelId: model.id, archivedAt: null },
+    }),
+    readStockSizes(db, model.id),
+  ]);
+  // The colours a variant of this article can newly take: the article's own
+  // active ones. A deactivated colour stays on the variants that have it.
+  const variantColours = model.colours.filter(({ active }) => active);
   const modelColours = sortColours([
     ...activeColours,
     ...model.colours.filter(({ active }) => !active),
@@ -82,7 +93,7 @@ async function Model({
   // The model's colours, deactivated ones included: the edit form starts
   // ticked on them, and an option marked « (désactivée) » can be unticked.
   const defaultColors = model.colours;
-  const saveFormId = `costume-${model.id}`;
+  const saveFormId = `article-${model.id}`;
   const sizeLabel = `taille${activeVariantCount > 1 ? "s" : ""}`;
   const meta = [
     `${model.category.symbol} ${model.category.name}`,
@@ -99,8 +110,8 @@ async function Model({
   return (
     <>
       <ManageCrumb label={model.name} />
-      <CostumeDetail
-        costumeModelId={model.id}
+      <ArticleDetail
+        articleModelId={model.id}
         name={model.name}
         meta={meta}
         colours={colourSummary}
@@ -110,12 +121,12 @@ async function Model({
         infos={
           <Section title="Informations">
             <ModelPhotoForm
-              costumeModelId={model.id}
+              articleModelId={model.id}
               photoKey={model.photoKey}
               name={model.name}
             />
             <EditModelForm
-              costumeModelId={model.id}
+              articleModelId={model.id}
               name={model.name}
               category={model.category.id}
               defaultColors={defaultColors}
@@ -128,6 +139,13 @@ async function Model({
         }
         tailles={
           <Section title="Tailles et stock">
+            <StockByColourPanel
+              articleModelId={model.id}
+              stockByColour={model.stockByColour}
+              archived={model.archived}
+              colours={variantColours}
+              sizes={stockSizes}
+            />
             <ListFilterForm
               key={variantState}
               action={`/portal/manage/catalogue/${model.id}`}
@@ -163,19 +181,20 @@ async function Model({
             )}
             {model.archived ? (
               <Hint tone="warning">
-                Restaurez le costume pour ajouter une taille.
+                Restaurez l’article pour ajouter une taille.
               </Hint>
             ) : (
               <AddVariantForm
-                costumeModelId={model.id}
+                articleModelId={model.id}
                 nextSortOrder={nextSortOrder}
+                colours={model.stockByColour ? variantColours : undefined}
               />
             )}
           </Section>
         }
         archivage={
           <ModelArchiveButton
-            costumeModelId={model.id}
+            articleModelId={model.id}
             name={model.name}
             archived={model.archived}
           />

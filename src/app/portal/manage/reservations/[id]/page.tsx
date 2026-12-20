@@ -7,7 +7,7 @@ import { ReservationStatusBadge } from "@/components/reservation-status-badge";
 import { ManageCrumb } from "@/components/shell/manage-crumb";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
-import { pieceCount } from "@/lib/catalogue/costume-labels";
+import { pieceCount } from "@/lib/catalogue/article-labels";
 import { formatDateTime } from "@/lib/core/dates";
 import { db } from "@/lib/core/db";
 import { safeListHref } from "@/lib/core/list-url";
@@ -66,7 +66,7 @@ async function Handout({
     (line) => line.removedAt !== null,
   );
   const pieces = openLines.reduce((total, line) => total + line.quantity, 0);
-  // Only a RESERVED reservation still has costumes to give: on a cancelled
+  // Only a RESERVED reservation still has articles to give: on a cancelled
   // (stock already back), returned (stock settled at the return) one, "à
   // remettre" and its total would tell the admin to hand out what is not there
   // (docs/GLOSSARY.md, life cycle).
@@ -74,10 +74,10 @@ async function Handout({
   const linesTitle = toHandOut
     ? "À remettre"
     : reservation.status === "CHECKED_OUT"
-      ? "Costumes sortis"
+      ? "Articles sortis"
       : reservation.status === "RETURNED"
-        ? "Costumes rendus"
-        : "Costumes";
+        ? "Articles rendus"
+        : "Articles";
   // The same action the list offers: a return needs a line still open.
   const returning = action === "return";
 
@@ -132,9 +132,9 @@ async function Handout({
         <ReturnForm
           reservationId={reservation.id}
           teamName={reservation.teamName}
-          lines={openLines.map(({ id, costumeModelName, label, quantity }) => ({
+          lines={openLines.map(({ id, articleModelName, label, quantity }) => ({
             lineId: id,
-            costumeModelName,
+            articleModelName,
             label,
             quantity,
           }))}

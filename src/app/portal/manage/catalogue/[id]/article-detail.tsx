@@ -38,12 +38,12 @@ export function useSaveControls() {
   return useContext(SaveControlsContext);
 }
 
-// The edit screen of a costume: one page on a computer, three tabs on a phone
+// The edit screen of an article: one page on a computer, three tabs on a phone
 // (docs/DECISIONS.md, 055). The panels stay mounted while hidden, so what the
 // admin typed survives a tab change. The one « Enregistrer » button is fixed at
 // the bottom of a phone and sits in the header on a computer.
-export function CostumeDetail({
-  costumeModelId,
+export function ArticleDetail({
+  articleModelId,
   name,
   meta,
   colours,
@@ -54,7 +54,7 @@ export function CostumeDetail({
   tailles,
   archivage,
 }: {
-  costumeModelId: string;
+  articleModelId: string;
   name: string;
   meta: string;
   // The exact summary the screens and their tests read, or null.
@@ -112,7 +112,7 @@ export function CostumeDetail({
     <SaveControlsContext.Provider value={controls}>
       <div className="grid gap-4">
         <header className="flex items-start gap-3">
-          <RoundBackLink href={from} label="Retour aux costumes" />
+          <RoundBackLink href={from} label="Retour aux articles" />
           <div className="min-w-0 flex-1">
             <h1 className="font-heading text-[19px] leading-tight font-bold break-words text-primary lg:text-[28px] lg:tracking-tight">
               {name}
@@ -122,7 +122,7 @@ export function CostumeDetail({
           <div className="hidden items-center gap-2 lg:flex">
             {archived ? null : (
               <Link
-                href={`/portal/catalogue/${costumeModelId}`}
+                href={`/portal/catalogue/${articleModelId}`}
                 className="inline-flex h-11 items-center rounded-xl border border-border bg-card px-4 text-sm font-medium text-primary hover:bg-muted"
               >
                 Voir côté coach
@@ -147,7 +147,7 @@ export function CostumeDetail({
 
         <div
           role="tablist"
-          aria-label="Sections du costume"
+          aria-label="Sections de l’article"
           className="grid grid-cols-3 gap-1 rounded-xl bg-secondary p-1 lg:hidden"
         >
           {tabs.map(({ value, label }, index) => (
@@ -158,9 +158,9 @@ export function CostumeDetail({
               }}
               type="button"
               role="tab"
-              id={`costume-tab-${value}`}
+              id={`article-tab-${value}`}
               aria-selected={tab === value}
-              aria-controls={`costume-panel-${value}`}
+              aria-controls={`article-panel-${value}`}
               tabIndex={tab === value ? 0 : -1}
               onKeyDown={(event) => onTabKeyDown(event, index)}
               onClick={() => setTab(value)}
@@ -179,8 +179,8 @@ export function CostumeDetail({
         <div className="lg:grid lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:items-start lg:gap-6">
           <div
             role="tabpanel"
-            id="costume-panel-info"
-            aria-labelledby="costume-tab-info"
+            id="article-panel-info"
+            aria-labelledby="article-tab-info"
             className={cn("grid gap-4", tab !== "info" && "hidden lg:grid")}
           >
             {infos}
@@ -188,8 +188,8 @@ export function CostumeDetail({
           <div className="grid gap-4 lg:col-start-2 lg:row-start-1">
             <div
               role="tabpanel"
-              id="costume-panel-tailles"
-              aria-labelledby="costume-tab-tailles"
+              id="article-panel-tailles"
+              aria-labelledby="article-tab-tailles"
               className={cn(
                 "grid gap-4",
                 tab !== "tailles" && "hidden lg:grid",
@@ -199,8 +199,8 @@ export function CostumeDetail({
             </div>
             <div
               role="tabpanel"
-              id="costume-panel-archivage"
-              aria-labelledby="costume-tab-archivage"
+              id="article-panel-archivage"
+              aria-labelledby="article-tab-archivage"
               className={cn(
                 "grid gap-4",
                 tab !== "archivage" && "hidden lg:grid",

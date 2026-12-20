@@ -32,7 +32,7 @@ async function Category({
   await requireAccess("ADMIN");
   const id = categoryIdSchema.safeParse((await params).id);
   const category = id.success
-    ? await db.costumeCategory.findUnique({
+    ? await db.articleCategory.findUnique({
         where: { id: id.data },
         select: {
           id: true,
@@ -49,8 +49,8 @@ async function Category({
   const modelCount = category._count.models;
   const detail =
     modelCount === 0
-      ? "Aucun costume dans cette catégorie."
-      : `${modelCount} costume${modelCount > 1 ? "s" : ""} dans cette catégorie.`;
+      ? "Aucun article dans cette catégorie."
+      : `${modelCount} article${modelCount > 1 ? "s" : ""} dans cette catégorie.`;
 
   return (
     <div className="grid gap-3">

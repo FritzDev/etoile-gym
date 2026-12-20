@@ -66,7 +66,7 @@ export function CatalogueSearch({ filters }: { filters: CatalogueFilters }) {
       )}
 
       <label htmlFor="catalogue-search" className="sr-only">
-        Nom du costume
+        Nom de l’article
       </label>
       <button
         type="submit"
@@ -81,7 +81,7 @@ export function CatalogueSearch({ filters }: { filters: CatalogueFilters }) {
         type="search"
         value={term}
         onChange={(event) => setTerm(event.currentTarget.value)}
-        placeholder="Rechercher un costume"
+        placeholder="Rechercher un article"
         autoComplete="off"
         enterKeyHint="search"
         className="h-12 w-full rounded-[14px] border border-border bg-background pr-12 pl-12 text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"

@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
   cleanErrorKind,
@@ -9,6 +10,7 @@ import {
   isErrorClientIntegration,
   isServerReportedBoundaryError,
   type RawErrorEvent,
+  routeSegments,
   scrubErrorEvent,
 } from "@/lib/core/error-report";
 
@@ -328,6 +330,48 @@ describe("scrubErrorEvent", () => {
     expect(sentText(scrubbed ?? {})).not.toContain("do-not-print");
   });
 
+  // The names the Sentry SDK and V8 really write (docs/lessons-learned.md,
+  // L74). One refused frame drops the whole stack, so each is tried alone.
+  test.each([
+    ["a function with no name", "/var/task/server.js", "?"],
+    ["an aliased method", "/var/task/server.js", "Object.run [as callback]"],
+    ["a private method", "/var/task/server.js", "Store.#read"],
+    [
+      "a chunk of a route group",
+      "/var/task/.next/server/chunks/ssr/src_app_(auth)_sign-in_sign-in-form_tsx_1f22pyx4qtkte._.js",
+      "SignInForm",
+    ],
+  ])("keeps the stack of %s", (_label, filename, name) => {
+    const frame = { filename, function: name, lineno: 1 };
+
+    expect(
+      scrubErrorEvent({
+        exception: {
+          values: [{ type: "TypeError", stacktrace: { frames: [frame] } }],
+        },
+      })?.exception.values[0].stacktrace?.frames,
+    ).toEqual([frame]);
+  });
+
+  test.each([
+    `load?token=${fakeSessionToken}`,
+    `open#${fakeSessionToken}`,
+    "what?",
+  ])("still drops a stack whose function name is not a name: %#", (name) => {
+    expect(
+      scrubErrorEvent({
+        exception: {
+          values: [
+            {
+              type: "TypeError",
+              stacktrace: { frames: [{ filename: "/a.js", function: name }] },
+            },
+          ],
+        },
+      })?.exception.values[0],
+    ).toEqual({ type: "TypeError" });
+  });
+
   test("still drops a frame whose file name is a connection URL", () => {
     const event = dirtyErrorEvent();
     (
@@ -360,6 +404,58 @@ describe("scrubErrorEvent", () => {
     expect(scrubErrorEvent(event)?.tags.route).toBe(
       "/portal/manage/accounts/[id]",
     );
+  });
+
+  test.each([
+    ["/camille.exemple", "/[unknown]"],
+    [`/activate/${fakeSessionToken}`, "/activate/[unknown]"],
+    ["/portal/catalogue/camille", "/portal/catalogue/[unknown]"],
+    ["/", "/"],
+  ])("never sends a page address as it was typed: %#", (path, route) => {
+    const event = dirtyErrorEvent();
+    delete (event as { contexts?: unknown }).contexts;
+    delete (event as { transaction?: unknown }).transaction;
+    event.request = { url: `https://portal.example.com${path}` };
+    expect(scrubErrorEvent(event)?.tags.route).toBe(route);
+
+    delete (event as { request?: unknown }).request;
+    event.transaction = path;
+    const scrubbed = scrubErrorEvent(event);
+    expect(scrubbed?.tags.route).toBe(route);
+    expect(scrubbed?.transaction).toBe(route);
+  });
+
+  test("knows every route folder of src/app", () => {
+    const folders = readdirSync("src/app", {
+      recursive: true,
+      withFileTypes: true,
+    })
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith("("))
+      .map((entry) => entry.name);
+
+    expect(folders).toContain("portal");
+    expect(folders.filter((name) => !routeSegments.has(name))).toEqual([]);
+  });
+
+  // The Sentry SDK gives an error without a stack one frame: the page itself.
+  test.each([
+    "app:///portal/manage/accounts/0192a7c3-8f21-7abc-9def-0123456789ab",
+    "https://portal.example.com/camille.exemple",
+    `https://portal.example.com/activate#${fakeSessionToken}`,
+    "http://localhost:3000/camille%20exemple",
+  ])("never sends a page address as a frame's file name: %#", (filename) => {
+    expect(
+      scrubErrorEvent({
+        exception: {
+          values: [
+            {
+              type: "TypeError",
+              stacktrace: { frames: [{ filename, function: "?", lineno: 1 }] },
+            },
+          ],
+        },
+      })?.exception.values[0].stacktrace?.frames,
+    ).toEqual([{ filename: "<anonymous>", function: "?", lineno: 1 }]);
   });
 
   test("cleans a query string off a frame's file name", () => {

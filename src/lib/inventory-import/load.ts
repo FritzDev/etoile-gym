@@ -1,4 +1,4 @@
-// Loads a validated data file. It only adds: a costume that is already there
+// Loads a validated data file. It only adds: an article that is already there
 // keeps everything it has, its sizes and stock above all
 // (docs/DECISIONS.md, 071). Also loaded by scripts run with Node.
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -43,19 +43,20 @@ export async function runLoad({
   print,
 }: LoadOptions) {
   const models = data.models.filter((model) => model.skip === undefined);
-  const categories = byName(await client.costumeCategory.findMany());
+  const categories = byName(await client.articleCategory.findMany());
   const colours = byName(await client.colour.findMany());
   const proposed = byName(data.newColours);
 
   // Everything that can refuse the load is checked before the first write.
-  // A deactivated category or colour is never newly given to a costume, as in
+  // A deactivated category or colour is never newly given to an article, as in
   // the app (docs/DECISIONS.md, 036 and 067).
-  const known = await client.costumeModel.findMany({
+  const known = await client.articleModel.findMany({
     where: { id: { in: models.map(({ id }) => id) } },
     select: {
       id: true,
       photoKey: true,
       archivedAt: true,
+      stockByColour: true,
       variants: { select: { sizeValue: true } },
     },
   });
@@ -98,7 +99,7 @@ export async function runLoad({
     return { status: "refused" as const, errors };
   }
 
-  const counts = { colours: 0, costumes: 0, sizes: 0, photos: 0 };
+  const counts = { colours: 0, articles: 0, sizes: 0, photos: 0 };
   const failedPhotos: string[] = [];
   let nextSortOrder =
     Math.max(-1, ...[...colours.values()].map((c) => c.sortOrder)) + 1;
@@ -142,13 +143,20 @@ export async function runLoad({
           ]
         : [];
     });
-    // Sizes are added only with a new costume: a size missing from an existing
+    // Sizes are added only with a new article: a size missing from an existing
     // one may have been corrected in the app, and adding it again would count
     // the same pieces twice.
     if (existing) {
       const present = new Set(existing.variants.map((v) => v.sizeValue));
       for (const { sizeType, sizeValue } of variants) {
-        if (!present.has(sizeValue)) {
+        if (existing.stockByColour) {
+          // An article that counts by colour never gets a colourless size, from
+          // the import or anywhere else (docs/DECISIONS.md, 079): every size is
+          // reported, the count per colour is done in the app.
+          print(
+            `not added, counts stock by colour, check in the app: ${sizeValueLabel(sizeType, sizeValue)} of ${model.name} (${model.source})`,
+          );
+        } else if (!present.has(sizeValue)) {
           print(
             `not added, check in the app: ${sizeValueLabel(sizeType, sizeValue)} of ${model.name} (${model.source})`,
           );
@@ -156,7 +164,7 @@ export async function runLoad({
       }
     }
     const addsPhoto = model.photo !== null && !existing?.photoKey;
-    counts.costumes += existing ? 0 : 1;
+    counts.articles += existing ? 0 : 1;
     counts.sizes += existing ? 0 : variants.length;
     counts.photos += addsPhoto ? 1 : 0;
     if (existing && !addsPhoto) {
@@ -172,8 +180,8 @@ export async function runLoad({
     }
 
     if (!existing) {
-      // One write: a costume never exists without its sizes and colours.
-      await client.costumeModel.create({
+      // One write: an article never exists without its sizes and colours.
+      await client.articleModel.create({
         data: {
           id: model.id,
           name: model.name,
@@ -195,7 +203,7 @@ export async function runLoad({
       );
       if (prepared.status === "ok") {
         await saveModelPhoto(client, storage, {
-          costumeModelId: model.id,
+          articleModelId: model.id,
           photo: prepared.photo,
         });
       } else {
@@ -215,7 +223,7 @@ export async function runLoad({
     print(`left out: ${source}: ${reason}`);
   });
   print(
-    `${apply ? "Added" : "Dry run, would add"}: ${counts.costumes} costume(s), ${counts.sizes} size(s), ${counts.photos} photo(s), ${counts.colours} colour(s).`,
+    `${apply ? "Added" : "Dry run, would add"}: ${counts.articles} article(s), ${counts.sizes} size(s), ${counts.photos} photo(s), ${counts.colours} colour(s).`,
   );
   return { status: "done" as const, counts, failedPhotos };
 }

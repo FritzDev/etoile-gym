@@ -20,13 +20,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useHydrated } from "@/components/use-hydrated";
+import { sizeTypeLabels } from "@/lib/catalogue/article-labels";
 import type {
   CatalogueFilters,
   CatalogueSizeGroup,
 } from "@/lib/catalogue/catalogue-browse";
 import type { CategoryRef } from "@/lib/catalogue/categories";
 import type { ColourOption } from "@/lib/catalogue/colors";
-import { sizeTypeLabels } from "@/lib/catalogue/costume-labels";
 import { activeFilterCount } from "@/lib/catalogue/filter-state";
 import { countCatalogueResults } from "./actions";
 import { catalogueHref } from "./catalogue-url";
@@ -40,17 +40,17 @@ const chipSelected =
 
 function applyLabel(count: number | null) {
   if (count === null) {
-    return "Voir les costumes";
+    return "Voir les articles";
   }
   if (count === 0) {
-    return "Aucun costume";
+    return "Aucun article";
   }
-  return count === 1 ? "Voir le costume" : `Voir les ${count} costumes`;
+  return count === 1 ? "Voir l’article" : `Voir les ${count} articles`;
 }
 
 // The phone's filter button and bottom sheet. The sheet works on a draft:
 // closing it without applying keeps the filters the list already shows, and its
-// button names how many costumes the draft would show.
+// button names how many articles the draft would show.
 export function CatalogueFilterSheet({
   filters,
   sizes,

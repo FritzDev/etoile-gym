@@ -1495,7 +1495,7 @@ test("a label still reaches its field after moving between account forms", async
   }
   await expect(
     page.getByRole("radio", { name: "Coach" }),
-  ).toHaveAccessibleDescription("Réserve des costumes.");
+  ).toHaveAccessibleDescription("Réserve des articles.");
 });
 
 // The tap that opens the question must not also confirm it: the sheet's action

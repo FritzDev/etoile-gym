@@ -4,14 +4,14 @@
 
 Website and committee portal for **Etoile Gym**, an artistic gymnastics club in Calais, France.
 
-The committee portal comes first. Its first app manages the **gala costume inventory and
-reservations**: coaches browse the catalogue and reserve costumes for their teams, admins manage the
+The committee portal comes first. Its first app manages the **gala article inventory and
+reservations**: coaches browse the catalogue and reserve articles for their teams, admins manage the
 catalogue, accounts and loans. The public showroom comes later, in the same app. The UI is in
 **French**; code, database and documentation are in English.
 
 ## Status
 
-Under active development. Work is merged into `dev`; releases into `main` deploy to production on Vercel and Neon (`docs/DEPLOYMENT.md`). Sign-in, account management, the costume catalogue
+Under active development. Work is merged into `dev`; releases into `main` deploy to production on Vercel and Neon (`docs/DEPLOYMENT.md`). Sign-in, account management, the article catalogue
 (admin and coach views, with photos), the booking window, the reservation engine, teams and their coaches, the
 colour list admins keep, the basket and confirmation screens, the coach's own reservations with
 cancellation and line removal, the admin handout with checkout, cancellation and return recording,
@@ -91,7 +91,7 @@ openssl rand -base64 32  # put the result in BETTER_AUTH_SECRET in .env
 pnpm db:up               # PostgreSQL 18 on 127.0.0.1:5433
 pnpm storage:up          # local S3 on 127.0.0.1:8333, then creates both buckets
 pnpm db:deploy           # apply the migrations
-pnpm db:seed             # optional: invented costumes and coaches
+pnpm db:seed             # optional: invented articles and coaches
 
 pnpm exec playwright install chromium webkit  # optional: end-to-end browsers
 pnpm dev                 # http://localhost:3000
@@ -133,7 +133,7 @@ reset.
 | `pnpm db:check`                   | Fail when `schema.prisma` and the committed migrations differ (CI runs it)                         |
 | `pnpm db:generate`                | Regenerate the Prisma client; **run it after `db:migrate`** (Prisma 7 does not)                    |
 | `pnpm db:deploy`                  | Apply committed migrations                                                                         |
-| `pnpm db:seed`                    | Add invented costumes and coaches to the marked local database                                     |
+| `pnpm db:seed`                    | Add invented articles and coaches to the marked local database                                     |
 | `pnpm inventory:extract <pdf>...` | Turn the inventory PDFs into a data file and photos in `import/` (Mac only)                        |
 | `pnpm inventory:load`             | Dry run of loading that file; `--apply` writes (`docs/DEPLOYMENT.md`)                              |
 | `pnpm admin:create`               | Create the first admin and print its activation link; interactive terminal only                    |

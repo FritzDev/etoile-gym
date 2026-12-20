@@ -20,7 +20,7 @@ import {
 } from "@/lib/catalogue/category-list";
 import { db } from "@/lib/core/db";
 import { decodePageCursor } from "@/lib/core/pagination";
-import { createCostumeModel } from "../../../tests/support/costume-records";
+import { createArticleModel } from "../../../tests/support/article-records";
 import { refusalOf } from "../../../tests/support/database-refusal";
 import { emptyDatabase } from "../../../tests/support/empty-database";
 import { readWholeList } from "../../../tests/support/whole-list";
@@ -35,7 +35,7 @@ const allCategories = (filters: ReturnType<typeof parseCategoryFilters>) =>
 const insertCategory = (name: string, { symbol = "🎀", sortOrder = 50 } = {}) =>
   refusalOf(
     () => db.$executeRaw`
-      INSERT INTO "CostumeCategory" ("id", "name", "symbol", "sortOrder", "updatedAt")
+      INSERT INTO "ArticleCategory" ("id", "name", "symbol", "sortOrder", "updatedAt")
       VALUES (${randomUUID()}, ${name}, ${symbol}, ${sortOrder}, now())`,
   );
 
@@ -50,7 +50,7 @@ describe("the database's category rules", () => {
     ["a decomposed accent", "Base\u0301"],
     ["more than 50 characters", "a".repeat(51)],
   ])("refuses a name that is %s", async (_case, name) => {
-    expect(await insertCategory(name)).toBe("23514 CostumeCategory_name_check");
+    expect(await insertCategory(name)).toBe("23514 ArticleCategory_name_check");
   });
 
   test.each([
@@ -60,7 +60,7 @@ describe("the database's category rules", () => {
     ["a decomposed emoji", "e\u0301"],
   ])("refuses a symbol that is %s", async (_case, symbol) => {
     expect(await insertCategory(`Catégorie ${randomUUID()}`, { symbol })).toBe(
-      "23514 CostumeCategory_symbol_check",
+      "23514 ArticleCategory_symbol_check",
     );
   });
 
@@ -70,14 +70,14 @@ describe("the database's category rules", () => {
 
     for (const taken of [`BAS ${suffix}`, `Bás ${suffix}`]) {
       expect(await insertCategory(taken)).toBe(
-        "23505 CostumeCategory_name_key",
+        "23505 ArticleCategory_name_key",
       );
     }
   });
 
   test("holds the four starting categories with their names, symbols and order", async () => {
     expect(
-      await db.costumeCategory.findMany({
+      await db.articleCategory.findMany({
         orderBy: { sortOrder: "asc" },
         select: { id: true, name: true, symbol: true, sortOrder: true },
       }),
@@ -91,12 +91,12 @@ describe("the database's category rules", () => {
     );
   });
 
-  test("a costume model's category is required and must exist", async () => {
+  test("an article model's category is required and must exist", async () => {
     expect(
       await refusalOf(
         () =>
           db.$executeRaw`
-          INSERT INTO "CostumeModel" ("id", "name", "categoryId", "updatedAt")
+          INSERT INTO "ArticleModel" ("id", "name", "categoryId", "updatedAt")
           VALUES (${randomUUID()}, 'Tutus', NULL, now())`,
       ),
     ).toBe("23502 categoryId");
@@ -104,22 +104,22 @@ describe("the database's category rules", () => {
       await refusalOf(
         () =>
           db.$executeRaw`
-          INSERT INTO "CostumeModel" ("id", "name", "categoryId", "updatedAt")
+          INSERT INTO "ArticleModel" ("id", "name", "categoryId", "updatedAt")
           VALUES (${randomUUID()}, 'Tutus', ${randomUUID()}, now())`,
       ),
-    ).toBe("23503 CostumeModel_categoryId_fkey");
+    ).toBe("23503 ArticleModel_categoryId_fkey");
   });
 
-  test("a category that a costume model has cannot be deleted", async () => {
-    await createCostumeModel(db);
+  test("a category that an article model has cannot be deleted", async () => {
+    await createArticleModel(db);
 
     expect(
       await refusalOf(() =>
-        db.costumeCategory.delete({
+        db.articleCategory.delete({
           where: { id: startingCategoryIds.BOTTOM },
         }),
       ),
-    ).toBe("23001 CostumeModel_categoryId_fkey");
+    ).toBe("23001 ArticleModel_categoryId_fkey");
   });
 });
 
@@ -133,7 +133,7 @@ async function holdName(name: string) {
   });
   const holding = db.$transaction(async (tx) => {
     await tx.$executeRaw`
-      INSERT INTO "CostumeCategory" ("id", "name", "symbol", "sortOrder", "updatedAt")
+      INSERT INTO "ArticleCategory" ("id", "name", "symbol", "sortOrder", "updatedAt")
       VALUES (${randomUUID()}, ${name}, '🎀', 50, now())`;
     inserted();
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -151,7 +151,7 @@ describe("what an admin does with categories", () => {
     });
 
     expect(result).toMatchObject({ status: "created" });
-    const row = await db.costumeCategory.findFirstOrThrow({
+    const row = await db.articleCategory.findFirstOrThrow({
       where: { name },
     });
     expect(row).toMatchObject({
@@ -183,7 +183,7 @@ describe("what an admin does with categories", () => {
         }),
       ).toMatchObject({ status: "name-taken" });
     }
-    expect(await db.costumeCategory.count()).toBe(
+    expect(await db.articleCategory.count()).toBe(
       startingCategories.length + 1,
     );
   });
@@ -200,7 +200,7 @@ describe("what an admin does with categories", () => {
     } finally {
       await holding;
     }
-    expect(await db.costumeCategory.count()).toBe(
+    expect(await db.articleCategory.count()).toBe(
       startingCategories.length + 1,
     );
   });
@@ -218,7 +218,7 @@ describe("what an admin does with categories", () => {
     ]);
     // Both go last, each with its own order: two admins creating at the same
     // moment must not build two rows a move would swap with itself.
-    const rows = await db.costumeCategory.findMany({
+    const rows = await db.articleCategory.findMany({
       where: { name: { in: names } },
       orderBy: { sortOrder: "asc" },
       select: { sortOrder: true },
@@ -230,7 +230,7 @@ describe("what an admin does with categories", () => {
   });
 
   test("renames and changes the symbol, which shows where the model is", async () => {
-    const model = await createCostumeModel(db, { category: "BOTTOM" });
+    const model = await createArticleModel(db, { category: "BOTTOM" });
     const renamed = `Bas tenus ${randomUUID()}`;
 
     expect((await findModel(db, model.id))?.category).toMatchObject({
@@ -319,14 +319,14 @@ describe("what an admin does with categories", () => {
     ).toEqual({ status: "not-found" });
   });
 
-  test("counts the costume models of each category", async () => {
-    await createCostumeModel(db, { category: "TOP" });
-    await createCostumeModel(db, { category: "TOP", name: "Autre haut" });
-    const archived = await createCostumeModel(db, {
+  test("counts the article models of each category", async () => {
+    await createArticleModel(db, { category: "TOP" });
+    await createArticleModel(db, { category: "TOP", name: "Autre haut" });
+    const archived = await createArticleModel(db, {
       category: "TOP",
       name: "Haut archivé",
     });
-    await db.costumeModel.update({
+    await db.articleModel.update({
       where: { id: archived.id },
       data: { archivedAt: new Date() },
     });
@@ -486,13 +486,13 @@ describe("reordering", () => {
     // The list's order itself is the sort order: the row moved above Hauts.
     expect(
       (
-        await db.costumeCategory.findUniqueOrThrow({
+        await db.articleCategory.findUniqueOrThrow({
           where: { id: middle },
         })
       ).sortOrder,
     ).toBeLessThan(
       (
-        await db.costumeCategory.findUniqueOrThrow({
+        await db.articleCategory.findUniqueOrThrow({
           where: { id: startingCategoryIds.TOP },
         })
       ).sortOrder,
