@@ -22,7 +22,9 @@
 -- Each RENAME waits for an ACCESS EXCLUSIVE lock on a table the previous
 -- release is using, and every new query of that release queues behind the
 -- wait. The lock timeout makes a deploy that cannot get the lock fail at once
--- and leave the previous release live; the deploy can be retried.
+-- and leave the previous release live. Prisma records the migration as failed,
+-- so the retry needs `prisma migrate resolve --rolled-back
+-- 20261219000000_rename_costume_to_article` first (docs/DEPLOYMENT.md).
 
 -- --- rename:start
 SET LOCAL lock_timeout = '5s';
