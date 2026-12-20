@@ -40,6 +40,8 @@ export type ModelSummary = {
   photoKey: string | null;
   // The model's colours in the list's order, deactivated ones included.
   colours: ColourRef[];
+  // Its stock is counted per size and colour (docs/DECISIONS.md, 079).
+  stockByColour: boolean;
   archived: boolean;
 };
 
@@ -73,6 +75,7 @@ const modelFields = {
   name: true,
   category: { select: categoryFields },
   photoKey: true,
+  stockByColour: true,
   archivedAt: true,
   colours: { select: { colour: { select: colourFields } } },
 } satisfies Prisma.ArticleModelSelect;
@@ -92,13 +95,15 @@ type StoredModel = Prisma.ArticleModelGetPayload<{
 type StoredVariant = Prisma.VariantGetPayload<{ select: typeof variantFields }>;
 
 function toModel(model: StoredModel): ModelSummary {
-  const { id, name, category, photoKey, archivedAt, colours } = model;
+  const { id, name, category, photoKey, stockByColour, archivedAt, colours } =
+    model;
   return {
     id,
     name,
     category: toCategoryRef(category),
     photoKey,
     colours: toColourRefs(colours),
+    stockByColour,
     archived: archivedAt !== null,
   };
 }
@@ -333,7 +338,7 @@ export async function findModel(
 // rows are locked FOR SHARE: a deactivation waits for the write, and one that
 // committed while the write waited is seen here, so a colour deactivated in the
 // meantime cannot be added (docs/DECISIONS.md, 036).
-async function unavailableColourIds(
+export async function unavailableColourIds(
   client: Client,
   colourIds: string[],
   articleModelId?: string,
@@ -578,7 +583,7 @@ function hasCode(error: unknown, code: string) {
 // The model row is locked for the whole write, so two variants of one model
 // cannot both take a size: the second waits, then sees the first. Archiving a
 // model waits too, and an archive that came first is seen.
-async function lockModel(
+export async function lockModel(
   client: Client,
   articleModelId: string,
 ): Promise<{ archivedAt: Date | null; stockByColour: boolean } | null> {
@@ -593,7 +598,7 @@ async function lockModel(
 
 // What a variant's colour is checked against (docs/DECISIONS.md, 079): read
 // after lockModel, so the colours cannot change before the write.
-async function modelColourIds(client: Client, articleModelId: string) {
+export async function modelColourIds(client: Client, articleModelId: string) {
   const rows = await client.articleModelColour.findMany({
     where: { articleModelId },
     select: { colourId: true },
@@ -637,6 +642,14 @@ export async function addVariant(
       });
       if (problem) {
         return { status: problem };
+      }
+      // A deactivated colour stays on the variants that have it and is never
+      // newly chosen (docs/DECISIONS.md, 036).
+      if (
+        colourId !== null &&
+        (await unavailableColourIds(tx, [colourId])).length > 0
+      ) {
+        return { status: "color-unavailable" as const };
       }
       const holder = await variantWithSizeValue(
         tx,

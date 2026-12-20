@@ -78,7 +78,10 @@ colourless variants of one size are still refused. The basket, the confirmation,
 the return already work per variant, so their stock rules do not change. A variant's label adds its
 colour on every screen: « 10 ans · Rouge », and only « Rouge » for « Sans taille ». The code, not the
 database, enforces that a variant has a colour when and only when its article counts by colour, and that
-it is one of the article's; an archived variant may have none.
+it is one of the article's; an archived variant may have none. An admin turns the switch on or off from
+the article (`docs/DECISIONS.md` → 080): one transaction that locks the article row, refused while
+anything is reserved or checked out, that archives the old variants and creates the new ones with the
+quantities the admin gives.
 
 ### Lists and pagination
 
@@ -216,6 +219,10 @@ reserved or checked out.
     open, the team still the coach's and active, the article not archived, within the stock — each
     check inside the transaction, each refusal naming the one that failed. The minimum is 1;
     removing the line is the separate action for 0.
+12. **Change how an article counts its stock** (docs/DECISIONS.md → 080): one transaction that locks
+    the model row `FOR UPDATE`, like the confirmation's `FOR SHARE` that it waits for or is waited for
+    by. Every active variant must have `availableQty = totalQty`. The old variants are archived, the new
+    ones created with the quantities the admin gives; nothing is read and written back.
 
 ## Users and permissions
 

@@ -129,6 +129,31 @@ describe("runLoad", () => {
     ).toEqual([["M", 2, 1]]);
   });
 
+  test("never adds a colourless size to an article that counts by colour, and reports it", async () => {
+    await load([cape]);
+    await db.articleModel.updateMany({ data: { stockByColour: true } });
+    const before = await db.variant.count();
+
+    const { done, lines } = await load([
+      {
+        ...cape,
+        variants: [
+          { size: "M", quantity: 9 },
+          { size: "L", quantity: 4 },
+        ],
+      },
+    ]);
+
+    expect(done.status === "done" && done.counts.sizes).toBe(0);
+    expect(lines).toContain(
+      "not added, counts stock by colour, check in the app: M of Cape d'essai (Sample p1)",
+    );
+    expect(lines).toContain(
+      "not added, counts stock by colour, check in the app: L of Cape d'essai (Sample p1)",
+    );
+    expect(await db.variant.count()).toBe(before);
+  });
+
   test("adds back a missing photo, and leaves an archived article", async () => {
     await load([cape]);
     await db.articleModel.updateMany({ data: { photoKey: null } });
