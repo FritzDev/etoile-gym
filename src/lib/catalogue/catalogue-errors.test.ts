@@ -52,7 +52,7 @@ const holder: Holder = {
 describe("a size the unique index refused", () => {
   test.each([
     ["finds the variant that took it", [holder], variantId],
-    ["finds none left and answers the typed value", [], null],
+    ["finds none left and derives the label", [], null],
   ])("adding a variant %s", async (_name, holders, expectedId) => {
     const client = failingClient({ code: "P2002" }, holders);
 
@@ -68,7 +68,7 @@ describe("a size the unique index refused", () => {
 
   test.each([
     ["finds the variant that took it", [holder], variantId],
-    ["finds none left and answers the typed value", [], null],
+    ["finds none left and derives the label", [], null],
   ])("renaming a variant %s", async (_name, holders, expectedId) => {
     const client = failingClient({ code: "P2002" }, holders);
 
@@ -88,6 +88,28 @@ describe("a size the unique index refused", () => {
 });
 
 describe("a size refused when its holder cannot be read again", () => {
+  const ageVariant = { ...variant, sizeValue: "10", sizeType: "AGE" as const };
+
+  test("adding a colourless variant derives its label, not the stored value", async () => {
+    const client = failingClient({ code: "P2002" });
+
+    expect(
+      await addVariant(client, { articleModelId, ...ageVariant }),
+    ).toMatchObject({ status: "size-taken", variantId: null, label: "10 ans" });
+  });
+
+  test("renaming a colourless variant derives its label, not the stored value", async () => {
+    const client = failingClient({ code: "P2002" });
+
+    expect(
+      await updateVariant(client, {
+        variantId,
+        ...ageVariant,
+        previousTotal: 1,
+      }),
+    ).toMatchObject({ status: "size-taken", variantId: null, label: "10 ans" });
+  });
+
   test("adding a variant names its size and colour", async () => {
     const client = failingClient({ code: "P2002" });
 

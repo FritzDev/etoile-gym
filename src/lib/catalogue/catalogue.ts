@@ -509,7 +509,7 @@ type SizeHolder = {
 };
 
 // The unique index is on the exact stored value: no case folding is needed. A
-// size is taken per colour: a colourless line only meets a colourless one.
+// size is taken per colour: a colourless variant only meets a colourless one.
 async function variantWithSizeValue(
   client: Client,
   articleModelId: string,
@@ -710,7 +710,7 @@ export async function updateVariant(
   if (!variant) {
     return { status: "not-found" as const };
   }
-  // A size change keeps the line's colour.
+  // A size change keeps the variant's colour.
   const { articleModelId, colourId } = variant;
 
   try {
