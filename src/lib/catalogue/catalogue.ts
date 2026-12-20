@@ -13,6 +13,7 @@ import {
   compareVariantOrder,
   toColourRefs,
   toVariantLabelFromRow,
+  variantLabel,
   variantLabelSelect,
 } from "@/lib/catalogue/sizes";
 import { variantColourProblem } from "@/lib/catalogue/variant-colour";
@@ -443,8 +444,8 @@ export async function editModel(
     if ((await unavailableColourIds(tx, colors, articleModelId)).length > 0) {
       return { status: "color-unavailable" as const };
     }
-    // A colour a size line counts stock in stays one of the article's
-    // (docs/DECISIONS.md, 079), archived lines included: they keep their
+    // A colour a variant counts stock in stays one of the article's
+    // (docs/DECISIONS.md, 079), archived variants included: they keep their
     // history.
     const inUse = await tx.variant.findFirst({
       where: { articleModelId, colourId: { not: null, notIn: colors } },
@@ -538,6 +539,30 @@ function sizeTaken(holder: SizeHolder) {
     archived: holder.archivedAt !== null,
     variantId: holder.id,
     label: toVariantLabelFromRow(holder),
+  };
+}
+
+// The size is taken but its holder cannot be read again (it was deleted since):
+// the label is still derived, with the colour's name, as on every other path.
+async function sizeTakenUnread(
+  client: Client,
+  {
+    sizeType,
+    sizeValue,
+    colourId,
+  }: { sizeType: SizeType; sizeValue: string; colourId: string | null },
+) {
+  const colour = colourId
+    ? await client.colour.findUnique({
+        where: { id: colourId },
+        select: { name: true },
+      })
+    : null;
+  return {
+    status: "size-taken" as const,
+    archived: false,
+    variantId: null,
+    label: variantLabel({ sizeType, sizeValue, colourName: colour?.name }),
   };
 }
 
@@ -647,12 +672,7 @@ export async function addVariant(
       );
       return raced
         ? sizeTaken(raced)
-        : {
-            status: "size-taken" as const,
-            archived: false,
-            variantId: null,
-            label: sizeValue,
-          };
+        : sizeTakenUnread(client, { sizeType, sizeValue, colourId });
     }
     if (hasCode(error, "P2003")) {
       return { status: "model-not-found" as const };
@@ -752,12 +772,11 @@ export async function updateVariant(
       );
       return holder
         ? sizeTaken(holder)
-        : {
-            status: "size-taken" as const,
-            archived: false,
-            variantId: null,
-            label: sizeValue,
-          };
+        : sizeTakenUnread(client, {
+            sizeType,
+            sizeValue,
+            colourId,
+          });
     }
     throw error;
   }
@@ -770,8 +789,8 @@ export async function setVariantArchived(
   if (archived) {
     return changeVariantArchived(client, { variantId, archived });
   }
-  // Restoring makes the line active again, so it must have the colour its
-  // article now asks for: an archived line may have none (docs/DECISIONS.md,
+  // Restoring makes the variant active again, so it must have the colour its
+  // article now asks for: an archived variant may have none (docs/DECISIONS.md,
   // 079). The model is locked, so its settings cannot change meanwhile.
   return client.$transaction(async (tx) => {
     const variant = await tx.variant.findUnique({

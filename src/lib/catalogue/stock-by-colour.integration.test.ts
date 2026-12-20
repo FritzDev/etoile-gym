@@ -48,7 +48,7 @@ const insertVariant = (
   );
 
 describe("the database", () => {
-  test("an article counts per size only, and a line has no colour, by default", async () => {
+  test("an article counts per size only, and a variant has no colour, by default", async () => {
     const model = await createArticleModel(db);
     const variant = await createVariant(db, { articleModelId: model.id });
 
@@ -56,7 +56,7 @@ describe("the database", () => {
     expect(variant.colourId).toBeNull();
   });
 
-  test("a size is shared only by lines of different colours", async () => {
+  test("a size is shared only by variants of different colours", async () => {
     const model = await createArticleModel(db, { stockByColour: true });
 
     expect(await insertVariant(model.id, "S", RED)).toBe("accepted");
@@ -65,16 +65,16 @@ describe("the database", () => {
     expect(await insertVariant(model.id, "M", RED)).toBe("accepted");
   });
 
-  test("two colourless lines of one size are still refused", async () => {
+  test("two colourless variants of one size are still refused", async () => {
     const model = await createArticleModel(db);
 
     expect(await insertVariant(model.id, "S", null)).toBe("accepted");
     expect(await insertVariant(model.id, "S", null)).toBe(taken);
-    // A colourless line does not meet a coloured one.
+    // A colourless variant does not meet a coloured one.
     expect(await insertVariant(model.id, "S", RED)).toBe("accepted");
   });
 
-  test("a colour that a line uses cannot be deleted", async () => {
+  test("a colour that a variant uses cannot be deleted", async () => {
     const model = await createArticleModel(db, { stockByColour: true });
     await insertVariant(model.id, "S", GREEN);
 
@@ -91,7 +91,7 @@ describe("the database", () => {
     ).toBe("accepted");
   });
 
-  test("a line points at a colour that exists", async () => {
+  test("a variant points at a colour that exists", async () => {
     const model = await createArticleModel(db, { stockByColour: true });
 
     expect(await insertVariant(model.id, "S", randomUUID())).toBe(
@@ -188,7 +188,7 @@ describe("what the code enforces", () => {
     expect(await change("L")).toMatchObject({ status: "size-taken" });
   });
 
-  test("an archived line without a colour is restored only with one", async () => {
+  test("an archived variant without a colour is restored only with one", async () => {
     const model = await createArticleModel(db, {
       stockByColour: true,
       colours: ["RED"],
@@ -213,7 +213,7 @@ describe("what the code enforces", () => {
     ).toEqual({ status: "restored" });
   });
 
-  test("a colour a line uses stays one of the article's", async () => {
+  test("a colour a variant uses stays one of the article's", async () => {
     const model = await createArticleModel(db, {
       stockByColour: true,
       colours: ["RED", "BLUE"],
@@ -234,7 +234,7 @@ describe("what the code enforces", () => {
         colors,
       });
 
-    // The archived line counts: it keeps its history.
+    // The archived variant counts: it keeps its history.
     expect(await edit([RED])).toEqual({ status: "colour-in-use" });
     expect(await edit([RED, BLUE, GREEN])).toEqual({ status: "updated" });
   });

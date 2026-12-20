@@ -180,8 +180,8 @@ model Colour {
   updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
   models   ArticleModelColour[]
-  // The size lines that count their stock in this colour
-  // (docs/DECISIONS.md, 079). Restrict: a colour a size line uses is never
+  // The variants that count their stock in this colour
+  // (docs/DECISIONS.md, 079). Restrict: a colour a variant uses is never
   // deleted.
   variants Variant[]
 
@@ -236,7 +236,7 @@ model ArticleModel {
   categoryId     String
   // Where the photo is stored (T007), never the photo itself.
   photoKey       String?
-  // Stock is counted per size and colour: every active size line then carries
+  // Stock is counted per size and colour: every active variant then carries
   // one of the model's colours (docs/DECISIONS.md, 079). False for a model that
   // counts per size only, whatever colours it has.
   stockByColour  Boolean   @default(false)
@@ -260,8 +260,8 @@ model Variant {
   // French label is derived by src/lib/catalogue/sizes.ts, never stored.
   sizeValue      String
   sizeType       SizeType
-  // The colour this line counts stock in: set when and only when the model has
-  // stockByColour, except on an archived line, which may have none (history).
+  // The colour this variant counts stock in: set when and only when the model has
+  // stockByColour, except on an archived variant, which may have none (history).
   // The code enforces that and that the colour is one of the model's
   // (docs/DECISIONS.md, 079). The label adds its name, never stored.
   colourId       String?
@@ -280,7 +280,7 @@ model Variant {
   lines        ReservationLine[]
 
   // A size is unique per model and colour. The migration writes this index by
-  // hand with NULLS NOT DISTINCT, so two colourless lines of one size are
+  // hand with NULLS NOT DISTINCT, so two colourless variants of one size are
   // still refused; Prisma cannot declare that, and `prisma migrate diff` does
   // not see it (docs/DECISIONS.md, 079).
   @@unique([articleModelId, sizeValue, colourId])

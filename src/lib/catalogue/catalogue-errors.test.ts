@@ -14,14 +14,23 @@ type Holder = {
   archivedAt: Date | null;
 };
 
-function failingClient(error: unknown, holders: Holder[] = []) {
+const colourId = "01932f3e-7b2a-7c10-9d4e-2f6a8b1c3d60";
+
+function failingClient(
+  error: unknown,
+  holders: Holder[] = [],
+  variantColourId: string | null = null,
+) {
   return {
     $transaction: async () => {
       throw error;
     },
     variant: {
-      findUnique: async () => ({ articleModelId }),
+      findUnique: async () => ({ articleModelId, colourId: variantColourId }),
       findFirst: async () => holders[0] ?? null,
+    },
+    colour: {
+      findUnique: async () => ({ name: "Rouge" }),
     },
   } as unknown as PrismaClient;
 }
@@ -74,6 +83,36 @@ describe("a size the unique index refused", () => {
       archived: false,
       variantId: expectedId,
       label: "S",
+    });
+  });
+});
+
+describe("a size refused when its holder cannot be read again", () => {
+  test("adding a variant names its size and colour", async () => {
+    const client = failingClient({ code: "P2002" });
+
+    expect(
+      await addVariant(client, { articleModelId, ...variant, colourId }),
+    ).toMatchObject({
+      status: "size-taken",
+      variantId: null,
+      label: "S · Rouge",
+    });
+  });
+
+  test("renaming a variant keeps its colour in the label", async () => {
+    const client = failingClient({ code: "P2002" }, [], colourId);
+
+    expect(
+      await updateVariant(client, {
+        variantId,
+        ...variant,
+        previousTotal: 1,
+      }),
+    ).toMatchObject({
+      status: "size-taken",
+      variantId: null,
+      label: "S · Rouge",
     });
   });
 });

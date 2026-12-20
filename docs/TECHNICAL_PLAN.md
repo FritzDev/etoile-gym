@@ -71,14 +71,14 @@ follows the variants of that size. The migration starts the list with the 17 col
 fixed list held; the seed only links its models to them.
 
 An article can also opt in to **stock per colour** (`ArticleModel.stockByColour`, false by default;
-`docs/DECISIONS.md` → 079, which partly supersedes 045). A size line (`Variant`) then carries one
+`docs/DECISIONS.md` → 079, which partly supersedes 045). A variant (`Variant`) then carries one
 of the article's colours (`colourId`), so stock is counted per size and colour: a scrunchie in red
-and in blue are two lines with their own counts. A size is unique per model **and colour**; two
-colourless lines of one size are still refused. The basket, the confirmation, the cancellation and
+and in blue are two variants with their own counts. A size is unique per model **and colour**; two
+colourless variants of one size are still refused. The basket, the confirmation, the cancellation and
 the return already work per variant, so their stock rules do not change. A variant's label adds its
 colour on every screen: « 10 ans · Rouge », and only « Rouge » for « Sans taille ». The code, not the
-database, enforces that a line has a colour when and only when its article counts by colour, and that
-it is one of the article's; an archived line may have none.
+database, enforces that a variant has a colour when and only when its article counts by colour, and that
+it is one of the article's; an archived variant may have none.
 
 ### Lists and pagination
 
@@ -152,11 +152,11 @@ Names are indicative; the authentication tables follow Better Auth.
 | --- | --- |
 | `User` | name, email (unique), role (`ADMIN`, `COACH`), deactivation date, teams (coaches and admins) |
 | `Team` | name (unique ignoring case and accents), deactivation date; many-to-many with accounts |
-| `Colour` | French name (unique ignoring case and accents, at most 50 characters), `#rrggbb` swatch, sort order, deactivation date; never deleted while an article model or a size line has it |
+| `Colour` | French name (unique ignoring case and accents, at most 50 characters), `#rrggbb` swatch, sort order, deactivation date; never deleted while an article model or a variant has it |
 | `ArticleCategory` | French name (unique ignoring case and accents, at most 50 characters), symbol (one emoji), sort order, deactivation date; never deleted while an article model has it (`docs/DECISIONS.md` → 067) |
 | `ActivationToken` | user, token hash, expiry, date used |
 | `ArticleModel` | name, category (required foreign key to `ArticleCategory`), photo key, stock-by-colour flag (false by default), archive date, colours (rows of `Colour`); the legacy `category` enum column stays until a later release drops it |
-| `Variant` | model, `sizeValue` (fixed list of its type, required), `sizeType`, optional colour (foreign key to `Colour`, deletes restricted; set when the model counts by colour), `sortOrder`, `totalQty`, `availableQty`, archive date; a size is unique per model and colour, colourless lines included (`NULLS NOT DISTINCT`) |
+| `Variant` | model, `sizeValue` (fixed list of its type, required), `sizeType`, optional colour (foreign key to `Colour`, deletes restricted; set when the model counts by colour), `sortOrder`, `totalQty`, `availableQty`, archive date; a size is unique per model and colour, colourless variants included (`NULLS NOT DISTINCT`) |
 | `ArticleModelColour` | model, colour (foreign key, deletes restricted); at most once per model |
 | `BookingWindow` | single row: `opensAt`, `closesAt`, `closedAt` (closed by an admin) |
 | `Reservation` | coach, team (foreign key), team name at booking time (snapshot), status, submission id (unique per coach), confirmation result, status dates, admins who checked out and recorded the return |

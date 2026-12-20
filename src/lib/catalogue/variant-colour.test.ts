@@ -23,7 +23,7 @@ describe("variantColourProblem", () => {
     );
   });
 
-  test("an archived line may have no colour, but not a foreign one", () => {
+  test("an archived variant may have no colour, but not a foreign one", () => {
     const base = { stockByColour: true, articleColourIds, archived: true };
     expect(variantColourProblem({ ...base, colourId: null })).toBeNull();
     expect(variantColourProblem({ ...base, colourId: "green" })).toBe(

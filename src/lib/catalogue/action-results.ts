@@ -20,7 +20,7 @@ export type UpdateModelResult =
   | { status: "invalid-fields"; errors: CatalogueErrors }
   | { status: "updated" | "not-found" }
   | { status: "category-unavailable" }
-  // A size line counts stock in a colour the form removed.
+  // A variant counts stock in a colour the form removed.
   | { status: "colour-in-use" };
 
 export type ModelArchiveResult =
@@ -61,5 +61,5 @@ export type VariantArchiveResult =
   | Refusal
   | { status: "not-found" }
   | { status: "archived" | "restored" | "already-archived" | "already-active" }
-  // Restoring a line the article's colour setting no longer allows.
+  // Restoring a variant the article's colour setting no longer allows.
   | { status: VariantColourProblem };

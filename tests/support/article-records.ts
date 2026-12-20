@@ -105,7 +105,7 @@ export async function createVariant(
     colour,
   }: {
     articleModelId?: string;
-    // The key of a starting colour: the line counts its stock in it.
+    // The key of a starting colour: the variant counts its stock in it.
     colour?: StartingColourKey;
     sizeType?: SizeType;
     sizeValue?: string;
