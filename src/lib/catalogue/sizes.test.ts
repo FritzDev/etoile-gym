@@ -5,6 +5,7 @@ import {
   compareVariantOrder,
   customValues,
   isSizeValue,
+  labelWithSizeWord,
   largestVariantLabelLength,
   letterValues,
   numberValues,
@@ -16,6 +17,17 @@ import {
   toVariantLabelFromRow,
   variantLabel,
 } from "@/lib/catalogue/sizes";
+
+describe("labelWithSizeWord", () => {
+  test("writes « Taille » before a size only", () => {
+    expect(labelWithSizeWord("8 ans")).toBe("Taille 8 ans");
+    expect(labelWithSizeWord("M · Rouge")).toBe("Taille M · Rouge");
+    expect(labelWithSizeWord("TU adulte")).toBe("Taille TU adulte");
+    expect(labelWithSizeWord("Rouge")).toBe("Rouge");
+    expect(labelWithSizeWord("Sans taille")).toBe("Sans taille");
+    expect(labelWithSizeWord("Sur mesure · Bleu")).toBe("Sur mesure · Bleu");
+  });
+});
 
 describe("the fixed size lists", () => {
   test("each type has its own values, in the list's order", () => {

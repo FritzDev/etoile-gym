@@ -10,6 +10,7 @@ import type { LossPageItem } from "@/lib/reservations/returns";
 export type LossArticleGroup = {
   articleModelId: string;
   articleModelName: string;
+  photoKey: string | null;
   // The distinct sizes of the card, in the order the lines came.
   labels: string[];
   missingQty: number;
@@ -26,6 +27,7 @@ export function groupLossesByArticle(
       group = {
         articleModelId: line.articleModelId,
         articleModelName: line.articleModelName,
+        photoKey: line.photoKey,
         labels: [],
         missingQty: 0,
         lines: [],

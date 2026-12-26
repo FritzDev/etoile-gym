@@ -30,7 +30,11 @@ function row(overrides: {
       sizeType: overrides.sizeType ?? "LETTER",
       colour: overrides.colourName ? { name: overrides.colourName } : null,
       sortOrder: overrides.sortOrder ?? 0,
-      articleModel: { id: `model-${overrides.name}`, name: overrides.name },
+      articleModel: {
+        id: `model-${overrides.name}`,
+        name: overrides.name,
+        photoKey: `photo-${overrides.name}`,
+      },
     },
     reservation: {
       teamId: `team-${overrides.team ?? "poussines"}`,
@@ -64,6 +68,7 @@ describe("lossesOf", () => {
     expect(losses).toHaveLength(1);
     expect(losses[0]).toMatchObject({
       articleModelName: "Tutus rouges",
+      photoKey: "photo-Tutus rouges",
       label: "7 ans",
       quantity: 3,
       returnedQty: 2,

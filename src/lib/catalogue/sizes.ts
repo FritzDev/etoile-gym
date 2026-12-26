@@ -101,6 +101,25 @@ export function sizeValueLabel(sizeType: SizeType, value: string): string {
 // The separator between a size and a colour in a label.
 const labelSeparator = " · ";
 
+// The sizes the word « Taille » reads well before: not « Sans taille » nor
+// « Sur mesure ».
+const wordedSizeLabels = new Set(
+  (["AGE", "LETTER", "NUMBER", "ONE_SIZE"] as const).flatMap((sizeType) =>
+    sizeValues[sizeType].map((value) => sizeValueLabel(sizeType, value)),
+  ),
+);
+
+// Whether a variant's label starts with a size, so a screen may write
+// « Taille » before it. A colour alone is not a size (docs/DECISIONS.md, 079).
+export function startsWithSize(label: string): boolean {
+  return wordedSizeLabels.has(label.split(labelSeparator)[0]);
+}
+
+// « Taille 8 ans · Rouge », but only « Rouge » for a colour alone.
+export function labelWithSizeWord(label: string): string {
+  return startsWithSize(label) ? `Taille ${label}` : label;
+}
+
 // The longest colour name (docs/DECISIONS.md, 036) and the longest size label
 // ("10-12 ans", "TU adulte"), which bound the longest label a variant can
 // derive.

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { pieceCount } from "@/lib/catalogue/article-labels";
+import { labelWithSizeWord } from "@/lib/catalogue/sizes";
 import { recordReturnSchema } from "@/lib/reservations/admin-reservation-schemas";
 import { refusalMessage } from "@/lib/reservations/messages";
 import { type RecordReturnActionResult, recordReturn } from "../actions";
@@ -281,7 +282,8 @@ export function ReturnForm({
                     {line.articleModelName}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    Taille {line.label} · {pieceCount(line.quantity)} sortie
+                    {labelWithSizeWord(line.label)} ·{" "}
+                    {pieceCount(line.quantity)} sortie
                     {line.quantity > 1 ? "s" : ""}
                   </span>
                 </div>
