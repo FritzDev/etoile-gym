@@ -17,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/use-hydrated";
+import { labelWithSizeWord } from "@/lib/catalogue/sizes";
 import { refusalMessage } from "@/lib/reservations/messages";
 import { changeMyReservationLineSchema } from "@/lib/reservations/my-reservation-schemas";
 import type { MyReservationLine } from "@/lib/reservations/my-reservations";
@@ -197,7 +198,7 @@ export function ChangeLineButton({
               {line.articleModelName}
             </span>
             <span className="text-[13px] text-muted-foreground">
-              Taille {line.label} · {teamName}
+              {labelWithSizeWord(line.label)} · {teamName}
             </span>
           </div>
 
@@ -251,7 +252,7 @@ export function ChangeLineButton({
         title="Retirer cette ligne ?"
         message="La quantité redevient disponible. La réservation reste ouverte."
         subject={line.articleModelName}
-        detail={`Taille ${line.label} · ${teamName}`}
+        detail={`${labelWithSizeWord(line.label)} · ${teamName}`}
         confirmLabel="Retirer la ligne"
         tone="danger"
         pending={removing}

@@ -30,6 +30,7 @@ function line(overrides: {
     returnedByName: "Dominique Exemple",
     articleModelId,
     articleModelName: overrides.articleModelName,
+    photoKey: null,
     label: overrides.label ?? "S",
     quantity,
     returnedQty: quantity - missingQty,

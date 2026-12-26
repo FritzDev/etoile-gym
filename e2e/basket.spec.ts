@@ -1338,6 +1338,8 @@ test("an article counted by colour is booked in one colour, and the label names 
   accounts,
 }) => {
   const token = randomUUID().slice(0, 8);
+  // No file behind it: the test reads which photo the basket line asks for.
+  const photoKey = randomUUID();
   const modelName = `Chouchous ${token}`;
   const teamName = `Poussines — chouchous ${token}`;
   const coach = await accounts.newUser({ role: "COACH" });
@@ -1348,6 +1350,7 @@ test("an article counted by colour is booked in one colour, and the label names 
       name: modelName,
       categoryId: startingCategoryIds.BOTTOM,
       stockByColour: true,
+      photoKey,
     },
   });
   const colours = await accounts.client.colour.findMany({
@@ -1395,6 +1398,10 @@ test("an article counted by colour is booked in one colour, and the label names 
   await expect(basketLines(page)).toHaveCount(1);
   await expect(basketLines(page).first()).toContainText("10 ans · Rouge");
   await expect(basketLines(page).first()).not.toContainText("Bleu");
+  await expect(basketLines(page).first().locator("img")).toHaveAttribute(
+    "src",
+    `/api/photos/${photoKey}/thumb`,
+  );
 
   await chooseTeam(page, teamName);
   await page.getByRole("button", { name: "Confirmer la réservation" }).click();

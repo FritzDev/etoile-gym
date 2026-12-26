@@ -169,6 +169,7 @@ export type LossLine = {
   // only the id tells two models apart.
   articleModelId: string;
   articleModelName: string;
+  photoKey: string | null;
   label: string;
   // What was booked, what came back, what did not.
   quantity: number;
@@ -187,7 +188,7 @@ const lossSelect = {
     select: {
       ...variantLabelSelect,
       sortOrder: true,
-      articleModel: { select: { id: true, name: true } },
+      articleModel: { select: { id: true, name: true, photoKey: true } },
     },
   },
   reservation: {
@@ -370,6 +371,7 @@ export function lossesOf(rows: StoredLossLine[]): LossLine[] {
         returnedByName: row.reservation.returnedBy?.name ?? null,
         articleModelId: row.variant.articleModel.id,
         articleModelName: row.variant.articleModel.name,
+        photoKey: row.variant.articleModel.photoKey,
         label: toVariantLabelFromRow(row.variant),
         sortOrder: row.variant.sortOrder,
         quantity: row.quantity,
