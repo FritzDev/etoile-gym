@@ -18,6 +18,7 @@
     "test:integration": "vitest run --project integration",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "measure:visit": "playwright test --config playwright.measure.config.ts",
     "guide:screenshots": "playwright test --config playwright.guide.config.ts screenshots",
     "guide:pdf": "playwright test --config playwright.guide.config.ts pdf",
     "postinstall": "prisma generate",

@@ -43,6 +43,9 @@ playwright-report/
 test-results/
 blob-report/
 
+# What pnpm measure:visit measured
+measure-output/
+
 # The user guide's PDF (pnpm guide:pdf)
 guide-output/
 

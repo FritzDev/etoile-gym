@@ -776,3 +776,14 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
   - **No schema change**: the partial index of 069 still serves the join; the colour test reads the few in-stock variants of a model from the heap.
 - **Why**: a coach wants the red one or the blue one, so the screen must say what is left in each, and a filter on red must not bring an article whose red is gone.
 - **Consequences**: the three tasks (079, 080 and this one) are released together; until now nothing set the switch. Photos per colour stay out of scope. Unit, integration and end-to-end tests keep the choice screen, the filters, the counts and the booking of two colours of one size.
+
+## 082 — Accept the session lookups of photo requests
+
+- **Decision**: keep the access check of the photo route as it is (024): one Better Auth session lookup per photo request. Nothing is cached between requests.
+- **Measured** (`docs/DEPLOYMENT.md` → Measuring a visit, 2026-12-26, invented data): a lookup is 2 queries and 942 bytes from the database. A first catalogue visit makes 30 lookups, 20 of them for photos; a repeat visit asks for no photo, because the browser keeps them.
+- **Options**:
+  1. **Accept the cost.** 30 coaches who each download 60 photos in two sizes make 3,600 photo requests: 3.4 MB of the 5 GB monthly transfer. Even 600 visits that each downloaded 30 photos again would use 17 MB. The lookups run while the visit already keeps the database awake, so they add next to no compute hours.
+  2. **Better Auth's joins** (`advanced.database.joins`). Tried on 1.7.30 with our Prisma setup: still 2 queries and 942 bytes. It changes the second statement's form only, so it gains nothing without Prisma's `relationJoins` preview feature, which was not tried.
+  3. **One access query for photos only**: a join of the session and its user was 1 query and 261 bytes, saving 681 bytes per photo request (2.5 MB a month at the figure above). It would be a second place that decides access, against 024, and would have to verify the signed cookie itself, against what Better Auth does.
+- **Why**: the gain of option 3 is about 0.05 % of the transfer limit, and it costs a second access check to keep correct.
+- **Consequences**: look again if Neon's transfer or compute passes a warning threshold and photo requests are the cause, or if photo requests grow by ten times. A public showroom's photos need no session, and are a separate choice.
