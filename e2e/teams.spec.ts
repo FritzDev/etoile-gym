@@ -861,6 +861,73 @@ test("an admin adds a team from its own page and lands on it", async ({
   await expect(submit).toBeEnabled();
 });
 
+test("a running creation keeps the team form locked when the admin leaves", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Benjamines parties ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openTeams(page);
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/portal/manage/teams/new",
+    async (route) => {
+      if (route.request().method() === "POST") {
+        await held;
+      }
+      await route.continue();
+    },
+  );
+
+  await addTeamLink(page).click();
+  await expect(heading(page, "Ajouter une équipe")).toBeVisible();
+  const field = main(page)
+    .getByLabel("Nom de l’équipe", { exact: true })
+    .filter({ visible: true });
+  // By type: the button's name becomes « Création… » while the creation runs.
+  const submit = main(page)
+    .locator("form button[type='submit']")
+    .filter({ visible: true });
+  await field.fill(name);
+  await submit.click();
+  await expect(submit).toBeDisabled();
+
+  // Leaving and coming back to the kept page must not offer the same name
+  // again (docs/lessons-learned.md, L62).
+  const back = main(page)
+    .getByRole("link", { name: "Retour aux équipes" })
+    .filter({ visible: true });
+  await back.click();
+  await expect(heading(page, "Équipes")).toBeVisible();
+  await page.goBack();
+  await expect(heading(page, "Ajouter une équipe")).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await expect(submit).toHaveText("Création…");
+
+  // The answer starts the page again, and does not move an admin who left.
+  release();
+  await expect(toast(page, "Équipe créée.").last()).toBeVisible();
+  await expect(page).toHaveURL("/portal/manage/teams/new");
+  await expect(submit).toBeEnabled();
+  await expect(field).toHaveValue("");
+  await page.unroute((url) => url.pathname === "/portal/manage/teams/new");
+
+  // A later visit through the links is ready too.
+  await closeToasts(page);
+  await back.click();
+  await expect(heading(page, "Équipes")).toBeVisible();
+  await addTeamLink(page).click();
+  await expect(heading(page, "Ajouter une équipe")).toBeVisible();
+  await expect(field).toHaveValue("");
+  await expect(submit).toBeEnabled();
+});
+
 test("an admin renames, deactivates and reactivates a team from its own screen", async ({
   page,
   accounts,
