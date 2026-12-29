@@ -8,7 +8,10 @@ import { ModelPhoto } from "@/components/model-photo";
 import { StatusBadge } from "@/components/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
-import { readCatalogueModel } from "@/lib/catalogue/catalogue-browse";
+import {
+  headerColours,
+  readCatalogueModel,
+} from "@/lib/catalogue/catalogue-browse";
 import { articleModelIdSchema } from "@/lib/catalogue/catalogue-schemas";
 import { availableCountLabel } from "@/lib/catalogue/messages";
 import { stockTone } from "@/lib/catalogue/stock-tone";
@@ -85,9 +88,10 @@ async function Model({
               {model.name}
             </h1>
             <div className="flex flex-wrap items-center gap-2">
-              {model.colours.map((colour) => (
+              {headerColours(model).map((colour) => (
                 <span
                   key={colour.id}
+                  data-colour-chip
                   className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 text-[13px] text-foreground"
                 >
                   <ColourSwatch hex={colour.hex} className="size-2.5" />

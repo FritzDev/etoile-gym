@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 import {
   countCatalogueModels,
+  headerColours,
   parseCatalogueFilters,
   readCatalogueFilterOptions,
   readCatalogueModel,
@@ -813,6 +814,44 @@ describe("an article that counts its stock per colour", () => {
     expect(
       (await readCatalogueFilterOptions(db)).colours.map(({ name }) => name),
     ).toEqual(["Rouge", "Vert", "Bleu"]);
+  });
+
+  test("the card and the header name only the colours with stock, unless the article does not count by colour", async () => {
+    const chouchous = await scrunchies();
+    // An archived size does not keep its colour: blue stays sold out.
+    const archived = await createVariant(db, {
+      articleModelId: chouchous.id,
+      colour: "BLUE",
+      sizeValue: "9",
+      totalQty: 5,
+      availableQty: 5,
+    });
+    await archiveVariant(archived.id);
+    const tutus = await plain();
+
+    const cards = async (filters: { size?: string }) =>
+      Object.fromEntries(
+        (await listed(filters)).map(({ id, colours }) => [id, colours]),
+      );
+    expect(await cards({})).toEqual({
+      [chouchous.id]: ["Rouge", "Vert"],
+      [tutus.id]: ["Rouge", "Bleu"],
+    });
+    // The size filter does not narrow the names: red has no size 7 left.
+    expect((await cards({ size: "7" }))[chouchous.id]).toEqual([
+      "Rouge",
+      "Vert",
+    ]);
+
+    const header = async (id: string) => {
+      const detail = await readCatalogueModel(db, id);
+      if (!detail) {
+        throw new Error("The article has no page.");
+      }
+      return headerColours(detail).map(({ name }) => name);
+    };
+    expect(await header(chouchous.id)).toEqual(["Rouge", "Vert"]);
+    expect(await header(tutus.id)).toEqual(["Rouge", "Bleu"]);
   });
 
   test("the detail comes with the setting, each size's colour and its label", async () => {
