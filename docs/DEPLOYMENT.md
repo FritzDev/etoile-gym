@@ -300,6 +300,99 @@ not exist, check that both people get the email, then restore it.
 The database monitor runs twice a day, so a database outage can take up to 12 hours to be noticed
 this way.
 
+## Measuring a visit
+
+`pnpm measure:visit` measures what one catalogue visit and one article screen cost. It runs on your
+computer only, on invented data, and needs what the end-to-end tests need (`README.md`):
+`pnpm db:up`, `pnpm storage:up`, a `.env` and `pnpm exec playwright install chromium`. It takes about
+two minutes, builds the app and **drops the schema of the e2e database**, so do not run it beside
+`pnpm test:e2e` on the same database. It prints the tables below and writes them, with the
+catalogue's statements, to `measure-output/visit.json` (not committed).
+
+How it measures (`measure/`):
+
+- **Data**: 20 articles (the catalogue's first page), each with 4 sizes, 2 colours and an invented
+  photo prepared as the app prepares an upload (about 18 KB for a thumbnail, 173 KB for a full
+  photo), and one coach with one team.
+- **Phone**: 360 × 740 pixels, Chrome's « Slow 4G » network, a processor four times slower. A cold
+  visit starts signed in with an empty cache; a warm one repeats it in the same browser. The list is
+  scrolled until every lazy photo has loaded.
+- **Database**: the app reaches PostgreSQL through a counting proxy, which reads the wire protocol.
+  A query is one statement run (`BEGIN` included); bytes are what the database sent back. This gives
+  what a Prisma query log would, plus the bytes, with no change to the app. TLS and the cost of
+  opening a connection are not counted, so Neon's transfer figure is higher.
+- **Requests**: what the browser asked the app for, without the built files (`/_next/`), and without
+  the photos it took from its cache. Each is at most one function invocation: Vercel can serve a
+  static prefetch from its cache without one.
+- **Session lookups**: the reads of the `Session` table. One photo request is then replayed alone,
+  and so is each prefetch of the cold catalogue visit.
+
+### Baseline (2026-12-26)
+
+| Screen                                  | Queries | Database bytes | Session lookups | Page requests | Prefetches | Photo requests | Photo bytes |
+| --------------------------------------- | ------: | -------------: | --------------: | ------------: | ---------: | -------------: | ----------: |
+| Catalogue, cold cache                   |      74 |         43,160 |              30 |             1 |         11 |             20 |     368,162 |
+| Catalogue, warm cache                   |      34 |         24,320 |              10 |             1 |         14 |              0 |           0 |
+| Article tapped in the catalogue, cold   |      18 |          6,864 |               3 |             1 |          1 |              1 |     172,834 |
+| Article screen loaded directly, cold    |      36 |         13,378 |               9 |             1 |          6 |              1 |     172,834 |
+| Article screen loaded directly, warm    |      34 |         12,436 |               8 |             1 |          6 |              0 |           0 |
+
+Function invocations are the three request columns added up, at most: 32 for a cold catalogue visit,
+15 for a warm one, 3 for a tapped article, 8 and 7 for an article loaded directly. The number of
+prefetches can differ by a few from one run to the next.
+
+- **A first catalogue visit makes 30 session lookups**: 20 for the photos, 2 for the page and 8 for
+  the prefetches. Each is **2 queries** (the session, then its user) and 942 bytes: together 60 of
+  the 74 queries and 28 KB of the 43 KB.
+- **A `<Link>` prefetch of a portal page can read the database.** The prefetch of a route's static
+  outline (`next-router-prefetch: 1`) reads nothing. The prefetch of its App Shell
+  (`next-router-prefetch: 3`), once per route, is rendered for the signed-in user: on the catalogue,
+  4 routes, each 2 session lookups, 4 to 8 queries and 1.9 to 2.4 KB.
+
+### Redoing the estimate of decision 032
+
+Monthly transfer = database data + photos + backups.
+
+- **Database data** = visits × screens per visit × bytes per screen. With 032's 600 visits and 20
+  screens, and the largest repeat screen above (the warm catalogue, 24 KB) instead of the assumed
+  100 KB: 0.29 GB instead of 1.2 GB.
+- **Photos** = coaches × photos × (thumbnail + full photo), each downloaded once from storage. With
+  30 coaches, 60 photos and the sizes above (18 + 173 KB): 0.34 GB. For real sizes, divide the
+  bucket's stored bytes by its number of photos.
+- **Backups**: 032's 0.5 GB, not measured.
+
+Total: about **1.1 GB a month**, against 2.1 GB in 032. The session lookups of 3,600 photo requests
+are 3.4 MB of it. The admin screens and the reservations were not measured, and database bytes grow
+with the data (the catalogue's filters read every article), so measure again when the catalogue or
+the screens change a lot, and compare with Neon's own figure.
+
+## Monthly usage check
+
+Once a month, and after the first busy week of a booking window, open the Neon console: the
+**Projects** page shows compute, storage and network transfer; the bucket's page shows the stored
+photos. Judge a month still running by its pace (used ÷ days elapsed × days in the month). Limits of
+the free plan, from <https://neon.com/docs/introduction/plans>, checked on 2026-12-26:
+
+| Limit (per project)                      | Value                      | Warning at | Act at | When it is used up                                  |
+| ---------------------------------------- | -------------------------- | ---------- | ------ | --------------------------------------------------- |
+| Compute                                  | 100 CU-hours a month       | 50         | 80     | The database is suspended until the next period     |
+| Public network transfer, database+photos | 5 GB a month               | 2.5 GB     | 4 GB   | The database and photos are suspended (HTTP 402)    |
+| Database storage                         | 1 GB                       | 0.5 GB     | 0.8 GB | Writes that need space fail                         |
+| Object storage                           | 5 GB                       | 2.5 GB     | 4 GB   | Not documented for the photos                       |
+
+The database also sleeps after 5 idle minutes, which cannot be turned off on this plan.
+
+- **At a warning**: note the figure, check again a week later, and find the cause.
+  - Compute: something keeps the database awake. Check that only the `/api/health` monitor runs every
+    5 minutes (see "Uptime alerts"), and the Vercel logs for automated traffic.
+  - Transfer: redo the estimate above with the month's visits. Check how often backups run and their
+    size, then photo downloads.
+  - Database storage: find the largest tables in Neon's SQL editor (`pg_total_relation_size`).
+  - Object storage: compare the number of objects with twice the number of article photos.
+- **At the action threshold**: act before the limit. Compute or transfer: reduce the cause, or move
+  to Neon's paid plan (a new decision, `docs/DECISIONS.md` → 032). Transfer: also space out the
+  backups. Storage: remove what is no longer needed, or move to the paid plan.
+
 ## Checks on the deployment
 
 Run after the first deployment, and after changing the hosting setup. The results of the first run
