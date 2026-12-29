@@ -749,7 +749,18 @@ test("the footer sits on the Gestion screens and clears the phone's tab bar", as
   await expect(footer).toContainText(`© ${parisYear()} Etoile Gym · Fait avec`);
   await expectFooterAboveBar(page, mainNav(page));
 
-  await page.goto("/portal/manage/accounts");
+  // Filter the accounts to this test's own: other tests leave enough of them for
+  // extra pages, which the list loads as the footer scrolls into view. Eight rows
+  // are under one page, and still make the phone's screen scroll.
+  const token = randomUUID().slice(0, 8);
+  for (let index = 0; index < 8; index += 1) {
+    const coach = await accounts.newUser({ activated: false });
+    await accounts.client.user.update({
+      where: { id: coach.id },
+      data: { name: `Camille Exemple ${token}` },
+    });
+  }
+  await page.goto(`/portal/manage/accounts?q=${token}`);
   await expect(heading(page, "Comptes")).toBeVisible();
   // Wait for the streamed list so the document height is final before
   // scrolling to its end.
@@ -757,9 +768,8 @@ test("the footer sits on the Gestion screens and clears the phone's tab bar", as
     page
       .getByRole("main")
       .getByRole("listitem")
-      .filter({ visible: true })
-      .first(),
-  ).toBeVisible();
+      .filter({ hasText: token, visible: true }),
+  ).toHaveCount(8);
   await expect(footer).toBeVisible();
   await expectFooterAboveBar(page, mainNav(page));
 });
