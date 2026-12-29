@@ -735,8 +735,10 @@ describe("an article that counts its stock per colour", () => {
     return found;
   }
 
-  const listed = async (filters: { size?: string; color?: string }) =>
-    (await readCataloguePage(db, parseCatalogueFilters(filters))).items;
+  const listed = async (filters: {
+    size?: string | string[];
+    color?: string | string[];
+  }) => (await readCataloguePage(db, parseCatalogueFilters(filters))).items;
 
   test("a colour lists the article only when that colour has stock, and counts its stock", async () => {
     const chouchous = await scrunchies();
@@ -801,6 +803,46 @@ describe("an article that counts its stock per colour", () => {
     expect(
       (await listed({ color: startingColourIds.RED })).map(({ id }) => id),
     ).toHaveLength(2);
+  });
+
+  test("several colours and sizes need one variant matching both, each counted once", async () => {
+    const chouchous = await scrunchies();
+    const tutus = await plain();
+    const found = async (filters: { size?: string[]; color?: string[] }) =>
+      Object.fromEntries(
+        (await listed(filters)).map(({ id, availableQty }) => [
+          id,
+          availableQty,
+        ]),
+      );
+    const { RED, BLUE, GREEN } = startingColourIds;
+
+    // Tutus have both colours, and are still listed and counted once.
+    expect(await found({ color: [RED, BLUE] })).toEqual({
+      [chouchous.id]: 2,
+      [tutus.id]: 3,
+    });
+    expect(await found({ color: [RED, GREEN] })).toEqual({
+      [chouchous.id]: 6,
+      [tutus.id]: 3,
+    });
+    // The scrunchies have size 7 in stock in green only.
+    expect(await found({ size: ["7"], color: [RED, BLUE] })).toEqual({
+      [tutus.id]: 3,
+    });
+    expect(await found({ size: ["7", "9"], color: [RED, GREEN] })).toEqual({
+      [chouchous.id]: 6,
+      [tutus.id]: 3,
+    });
+    for (const filters of [
+      { color: [RED, BLUE] },
+      { size: ["7"], color: [RED, BLUE] },
+      { size: ["7", "9"], color: [RED, GREEN] },
+    ]) {
+      expect(
+        await countCatalogueModels(db, parseCatalogueFilters(filters)),
+      ).toBe((await listed(filters)).length);
+    }
   });
 
   test("the colour options keep only colours with stock for such an article", async () => {
@@ -876,6 +918,50 @@ describe("an article that counts its stock per colour", () => {
     expect(
       (await readCatalogueModel(db, (await plain()).id))?.variants[0]?.colour,
     ).toBeNull();
+  });
+});
+
+describe("filtering on several sizes", () => {
+  async function article(name: string, stock: Record<string, number>) {
+    const created = await db.articleModel.create({
+      data: { name, categoryId: startingCategoryIds.BOTTOM },
+    });
+    for (const [sizeValue, availableQty] of Object.entries(stock)) {
+      await createVariant(db, {
+        articleModelId: created.id,
+        sizeValue,
+        totalQty: 5,
+        availableQty,
+      });
+    }
+    return created;
+  }
+
+  test("any chosen size lists an article once, counts only those sizes, and pages", async () => {
+    const both = await article("Alpha", { "8": 1, "10": 2, "12": 4 });
+    const one = await article("Beta", { "8": 0, "10": 3 });
+    await article("Gamma", { "12": 5 });
+    const filters = parseCatalogueFilters({ size: ["8", "10"] });
+
+    const first = await readCataloguePage(db, filters, null, 1);
+    const second = await readCataloguePage(
+      db,
+      filters,
+      decodePageCursor(first.nextCursor ?? "", 1, ["string"]),
+      1,
+    );
+
+    expect(
+      [...first.items, ...second.items].map(({ id, availableQty }) => [
+        id,
+        availableQty,
+      ]),
+    ).toEqual([
+      [both.id, 3],
+      [one.id, 3],
+    ]);
+    expect(second.nextCursor).toBeNull();
+    expect(await countCatalogueModels(db, filters)).toBe(2);
   });
 });
 
@@ -956,8 +1042,8 @@ describe("reading the catalogue screen", () => {
     );
 
     expect(screen.filters).toEqual(noFilters);
-    expect(screen.size).toBeNull();
-    expect(screen.colour).toBeNull();
+    expect(screen.sizeLabel).toBeNull();
+    expect(screen.colourName).toBeNull();
     expect(screen.page.items.map(({ id }) => id)).toEqual([listed.id]);
   });
 
@@ -974,9 +1060,30 @@ describe("reading the catalogue screen", () => {
       1,
     );
 
-    expect(screen.filters.size).toBe("M");
-    expect(screen.size?.label).toBe("M");
+    expect(screen.filters.sizes).toEqual(["M"]);
+    expect(screen.sizeLabel).toBe("M");
     expect(screen.filters.category).toBe(startingCategoryIds.BOTTOM);
     expect(screen.page.items.map(({ id }) => id)).toEqual([listed.id]);
+  });
+
+  test("a value no longer offered leaves the others, and several are not named", async () => {
+    const listed = await model("Alpha");
+    await createVariant(db, {
+      articleModelId: listed.id,
+      sizeValue: "7",
+      totalQty: 2,
+      availableQty: 2,
+    });
+    const read = (size: string[]) =>
+      readCatalogueScreen(db, parseCatalogueFilters({ size }), 1);
+
+    const one = await read(["XXL", "M"]);
+    expect(one.filters.sizes).toEqual(["M"]);
+    expect(one.sizeLabel).toBe("M");
+
+    const two = await read(["M", "XXL", "7"]);
+    expect(two.filters.sizes).toEqual(["7", "M"]);
+    expect(two.sizeLabel).toBeNull();
+    expect(two.page.items[0]?.availableQty).toBe(5);
   });
 });

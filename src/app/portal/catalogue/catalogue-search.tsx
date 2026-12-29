@@ -34,11 +34,7 @@ export function CatalogueSearch({ filters }: { filters: CatalogueFilters }) {
       q: String(data.get("q") ?? "").trim(),
     };
     const href = catalogueHref(query);
-    const same =
-      query.q === filters.search &&
-      (query.category ?? "") === (filters.category ?? "") &&
-      (query.size ?? "") === (filters.size ?? "") &&
-      (query.color ?? "") === (filters.color ?? "");
+    const same = href === catalogueHref(catalogueQuery(filters));
     startTransition(() => {
       router.replace(href);
       if (same) {
@@ -58,12 +54,12 @@ export function CatalogueSearch({ filters }: { filters: CatalogueFilters }) {
       {filters.category === null ? null : (
         <input type="hidden" name="category" value={filters.category} />
       )}
-      {filters.size === null ? null : (
-        <input type="hidden" name="size" value={filters.size} />
-      )}
-      {filters.color === null ? null : (
-        <input type="hidden" name="color" value={filters.color} />
-      )}
+      {filters.sizes.map((size) => (
+        <input key={size} type="hidden" name="size" value={size} />
+      ))}
+      {filters.colors.map((color) => (
+        <input key={color} type="hidden" name="color" value={color} />
+      ))}
 
       <label htmlFor="catalogue-search" className="sr-only">
         Nom de l’article
@@ -90,8 +86,8 @@ export function CatalogueSearch({ filters }: { filters: CatalogueFilters }) {
         <Link
           href={catalogueHref({
             category: filters.category ?? undefined,
-            size: filters.size ?? undefined,
-            color: filters.color ?? undefined,
+            size: filters.sizes,
+            color: filters.colors,
           })}
           aria-label="Effacer la recherche"
           className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -144,8 +140,8 @@ export function CatalogueCategoryChips({
             href={catalogueHref({
               q: filters.search,
               category: option.value ?? undefined,
-              size: filters.size ?? undefined,
-              color: filters.color ?? undefined,
+              size: filters.sizes,
+              color: filters.colors,
             })}
             aria-current={current ? "true" : undefined}
             className={cn(

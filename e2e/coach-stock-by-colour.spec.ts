@@ -229,6 +229,7 @@ test("the colour filter needs stock in that colour, and in that colour and size"
   await page.goto(list);
   await setCatalogueFilters(page, { size: "7 ans", color: "Rouge" });
   await expect(listed).toHaveCount(0);
-  await setCatalogueFilters(page, { color: "Bleu" });
+  // Red off, blue on.
+  await setCatalogueFilters(page, { color: ["Rouge", "Bleu"] });
   await expect(listed).toBeVisible();
 });

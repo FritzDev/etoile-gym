@@ -51,13 +51,13 @@ async function Catalogue({
   // Read at request time, never from a cache: a coach sees the stock as it is
   // when the screen opens (docs/DECISIONS.md, 021). The filters are one read:
   // the sheet counts its own draft when it opens (docs/DECISIONS.md, 057).
-  const { sizes, colours, categories, filters, size, colour, page } =
+  const { sizes, colours, categories, filters, sizeLabel, colourName, page } =
     await readCatalogueScreen(db, parsed, pageNumber);
   const active = hasActiveFilters(filters);
   // The controls that hold the filters keep their own state: the search field,
-  // the radios and the sheet's draft. Each follows a new address, so a link
-  // such as « Tout effacer », the back button or a browser's forward never
-  // leaves a control showing a filter the list no longer has.
+  // the sidebar's choices and the sheet's draft. Each follows a new address, so
+  // a link such as « Tout effacer », the back button or a browser's forward
+  // never leaves a control showing a filter the list no longer has.
   // The list belongs to this render: a fresh read mounts a new one, so what a
   // previous screen had loaded, and any page still on its way, cannot land in
   // it (docs/DECISIONS.md, 021, 044).
@@ -99,8 +99,8 @@ async function Catalogue({
               initialNextCursor={page.nextCursor}
               loadedPages={page.pages}
               filters={filters}
-              sizeLabel={size?.label ?? null}
-              colourName={colour?.name ?? null}
+              sizeLabel={sizeLabel}
+              colourName={colourName}
             />
           )}
           <CatalogueBasketButton userId={user.id} />
