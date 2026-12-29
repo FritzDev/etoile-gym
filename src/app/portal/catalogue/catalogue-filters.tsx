@@ -27,9 +27,12 @@ import type {
 } from "@/lib/catalogue/catalogue-browse";
 import type { CategoryRef } from "@/lib/catalogue/categories";
 import type { ColourOption } from "@/lib/catalogue/colors";
-import { activeFilterCount } from "@/lib/catalogue/filter-state";
+import {
+  activeFilterCount,
+  toggleFilterValue,
+} from "@/lib/catalogue/filter-state";
 import { countCatalogueResults } from "./actions";
-import { catalogueHref } from "./catalogue-url";
+import { catalogueHref, catalogueQuery } from "./catalogue-url";
 
 const chipBase =
   "flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -73,6 +76,9 @@ export function CatalogueFilterSheet({
   const [counting, setCounting] = useState(false);
   const countRequest = useRef(0);
   const active = activeFilterCount(filters);
+  // The values in the order the sheet shows them.
+  const sizeOrder = offeredSizes(sizes);
+  const colourOrder = colours.map(({ id }) => id);
 
   // Every draft change asks for its count. Only the last answer may land: a
   // slower earlier request must not overwrite a newer one. A failed or refused
@@ -119,20 +125,11 @@ export function CatalogueFilterSheet({
 
   function apply() {
     setOpen(false);
-    const href = catalogueHref({
-      q: draft.search,
-      category: draft.category ?? undefined,
-      size: draft.size ?? undefined,
-      color: draft.color ?? undefined,
-    });
+    const href = catalogueHref(catalogueQuery(draft));
     // The same filters are no navigation for the router: the list may have
     // added a page count itself, and the stock must be read again
     // (docs/DECISIONS.md, 021; docs/lessons-learned.md, L36).
-    const same =
-      draft.search === filters.search &&
-      draft.category === filters.category &&
-      draft.size === filters.size &&
-      draft.color === filters.color;
+    const same = href === catalogueHref(catalogueQuery(filters));
     router.replace(href);
     if (same) {
       router.refresh();
@@ -143,8 +140,8 @@ export function CatalogueFilterSheet({
     setDraft((current) => ({
       ...current,
       category: null,
-      size: null,
-      color: null,
+      sizes: [],
+      colors: [],
     }));
   }
 
@@ -242,19 +239,19 @@ export function CatalogueFilterSheet({
               </div>
             </section>
 
-            <section className="grid gap-2.5">
-              <h2 className="text-sm font-semibold">Taille</h2>
+            <fieldset className="grid gap-2.5">
+              <legend className="mb-2.5 text-sm font-semibold">Taille</legend>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  aria-pressed={draft.size === null}
+                  aria-pressed={draft.sizes.length === 0}
                   onClick={() =>
-                    setDraft((current) => ({ ...current, size: null }))
+                    setDraft((current) => ({ ...current, sizes: [] }))
                   }
                   className={cn(
                     chipBase,
                     "min-w-14",
-                    draft.size === null ? chipSelected : chipIdle,
+                    draft.sizes.length === 0 ? chipSelected : chipIdle,
                   )}
                 >
                   Toutes les tailles
@@ -272,77 +269,85 @@ export function CatalogueFilterSheet({
                     </h3>
                     <div className="flex flex-wrap gap-2">
                       {group.sizes.map((size) => {
-                        const selected = draft.size === size.value;
+                        const selected = draft.sizes.includes(size.value);
                         return (
-                          <button
+                          <CheckChip
                             key={size.value}
-                            type="button"
-                            aria-pressed={selected}
-                            onClick={() =>
+                            name="size"
+                            value={size.value}
+                            label={size.label}
+                            checked={selected}
+                            onChange={() =>
                               setDraft((current) => ({
                                 ...current,
-                                size: selected ? null : size.value,
+                                sizes: toggleFilterValue(
+                                  sizeOrder,
+                                  current.sizes,
+                                  size.value,
+                                ),
                               }))
                             }
-                            className={cn(
+                            chipClassName={cn(
                               chipBase,
                               "min-w-14",
                               selected ? chipSelected : chipIdle,
                             )}
-                          >
-                            {size.label}
-                          </button>
+                          />
                         );
                       })}
                     </div>
                   </div>
                 ))
               )}
-            </section>
+            </fieldset>
 
-            <section className="grid gap-2.5">
-              <h2 className="text-sm font-semibold">Couleur</h2>
+            <fieldset>
+              <legend className="mb-2.5 text-sm font-semibold">Couleur</legend>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  aria-pressed={draft.color === null}
+                  aria-pressed={draft.colors.length === 0}
                   onClick={() =>
-                    setDraft((current) => ({ ...current, color: null }))
+                    setDraft((current) => ({ ...current, colors: [] }))
                   }
                   className={cn(
                     chipBase,
                     "rounded-full",
-                    draft.color === null ? chipSelected : chipIdle,
+                    draft.colors.length === 0 ? chipSelected : chipIdle,
                   )}
                 >
                   Toutes les couleurs
                 </button>
                 {colours.map((colour) => {
-                  const selected = draft.color === colour.id;
+                  const selected = draft.colors.includes(colour.id);
                   return (
-                    <button
+                    <CheckChip
                       key={colour.id}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() =>
+                      name="color"
+                      value={colour.id}
+                      label={colour.name}
+                      swatch={colour.hex}
+                      checked={selected}
+                      onChange={() =>
                         setDraft((current) => ({
                           ...current,
-                          color: selected ? null : colour.id,
+                          colors: toggleFilterValue(
+                            colourOrder,
+                            current.colors,
+                            colour.id,
+                          ),
                         }))
                       }
-                      className={cn(
+                      chipClassName={cn(
                         chipBase,
-                        "min-h-11 gap-2.5 rounded-full",
+                        "gap-2.5 rounded-full",
                         selected ? chipSelected : chipIdle,
                       )}
-                    >
-                      <ColourSwatch hex={colour.hex} className="size-4.5" />
-                      {colour.name}
-                    </button>
+                    />
                   );
                 })}
               </div>
-            </section>
+            </fieldset>
           </div>
 
           <div className="flex gap-2.5 border-t border-border px-5 pt-3.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
@@ -385,7 +390,7 @@ export function CatalogueFilterSidebar({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   // The form holds the choices as a draft. It follows a new address too: a link
-  // such as « Tout effacer » or the back button sets the radios again, so they
+  // such as « Tout effacer » or the back button sets the controls again, so they
   // never show a filter the list no longer has.
   const [choices, setChoices] = useState(() => sidebarChoices(filters));
 
@@ -393,28 +398,26 @@ export function CatalogueFilterSidebar({
     setChoices(sidebarChoices(filters));
   }, [filters]);
 
-  function choose<Key extends keyof SidebarChoices>(
-    name: Key,
-    value: SidebarChoices[Key],
-  ) {
-    setChoices((current) => ({ ...current, [name]: value }));
+  function chooseCategory(category: string) {
+    setChoices((current) => ({ ...current, category }));
   }
 
+  const sizeOrder = offeredSizes(sizes);
+  const colourOrder = colours.map(({ id }) => id);
+
   function navigate(data: FormData) {
-    const query = {
+    // The boxes come in the order the form shows them: the filter's order.
+    const href = catalogueHref({
       q: filters.search,
       category: String(data.get("category") ?? ""),
-      size: String(data.get("size") ?? ""),
-      color: String(data.get("color") ?? ""),
-    };
+      size: data.getAll("size").map(String),
+      color: data.getAll("color").map(String),
+    });
     // The same choices must read the stock again: the list's page count is
     // invisible to the router (docs/lessons-learned.md, L36).
-    const same =
-      (query.category ?? "") === (filters.category ?? "") &&
-      (query.size ?? "") === (filters.size ?? "") &&
-      (query.color ?? "") === (filters.color ?? "");
+    const same = href === catalogueHref(catalogueQuery(filters));
     startTransition(() => {
-      router.replace(catalogueHref(query));
+      router.replace(href);
       if (same) {
         router.refresh();
       }
@@ -466,20 +469,17 @@ export function CatalogueFilterSidebar({
               label={option.label}
               symbol={option.symbol}
               checked={choices.category === option.value}
-              onChange={() => choose("category", option.value)}
+              onChange={() => chooseCategory(option.value)}
             />
           ))}
       </fieldset>
 
       <fieldset className="grid gap-2">
         <legend className="text-[13px] font-semibold">Taille</legend>
-        <RadioChip
-          name="size"
-          value=""
+        <ClearChip
           label="Toutes les tailles"
-          checked={choices.size === ""}
-          onChange={() => choose("size", "")}
-          compact
+          pressed={choices.sizes.length === 0}
+          onClick={() => setChoices((current) => ({ ...current, sizes: [] }))}
           className="w-fit"
         />
         {sizes.map((group) => (
@@ -489,14 +489,23 @@ export function CatalogueFilterSidebar({
             </p>
             <div className="flex flex-wrap gap-1.5">
               {group.sizes.map((size) => (
-                <RadioChip
+                <CheckChip
                   key={`${group.sizeType}:${size.value}`}
                   name="size"
                   value={size.value}
                   label={size.label}
-                  checked={choices.size === size.value}
-                  onChange={() => choose("size", size.value)}
-                  compact
+                  checked={choices.sizes.includes(size.value)}
+                  onChange={() =>
+                    setChoices((current) => ({
+                      ...current,
+                      sizes: toggleFilterValue(
+                        sizeOrder,
+                        current.sizes,
+                        size.value,
+                      ),
+                    }))
+                  }
+                  chipClassName={sidebarCheckChip}
                 />
               ))}
             </div>
@@ -507,24 +516,32 @@ export function CatalogueFilterSidebar({
       <fieldset className="grid gap-2">
         <legend className="text-[13px] font-semibold">Couleur</legend>
         <div className="flex flex-wrap gap-1.5">
-          <RadioChip
-            name="color"
-            value=""
+          <ClearChip
             label="Toutes les couleurs"
-            checked={choices.color === ""}
-            onChange={() => choose("color", "")}
-            compact
+            pressed={choices.colors.length === 0}
+            onClick={() =>
+              setChoices((current) => ({ ...current, colors: [] }))
+            }
           />
           {colours.map((colour) => (
-            <RadioChip
+            <CheckChip
               key={colour.id}
               name="color"
               value={colour.id}
               label={colour.name}
-              checked={choices.color === colour.id}
-              onChange={() => choose("color", colour.id)}
               swatch={colour.hex}
-              compact
+              checked={choices.colors.includes(colour.id)}
+              onChange={() =>
+                setChoices((current) => ({
+                  ...current,
+                  colors: toggleFilterValue(
+                    colourOrder,
+                    current.colors,
+                    colour.id,
+                  ),
+                }))
+              }
+              chipClassName={sidebarCheckChip}
             />
           ))}
         </div>
@@ -536,13 +553,7 @@ export function CatalogueFilterSidebar({
         </Button>
         <Link
           href="/portal/catalogue"
-          onClick={() =>
-            setChoices({
-              category: "",
-              size: "",
-              color: "",
-            })
-          }
+          onClick={() => setChoices({ category: "", sizes: [], colors: [] })}
           className="inline-flex h-11 items-center px-2 text-sm font-medium text-primary underline underline-offset-4"
         >
           Tout effacer
@@ -554,18 +565,103 @@ export function CatalogueFilterSidebar({
 
 type SidebarChoices = {
   category: string;
-  size: string;
-  color: string;
+  sizes: string[];
+  colors: string[];
 };
 
 function sidebarChoices(filters: CatalogueFilters): SidebarChoices {
   return {
     category: filters.category ?? "",
-    size: filters.size ?? "",
-    color: filters.color ?? "",
+    sizes: filters.sizes,
+    colors: filters.colors,
   };
 }
 
+function offeredSizes(groups: CatalogueSizeGroup[]) {
+  return groups.flatMap(({ sizes }) => sizes.map(({ value }) => value));
+}
+
+const sidebarChip =
+  "flex min-h-11 items-center gap-2.5 rounded-xl border border-transparent px-3 text-sm font-medium text-primary outline-none";
+const sidebarCheckChip = cn(
+  sidebarChip,
+  "min-w-14 justify-center peer-checked:bg-primary peer-checked:font-semibold peer-checked:text-primary-foreground peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 hover:bg-muted peer-checked:hover:bg-primary",
+);
+
+// One value of a filter that takes several: a real checkbox under its chip, so
+// it is announced as one and the form sends it without JavaScript.
+function CheckChip({
+  name,
+  value,
+  label,
+  checked,
+  onChange,
+  swatch,
+  chipClassName,
+}: {
+  name: string;
+  value: string;
+  label: string;
+  checked: boolean;
+  onChange: () => void;
+  swatch?: string;
+  chipClassName: string;
+}) {
+  return (
+    <label className="relative cursor-pointer">
+      <input
+        type="checkbox"
+        name={name}
+        value={value}
+        checked={checked}
+        onChange={onChange}
+        className="peer sr-only"
+      />
+      <span
+        className={cn(
+          chipClassName,
+          "peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50",
+        )}
+      >
+        {swatch ? <ColourSwatch hex={swatch} className="size-4.5" /> : null}
+        <span>{label}</span>
+      </span>
+    </label>
+  );
+}
+
+// The sidebar's « Toutes les … »: it clears its own filter's boxes.
+function ClearChip({
+  label,
+  pressed,
+  onClick,
+  className,
+}: {
+  label: string;
+  pressed: boolean;
+  onClick: () => void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={cn(
+        sidebarChip,
+        "min-w-14 justify-center focus-visible:ring-3 focus-visible:ring-ring/50",
+        pressed
+          ? "bg-primary font-semibold text-primary-foreground"
+          : "hover:bg-muted",
+        className,
+      )}
+    >
+      {label}
+    </button>
+  );
+}
+
+// The category alone takes one value.
 function RadioChip({
   name,
   value,
@@ -573,9 +669,6 @@ function RadioChip({
   symbol,
   checked,
   onChange,
-  swatch,
-  compact = false,
-  className,
 }: {
   name: string;
   value: string;
@@ -584,12 +677,9 @@ function RadioChip({
   symbol?: string | null;
   checked: boolean;
   onChange: () => void;
-  swatch?: string;
-  compact?: boolean;
-  className?: string;
 }) {
   return (
-    <label className={cn("cursor-pointer", !compact && "block", className)}>
+    <label className="block cursor-pointer">
       <input
         type="radio"
         name={name}
@@ -600,14 +690,13 @@ function RadioChip({
       />
       <span
         className={cn(
-          "flex min-h-11 items-center gap-2.5 rounded-xl border border-transparent px-3 text-sm font-medium text-primary outline-none peer-checked:bg-primary peer-checked:font-semibold peer-checked:text-primary-foreground peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 hover:bg-muted peer-checked:hover:bg-primary",
-          compact ? "min-w-14 justify-center" : "w-full",
+          sidebarChip,
+          "w-full peer-checked:bg-primary peer-checked:font-semibold peer-checked:text-primary-foreground peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 hover:bg-muted peer-checked:hover:bg-primary",
         )}
       >
-        {swatch ? <ColourSwatch hex={swatch} className="size-4.5" /> : null}
         {symbol ? <span aria-hidden="true">{symbol}</span> : null}
-        {/* The label is its own element: a symbol or a swatch beside it must
-            not become part of its text. */}
+        {/* The label is its own element: a symbol beside it must not become
+            part of its text. */}
         <span>{label}</span>
       </span>
     </label>

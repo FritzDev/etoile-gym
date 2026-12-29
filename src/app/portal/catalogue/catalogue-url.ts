@@ -2,12 +2,13 @@ import type { CatalogueFilters } from "@/lib/catalogue/catalogue-browse";
 
 // The catalogue's address, built in one place: the filter form, the next-page
 // link and the address kept while scrolling must agree, or going back loses a
-// filter. `p` counts the loaded pages and is left out on the first one.
+// filter. A filter with several values repeats its parameter
+// (docs/DECISIONS.md, 084). `p` counts the loaded pages and is left out on the first one.
 export type CatalogueQuery = {
   q?: string;
   category?: string;
-  size?: string;
-  color?: string;
+  size?: readonly string[];
+  color?: readonly string[];
 };
 
 export function catalogueHref(query: CatalogueQuery, page = 1) {
@@ -18,11 +19,11 @@ export function catalogueHref(query: CatalogueQuery, page = 1) {
   if (query.category) {
     params.set("category", query.category);
   }
-  if (query.size) {
-    params.set("size", query.size);
+  for (const size of query.size ?? []) {
+    params.append("size", size);
   }
-  if (query.color) {
-    params.set("color", query.color);
+  for (const color of query.color ?? []) {
+    params.append("color", color);
   }
   if (page > 1) {
     params.set("p", String(page));
@@ -35,8 +36,8 @@ export function catalogueQuery(filters: CatalogueFilters): CatalogueQuery {
   return {
     q: filters.search,
     category: filters.category ?? undefined,
-    size: filters.size ?? undefined,
-    color: filters.color ?? undefined,
+    size: filters.sizes,
+    color: filters.colors,
   };
 }
 

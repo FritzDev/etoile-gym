@@ -232,18 +232,18 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
     await filterTrigger.click();
     const sheet = dialog(page);
     await expect(
-      sheet.getByRole("button", { name: renamed, exact: true }),
+      sheet.getByRole("checkbox", { name: renamed, exact: true }),
     ).toHaveCount(1);
     await expect(
-      sheet.getByRole("button", { name: created, exact: true }),
+      sheet.getByRole("checkbox", { name: created, exact: true }),
     ).toHaveCount(0);
     await sheet.getByRole("button", { name: "Fermer" }).click();
   } else {
     await expect(
-      page.getByRole("radio", { name: renamed, exact: true }),
+      page.getByRole("checkbox", { name: renamed, exact: true }),
     ).toHaveCount(1);
     await expect(
-      page.getByRole("radio", { name: created, exact: true }),
+      page.getByRole("checkbox", { name: created, exact: true }),
     ).toHaveCount(0);
   }
   await expect(
@@ -560,12 +560,12 @@ test("a deactivated colour stays on its article but is no longer offered", async
   if (await offeredTrigger.isVisible()) {
     await offeredTrigger.click();
     await expect(
-      dialog(page).getByRole("button", { name: colourName, exact: true }),
+      dialog(page).getByRole("checkbox", { name: colourName, exact: true }),
     ).toHaveCount(1);
     await dialog(page).getByRole("button", { name: "Fermer" }).click();
   } else {
     await expect(
-      page.getByRole("radio", { name: colourName, exact: true }),
+      page.getByRole("checkbox", { name: colourName, exact: true }),
     ).toHaveCount(1);
   }
 
@@ -619,12 +619,12 @@ test("a deactivated colour stays on its article but is no longer offered", async
   if (await goneTrigger.isVisible()) {
     await goneTrigger.click();
     await expect(
-      dialog(page).getByRole("button", { name: colourName, exact: true }),
+      dialog(page).getByRole("checkbox", { name: colourName, exact: true }),
     ).toHaveCount(0);
     await dialog(page).getByRole("button", { name: "Fermer" }).click();
   } else {
     await expect(
-      page.getByRole("radio", { name: colourName, exact: true }),
+      page.getByRole("checkbox", { name: colourName, exact: true }),
     ).toHaveCount(0);
   }
 });

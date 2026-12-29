@@ -13,8 +13,8 @@ describe("catalogueHref", () => {
       catalogueHref({
         q: "",
         category: "",
-        size: "",
-        color: "",
+        size: [],
+        color: [],
       }),
     ).toBe("/portal/catalogue");
   });
@@ -23,12 +23,18 @@ describe("catalogueHref", () => {
     const href = catalogueHref({
       q: "Tutus d’été",
       category: "TOP",
-      size: "7",
-      color: "c0100000-0000-7000-8000-000000000008",
+      size: ["7"],
+      color: ["c0100000-0000-7000-8000-000000000008"],
     });
 
     expect(href).toBe(
       "/portal/catalogue?q=Tutus+d%E2%80%99%C3%A9t%C3%A9&category=TOP&size=7&color=c0100000-0000-7000-8000-000000000008",
+    );
+  });
+
+  test("repeats the parameter of a filter with several values", () => {
+    expect(catalogueHref({ size: ["8", "10"], color: ["a", "b"] })).toBe(
+      "/portal/catalogue?size=8&size=10&color=a&color=b",
     );
   });
 
@@ -41,17 +47,21 @@ describe("catalogueHref", () => {
     const filters = parseCatalogueFilters({
       q: "Tutus d’été",
       category: "TOP",
-      size: "7",
-      color: "c0100000-0000-7000-8000-000000000008",
+      size: ["8", "10"],
+      color: [
+        "c0100000-0000-7000-8000-000000000008",
+        "c0100000-0000-7000-8000-000000000009",
+      ],
     });
 
     const search = new URL(
       catalogueHref(catalogueQuery(filters)),
       "http://localhost",
     ).searchParams;
-    expect(parseCatalogueFilters(Object.fromEntries(search.entries()))).toEqual(
-      filters,
+    const params = Object.fromEntries(
+      [...search.keys()].map((key) => [key, search.getAll(key)]),
     );
+    expect(parseCatalogueFilters(params)).toEqual(filters);
   });
 });
 

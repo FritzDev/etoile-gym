@@ -199,13 +199,13 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
     await filterTrigger.click();
     const sheet = page.locator("[data-slot='dialog-content']");
     await expect(
-      sheet.getByRole("button", { name: "7 ans", exact: true }),
+      sheet.getByRole("checkbox", { name: "7 ans", exact: true }),
     ).toBeVisible();
     await expect(
-      sheet.getByRole("button", { name: "TU enfant", exact: true }),
+      sheet.getByRole("checkbox", { name: "TU enfant", exact: true }),
     ).toHaveCount(0);
     await expect(
-      sheet.getByRole("button", { name: "11 ans", exact: true }),
+      sheet.getByRole("checkbox", { name: "11 ans", exact: true }),
     ).toHaveCount(0);
     await sheet.getByRole("button", { name: "Fermer" }).click();
     await expect(sheet).toBeHidden();
@@ -214,13 +214,13 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
       .locator("[data-slot='catalogue-filters']")
       .filter({ visible: true });
     await expect(
-      sidebar.getByRole("radio", { name: "7 ans", exact: true }),
+      sidebar.getByRole("checkbox", { name: "7 ans", exact: true }),
     ).toHaveCount(1);
     await expect(
-      sidebar.getByRole("radio", { name: "TU enfant", exact: true }),
+      sidebar.getByRole("checkbox", { name: "TU enfant", exact: true }),
     ).toHaveCount(0);
     await expect(
-      sidebar.getByRole("radio", { name: "11 ans", exact: true }),
+      sidebar.getByRole("checkbox", { name: "11 ans", exact: true }),
     ).toHaveCount(0);
   }
 
@@ -276,15 +276,12 @@ test("a coach browses the catalogue and sees the stock as it is now", async ({
   await expect(page.getByLabel("Nom de l’article")).toHaveValue("");
   if ((page.viewportSize()?.width ?? 0) >= 1024) {
     // On a computer the filter column follows the address too: « Tout effacer »
-    // unchecks the radios it was holding, so « Filtrer » cannot re-apply the
+    // unchecks what it was holding, so « Filtrer » cannot re-apply the
     // filters the list no longer has.
     const sidebar = page
       .locator("[data-slot='catalogue-filters']")
       .filter({ visible: true });
-    await expect(sidebar.locator('input[name="size"]:checked')).toHaveAttribute(
-      "value",
-      "",
-    );
+    await expect(sidebar.locator('input[name="size"]:checked')).toHaveCount(0);
     await expect(
       sidebar.locator('input[name="category"]:checked'),
     ).toHaveAttribute("value", "");

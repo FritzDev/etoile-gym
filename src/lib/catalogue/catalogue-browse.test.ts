@@ -3,8 +3,8 @@ import {
   groupCatalogueSizes,
   parseCatalogueFilters,
   resolveCatalogueCategory,
-  resolveCatalogueColor,
-  resolveCatalogueSize,
+  resolveCatalogueColors,
+  resolveCatalogueSizes,
 } from "@/lib/catalogue/catalogue-browse";
 import {
   type CategoryOption,
@@ -14,6 +14,7 @@ import { type ColourOption, startingColours } from "@/lib/catalogue/colors";
 import {
   activeFilterCount,
   hasActiveFilters,
+  toggleFilterValue,
 } from "@/lib/catalogue/filter-state";
 
 function starting(key: string) {
@@ -50,13 +51,13 @@ describe("parseCatalogueFilters", () => {
     expect(filters).toEqual({
       search: "",
       category: null,
-      size: null,
-      color: null,
+      sizes: [],
+      colors: [],
     });
     expect(hasActiveFilters(filters)).toBe(false);
   });
 
-  test("takes the first value and the stored size value", () => {
+  test("takes the first search and category, and every size and colour", () => {
     expect(
       parseCatalogueFilters({
         q: ["  Tutus\u200B ", "ignored"],
@@ -67,9 +68,30 @@ describe("parseCatalogueFilters", () => {
     ).toEqual({
       search: "Tutus",
       category: categoryId("TOP"),
-      size: "7",
-      color: colourId("RED"),
+      sizes: ["7"],
+      colors: [colourId("RED"), colourId("BLUE")],
     });
+  });
+
+  test("drops repeated, empty and invalid values one by one", () => {
+    const filters = parseCatalogueFilters({
+      size: ["8", "", "10", " 8 "],
+      color: [colourId("RED"), "not-a-colour-id", colourId("RED")],
+    });
+
+    expect(filters.sizes).toEqual(["8", "10"]);
+    expect(filters.colors).toEqual([colourId("RED")]);
+  });
+
+  test("counts several sizes as one filter, and several colours as one", () => {
+    expect(
+      activeFilterCount(
+        parseCatalogueFilters({
+          size: ["8", "10", "12"],
+          color: [colourId("RED"), colourId("PINK")],
+        }),
+      ),
+    ).toBe(2);
   });
 
   test("ignores an unknown category, size or colour, and an old availability value", () => {
@@ -83,8 +105,8 @@ describe("parseCatalogueFilters", () => {
     ).toEqual({
       search: "",
       category: null,
-      size: null,
-      color: null,
+      sizes: [],
+      colors: [],
     });
     // An old address still carries `availability`: it is ignored without an
     // error, and never activates a filter (docs/DECISIONS.md, 069).
@@ -181,51 +203,60 @@ describe("groupCatalogueSizes", () => {
   });
 });
 
-describe("resolveCatalogueSize", () => {
+describe("resolveCatalogueSizes", () => {
   const sizes = [
     {
-      sizeType: "LETTER" as const,
+      sizeType: "AGE" as const,
       sizes: [
-        { value: "S", label: "S" },
-        { value: "M", label: "M" },
-        { value: "XL", label: "XL" },
+        { value: "7", label: "7 ans" },
+        { value: "10", label: "10 ans" },
       ],
     },
     {
-      sizeType: "AGE" as const,
-      sizes: [{ value: "7", label: "7 ans" }],
+      sizeType: "LETTER" as const,
+      sizes: [{ value: "M", label: "M" }],
     },
   ];
+  const values = (requested: string[]) =>
+    resolveCatalogueSizes(sizes, requested).map(({ value }) => value);
 
-  test("uses the catalogue's own value, and keeps no size as no size", () => {
-    expect(resolveCatalogueSize(sizes, "m")).toEqual({
-      sizeType: "LETTER",
-      value: "M",
-      label: "M",
-    });
-    expect(resolveCatalogueSize(sizes, "7")).toEqual({
-      sizeType: "AGE",
-      value: "7",
-      label: "7 ans",
-    });
-    expect(resolveCatalogueSize(sizes, null)).toBeNull();
+  test("uses the catalogue's own values, once each, in the filter's order", () => {
+    expect(resolveCatalogueSizes(sizes, ["m", "M", "7"])).toEqual([
+      { sizeType: "AGE", value: "7", label: "7 ans" },
+      { sizeType: "LETTER", value: "M", label: "M" },
+    ]);
+    expect(values(["10", "7"])).toEqual(["7", "10"]);
+    expect(values([])).toEqual([]);
   });
 
-  test("ignores a size that no model offers", () => {
-    expect(resolveCatalogueSize(sizes, "XXL")).toBeNull();
-    expect(resolveCatalogueSize([], "M")).toBeNull();
+  test("ignores a size that no model offers, without dropping the others", () => {
+    expect(values(["XXL", "10"])).toEqual(["10"]);
+    expect(resolveCatalogueSizes([], ["M"])).toEqual([]);
   });
 });
 
-describe("resolveCatalogueColor", () => {
+describe("resolveCatalogueColors", () => {
   const offered = [colour("RED"), colour("NAVY")];
 
-  test("uses an offered colour, and ignores an unknown one", () => {
-    expect(resolveCatalogueColor(offered, colourId("NAVY"))?.name).toBe(
-      "Bleu marine",
-    );
-    expect(resolveCatalogueColor(offered, colourId("GREEN"))).toBeNull();
-    expect(resolveCatalogueColor(offered, null)).toBeNull();
+  test("keeps the offered colours in their order, and ignores the others", () => {
+    expect(
+      resolveCatalogueColors(offered, [
+        colourId("NAVY"),
+        colourId("GREEN"),
+        colourId("RED"),
+      ]).map(({ id }) => id),
+    ).toEqual([colourId("RED"), colourId("NAVY")]);
+    expect(resolveCatalogueColors(offered, [])).toEqual([]);
+  });
+});
+
+describe("toggleFilterValue", () => {
+  const offered = ["8", "10", "12"];
+
+  test("adds and removes one value, keeping the filter's order", () => {
+    expect(toggleFilterValue(offered, ["12"], "8")).toEqual(["8", "12"]);
+    expect(toggleFilterValue(offered, ["8", "12"], "8")).toEqual(["12"]);
+    expect(toggleFilterValue(offered, ["12"], "12")).toEqual([]);
   });
 });
 
