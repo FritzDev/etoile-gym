@@ -78,6 +78,13 @@ async function openPhonePage(context: BrowserContext) {
   return { page, fromCache };
 }
 
+// Waits until the database has had nothing to do for `quietMs`.
+async function databaseQuiet(proxy: Proxy) {
+  await expect
+    .poll(() => proxy.idleMs() > quietMs, { timeout: 120_000 })
+    .toBe(true);
+}
+
 // Runs one step of a visit and counts it, from its first request to quiet.
 async function measure(
   proxy: Proxy,
@@ -96,6 +103,8 @@ async function measure(
     pending -= 1;
     lastRequest = Date.now();
   };
+  // What came before, such as the sign-in's home page, is not this step's.
+  await databaseQuiet(proxy);
   proxy.take();
   fromCache.clear();
   page.on("request", onRequest);
@@ -189,12 +198,12 @@ async function replay(
   url: string,
   headers: Record<string, string> = {},
 ) {
-  await expect.poll(() => proxy.idleMs() > quietMs).toBe(true);
+  await databaseQuiet(proxy);
   proxy.take();
   const response = await context.request.get(url, { headers });
   expect(response.status()).toBe(200);
   await response.body();
-  await expect.poll(() => proxy.idleMs() > quietMs).toBe(true);
+  await databaseQuiet(proxy);
   return proxy.take();
 }
 

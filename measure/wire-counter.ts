@@ -15,6 +15,8 @@ export type Counts = {
 // Frontend messages with no type byte, sent before the protocol starts.
 const sslRequest = 80877103;
 const gssRequest = 80877104;
+// "Terminate": a client closing a connection, as a pool does with an idle one.
+const terminate = "X".charCodeAt(0);
 
 // Splits a stream into its messages: a type byte (none for the first message of
 // a client), then a length that counts itself and the body.
@@ -84,7 +86,10 @@ export function createCounter() {
     });
     return {
       fromClient(chunk: Buffer) {
-        lastActivity = Date.now();
+        // A close on its own asks the database for nothing: it is not activity.
+        if (chunk[0] !== terminate || chunk.length !== 5) {
+          lastActivity = Date.now();
+        }
         client(chunk);
       },
       fromServer(chunk: Buffer) {

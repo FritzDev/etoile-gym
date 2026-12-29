@@ -1,5 +1,5 @@
 import { connect, createServer, type Server } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCounter, startCountingProxy } from "./wire-counter.ts";
 
 function message(type: string, body: Buffer | string = "") {
@@ -61,6 +61,20 @@ describe("createCounter", () => {
     counter.take();
 
     expect(counter.take()).toEqual({ queries: 0, bytes: 0, sql: [] });
+  });
+
+  it("stays idle when a client only closes its connection", () => {
+    vi.useFakeTimers();
+    const counter = createCounter();
+    const { fromClient } = counter.connection();
+    fromClient(untyped(protocolVersion));
+    fromClient(message("Q", "SELECT 1\0"));
+    vi.advanceTimersByTime(2_000);
+
+    fromClient(message("X"));
+
+    expect(counter.idleMs()).toBe(2_000);
+    vi.useRealTimers();
   });
 
   it("refuses a connection that asks for TLS, whose bytes it cannot read", () => {

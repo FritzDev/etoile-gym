@@ -14,7 +14,7 @@ import { createPhotoStorage } from "../src/lib/photos/storage.ts";
 export const articleCount = 20;
 
 // Many small shapes and a light grain, tuned to come out near the limits the app
-// keeps: about 25 KB for a thumbnail and 175 KB for a full photo.
+// keeps: about 18 KB for a thumbnail and 173 KB for a full photo.
 async function inventedPhoto(index: number) {
   const width = 1200;
   const height = 900;
