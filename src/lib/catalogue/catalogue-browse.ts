@@ -589,3 +589,50 @@ export function resolveCatalogueCategory(
     ? null
     : (offered.find(({ id }) => id === categoryId) ?? null);
 }
+
+// --- The catalogue screen ----------------------------------------------------
+
+// What the catalogue screen reads, at request time: the filter options and the
+// pages the address says are loaded. A size, colour or category in the address
+// is checked against the options before the list is read, so a value no longer
+// offered is ignored and the list and the controls agree. Without one, neither
+// read needs the other and both start together.
+export async function readCatalogueScreen(
+  client: PrismaClient,
+  requested: CatalogueFilters,
+  pageCount: number,
+) {
+  const resolve = ({
+    sizes,
+    colours,
+    categories,
+  }: Awaited<ReturnType<typeof readCatalogueFilterOptions>>) => {
+    const size = resolveCatalogueSize(sizes, requested.size);
+    const colour = resolveCatalogueColor(colours, requested.color);
+    const category = resolveCatalogueCategory(categories, requested.category);
+    const filters: CatalogueFilters = {
+      ...requested,
+      size: size?.value ?? null,
+      color: colour?.id ?? null,
+      category: category?.id ?? null,
+    };
+    return { filters, size, colour };
+  };
+
+  if (
+    requested.size === null &&
+    requested.color === null &&
+    requested.category === null
+  ) {
+    const [options, page] = await Promise.all([
+      readCatalogueFilterOptions(client),
+      readCataloguePages(client, requested, pageCount),
+    ]);
+    return { ...options, ...resolve(options), page };
+  }
+
+  const options = await readCatalogueFilterOptions(client);
+  const selection = resolve(options);
+  const page = await readCataloguePages(client, selection.filters, pageCount);
+  return { ...options, ...selection, page };
+}
