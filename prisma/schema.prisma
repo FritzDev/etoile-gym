@@ -291,9 +291,9 @@ model Variant {
   // "ArticleVariant_available_idx" of the catalogue available-variant migration
   // (docs/DECISIONS.md, 069), which Prisma cannot declare.
   @@index([articleModelId, archivedAt])
-  // The model is called "Variant", the table "ArticleVariant": the compatibility
-  // view of the previous release holds the name "Variant" until a later release
-  // drops it (docs/DECISIONS.md, 078).
+  // The model is called "Variant", the table "ArticleVariant": a compatibility
+  // view held the name "Variant" when the tables were renamed
+  // (docs/DECISIONS.md, 078 and 083).
   @@map("ArticleVariant")
 }
 

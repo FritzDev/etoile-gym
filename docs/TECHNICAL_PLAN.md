@@ -166,8 +166,8 @@ Names are indicative; the authentication tables follow Better Auth.
 | `ReservationLine` | reservation, variant, quantity, returned quantity, removal date |
 
 The tables are `ArticleCategory`, `ArticleModel`, `ArticleModelColour` and `ArticleVariant` (the model
-`Variant`). Views under the old `Costume…` names and `Variant` keep the previous release running until
-a later release drops them (decisions 077 and 078).
+`Variant`). The views under the old `Costume…` names and `Variant`, which kept the previous release
+running through the rename, are dropped (decisions 078 and 083).
 
 The database enforces the stock, quantity, status, booking window and uniqueness rules. No record
 with history is removed by a cascade: only a variant's sign-in data and a model's colour links go

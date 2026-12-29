@@ -75,9 +75,9 @@ first commit, and check that `.husky/_` and `src/generated/prisma` exist; the de
 - **Article data**: read `docs/DECISIONS.md` → 028 before changing an article model or the seed. It
   says which rules the database enforces and which the code must. The code and the database say
   `article` (tables `ArticleModel`, `ArticleCategory`, `ArticleModelColour`, `ArticleVariant`, column
-  `articleModelId`). Views under the old `Costume…` names and `Variant` keep the previous release
-  running until a later release drops them: never write new code against them
-  (`docs/DECISIONS.md` → 078). Checks and the variant label
+  `articleModelId`). The legacy `category` column is still in the database until the next release drops
+  it: every Prisma write that returns an article (`create`, `update`, `upsert`, `delete`) has a
+  `select` (`docs/DECISIONS.md` → 083). Checks and the variant label
   index are written by hand in migrations, and `prisma migrate diff` does not see them: keep their
   tests.
 - **Dates**: stored in UTC (`timestamptz`), displayed and typed in `Europe/Paris` through one helper

@@ -168,9 +168,9 @@ rules.
   task that removes a column, table or value checks that the change it depends on is already on
   `main` (`git log origin/main -- prisma/migrations`); if it is not, it waits for the next release.
 - A table or column is renamed in place, with a view under the old name for the release before
-  (`docs/DECISIONS.md` → 078): the views `CostumeModel`, `CostumeCategory`, `CostumeModelColour` and
-  `Variant` stay until a later release drops them, and that release is merged only once `main`
-  already serves the code of this one. Never merge a bare `RENAME`.
+  (`docs/DECISIONS.md` → 078), and the view goes in a later release, merged only once `main` already
+  serves code that no longer names it, as the views of the article rename did (083). Never merge a
+  bare `RENAME`.
 - A failed migration fails the deployment. Read the build log, then fix with a new migration. If a
   migration failed halfway, Prisma refuses the next ones until it is resolved:
   `prisma migrate resolve --rolled-back <name>` (or `--applied`) with the direct connection, as for
@@ -188,6 +188,9 @@ rules.
   photos.
 - An app rollback over a migration only works if the older code runs on the newer schema: the same
   rule as above.
+- The views of the article rename are dropped (`docs/DECISIONS.md` → 083): a release from before the
+  rename, which names the `Costume…` tables, cannot run on this schema. Roll back no further than
+  the releases that name the `Article…` tables, or restore the database branch (above).
 - The 067 category migration breaks that rule once this release has written costumes: the previous
   release reads the legacy `category` column as a required enum, and this release's writes leave it
   empty. No trigger can fill it back, because a costume may carry a category the old enum never had

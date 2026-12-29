@@ -469,6 +469,9 @@ export async function editModel(
           create: colors.map((colourId) => ({ colourId })),
         },
       },
+      // Never the whole row: it would read back the legacy category column
+      // (docs/DECISIONS.md, 083).
+      select: { id: true },
     });
     return { status: "updated" as const };
   });
