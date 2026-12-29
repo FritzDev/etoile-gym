@@ -172,6 +172,7 @@ describe("model photos", () => {
       $transaction: async () => {
         throw new Error("database unavailable");
       },
+      $queryRaw: db.$queryRaw.bind(db),
     } as unknown as PrismaClient;
 
     await expect(
@@ -186,6 +187,47 @@ describe("model photos", () => {
       null,
       null,
     ]);
+  });
+
+  // What a query timeout on COMMIT does: the swap lands, its promise rejects.
+  function lateCommit(queryRaw: unknown) {
+    return {
+      $transaction: async (run: Parameters<typeof db.$transaction>[0]) => {
+        await db.$transaction(run);
+        throw new Error("Query read timeout");
+      },
+      $queryRaw: queryRaw,
+    } as unknown as PrismaClient;
+  }
+
+  test.each([
+    ["the row uses them", db.$queryRaw.bind(db)],
+    [
+      "the row cannot be read",
+      async () => {
+        throw new Error("database unavailable");
+      },
+    ],
+  ])("keeps the new objects of a rejected swap when %s", async (_, read) => {
+    const storage = createPhotoStorage(config());
+    const model = await createArticleModel(db);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(
+      saveModelPhoto(lateCommit(read), storage, {
+        articleModelId: model.id,
+        photo,
+      }),
+    ).rejects.toThrow("Query read timeout");
+    const { photoKey } = await db.articleModel.findUniqueOrThrow({
+      where: { id: model.id },
+    });
+    if (!photoKey) {
+      throw new Error("the swap did not commit");
+    }
+    expect(
+      (await both(storage, photoKey)).map((object) => object !== null),
+    ).toEqual([true, true]);
   });
 
   test("removes the size that did upload when the other one fails", async () => {
