@@ -62,6 +62,8 @@ async function swapPhotoKey(
     await tx.articleModel.update({
       where: { id: articleModelId },
       data: { photoKey },
+      // Without the legacy category column (docs/DECISIONS.md, 083).
+      select: { id: true },
     });
     return { status: "updated" as const, previousKey: model.photoKey };
   });

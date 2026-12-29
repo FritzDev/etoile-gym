@@ -7,9 +7,8 @@ is the single mapping between the two. Read it before naming anything; never int
 ## Domain
 
 The code and the database both say `article` (`docs/DECISIONS.md` → 078). The one exception is the
-table of `Variant`, which is `ArticleVariant`. A view under each old name (`CostumeModel`,
-`CostumeCategory`, `CostumeModelColour`, `Variant`, with the column `costumeModelId`) keeps the previous
-release running until a later release drops it: new code never uses them.
+table of `Variant`, which is `ArticleVariant`. No database object carries an old `Costume…` name: the
+compatibility views of the rename are dropped (`docs/DECISIONS.md` → 083).
 
 | Code (English) | Table / type | UI (French) | Meaning |
 | --- | --- | --- | --- |

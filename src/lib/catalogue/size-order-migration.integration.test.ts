@@ -24,7 +24,11 @@ function reorderSql() {
   if (from < 0 || to < from) {
     throw new Error("The migration's reorder markers are missing.");
   }
-  return migration.slice(from + start.length, to).trim();
+  // The table was called "Variant" when this migration ran (078).
+  return migration
+    .slice(from + start.length, to)
+    .replaceAll('"Variant"', '"ArticleVariant"')
+    .trim();
 }
 
 beforeEach(async () => {
