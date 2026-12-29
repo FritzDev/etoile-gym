@@ -5,11 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireAccess } from "@/lib/auth/session";
 import {
   parseCatalogueFilters,
-  readCatalogueFilterOptions,
-  readCataloguePages,
-  resolveCatalogueCategory,
-  resolveCatalogueColor,
-  resolveCatalogueSize,
+  readCatalogueScreen,
 } from "@/lib/catalogue/catalogue-browse";
 import { hasActiveFilters } from "@/lib/catalogue/filter-state";
 import { db } from "@/lib/core/db";
@@ -48,27 +44,15 @@ async function Catalogue({
   // rebuilds the same list without starting from the top (docs/DECISIONS.md,
   // 044).
   const pageNumber = parsePageNumber(params.p);
-  // Filters read the whole catalogue, never only the page on screen.
-  const { sizes, colours, categories } = await readCatalogueFilterOptions(db);
-  // Show the catalogue's own values in the controls, and ignore a size that no
-  // active variant offers, a colour that no active model has or a category no
-  // active row matches: the list and the controls must agree.
-  const resolvedSize = resolveCatalogueSize(sizes, parsed.size);
-  const resolvedColour = resolveCatalogueColor(colours, parsed.color);
-  const resolvedCategory = resolveCatalogueCategory(
-    categories,
-    parsed.category,
-  );
-  const filters = {
-    ...parsed,
-    size: resolvedSize?.value ?? null,
-    color: resolvedColour?.id ?? null,
-    category: resolvedCategory?.id ?? null,
-  };
+  // Filters read the whole catalogue, never only the page on screen. The
+  // controls show the catalogue's own values: a size that no active variant
+  // offers, a colour that no active model has or a category no active row
+  // matches is ignored.
   // Read at request time, never from a cache: a coach sees the stock as it is
   // when the screen opens (docs/DECISIONS.md, 021). The filters are one read:
   // the sheet counts its own draft when it opens (docs/DECISIONS.md, 057).
-  const page = await readCataloguePages(db, filters, pageNumber);
+  const { sizes, colours, categories, filters, size, colour, page } =
+    await readCatalogueScreen(db, parsed, pageNumber);
   const active = hasActiveFilters(filters);
   // The controls that hold the filters keep their own state: the search field,
   // the radios and the sheet's draft. Each follows a new address, so a link
@@ -115,8 +99,8 @@ async function Catalogue({
               initialNextCursor={page.nextCursor}
               loadedPages={page.pages}
               filters={filters}
-              sizeLabel={resolvedSize?.label ?? null}
-              colourName={resolvedColour?.name ?? null}
+              sizeLabel={size?.label ?? null}
+              colourName={colour?.name ?? null}
             />
           )}
           <CatalogueBasketButton userId={user.id} />

@@ -9,6 +9,7 @@ import {
   readCatalogueModel,
   readCataloguePage,
   readCataloguePages,
+  readCatalogueScreen,
 } from "@/lib/catalogue/catalogue-browse";
 import {
   type StartingCategoryKey,
@@ -836,5 +837,107 @@ describe("an article that counts its stock per colour", () => {
     expect(
       (await readCatalogueModel(db, (await plain()).id))?.variants[0]?.colour,
     ).toBeNull();
+  });
+});
+
+describe("reading the catalogue screen", () => {
+  // A client that notes each read as it starts and holds the filter options
+  // until released, to see whether the list waits for them.
+  function heldOptions() {
+    const started: string[] = [];
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const client = {
+      $queryRaw: async (query: { sql: string }) => {
+        const isList = query.sql.includes('AS "sortKey"');
+        started.push(isList ? "list" : "option");
+        if (!isList) {
+          await held;
+        }
+        return db.$queryRaw(query as Parameters<typeof db.$queryRaw>[0]);
+      },
+      articleCategory: {
+        findMany: async (args: object) => {
+          started.push("option");
+          await held;
+          return db.articleCategory.findMany(args);
+        },
+      },
+    } as unknown as PrismaClient;
+    return { client, started, release };
+  }
+
+  test("without a size, colour or category, the list does not wait for the options", async () => {
+    const listed = await model("Alpha");
+    const { client, started, release } = heldOptions();
+
+    const read = readCatalogueScreen(
+      client,
+      parseCatalogueFilters({ q: "alp" }),
+      1,
+    );
+
+    // All four reads have started while the three options are still held.
+    expect([...started].sort()).toEqual(["list", "option", "option", "option"]);
+    release();
+    const screen = await read;
+    expect(screen.page.items.map(({ id }) => id)).toEqual([listed.id]);
+    expect(screen.sizes).not.toEqual([]);
+    expect(screen.categories).not.toEqual([]);
+  });
+
+  test.each([
+    { size: "M" },
+    { color: startingColourIds.RED },
+    { category: startingCategoryIds.BOTTOM },
+  ])("with %o, the list waits for the options", async (address) => {
+    const { client, started, release } = heldOptions();
+
+    const read = readCatalogueScreen(client, parseCatalogueFilters(address), 1);
+
+    expect(started).not.toContain("list");
+    release();
+    await read;
+    expect(started).toContain("list");
+  });
+
+  test("a size, colour or category no longer offered is ignored", async () => {
+    const listed = await model("Alpha");
+
+    const screen = await readCatalogueScreen(
+      db,
+      parseCatalogueFilters({
+        size: "XXL",
+        color: startingColourIds.RED,
+        category: randomUUID(),
+      }),
+      1,
+    );
+
+    expect(screen.filters).toEqual(noFilters);
+    expect(screen.size).toBeNull();
+    expect(screen.colour).toBeNull();
+    expect(screen.page.items.map(({ id }) => id)).toEqual([listed.id]);
+  });
+
+  test("an offered size and category filter the list, in the catalogue's case", async () => {
+    const listed = await model("Alpha");
+    await model("Beta", "TOP");
+
+    const screen = await readCatalogueScreen(
+      db,
+      parseCatalogueFilters({
+        size: "m",
+        category: startingCategoryIds.BOTTOM,
+      }),
+      1,
+    );
+
+    expect(screen.filters.size).toBe("M");
+    expect(screen.size?.label).toBe("M");
+    expect(screen.filters.category).toBe(startingCategoryIds.BOTTOM);
+    expect(screen.page.items.map(({ id }) => id)).toEqual([listed.id]);
   });
 });
