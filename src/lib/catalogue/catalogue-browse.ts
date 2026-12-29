@@ -85,7 +85,8 @@ export type CatalogueListItem = {
   category: CategoryRef;
   // The list shows the thumbnail at this key; null means no photo.
   photoKey: string | null;
-  // The model's active colour names, in the list's order.
+  // The model's active colour names, in the list's order. On an article that
+  // counts by colour, only those with stock left (docs/DECISIONS.md, 081).
   colours: string[];
   // The available quantity of the matching in-stock variants: those of the
   // chosen size, or every in-stock variant when no size is selected. A selected
@@ -215,6 +216,28 @@ export async function readCatalogueModel(
   });
 }
 
+// The colours the article screen names under the title. An article that counts
+// by colour names only those with stock left, as its card does; the colour
+// choice below still shows the sold-out ones (docs/DECISIONS.md, 081).
+export function headerColours({
+  colours,
+  stockByColour,
+  variants,
+}: Pick<
+  CatalogueModel,
+  "colours" | "stockByColour" | "variants"
+>): ColourRef[] {
+  if (!stockByColour) {
+    return colours;
+  }
+  const inStock = new Set(
+    variants
+      .filter(({ availableQty }) => availableQty > 0)
+      .map(({ colour }) => colour?.id),
+  );
+  return colours.filter(({ id }) => inStock.has(id));
+}
+
 type ListingRow = {
   id: string;
   name: string;
@@ -231,12 +254,21 @@ type ListingRow = {
 };
 
 // The active colours of a row, read with the row. The list shows them beside
-// the name, so a card never needs a query of its own.
+// the name, so a card never needs a query of its own. An article that counts by
+// colour lists only the colours a variant has stock in, whatever the size
+// filter: the rule of the colour options (docs/DECISIONS.md, 081).
 const listingColours = PrismaModule.sql`COALESCE((
   SELECT json_agg(c."name" ORDER BY c."sortOrder", c."name", c."id")
   FROM "ArticleModelColour" cmc
   JOIN "Colour" c ON c."id" = cmc."colourId"
   WHERE cmc."articleModelId" = m."id" AND c."deactivatedAt" IS NULL
+    AND (NOT m."stockByColour" OR EXISTS (
+      SELECT 1 FROM "ArticleVariant" cv
+      WHERE cv."articleModelId" = m."id"
+        AND cv."colourId" = c."id"
+        AND cv."archivedAt" IS NULL
+        AND cv."availableQty" > 0
+    ))
 ), '[]'::json) AS "colours"`;
 
 function toListItem({
