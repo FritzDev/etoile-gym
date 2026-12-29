@@ -430,3 +430,6 @@ are in the pull request of T004.
 
 - **Cold database**: leave the site unused for more than 5 minutes, so Neon suspends the database,
   then sign in. The button shows « Connexion… » while it waits, and sign-in succeeds.
+  On 2026-12-29 the first `/api/health/database` after an idle spell took 1.8 s, then 0.8 s on a
+  second try (warm: 0.1 s). The app gives up on a connection after 5 s and on a query after 10 s
+  (`src/lib/core/db.ts`).
