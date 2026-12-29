@@ -375,7 +375,8 @@ export function CatalogueFilterSheet({
 }
 
 // The computer's filter column. It is one GET form, so it also works before
-// hydration: « Filtrer » loads the catalogue again, back at its first page.
+// hydration: « Filtrer » loads the catalogue again, back at its first page. The
+// two « Toutes les … » shortcuts alone need JavaScript, and wait for it.
 export function CatalogueFilterSidebar({
   filters,
   sizes,
@@ -388,6 +389,7 @@ export function CatalogueFilterSidebar({
   categories: readonly CategoryRef[];
 }) {
   const router = useRouter();
+  const hydrated = useHydrated();
   const [isPending, startTransition] = useTransition();
   // The form holds the choices as a draft. It follows a new address too: a link
   // such as « Tout effacer » or the back button sets the controls again, so they
@@ -478,6 +480,7 @@ export function CatalogueFilterSidebar({
         <legend className="text-[13px] font-semibold">Taille</legend>
         <ClearChip
           label="Toutes les tailles"
+          disabled={!hydrated}
           pressed={choices.sizes.length === 0}
           onClick={() => setChoices((current) => ({ ...current, sizes: [] }))}
           className="w-fit"
@@ -518,6 +521,7 @@ export function CatalogueFilterSidebar({
         <div className="flex flex-wrap gap-1.5">
           <ClearChip
             label="Toutes les couleurs"
+            disabled={!hydrated}
             pressed={choices.colors.length === 0}
             onClick={() =>
               setChoices((current) => ({ ...current, colors: [] }))
@@ -634,11 +638,13 @@ function CheckChip({
 function ClearChip({
   label,
   pressed,
+  disabled,
   onClick,
   className,
 }: {
   label: string;
   pressed: boolean;
+  disabled: boolean;
   onClick: () => void;
   className?: string;
 }) {
@@ -646,10 +652,11 @@ function ClearChip({
     <button
       type="button"
       aria-pressed={pressed}
+      disabled={disabled}
       onClick={onClick}
       className={cn(
         sidebarChip,
-        "min-w-14 justify-center focus-visible:ring-3 focus-visible:ring-ring/50",
+        "min-w-14 justify-center focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50",
         pressed
           ? "bg-primary font-semibold text-primary-foreground"
           : "hover:bg-muted",

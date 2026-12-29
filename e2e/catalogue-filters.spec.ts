@@ -240,6 +240,14 @@ for (const viewport of [phone, { width: 1280, height: 800 }]) {
       if (narrow) {
         await page.getByRole("button", { name: /^Filtres/ }).click();
         await expect(sheet(page)).toBeVisible();
+      } else {
+        // A box ticked before hydration is reset by the column's first effect.
+        await expect(
+          controls.getByRole("button", {
+            name: "Toutes les tailles",
+            exact: true,
+          }),
+        ).toBeEnabled();
       }
     };
     const apply = async () => {
@@ -330,3 +338,37 @@ for (const viewport of [phone, { width: 1280, height: 800 }]) {
     await expect(box("12 ans")).toBeChecked();
   });
 }
+
+test("the column's « Toutes les … » shortcuts wait for hydration", async ({
+  page,
+  accounts,
+  browserName,
+}) => {
+  test.skip(
+    browserName === "webkit",
+    "WebKit does not show the streamed column while the scripts are held",
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, await accounts.newUser({ role: "COACH" }));
+  await closeToasts(page);
+  // Hold the page's scripts: what shows is the server's render.
+  const scripts = Promise.withResolvers<void>();
+  await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+    await scripts.promise;
+    await route.continue();
+  });
+  await page.goto("/portal/catalogue?size=8&size=10", { waitUntil: "commit" });
+
+  const shortcuts = ["Toutes les tailles", "Toutes les couleurs"].map((name) =>
+    page
+      .locator("[data-slot='catalogue-filters']")
+      .getByRole("button", { name, exact: true }),
+  );
+  for (const shortcut of shortcuts) {
+    await expect(shortcut).toBeDisabled();
+  }
+  scripts.resolve();
+  for (const shortcut of shortcuts) {
+    await expect(shortcut).toBeEnabled();
+  }
+});
