@@ -14,7 +14,6 @@ compatibility views of the rename are dropped (`docs/DECISIONS.md` → 083).
 | --- | --- | --- | --- |
 | article model | `ArticleModel` | Article, modèle | One kind of article (a costume, an accessory…), with a name, a category and a photo, for example red tutus |
 | category | `ArticleCategory`, `ArticleModel.categoryId` | Catégorie | The list an article model belongs to, kept by admins: a French name, a symbol (one emoji), an order, deactivated rather than deleted. Every model has exactly one (`docs/DECISIONS.md` → 067) |
-| legacy category | `ArticleModel.legacyCategory`, `Category` | — (never shown) | The enum column of the release before the categories table. A database trigger keeps the previous release's writes flowing into the key; a later release drops both |
 | variant | `Variant` (table `ArticleVariant`) | Taille | What stock is counted on: a size value. A model has 1..n variants |
 | a variant's article model | `Variant.articleModel`, `articleModelId` | Article | Not `model`, which Prisma uses for something else |
 | variant label | — (derived by `variantLabel()`) | Taille | The French label shown for a variant, for example « 7 ans » or « TU enfant », with its colour when it has one: « 10 ans · Rouge », and only « Rouge » for « Sans taille ». Never stored |

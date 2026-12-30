@@ -160,7 +160,7 @@ Names are indicative; the authentication tables follow Better Auth.
 | `Colour` | French name (unique ignoring case and accents, at most 50 characters), `#rrggbb` swatch, sort order, deactivation date; never deleted while an article model or a variant has it |
 | `ArticleCategory` | French name (unique ignoring case and accents, at most 50 characters), symbol (one emoji), sort order, deactivation date; never deleted while an article model has it (`docs/DECISIONS.md` → 067) |
 | `ActivationToken` | user, token hash, expiry, date used |
-| `ArticleModel` | name, category (required foreign key to `ArticleCategory`), photo key, stock-by-colour flag (false by default), archive date, colours (rows of `Colour`); the legacy `category` enum column stays until a later release drops it |
+| `ArticleModel` | name, category (required foreign key to `ArticleCategory`), photo key, stock-by-colour flag (false by default), archive date, colours (rows of `Colour`) |
 | `Variant` | model, `sizeValue` (fixed list of its type, required), `sizeType`, optional colour (foreign key to `Colour`, deletes restricted; set when the model counts by colour), `sortOrder`, `totalQty`, `availableQty`, archive date; a size is unique per model and colour, colourless variants included (`NULLS NOT DISTINCT`) |
 | `ArticleModelColour` | model, colour (foreign key, deletes restricted); at most once per model |
 | `BookingWindow` | single row: `opensAt`, `closesAt`, `closedAt` (closed by an admin) |
