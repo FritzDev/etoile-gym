@@ -451,6 +451,9 @@ export function CatalogueFilterSidebar({
       ref={form}
       action="/portal/catalogue"
       method="get"
+      // After a Back that loads the page again, the browser would tick old
+      // boxes before hydration, and the draft would take them over.
+      autoComplete="off"
       onSubmit={submit}
       aria-busy={isPending}
       data-slot="catalogue-filters"

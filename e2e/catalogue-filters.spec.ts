@@ -466,3 +466,47 @@ test("the column keeps what was chosen before hydration", async ({
   await page.goBack();
   await expectControls(chosen);
 });
+
+test("a Back that loads the page again shows no tick from the last visit", async ({
+  page,
+  accounts,
+  browserName,
+}) => {
+  test.skip(
+    browserName === "webkit",
+    "WebKit does not show the streamed column while the scripts are held",
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const token = randomUUID().slice(0, 8);
+  await createSizedModels(accounts, token);
+  await signIn(page, await accounts.newUser({ role: "COACH" }));
+  await closeToasts(page);
+  const scripts = Promise.withResolvers<void>();
+  await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+    await scripts.promise;
+    await route.continue();
+  });
+  await page.goto(`/portal/catalogue?q=${token}`, { waitUntil: "commit" });
+
+  const column = page.locator("[data-slot='catalogue-filters']");
+  const shortcut = column.getByRole("button", {
+    name: "Toutes les tailles",
+    exact: true,
+  });
+  const size = column.getByRole("checkbox", { name: "8 ans", exact: true });
+
+  // Before hydration « Filtrer » is the browser's own GET: a new document.
+  await expect(shortcut).toBeDisabled();
+  await column.getByText("8 ans", { exact: true }).click();
+  await expect(size).toBeChecked();
+  await column.getByRole("button", { name: "Filtrer" }).click();
+  await expect(page).toHaveURL(/[?&]size=8(&|$)/);
+  scripts.resolve();
+  await expect(shortcut).toBeEnabled();
+
+  await page.goBack();
+  await expect(page).not.toHaveURL(/[?&]size=/);
+  await expect(shortcut).toBeEnabled();
+  await expect(size).not.toBeChecked();
+  await expect(shortcut).toHaveAttribute("aria-pressed", "true");
+});
