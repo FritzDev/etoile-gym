@@ -241,7 +241,7 @@ for (const viewport of [phone, { width: 1280, height: 800 }]) {
         await page.getByRole("button", { name: /^Filtres/ }).click();
         await expect(sheet(page)).toBeVisible();
       } else {
-        // A box ticked before hydration is reset by the column's first effect.
+        // The « Toutes les … » shortcuts are dead before hydration.
         await expect(
           controls.getByRole("button", {
             name: "Toutes les tailles",
@@ -371,4 +371,98 @@ test("the column's « Toutes les … » shortcuts wait for hydration", async ({
   for (const shortcut of shortcuts) {
     await expect(shortcut).toBeEnabled();
   }
+});
+
+test("the column keeps what was chosen before hydration", async ({
+  page,
+  accounts,
+  browserName,
+}) => {
+  test.skip(
+    browserName === "webkit",
+    "WebKit does not show the streamed column while the scripts are held",
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const token = randomUUID().slice(0, 8);
+  await createSizedModels(accounts, token);
+  await signIn(page, await accounts.newUser({ role: "COACH" }));
+  await closeToasts(page);
+  // Hold the page's scripts: what shows is the server's render.
+  const scripts = Promise.withResolvers<void>();
+  await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+    await scripts.promise;
+    await route.continue();
+  });
+  const address = `/portal/catalogue?q=${token}&size=8`;
+  await page.goto(address, { waitUntil: "commit" });
+
+  const column = page.locator("[data-slot='catalogue-filters']");
+  const shortcut = column.getByRole("button", {
+    name: "Toutes les tailles",
+    exact: true,
+  });
+  const radio = (name: string) =>
+    column.getByRole("radio", { name, exact: true });
+  const box = (name: string) =>
+    column.getByRole("checkbox", { name, exact: true });
+  // Every control sits under its chip: the label's words are what is clicked.
+  const choose = (name: string) =>
+    column.getByText(name, { exact: true }).click();
+  const expectControls = async (expected: {
+    category: string;
+    checked: string[];
+    unchecked: string[];
+  }) => {
+    await expect(radio(expected.category)).toBeChecked();
+    for (const name of expected.checked) {
+      await expect(box(name)).toBeChecked();
+    }
+    for (const name of expected.unchecked) {
+      await expect(box(name)).not.toBeChecked();
+    }
+  };
+  const chosen = {
+    category: "Hauts",
+    checked: ["10 ans", "Rose"],
+    unchecked: ["8 ans"],
+  };
+
+  await expect(shortcut).toBeDisabled();
+  // A new category, a size and a colour ticked, the address's size unticked.
+  for (const name of ["Hauts", "8 ans", "10 ans", "Rose"]) {
+    await choose(name);
+  }
+  await expectControls(chosen);
+
+  scripts.resolve();
+  await expect(shortcut).toBeEnabled();
+  await expectControls(chosen);
+  await expect(shortcut).toHaveAttribute("aria-pressed", "false");
+
+  await column.getByRole("button", { name: "Filtrer" }).click();
+  await expect
+    .poll(() => {
+      const { searchParams } = new URL(page.url());
+      return {
+        category: searchParams.get("category"),
+        sizes: searchParams.getAll("size"),
+        colours: searchParams.getAll("color"),
+      };
+    })
+    .toEqual({
+      category: startingCategoryIds.TOP,
+      sizes: ["10"],
+      colours: [startingColourIds.PINK],
+    });
+  await expectControls(chosen);
+
+  // The controls still follow the address.
+  await column.getByRole("link", { name: "Tout effacer" }).click();
+  await expectControls({
+    category: "Toutes les catégories",
+    checked: [],
+    unchecked: ["8 ans", "10 ans", "Rose"],
+  });
+  await page.goBack();
+  await expectControls(chosen);
 });

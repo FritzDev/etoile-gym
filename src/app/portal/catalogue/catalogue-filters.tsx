@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation";
 import {
   type FormEvent,
   useEffect,
+  useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   useTransition,
@@ -395,9 +397,22 @@ export function CatalogueFilterSidebar({
   // such as « Tout effacer » or the back button sets the controls again, so they
   // never show a filter the list no longer has.
   const [choices, setChoices] = useState(() => sidebarChoices(filters));
+  const form = useRef<HTMLFormElement>(null);
 
-  useEffect(() => {
-    setChoices(sidebarChoices(filters));
+  const followAddress = useEffectEvent((next: CatalogueFilters) => {
+    // Still false in the commit that hydrates: the boxes then hold what was
+    // chosen before React, and the draft takes it over instead of undoing it.
+    setChoices(
+      !hydrated && form.current
+        ? formChoices(new FormData(form.current))
+        : sidebarChoices(next),
+    );
+  });
+
+  // A layout effect: it reads the boxes before the render that follows
+  // hydration writes the draft back into them.
+  useLayoutEffect(() => {
+    followAddress(filters);
   }, [filters]);
 
   function chooseCategory(category: string) {
@@ -408,12 +423,12 @@ export function CatalogueFilterSidebar({
   const colourOrder = colours.map(({ id }) => id);
 
   function navigate(data: FormData) {
-    // The boxes come in the order the form shows them: the filter's order.
+    const { category, sizes, colors } = formChoices(data);
     const href = catalogueHref({
       q: filters.search,
-      category: String(data.get("category") ?? ""),
-      size: data.getAll("size").map(String),
-      color: data.getAll("color").map(String),
+      category,
+      size: sizes,
+      color: colors,
     });
     // The same choices must read the stock again: the list's page count is
     // invisible to the router (docs/lessons-learned.md, L36).
@@ -433,6 +448,7 @@ export function CatalogueFilterSidebar({
 
   return (
     <form
+      ref={form}
       action="/portal/catalogue"
       method="get"
       onSubmit={submit}
@@ -578,6 +594,16 @@ function sidebarChoices(filters: CatalogueFilters): SidebarChoices {
     category: filters.category ?? "",
     sizes: filters.sizes,
     colors: filters.colors,
+  };
+}
+
+// What the column's controls hold. The boxes come in the order the form shows
+// them: the filter's order.
+function formChoices(data: FormData): SidebarChoices {
+  return {
+    category: String(data.get("category") ?? ""),
+    sizes: data.getAll("size").map(String),
+    colors: data.getAll("color").map(String),
   };
 }
 
