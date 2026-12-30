@@ -46,7 +46,14 @@ const primary = (page: Page) => page.getByTestId("new-article-primary");
 async function showTab(page: Page, name: "Infos" | "Tailles" | "Archivage") {
   const tab = main(page).getByRole("tab", { name, exact: true });
   if (await tab.isVisible()) {
-    await tab.click();
+    // A tap can be lost while the screen is still settling: tap again until
+    // the tab is selected (docs/lessons-learned.md, L29).
+    await expect(async () => {
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-selected", "true", {
+        timeout: 500,
+      });
+    }).toPass();
   }
 }
 
@@ -470,6 +477,8 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await modelDialog
     .getByRole("button", { name: "Archiver l’article", exact: true })
     .click();
+  // The sheet is still closing when the toast shows: let it leave first.
+  await expect(modelDialog).toBeHidden();
   await expect(shown(page, "Article archivé.")).toBeVisible();
   await expect(
     main(page)
@@ -503,6 +512,8 @@ test("an admin keeps the catalogue, its stock and its archived sizes", async ({
   await modelDialog
     .getByRole("button", { name: "Archiver l’article", exact: true })
     .click();
+  // The sheet is still closing when the toast shows: let it leave first.
+  await expect(modelDialog).toBeHidden();
   await expect(shown(page, "Article archivé.")).toBeVisible();
   await expect(
     main(page)
