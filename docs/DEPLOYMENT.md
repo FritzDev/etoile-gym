@@ -191,11 +191,9 @@ rules.
 - The views of the article rename are dropped (`docs/DECISIONS.md` → 083): a release from before the
   rename, which names the `Costume…` tables, cannot run on this schema. Roll back no further than
   the releases that name the `Article…` tables, or restore the database branch (above).
-- The 067 category migration breaks that rule once this release has written costumes: the previous
-  release reads the legacy `category` column as a required enum, and this release's writes leave it
-  empty. No trigger can fill it back, because a costume may carry a category the old enum never had
-  (docs/DECISIONS.md → 067). Restore the database branch (above) instead, taken before the release
-  wrote anything.
+- The legacy `category` column is dropped (`docs/DECISIONS.md` → 085): a release from before 083
+  returns it when it updates an article, so its article edits fail on this schema. Roll back no
+  further than the release that dropped the views (v2026.12.6), or restore the database branch (above).
 - « Sans taille » sizes break it too (`docs/DECISIONS.md` → 072): once one is written, for example by
   loading the inventory, the release before cannot read it. Restore the database branch (above)
   instead, taken before the first one was written.

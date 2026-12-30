@@ -805,3 +805,9 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
   - A card names the size or the colour of its count only when exactly one is chosen.
 - **Why**: a coach who dresses a team in 8, 10 and 12 years, or who would take red or pink, had to filter once per value and compare the lists from memory.
 - **Consequences**: each filter is one `IN` condition of the same query, so no query is added per value and nothing is cached. The category stays single, and shades are still not grouped. Unit, integration and end-to-end tests keep the matching, the counts, the address and the keyboard use.
+
+## 085 — The legacy category is dropped
+
+- **Decision**: the second release announced by 083. `20261230000000_drop_legacy_category` drops the `ArticleModel_legacy_category` trigger, its function `article_model_category_from_legacy`, the `category` column and the `Category` enum type, in that order. `legacyCategory` and the enum leave `prisma/schema.prisma`. The migration has a 5 s lock timeout, like 078.
+- **Why**: only releases from before 067 needed them. The release that serves while this migrates, v2026.12.6, neither reads nor returns the column (083).
+- **Consequences**: `ArticleModel.categoryId` is the only category of an article, and nothing is left of what 067 and 078 kept for an earlier release. The rule of 083 that a write returning an article needs a `select` ends; the existing ones stay, because their callers use nothing of the row. An app rollback goes no further than v2026.12.6 without a restored database branch (`docs/DEPLOYMENT.md` → Rolling back). `src/lib/catalogue/drop-legacy-category-migration.integration.test.ts` checks that every article keeps its category, and that the trigger, the function, the column and the type are gone. It replaces the test of 083 that recorded the app's statements.

@@ -4,6 +4,7 @@
 // so these tests are what notices a missing one.
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
+import { startingCategoryIds } from "@/lib/catalogue/categories";
 import { startingColourIds } from "@/lib/catalogue/colors";
 import { sizeValues } from "@/lib/catalogue/sizes";
 import { db } from "@/lib/core/db";
@@ -22,8 +23,8 @@ beforeEach(() => emptyDatabase(db));
 const insertModel = (name: string) =>
   refusalOf(
     () => db.$executeRaw`
-      INSERT INTO "ArticleModel" ("id", "name", "category", "updatedAt")
-      VALUES (${randomUUID()}, ${name}, 'TOP', now())`,
+      INSERT INTO "ArticleModel" ("id", "name", "categoryId", "updatedAt")
+      VALUES (${randomUUID()}, ${name}, ${startingCategoryIds.TOP}, now())`,
   );
 
 const insertVariant = (

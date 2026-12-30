@@ -142,16 +142,6 @@ model ActivationToken {
 // Articles. Their rules are in docs/DECISIONS.md, 028. No relation below
 // cascades on delete: a record with history stays.
 
-// The category enum of the release before the categories table
-// (docs/DECISIONS.md, 067). Legacy: only "ArticleModel.legacyCategory" still
-// uses it, and a later release drops both with the database trigger. Nothing
-// else reads or writes it.
-enum Category {
-  BOTTOM
-  TOP
-  DRESS_JUMPSUIT
-}
-
 enum SizeType {
   AGE
   LETTER
@@ -198,9 +188,7 @@ enum ReservationStatus {
 // The categories (« Catégories ») an article model belongs to. Admins keep the
 // list and deactivate a category instead of deleting it, because the models
 // that have it keep it (docs/DECISIONS.md, 067). The French name and the
-// symbol are data; the database enforces their rules in the migration. The
-// table is not called "Category": PostgreSQL keeps the old enum of that name
-// until a later release drops it, and a table cannot share a type's name.
+// symbol are data; the database enforces their rules in the migration.
 model ArticleCategory {
   id            String    @id @default(uuid(7))
   // Never blank, at most 50 characters, one spelling, unique ignoring case and
@@ -226,12 +214,6 @@ model ArticleModel {
   id             String    @id @default(uuid(7))
   // Never blank: a database check in the migration enforces it.
   name           String
-  // The category of the release before the categories table. Kept until a
-  // later release drops the column, the enum and the migration's trigger: the
-  // live deployment keeps serving the previous release while this one
-  // migrates, and a database trigger keeps its writes flowing into
-  // "categoryId". Nothing here reads or writes it.
-  legacyCategory Category? @map("category")
   // The model's category, kept by admins (docs/DECISIONS.md, 067).
   categoryId     String
   // Where the photo is stored (T007), never the photo itself.

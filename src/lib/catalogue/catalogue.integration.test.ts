@@ -35,7 +35,7 @@ const colour = (key: StartingColourKey) => startingColourIds[key];
 const stored = (id: string) => db.variant.findUniqueOrThrow({ where: { id } });
 const modelOf = (id: string) =>
   db.articleModel.findUniqueOrThrow({ where: { id } });
-// The model as the screens read it: its category row, never the legacy column.
+// The model as the screens read it: its category row.
 const categoryOf = async (id: string) => {
   const found = await findModel(db, id);
   if (!found) {
