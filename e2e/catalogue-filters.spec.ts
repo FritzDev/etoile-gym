@@ -5,10 +5,12 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { startingCategoryIds } from "../src/lib/catalogue/categories.ts";
+import { startingColourIds } from "../src/lib/catalogue/colors.ts";
 import {
   type Accounts,
   closeToasts,
   expect,
+  expectNoSidewaysScroll,
   signIn,
   test,
 } from "./support/test.ts";
@@ -88,7 +90,7 @@ test("the filter sheet counts its result, drops availability and discards a clos
       exact: true,
     }),
   ).toBeVisible();
-  await sheet(page).getByRole("button", { name: "7 ans", exact: true }).click();
+  await sheet(page).getByText("7 ans", { exact: true }).click();
   await sheet(page)
     .getByRole("button", { name: "Toutes les tailles", exact: true })
     .click();
@@ -125,7 +127,7 @@ test("the filter sheet counts its result, drops availability and discards a clos
 
   // Closing without applying keeps the list and its address, and the next
   // opening starts again from them.
-  await sheet(page).getByRole("button", { name: "7 ans", exact: true }).click();
+  await sheet(page).getByText("7 ans", { exact: true }).click();
   await sheet(page).getByRole("button", { name: "Fermer" }).click();
   await expect(sheet(page)).toBeHidden();
   expect(new URL(page.url()).searchParams.get("size")).toBeNull();
@@ -143,7 +145,7 @@ test("the filter sheet counts its result, drops availability and discards a clos
 
   // Applying writes the filters in the address, starts again at the first
   // page, and the button now counts them.
-  await sheet(page).getByRole("button", { name: "7 ans", exact: true }).click();
+  await sheet(page).getByText("7 ans", { exact: true }).click();
   await expect(
     sheet(page).getByRole("button", {
       name: "Voir les 3 articles",
@@ -187,4 +189,186 @@ test("the filter sheet counts its result, drops availability and discards a clos
   await expect(
     page.getByRole("button", { name: "Filtres, 2 actifs", exact: true }),
   ).toBeVisible();
+});
+
+// One article per size, red, pink or blue (docs/DECISIONS.md, 084).
+async function createSizedModels(accounts: Accounts, token: string) {
+  for (const [name, sizeValue, colour] of [
+    ["Huit", "8", "RED"],
+    ["Dix", "10", "PINK"],
+    ["Douze", "12", "BLUE"],
+  ] as const) {
+    const model = await accounts.client.articleModel.create({
+      data: {
+        name: `${name} ${token}`,
+        categoryId: startingCategoryIds.TOP,
+        colours: { create: [{ colourId: startingColourIds[colour] }] },
+      },
+    });
+    await accounts.client.variant.create({
+      data: {
+        articleModelId: model.id,
+        sizeType: "AGE",
+        sizeValue,
+        sortOrder: 0,
+        totalQty: 2,
+        availableQty: 2,
+      },
+    });
+  }
+}
+
+for (const viewport of [phone, { width: 1280, height: 800 }]) {
+  test(`several sizes and colours are chosen with the keyboard and kept at ${viewport.width} px`, async ({
+    page,
+    accounts,
+  }) => {
+    const narrow = viewport.width < 1024;
+    await page.setViewportSize(viewport);
+    const token = randomUUID().slice(0, 8);
+    await createSizedModels(accounts, token);
+    await signIn(page, await accounts.newUser({ role: "COACH" }));
+    await closeToasts(page);
+    await page.goto(`/portal/catalogue?q=${token}`);
+
+    const controls = narrow
+      ? sheet(page)
+      : page.locator("[data-slot='catalogue-filters']");
+    const box = (name: string) =>
+      controls.getByRole("checkbox", { name, exact: true });
+    const openControls = async () => {
+      if (narrow) {
+        await page.getByRole("button", { name: /^Filtres/ }).click();
+        await expect(sheet(page)).toBeVisible();
+      } else {
+        // A box ticked before hydration is reset by the column's first effect.
+        await expect(
+          controls.getByRole("button", {
+            name: "Toutes les tailles",
+            exact: true,
+          }),
+        ).toBeEnabled();
+      }
+    };
+    const apply = async () => {
+      await controls
+        .getByRole("button", { name: /^(Filtrer|Voir|Aucun article)/ })
+        .press("Enter");
+    };
+    const expectChosen = (sizes: string[], colours: number) =>
+      expect
+        .poll(() => {
+          const { searchParams } = new URL(page.url());
+          return {
+            sizes: searchParams.getAll("size"),
+            colours: searchParams.getAll("color").length,
+          };
+        })
+        .toEqual({ sizes, colours });
+    // The list's own line: the basket bar also names a number of articles.
+    const count = (text: string) =>
+      expect(
+        main(page).locator("p[aria-live]").filter({ visible: true }),
+      ).toHaveText(text);
+
+    await count("3 articles");
+    await openControls();
+    // Chosen out of order: the address follows the filter's order.
+    for (const name of ["10 ans", "8 ans", "Rouge", "Rose"]) {
+      await box(name).press("Space");
+      await expect(box(name)).toBeChecked();
+    }
+    if (narrow) {
+      await expect(
+        controls.getByRole("button", { name: "Voir les 2 articles" }),
+      ).toBeVisible();
+    }
+    await expectNoSidewaysScroll(page);
+    await apply();
+    await expectChosen(["8", "10"], 2);
+    await count("2 articles");
+    if (narrow) {
+      await expect(
+        page.getByRole("button", { name: "Filtres, 2 actifs", exact: true }),
+      ).toBeVisible();
+    }
+    // Several values are not named on a card.
+    await expect(
+      main(page).getByText("2 disponibles", { exact: true }),
+    ).toHaveCount(2);
+
+    // A reload and a search keep every value.
+    await page.reload();
+    await count("2 articles");
+    await page.getByLabel("Nom de l’article").press("Enter");
+    await expectChosen(["8", "10"], 2);
+
+    // So does the way back from an article.
+    await main(page)
+      .getByRole("link")
+      .filter({ hasText: `Huit ${token}` })
+      .click();
+    await main(page)
+      .getByRole("link", { name: "Catalogue" })
+      .filter({ visible: true })
+      .click();
+    await expectChosen(["8", "10"], 2);
+    await count("2 articles");
+
+    // Removing a value updates the list, and « Toutes les couleurs » clears
+    // the colours alone.
+    await openControls();
+    await box("8 ans").press("Space");
+    await apply();
+    await expectChosen(["10"], 2);
+    await count("1 article");
+    await expect(main(page).getByText("2 disponibles en 10 ans")).toBeVisible();
+    await openControls();
+    await controls
+      .getByRole("button", { name: "Toutes les couleurs", exact: true })
+      .press("Enter");
+    await apply();
+    await expectChosen(["10"], 0);
+
+    // A value no longer offered leaves the others.
+    await page.goto(`/portal/catalogue?q=${token}&size=99&size=8&size=12`);
+    await count("2 articles");
+    await openControls();
+    await expect(box("8 ans")).toBeChecked();
+    await expect(box("12 ans")).toBeChecked();
+  });
+}
+
+test("the column's « Toutes les … » shortcuts wait for hydration", async ({
+  page,
+  accounts,
+  browserName,
+}) => {
+  test.skip(
+    browserName === "webkit",
+    "WebKit does not show the streamed column while the scripts are held",
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, await accounts.newUser({ role: "COACH" }));
+  await closeToasts(page);
+  // Hold the page's scripts: what shows is the server's render.
+  const scripts = Promise.withResolvers<void>();
+  await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+    await scripts.promise;
+    await route.continue();
+  });
+  await page.goto("/portal/catalogue?size=8&size=10", { waitUntil: "commit" });
+
+  const shortcuts = ["Toutes les tailles", "Toutes les couleurs"].map((name) =>
+    page
+      .locator("[data-slot='catalogue-filters']")
+      .getByRole("button", { name, exact: true }),
+  );
+  for (const shortcut of shortcuts) {
+    await expect(shortcut).toBeDisabled();
+  }
+  scripts.resolve();
+  for (const shortcut of shortcuts) {
+    await expect(shortcut).toBeEnabled();
+  }
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { FieldError, FormError } from "@/components/form-message";
 import { leaveWithoutAccess } from "@/components/leave-without-access";
 import { Button } from "@/components/ui/button";
@@ -30,11 +30,32 @@ export function NewTeamForm() {
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
 
-  // The form stays locked after a creation until this page is left, so a
-  // second tap while the team's page loads cannot resubmit the same name; this
-  // is also what unlocks the kept page for the next team.
-  useLeaveScreen(() => {
+  // Remounting the field after a reset empties it.
+  const [fieldKey, setFieldKey] = useState(0);
+  // How many times this screen has been left since the submit: a late answer
+  // must not move an admin who went elsewhere (docs/lessons-learned.md, L62).
+  const departures = useRef(0);
+  // A creation has answered, so the page kept, hidden, with the team in it
+  // must start again when it is left. A creation still running keeps the form
+  // locked: leaving does not unlock a page the next visit could submit twice.
+  const created = useRef(false);
+
+  // Next.js keeps this page, hidden, with its state. The uncontrolled field is
+  // remounted by its key, never reset through a form ref: React detaches host
+  // refs while the page is hidden.
+  function startAgain() {
+    setFieldKey((key) => key + 1);
     setErrors({});
+  }
+
+  useLeaveScreen(() => {
+    departures.current += 1;
+    setErrors({});
+    if (!created.current) {
+      return;
+    }
+    created.current = false;
+    startAgain();
     setPending(false);
   });
 
@@ -46,9 +67,9 @@ export function NewTeamForm() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    // Kept now: React clears currentTarget once this handler waits.
-    const form = event.currentTarget;
-    const parsed = teamSchema.safeParse(Object.fromEntries(new FormData(form)));
+    const parsed = teamSchema.safeParse(
+      Object.fromEntries(new FormData(event.currentTarget)),
+    );
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message ?? "";
       fail(teamFieldErrors(parsed.error), message);
@@ -57,18 +78,28 @@ export function NewTeamForm() {
 
     setPending(true);
     setErrors({});
+    // The screen the admin sees when the action answers.
+    const shown = departures.current;
     try {
       const result = await createTeam(parsed.data);
       if (leaveWithoutAccess(result.status)) {
         return;
       }
       if (result.status === "created") {
-        // Ready for the next team: Next.js keeps this page, hidden, with its
-        // state, so the field must be cleared before leaving it.
-        form.reset();
         toast.add({ title: createdMessage, type: "success" });
-        // The team's own screen, where its accounts and reservations are.
-        router.push(`/portal/manage/teams/${result.teamId}`);
+        if (departures.current === shown) {
+          // Ready for the next team once this page is left; `pending` stays on
+          // until then, so a second tap cannot answer « name taken ».
+          created.current = true;
+          // The team's own screen, where its accounts and reservations are.
+          router.push(`/portal/manage/teams/${result.teamId}`);
+          return;
+        }
+        // The admin left while the team was created: do not move them, and
+        // start the hidden page again here, since its own leave has already
+        // run.
+        startAgain();
+        setPending(false);
       } else if (result.status === "invalid-fields") {
         fail(result.errors, Object.values(result.errors)[0] ?? "");
       } else if (result.status === "name-taken") {
@@ -92,7 +123,7 @@ export function NewTeamForm() {
     // must not end up in the address and in server logs.
     <form method="post" noValidate onSubmit={submit} className="grid gap-4">
       <FormError message={errors.form} />
-      <div className="grid gap-2">
+      <div key={fieldKey} className="grid gap-2">
         <Label htmlFor={nameId}>Nom de l’équipe</Label>
         <Input
           id={nameId}

@@ -132,7 +132,7 @@ describe("loadCataloguePage", () => {
     },
     {
       cursor: firstCursor,
-      filters: { ...parseCatalogueFilters({}), color: "not-an-id" },
+      filters: { ...parseCatalogueFilters({}), colors: ["not-an-id"] },
     },
     {
       cursor: firstCursor,

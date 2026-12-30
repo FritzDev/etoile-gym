@@ -232,18 +232,18 @@ test("an admin keeps colours from a phone, and a rename shows in the catalogue",
     await filterTrigger.click();
     const sheet = dialog(page);
     await expect(
-      sheet.getByRole("button", { name: renamed, exact: true }),
+      sheet.getByRole("checkbox", { name: renamed, exact: true }),
     ).toHaveCount(1);
     await expect(
-      sheet.getByRole("button", { name: created, exact: true }),
+      sheet.getByRole("checkbox", { name: created, exact: true }),
     ).toHaveCount(0);
     await sheet.getByRole("button", { name: "Fermer" }).click();
   } else {
     await expect(
-      page.getByRole("radio", { name: renamed, exact: true }),
+      page.getByRole("checkbox", { name: renamed, exact: true }),
     ).toHaveCount(1);
     await expect(
-      page.getByRole("radio", { name: created, exact: true }),
+      page.getByRole("checkbox", { name: created, exact: true }),
     ).toHaveCount(0);
   }
   await expect(
@@ -398,6 +398,64 @@ test("leaving the add page while a colour is created keeps the admin there", asy
   ).toBeEnabled();
 });
 
+test("a running creation keeps the colour form locked when the admin leaves", async ({
+  page,
+  accounts,
+}) => {
+  const token = randomUUID().slice(0, 8);
+  const name = `Retour ${token}`;
+  const admin = await accounts.newUser({ role: "ADMIN" });
+  await signIn(page, admin);
+  await openColours(page);
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/portal/manage/colours/new",
+    async (route) => {
+      if (route.request().method() === "POST") {
+        await held;
+      }
+      await route.continue();
+    },
+  );
+
+  const form = await openNewColour(page);
+  await form.getByLabel("Nom de la couleur").fill(name);
+  // By type: the button's name becomes « Création… » while the creation runs.
+  const submit = form.locator("button[type='submit']");
+  await submit.click();
+  await expect(submit).toBeDisabled();
+
+  // Leaving and coming back to the kept page must not offer the same name
+  // again (docs/lessons-learned.md, L62).
+  await main(page).getByRole("link", { name: "Retour aux couleurs" }).click();
+  await expectColoursList(page);
+  await page.goBack();
+  await expect(heading(page, "Ajouter une couleur")).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await expect(submit).toHaveText("Création…");
+
+  release();
+  await expect(toast(page, "Couleur créée.").last()).toBeVisible();
+  await expect(page).toHaveURL("/portal/manage/colours/new");
+  await expect(submit).toBeEnabled();
+  await expect(form.getByLabel("Nom de la couleur")).toHaveValue("");
+  await page.unroute((url) => url.pathname === "/portal/manage/colours/new");
+
+  // A later visit through the links is ready too.
+  await closeToasts(page);
+  await main(page).getByRole("link", { name: "Retour aux couleurs" }).click();
+  await expectColoursList(page);
+  const later = await openNewColour(page);
+  await expect(later.getByLabel("Nom de la couleur")).toHaveValue("");
+  await expect(
+    later.getByRole("button", { name: "Créer la couleur" }),
+  ).toBeEnabled();
+});
+
 test("the list offers an add button, and the add page goes back to it", async ({
   page,
   accounts,
@@ -502,12 +560,12 @@ test("a deactivated colour stays on its article but is no longer offered", async
   if (await offeredTrigger.isVisible()) {
     await offeredTrigger.click();
     await expect(
-      dialog(page).getByRole("button", { name: colourName, exact: true }),
+      dialog(page).getByRole("checkbox", { name: colourName, exact: true }),
     ).toHaveCount(1);
     await dialog(page).getByRole("button", { name: "Fermer" }).click();
   } else {
     await expect(
-      page.getByRole("radio", { name: colourName, exact: true }),
+      page.getByRole("checkbox", { name: colourName, exact: true }),
     ).toHaveCount(1);
   }
 
@@ -561,12 +619,12 @@ test("a deactivated colour stays on its article but is no longer offered", async
   if (await goneTrigger.isVisible()) {
     await goneTrigger.click();
     await expect(
-      dialog(page).getByRole("button", { name: colourName, exact: true }),
+      dialog(page).getByRole("checkbox", { name: colourName, exact: true }),
     ).toHaveCount(0);
     await dialog(page).getByRole("button", { name: "Fermer" }).click();
   } else {
     await expect(
-      page.getByRole("radio", { name: colourName, exact: true }),
+      page.getByRole("checkbox", { name: colourName, exact: true }),
     ).toHaveCount(0);
   }
 });

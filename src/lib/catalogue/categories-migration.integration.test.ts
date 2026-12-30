@@ -176,38 +176,3 @@ test("the trigger keeps the previous release's writes flowing into the key", asy
     });
   });
 });
-
-// The trigger on the real database: the previous release's inserts and updates
-// keep working, and every row holds one key. The scratch schema above cannot
-// prove the constraint the migration adds at the same time.
-test("the migrated database accepts the previous release's writes", async () => {
-  const client = new Client({ connectionString: process.env.DATABASE_URL });
-  await client.connect();
-  try {
-    await client.query("BEGIN");
-    const id = randomUUID();
-    await client.query(
-      `INSERT INTO "CostumeModel" ("id", "name", "category", "updatedAt")
-       VALUES ($1, 'Tutus du défilé', 'BOTTOM', now())`,
-      [id],
-    );
-    const inserted = await client.query<{ categoryId: string | null }>(
-      'SELECT "categoryId" FROM "CostumeModel" WHERE "id" = $1',
-      [id],
-    );
-    expect(inserted.rows[0]?.categoryId).toBe(startingCategoryIds.BOTTOM);
-
-    await client.query(
-      `UPDATE "CostumeModel" SET "category" = 'TOP' WHERE "id" = $1`,
-      [id],
-    );
-    const updated = await client.query<{ categoryId: string | null }>(
-      'SELECT "categoryId" FROM "CostumeModel" WHERE "id" = $1',
-      [id],
-    );
-    expect(updated.rows[0]?.categoryId).toBe(startingCategoryIds.TOP);
-  } finally {
-    await client.query("ROLLBACK");
-    await client.end();
-  }
-});

@@ -238,6 +238,8 @@ export async function setStockByColour(
       await tx.articleModel.update({
         where: { id: articleModelId },
         data: { stockByColour: enabled },
+        // Without the legacy category column (docs/DECISIONS.md, 083).
+        select: { id: true },
       });
       return { status: "converted" as const, stockByColour: enabled };
     });

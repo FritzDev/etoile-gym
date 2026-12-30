@@ -6,6 +6,7 @@ import {
   type CatalogueFilters,
   type CatalogueListItem,
   countCatalogueModels,
+  maxFilterValues,
   readCataloguePage,
 } from "@/lib/catalogue/catalogue-browse";
 import { categorySchema, colorSchema } from "@/lib/catalogue/catalogue-schemas";
@@ -18,8 +19,8 @@ import { decodePageCursor } from "@/lib/core/pagination";
 const filtersSchema = z.object({
   search: z.string().max(100),
   category: categorySchema.nullable(),
-  size: z.string().max(10).nullable(),
-  color: colorSchema.nullable(),
+  sizes: z.array(z.string().max(10)).max(maxFilterValues),
+  colors: z.array(colorSchema).max(maxFilterValues),
 });
 
 const inputSchema = z.object({

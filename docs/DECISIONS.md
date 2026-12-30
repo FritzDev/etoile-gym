@@ -776,3 +776,32 @@ Format: **Decision**, **Why**, **Consequences**. Status is Accepted unless state
   - **No schema change**: the partial index of 069 still serves the join; the colour test reads the few in-stock variants of a model from the heap.
 - **Why**: a coach wants the red one or the blue one, so the screen must say what is left in each, and a filter on red must not bring an article whose red is gone.
 - **Consequences**: the three tasks (079, 080 and this one) are released together; until now nothing set the switch. Photos per colour stay out of scope. Unit, integration and end-to-end tests keep the choice screen, the filters, the counts and the booking of two colours of one size.
+
+## 082 — Accept the session lookups of photo requests
+
+- **Decision**: keep the access check of the photo route as it is (024): one Better Auth session lookup per photo request. Nothing is cached between requests.
+- **Measured** (`docs/DEPLOYMENT.md` → Measuring a visit, 2026-12-26, invented data): a lookup is 2 queries and 942 bytes from the database. A first catalogue visit makes 30 lookups, 20 of them for photos; a repeat visit asks for no photo, because the browser keeps them.
+- **Options**:
+  1. **Accept the cost.** 30 coaches who each download 60 photos in two sizes make 3,600 photo requests: 3.4 MB of the 5 GB monthly transfer. Even 600 visits that each downloaded 30 photos again would use 17 MB. The lookups run while the visit already keeps the database awake, so they add next to no compute hours.
+  2. **Better Auth's joins** (`advanced.database.joins`). Tried on 1.7.30 with our Prisma setup: still 2 queries and 942 bytes. It changes the second statement's form only, so it gains nothing without Prisma's `relationJoins` preview feature, which was not tried.
+  3. **One access query for photos only**: a join of the session and its user was 1 query and 261 bytes, saving 681 bytes per photo request (2.5 MB a month at the figure above). It would be a second place that decides access, against 024, and would have to verify the signed cookie itself, against what Better Auth does.
+- **Why**: the gain of option 3 is about 0.05 % of the transfer limit, and it costs a second access check to keep correct.
+- **Consequences**: look again if Neon's transfer or compute passes a warning threshold and photo requests are the cause, or if photo requests grow by ten times. A public showroom's photos need no session, and are a separate choice.
+
+## 083 — The rename's views are dropped first, the legacy category column in the next release
+
+- **Decision**: the structure that 067 and 078 left for an earlier release goes in two releases. **This one** drops the four views (`CostumeModel`, `CostumeCategory`, `CostumeModelColour`, `Variant`) in `20261229000000_drop_costume_views`, and no statement of the app on `ArticleModel` reads or returns `category` any more: Prisma returns every column of a written row unless the query has a `select`, so `editModel`, `setStockByColour`, the photo swap and the inventory load's create now have one. `src/lib/catalogue/legacy-category-unused.integration.test.ts` records what they send. **The next one**, only once this one is on `main` and serving, drops the `ArticleModel_legacy_category` trigger, its function, the `category` column and the `Category` enum type, in that order, with `legacyCategory` and the enum in `prisma/schema.prisma`.
+- **Why**: a release migrates while the previous one still serves. The release before this one updates articles with no `select`, so dropping the column now would break article edits until the new release is live, or until a fix if its deployment fails. The `CostumeModel` view selects the column, so the views go first anyway.
+- **Consequences**: until the column is gone, a new write that returns an article needs a `select`. A release from before the article rename (078) can no longer run on the schema: its rollback needs a restored database branch.
+
+## 084 — The catalogue's size and colour filters take several values
+
+- **Decision**: supersedes « The colour filter chooses one colour, not several » of 033, and completes 045, 069 and 081. The size filter, single until now, changes the same way.
+  - Inside one filter, any chosen value matches. Between filters all must match: (8 ans or 10 ans) and (red or pink), with the category and the search.
+  - An article needs an active variant in stock in one of the chosen sizes, not in all of them. An article that counts by colour needs one variant in stock with both a chosen size and a chosen colour. Any other article needs one of the chosen colours, and stock in one of the chosen sizes.
+  - The available count adds up the matching variants only. An article is listed once and each variant is counted once.
+  - The address repeats the parameter (`?size=8&size=10&color=<id>&color=<id>`), without duplicates and in the filter's order. A value that is unknown or no longer offered is ignored on its own. A link with one value works as before.
+  - The controls are checkboxes. « Toutes les tailles » and « Toutes les couleurs » clear their own filter. The filter badge counts the sizes as one filter and the colours as one.
+  - A card names the size or the colour of its count only when exactly one is chosen.
+- **Why**: a coach who dresses a team in 8, 10 and 12 years, or who would take red or pink, had to filter once per value and compare the lists from memory.
+- **Consequences**: each filter is one `IN` condition of the same query, so no query is added per value and nothing is cached. The category stays single, and shades are still not grouped. Unit, integration and end-to-end tests keep the matching, the counts, the address and the keyboard use.

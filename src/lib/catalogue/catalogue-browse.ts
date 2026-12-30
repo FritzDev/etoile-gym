@@ -85,13 +85,14 @@ export type CatalogueListItem = {
   category: CategoryRef;
   // The list shows the thumbnail at this key; null means no photo.
   photoKey: string | null;
-  // The model's active colour names, in the list's order.
+  // The model's active colour names, in the list's order. On an article that
+  // counts by colour, only those with stock left (docs/DECISIONS.md, 081).
   colours: string[];
   // The available quantity of the matching in-stock variants: those of the
-  // chosen size, or every in-stock variant when no size is selected. A selected
-  // colour requires the model to have it, and on an article that counts by
-  // colour it also keeps only the variants of that colour (docs/DECISIONS.md,
-  // 081).
+  // chosen sizes, or every in-stock variant when no size is selected. Selected
+  // colours require the model to have one of them, and on an article that counts
+  // by colour they also keep only the variants of those colours
+  // (docs/DECISIONS.md, 081 and 084).
   availableQty: number;
 };
 
@@ -99,9 +100,11 @@ export type CatalogueFilters = {
   search: string;
   // The stable id of a category row.
   category: string | null;
-  size: string | null;
-  // The stable id of a colour row.
-  color: string | null;
+  // Any of the chosen values matches; an empty list filters nothing
+  // (docs/DECISIONS.md, 084).
+  sizes: string[];
+  // The stable ids of colour rows.
+  colors: string[];
 };
 
 export type CatalogueFiltersInput = {
@@ -215,6 +218,28 @@ export async function readCatalogueModel(
   });
 }
 
+// The colours the article screen names under the title. An article that counts
+// by colour names only those with stock left, as its card does; the colour
+// choice below still shows the sold-out ones (docs/DECISIONS.md, 081).
+export function headerColours({
+  colours,
+  stockByColour,
+  variants,
+}: Pick<
+  CatalogueModel,
+  "colours" | "stockByColour" | "variants"
+>): ColourRef[] {
+  if (!stockByColour) {
+    return colours;
+  }
+  const inStock = new Set(
+    variants
+      .filter(({ availableQty }) => availableQty > 0)
+      .map(({ colour }) => colour?.id),
+  );
+  return colours.filter(({ id }) => inStock.has(id));
+}
+
 type ListingRow = {
   id: string;
   name: string;
@@ -231,12 +256,21 @@ type ListingRow = {
 };
 
 // The active colours of a row, read with the row. The list shows them beside
-// the name, so a card never needs a query of its own.
+// the name, so a card never needs a query of its own. An article that counts by
+// colour lists only the colours a variant has stock in, whatever the size
+// filter: the rule of the colour options (docs/DECISIONS.md, 081).
 const listingColours = PrismaModule.sql`COALESCE((
   SELECT json_agg(c."name" ORDER BY c."sortOrder", c."name", c."id")
   FROM "ArticleModelColour" cmc
   JOIN "Colour" c ON c."id" = cmc."colourId"
   WHERE cmc."articleModelId" = m."id" AND c."deactivatedAt" IS NULL
+    AND (NOT m."stockByColour" OR EXISTS (
+      SELECT 1 FROM "ArticleVariant" cv
+      WHERE cv."articleModelId" = m."id"
+        AND cv."colourId" = c."id"
+        AND cv."archivedAt" IS NULL
+        AND cv."availableQty" > 0
+    ))
 ), '[]'::json) AS "colours"`;
 
 function toListItem({
@@ -280,26 +314,31 @@ function listingConditions(
     PrismaModule.sql`v."archivedAt" IS NULL`,
     PrismaModule.sql`v."availableQty" > 0`,
   ];
-  if (filters.size !== null) {
-    variantConditions.push(PrismaModule.sql`v."sizeValue" = ${filters.size}`);
+  if (filters.sizes.length > 0) {
+    variantConditions.push(
+      PrismaModule.sql`v."sizeValue" IN (${PrismaModule.join(filters.sizes)})`,
+    );
   }
 
   const conditions: PrismaModule.Sql[] = [
     PrismaModule.sql`m."archivedAt" IS NULL`,
   ];
-  if (filters.color !== null) {
+  if (filters.colors.length > 0) {
     // A colour belongs to the model, whatever its sizes: the model must have
-    // it, and the stock counts the in-stock variants that match the size
-    // filter, if any (docs/DECISIONS.md, 045). An article that counts its stock
-    // by colour needs stock in that colour, and in that colour and size when
-    // both are chosen (docs/DECISIONS.md, 081).
+    // one of the chosen colours, and the stock counts the in-stock variants that
+    // match the size filter, if any (docs/DECISIONS.md, 045 and 084). An
+    // article that counts its stock by colour needs stock in one of those
+    // colours, and in that colour and a chosen size when both are filtered
+    // (docs/DECISIONS.md, 081). `EXISTS` keeps a model with several of the
+    // colours to one row per variant, so no stock is counted twice.
+    const chosen = PrismaModule.join(filters.colors);
     variantConditions.push(
-      PrismaModule.sql`(NOT m."stockByColour" OR v."colourId" = ${filters.color})`,
+      PrismaModule.sql`(NOT m."stockByColour" OR v."colourId" IN (${chosen}))`,
     );
     conditions.push(
       PrismaModule.sql`EXISTS (
         SELECT 1 FROM "ArticleModelColour" cmc
-        WHERE cmc."articleModelId" = m."id" AND cmc."colourId" = ${filters.color}
+        WHERE cmc."articleModelId" = m."id" AND cmc."colourId" IN (${chosen})
       )`,
     );
   }
@@ -488,20 +527,40 @@ export async function readCatalogueFilterOptions(
 
 // --- Filters -----------------------------------------------------------------
 
+// The most values one filter reads from an address or from the browser, far
+// above what the catalogue offers.
+export const maxFilterValues = 100;
+
+// The values of a parameter the address may repeat, once each.
+function listValues(
+  value: string | string[] | undefined,
+  toValue: (raw: string) => string | null,
+): string[] {
+  const values = [value ?? []]
+    .flat()
+    .map(toValue)
+    .filter((item) => item !== null);
+  return [...new Set(values)].slice(0, maxFilterValues);
+}
+
 // An invalid value is ignored rather than refused: a link shared with an old
 // category (`?category=TOP`) must still open the catalogue.
 export function parseCatalogueFilters(
   input: CatalogueFiltersInput,
 ): CatalogueFilters {
   const category = categorySchema.safeParse(firstListValue(input.category));
-  const color = colorSchema.safeParse(firstListValue(input.color));
-  const size = normalizeNameText(firstListValue(input.size) ?? "").slice(0, 10);
 
   return {
     search: normalizeNameText(firstListValue(input.q) ?? "").slice(0, 100),
     category: category.success ? category.data : null,
-    size: size === "" ? null : size,
-    color: color.success ? color.data : null,
+    sizes: listValues(
+      input.size,
+      (raw) => normalizeNameText(raw).slice(0, 10) || null,
+    ),
+    colors: listValues(
+      input.color,
+      (raw) => colorSchema.safeParse(raw).data ?? null,
+    ),
   };
 }
 
@@ -544,36 +603,31 @@ export function groupCatalogueSizes(
     .filter((group) => group.sizes.length > 0);
 }
 
-// The size select can only show a value the catalogue has. A shared address may
-// use another case, and a size that no longer exists is ignored instead of
-// filtering the list while the select shows « Toutes les tailles ».
-export function resolveCatalogueSize(
-  sizes: CatalogueSizeGroup[],
-  size: string | null,
-): CatalogueSize | null {
-  if (size === null) {
-    return null;
-  }
-  for (const group of sizes) {
-    const match = group.sizes.find(({ value }) => sameValue(value, size));
-    if (match) {
-      return { sizeType: group.sizeType, ...match };
-    }
-  }
-  return null;
+// The size controls can only show values the catalogue has. A shared address may
+// use another case, and a size that no longer exists is ignored, on its own,
+// instead of filtering the list without a control saying so. The answer keeps
+// the filter's order, whatever the address's.
+export function resolveCatalogueSizes(
+  offered: CatalogueSizeGroup[],
+  requested: readonly string[],
+): CatalogueSize[] {
+  return offered.flatMap(({ sizeType, sizes }) =>
+    sizes
+      .filter(({ value }) => requested.some((size) => sameValue(value, size)))
+      .map((size) => ({ sizeType, ...size })),
+  );
 }
 
 // --- Colours -----------------------------------------------------------------
 
-// A shared address may name a colour that no active model has: ignore it
-// instead of filtering the list while the select shows « Toutes les couleurs ».
-export function resolveCatalogueColor(
+// A shared address may name a colour that no active model has: ignore that one
+// instead of filtering the list without a control saying so. The answer keeps
+// the filter's order.
+export function resolveCatalogueColors(
   offered: readonly ColourOption[],
-  colorId: string | null,
-): ColourOption | null {
-  return colorId === null
-    ? null
-    : (offered.find(({ id }) => id === colorId) ?? null);
+  requested: readonly string[],
+): ColourOption[] {
+  return offered.filter(({ id }) => requested.includes(id));
 }
 
 // --- Categories ---------------------------------------------------------------
@@ -588,4 +642,57 @@ export function resolveCatalogueCategory(
   return categoryId === null
     ? null
     : (offered.find(({ id }) => id === categoryId) ?? null);
+}
+
+// --- The catalogue screen ----------------------------------------------------
+
+// What the catalogue screen reads, at request time: the filter options and the
+// pages the address says are loaded. Each size, colour or category in the address
+// is checked against the options before the list is read, so a value no longer
+// offered is ignored and the list and the controls agree. Without one, neither
+// read needs the other and both start together.
+export async function readCatalogueScreen(
+  client: PrismaClient,
+  requested: CatalogueFilters,
+  pageCount: number,
+) {
+  const resolve = ({
+    sizes,
+    colours,
+    categories,
+  }: Awaited<ReturnType<typeof readCatalogueFilterOptions>>) => {
+    const chosenSizes = resolveCatalogueSizes(sizes, requested.sizes);
+    const chosenColours = resolveCatalogueColors(colours, requested.colors);
+    const category = resolveCatalogueCategory(categories, requested.category);
+    const filters: CatalogueFilters = {
+      ...requested,
+      sizes: chosenSizes.map(({ value }) => value),
+      colors: chosenColours.map(({ id }) => id),
+      category: category?.id ?? null,
+    };
+    // What a card says its count is about: a filter with several values is not
+    // named (docs/DECISIONS.md, 084).
+    return {
+      filters,
+      sizeLabel: chosenSizes.length === 1 ? chosenSizes[0].label : null,
+      colourName: chosenColours.length === 1 ? chosenColours[0].name : null,
+    };
+  };
+
+  if (
+    requested.sizes.length === 0 &&
+    requested.colors.length === 0 &&
+    requested.category === null
+  ) {
+    const [options, page] = await Promise.all([
+      readCatalogueFilterOptions(client),
+      readCataloguePages(client, requested, pageCount),
+    ]);
+    return { ...options, ...resolve(options), page };
+  }
+
+  const options = await readCatalogueFilterOptions(client);
+  const selection = resolve(options);
+  const page = await readCataloguePages(client, selection.filters, pageCount);
+  return { ...options, ...selection, page };
 }

@@ -256,26 +256,21 @@ async function openCatalogueSheet(page: Page) {
   return true;
 }
 
-// Sets the filters the sheet holds, then applies them. On a computer each
-// choice applies at once, so pass one at a time there.
+// Clicks choices of the sheet or the sidebar, then applies them. A size or a
+// colour is turned on or off, and adds to those already chosen; « Toutes les
+// tailles » and « Toutes les couleurs » clear their filter.
 export async function setCatalogueFilters(
   page: Page,
   choices: {
-    size?: string;
-    color?: string;
+    size?: string | string[];
+    color?: string | string[];
   },
 ) {
+  const labels = [choices.size ?? [], choices.color ?? []].flat();
   if (await openCatalogueSheet(page)) {
     const sheet = catalogueFilterSheet(page);
-    if (choices.size) {
-      await sheet
-        .getByRole("button", { name: choices.size, exact: true })
-        .click();
-    }
-    if (choices.color) {
-      await sheet
-        .getByRole("button", { name: choices.color, exact: true })
-        .click();
+    for (const label of labels) {
+      await sheet.getByText(label, { exact: true }).click();
     }
     await sheet
       .getByRole("button", { name: /^(Voir l’article|Voir les|Aucun article)/ })
@@ -284,14 +279,11 @@ export async function setCatalogueFilters(
     return;
   }
 
-  // A radio is visually hidden under its chip: click the chip's words, which
+  // A box is visually hidden under its chip: click the chip's words, which
   // toggles it without a pointer check on a 1 px input.
   const form = page.locator("[data-slot='catalogue-filters']");
-  if (choices.size) {
-    await form.getByText(choices.size, { exact: true }).click();
-  }
-  if (choices.color) {
-    await form.getByText(choices.color, { exact: true }).click();
+  for (const label of labels) {
+    await form.getByText(label, { exact: true }).click();
   }
   await page.getByRole("button", { name: "Filtrer", exact: true }).click();
   await page.waitForLoadState("networkidle");

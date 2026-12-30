@@ -533,6 +533,7 @@ describe("reading the stock of the basket's lines", () => {
           availableQty: 0,
           articleModelName: "Tutus d’été",
           label: "8 ans",
+          photoKey: null,
         },
         {
           variantId: available.id,
@@ -540,6 +541,7 @@ describe("reading the stock of the basket's lines", () => {
           availableQty: 3,
           articleModelName: "Tutus d’été",
           label: "7 ans",
+          photoKey: null,
         },
         {
           variantId: archivedVariant.id,
@@ -547,6 +549,7 @@ describe("reading the stock of the basket's lines", () => {
           availableQty: 2,
           articleModelName: "Tutus d’été",
           label: "9 ans",
+          photoKey: null,
         },
         {
           variantId: inArchivedModel.id,
@@ -554,6 +557,7 @@ describe("reading the stock of the basket's lines", () => {
           availableQty: 4,
           articleModelName: "Costume archivé",
           label: "M",
+          photoKey: null,
         },
         {
           variantId: unknown,
@@ -561,6 +565,7 @@ describe("reading the stock of the basket's lines", () => {
           availableQty: 0,
           articleModelName: null,
           label: null,
+          photoKey: null,
         },
       ],
     });

@@ -106,6 +106,11 @@ test("a coach picks a colour, then a size, and books two colours of one size", a
   await page.goto(`/portal/catalogue/${model.id}`);
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 
+  // The title names the colours with stock left; the choice keeps the others.
+  await expect(
+    main(page).locator("[data-colour-chip]").filter({ visible: true }),
+  ).toHaveText(["Rouge", "Bleu"]);
+
   // The colour comes first: no size is offered before it, and a sold-out colour
   // cannot be chosen.
   await expect(colourButton(page, "Rouge")).toContainText("2/10");
@@ -200,6 +205,13 @@ test("the colour filter needs stock in that colour, and in that colour and size"
 
   await page.goto(list);
   await expect(listed).toBeVisible();
+  // The card names only the colours with stock left.
+  const card = main(page)
+    .getByRole("listitem")
+    .filter({ hasText: token })
+    .filter({ visible: true });
+  await expect(card).toContainText("Rouge · Bleu");
+  await expect(card).not.toContainText("Vert");
 
   // Red has stock in size 9 only, and blue in both: size 7 is in stock for the
   // article, but not in red.
@@ -217,6 +229,7 @@ test("the colour filter needs stock in that colour, and in that colour and size"
   await page.goto(list);
   await setCatalogueFilters(page, { size: "7 ans", color: "Rouge" });
   await expect(listed).toHaveCount(0);
-  await setCatalogueFilters(page, { color: "Bleu" });
+  // Red off, blue on.
+  await setCatalogueFilters(page, { color: ["Rouge", "Bleu"] });
   await expect(listed).toBeVisible();
 });

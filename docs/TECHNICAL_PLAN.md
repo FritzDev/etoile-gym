@@ -61,14 +61,15 @@ can still change it.
 A **colour** belongs to the article model, whatever its sizes (`docs/DECISIONS.md` → 045): a model
 has zero, one or several, through `ArticleModelColour`. Colours are rows of a list admins keep
 (`docs/DECISIONS.md` → 036): a French name, a `#rrggbb` swatch, a sort order and a deactivation
-date; a colour is never deleted while a model has it. The model forms and the filter read the
-active colours from the database, in their sort order; a deactivated colour stays on the models
-that have it and can only be removed from them, never newly added. The catalogue shows only models
-with an active size in stock and offers only in-stock sizes; its colour filter offers the active
-colours of those models. A selected colour lists the models that have it and counts their in-stock
-variants; with a size too, the model must have the colour and that size in stock, and the count
-follows the variants of that size. The migration starts the list with the 17 colours the
-fixed list held; the seed only links its models to them.
+date; a colour is never deleted while a model has it. The model forms and the filter read the active
+colours from the database, in their sort order; a deactivated colour stays on the models that have
+it and can only be removed from them, never newly added. The catalogue shows only models with an
+active size in stock and offers only in-stock sizes; its colour filter offers the active colours of
+those models. The size and colour filters each take several values (`docs/DECISIONS.md` → 084): any
+of them matches, and both filters must match. Selected colours list the models that have one of them
+and count their in-stock variants; with sizes too, the model must have such a colour and stock in
+one of those sizes, and the count follows the variants of those sizes. The migration starts the list
+with the 17 colours the fixed list held; the seed only links its models to them.
 
 An article can also opt in to **stock per colour** (`ArticleModel.stockByColour`, false by default;
 `docs/DECISIONS.md` → 079, which partly supersedes 045). A variant (`Variant`) then carries one
@@ -76,7 +77,8 @@ of the article's colours (`colourId`), so stock is counted per size and colour: 
 and in blue are two variants with their own counts. A size is unique per model **and colour**; two
 colourless variants of one size are still refused. The basket, the confirmation, the cancellation and
 the return already work per variant, so their stock rules do not change. A variant's label adds its
-colour on every screen: « 10 ans · Rouge », and only « Rouge » for « Sans taille ». A coach chooses a colour, then a size (`docs/DECISIONS.md` → 081); the catalogue's colour filter needs stock in that colour. The code, not the
+colour on every screen: « 10 ans · Rouge », and only « Rouge » for « Sans taille ». A coach chooses a colour, then a size (`docs/DECISIONS.md` → 081); the catalogue's colour filter needs stock in a chosen colour.
+The code, not the
 database, enforces that a variant has a colour when and only when its article counts by colour, and that
 it is one of the article's; an archived variant may have none. An admin turns the switch on or off from
 the article (`docs/DECISIONS.md` → 080): one transaction that locks the article row, refused while
@@ -166,8 +168,8 @@ Names are indicative; the authentication tables follow Better Auth.
 | `ReservationLine` | reservation, variant, quantity, returned quantity, removal date |
 
 The tables are `ArticleCategory`, `ArticleModel`, `ArticleModelColour` and `ArticleVariant` (the model
-`Variant`). Views under the old `Costume…` names and `Variant` keep the previous release running until
-a later release drops them (decisions 077 and 078).
+`Variant`). The views under the old `Costume…` names and `Variant`, which kept the previous release
+running through the rename, are dropped (decisions 078 and 083).
 
 The database enforces the stock, quantity, status, booking window and uniqueness rules. No record
 with history is removed by a cascade: only a variant's sign-in data and a model's colour links go

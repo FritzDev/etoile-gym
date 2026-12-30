@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { ChevronRightIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useEffect, useId, useState } from "react";
+import { ModelPhoto } from "@/components/model-photo";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -272,9 +273,9 @@ function ArticleGroups({ items }: { items: LossPageItem[] }) {
         <li key={group.articleModelId} data-loss-group={group.articleModelName}>
           <article className="grid gap-3 rounded-2xl border border-border bg-card p-3.5 lg:p-4">
             <div className="flex items-start gap-3">
-              <span
-                aria-hidden="true"
-                className="size-11 shrink-0 rounded-xl bg-muted lg:size-12"
+              <ModelPhoto
+                photoKey={group.photoKey}
+                className="size-11 shrink-0 rounded-xl lg:size-12"
               />
               <div className="grid min-w-0 flex-1 gap-1">
                 <h2 className="text-[15px] font-semibold break-words text-primary">

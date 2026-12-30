@@ -124,6 +124,7 @@ reset.
 | `pnpm test:integration`           | Integration tests on a real PostgreSQL and the local storage (`TEST_DATABASE_URL`)                 |
 | `pnpm test:coverage`              | Both, with the coverage thresholds; needs PostgreSQL and the local storage (CI runs this)          |
 | `pnpm test:e2e`                   | Playwright: production build, `E2E_PORT`, `E2E_DATABASE_URL`; drops its schema, 3 browsers, serial |
+| `pnpm measure:visit`              | Measure the cost of a catalogue visit (`docs/DEPLOYMENT.md`); same database setup as e2e           |
 | `pnpm guide:screenshots`          | Retake the user guide's phone screenshots on invented data (same setup as e2e)                     |
 | `pnpm guide:pdf`                  | Print the user guide to `guide-output/guide-etoile-gym.pdf` (not committed)                        |
 | `pnpm db:up` / `pnpm db:down`     | Start PostgreSQL and the local S3 server / stop them; data is kept                                 |

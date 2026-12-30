@@ -27,6 +27,7 @@ import {
 } from "@/lib/basket/messages";
 import type { CatalogueVariant } from "@/lib/catalogue/catalogue-browse";
 import type { ColourRef } from "@/lib/catalogue/colors";
+import { labelWithSizeWord } from "@/lib/catalogue/sizes";
 import { stockTone } from "@/lib/catalogue/stock-tone";
 import {
   asksForSize,
@@ -524,7 +525,7 @@ export function ArticleOrder({
                     onClick={() => choose(variant)}
                     disabled={!hydrated || soldOut}
                     aria-pressed={current}
-                    aria-label={`Taille ${variant.sizeLabel}`}
+                    aria-label={labelWithSizeWord(variant.sizeLabel)}
                     aria-invalid={showSizePrompt && !soldOut ? true : undefined}
                     aria-describedby={
                       showSizePrompt && !soldOut

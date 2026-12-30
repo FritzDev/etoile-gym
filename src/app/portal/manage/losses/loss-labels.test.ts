@@ -27,6 +27,7 @@ function line(overrides: {
     returnedByName: "Dominique Exemple",
     articleModelId: overrides.articleModelName,
     articleModelName: overrides.articleModelName,
+    photoKey: null,
     label: overrides.label ?? "S",
     quantity,
     returnedQty: quantity - missingQty,
@@ -39,6 +40,7 @@ describe("the labels", () => {
   test("names one size or several", () => {
     expect(sizeListLabel(["S"])).toBe("Taille S");
     expect(sizeListLabel(["6 ans", "8 ans"])).toBe("Tailles 6 ans, 8 ans");
+    expect(sizeListLabel(["Rouge", "Bleu"])).toBe("Rouge, Bleu");
     expect(sizeListLabel([])).toBe("");
   });
 

@@ -193,6 +193,8 @@ export async function runLoad({
           },
           variants: { create: variants },
         },
+        // Without the legacy category column (docs/DECISIONS.md, 083).
+        select: { id: true },
       });
     }
 

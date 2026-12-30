@@ -1,12 +1,17 @@
 // The words the losses screen writes for one line and its groups. Only that
 // screen shows them, so they stay in its folder (CLAUDE.md, Layout).
 import { pieceCount } from "@/lib/catalogue/article-labels";
+import { startsWithSize } from "@/lib/catalogue/sizes";
 import type { LossTeamGroup } from "@/lib/reservations/loss-groups";
 
-// « Taille S » for one size, « Tailles 6 ans, 8 ans » for several.
+// « Taille S » for one size, « Tailles 6 ans, 8 ans » for several, and the
+// colours alone for an article without sizes.
 export function sizeListLabel(labels: string[]) {
   if (labels.length === 0) {
     return "";
+  }
+  if (!labels.some(startsWithSize)) {
+    return labels.join(", ");
   }
   return `${labels.length === 1 ? "Taille" : "Tailles"} ${labels.join(", ")}`;
 }

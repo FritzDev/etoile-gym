@@ -62,14 +62,37 @@ async function swapPhotoKey(
     await tx.articleModel.update({
       where: { id: articleModelId },
       data: { photoKey },
+      // Without the legacy category column (docs/DECISIONS.md, 083).
+      select: { id: true },
     });
     return { status: "updated" as const, previousKey: model.photoKey };
   });
 }
 
+// A rejected swap may still have committed: the query timeout (core/db.ts) stops
+// waiting for COMMIT without cancelling it. The locking read waits for a swap
+// still in flight. When in doubt, the new objects stay.
+async function isKeyUnused(
+  client: PrismaClient,
+  articleModelId: string,
+  photoKey: string,
+) {
+  try {
+    const [model] = await client.$queryRaw<{ photoKey: string | null }[]>`
+      SELECT "photoKey" FROM "ArticleModel"
+      WHERE "id" = ${articleModelId}
+      FOR SHARE`;
+    return model?.photoKey !== photoKey;
+  } catch (error) {
+    // The only trace of objects that no row may point at.
+    logError("New photo kept: its row could not be read", error);
+    return false;
+  }
+}
+
 // A replacement uploads both new sizes first, then changes the row, then
-// removes the old sizes. A failed upload or database write removes the new
-// objects, so a failed replacement leaves the model as it was.
+// removes the old sizes. A failed upload removes the new objects; so does a
+// failed database write, unless the row may use them.
 export async function saveModelPhoto(
   client: PrismaClient,
   storage: PhotoStorage,
@@ -77,12 +100,20 @@ export async function saveModelPhoto(
 ) {
   const photoKey = randomUUID();
 
-  let result: Awaited<ReturnType<typeof swapPhotoKey>>;
   try {
     await putPhoto(storage, photoKey, photo);
-    result = await swapPhotoKey(client, articleModelId, photoKey);
   } catch (error) {
     await deleteNewPhoto(storage, photoKey);
+    throw error;
+  }
+
+  let result: Awaited<ReturnType<typeof swapPhotoKey>>;
+  try {
+    result = await swapPhotoKey(client, articleModelId, photoKey);
+  } catch (error) {
+    if (await isKeyUnused(client, articleModelId, photoKey)) {
+      await deleteNewPhoto(storage, photoKey);
+    }
     throw error;
   }
 

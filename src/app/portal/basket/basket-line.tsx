@@ -1,9 +1,10 @@
 "use client";
 
 import { cn } from "cn";
-import { MinusIcon, PlusIcon, ShirtIcon, Trash2Icon } from "lucide-react";
+import { MinusIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Hint } from "@/components/hint";
+import { ModelPhoto } from "@/components/model-photo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
@@ -14,6 +15,7 @@ import {
 } from "@/lib/basket/basket";
 import type { BasketAvailabilityLine } from "@/lib/basket/basket-availability";
 import { availableCountLabel } from "@/lib/catalogue/messages";
+import { labelWithSizeWord } from "@/lib/catalogue/sizes";
 
 // Why a typed quantity was lowered to the stock the read answered.
 function quantityCappedMessage(max: number, available: number) {
@@ -58,18 +60,16 @@ export function BasketLineRow({
       )}
     >
       <div className="flex items-start gap-3">
-        <span
-          aria-hidden="true"
-          className="hidden size-13 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground sm:flex lg:size-16"
-        >
-          <ShirtIcon className="size-6" />
-        </span>
+        <ModelPhoto
+          photoKey={known?.photoKey ?? null}
+          className="size-13 shrink-0 rounded-xl lg:size-16"
+        />
         <div className="grid min-w-0 flex-1 gap-0.5">
           <span className="text-sm font-semibold break-words lg:text-[15px]">
             {name}
           </span>
           <span className="text-xs text-muted-foreground">
-            Taille {label}
+            {labelWithSizeWord(label)}
             {available === undefined || unavailable
               ? null
               : ` · ${availableCountLabel(available, null)}`}

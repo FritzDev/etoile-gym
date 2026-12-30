@@ -17,6 +17,8 @@ export type BasketAvailabilityLine = {
   // The catalogue's current spelling, so a renamed size is not shown stale.
   articleModelName: string | null;
   label: string | null;
+  // The article's photo, which the basket on the phone does not keep.
+  photoKey: string | null;
 };
 
 export async function readBasketAvailability(
@@ -33,7 +35,9 @@ export async function readBasketAvailability(
       ...variantLabelSelect,
       availableQty: true,
       archivedAt: true,
-      articleModel: { select: { name: true, archivedAt: true } },
+      articleModel: {
+        select: { name: true, photoKey: true, archivedAt: true },
+      },
     },
   });
   const byId = new Map(variants.map((variant) => [variant.id, variant]));
@@ -48,6 +52,7 @@ export async function readBasketAvailability(
         availableQty: 0,
         articleModelName: null,
         label: null,
+        photoKey: null,
       };
     }
     return {
@@ -57,6 +62,7 @@ export async function readBasketAvailability(
       availableQty: variant.availableQty,
       articleModelName: variant.articleModel.name,
       label: toVariantLabelFromRow(variant),
+      photoKey: variant.articleModel.photoKey,
     };
   });
 }
